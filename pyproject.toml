@@ -1,0 +1,92 @@
+[project]
+name = "chai"
+version = "0.1.0"
+description = "Personal, self-hosted job search. Chai collects new postings from the job sites you choose and gives you and your agents one workspace to track and prepare your applications. You apply."
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE", "UPSTREAMS.md"]
+dependencies = [
+  "fastapi==0.165.0", "uvicorn==0.54.0", "mcp==2.3.0",
+  "requests==2.34.2", "beautifulsoup4==4.15.0", "curl-cffi==0.17.0", "markdownify==1.2.4",
+  "httpx==0.29.0", "httpcore==1.0.9", "idna==3.18", "itsdangerous==2.2.0",
+  # Readable text of a PDF-only CV or letter revision: pure Python, no TeX or system library.
+  "pypdf==7.2.0",
+  # Browser time zones that the host's zoneinfo files do not include.
+  "tzdata==2026.6",
+]
+
+[project.scripts]
+chai = "chai.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/chai"]
+
+[tool.uv]
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "README.md" },
+  { file = "LICENSE" },
+  { file = "UPSTREAMS.md" },
+  # Every file whose name does not end in "c": Python writes .pyc files while chai runs, and
+  # building again for them can need a network.
+  { file = "backend/chai/**/*[!c]" },
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0", "pytest-asyncio==1.5.0", "pytest-xdist==3.8.0", "ruff==0.17.6",
+  # Validates the served OpenAPI document (test_openapi.py).
+  "openapi-spec-validator==0.9.0",
+  # Draws the pixel art and compares it (scripts/art/check_art.py).
+  "pillow==13.0.0",
+]
+# The uv that CI uses: setup-uv reads it here. Not installed.
+uv = ["uv==0.13.10"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend/measure"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::ResourceWarning"]
+# Performance budgets and benchmarks run with `-m performance`; renders need Chromium (ci.yml, `-m renderer`).
+addopts = "-m 'not performance and not renderer'"
+markers = [
+  "performance: time budgets of hot reads on a large synthetic workspace (select with -m performance)",
+  "renderer: prints PDFs with Chromium (select with -m renderer)",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+# Lets import sorting recognize `chai` and sibling test modules as first-party.
+src = ["backend", "backend/tests", "backend/measure"]
+
+[tool.ruff.lint]
+# No `select`: the project follows Ruff's default rule set (widened in 0.17).
+# Ruff is pinned in the dev group, so the set only changes with a reviewed
+# upgrade. Deviations are listed here with their reason; single call sites that
+# are deliberate carry an inline `# noqa: <rule>` with the reason next to it.
+
+[tool.ruff.lint.isort]
+# Keep `from x import (A, b as c)` in one statement, as the code is written.
+combine-as-imports = true
+
+[tool.ruff.lint.per-file-ignores]
+# Keep style rules from rewriting vendored code so future updates are easier to compare.
+# Correctness rules (pycodestyle errors, Pyflakes, bugbear, ...) still apply;
+# only the style and modernization rules that would require edits are waived:
+# broad provider `except Exception` handlers (BLE001), import order (I001),
+# upstream `noqa` markers for rules this project does not enable (RUF100), and
+# pyupgrade rewrites (UP).
+"backend/chai/_vendor/**" = ["BLE001", "I001", "RUF100", "UP"]
+
+[tool.ruff.format]
+# Vendored code keeps its upstream formatting to simplify future updates.
+# Keep rows of drawing commands together so the pixel patterns stay visible.
+exclude = ["backend/chai/_vendor/**", "scripts/art/pixelkit.py", "scripts/art/check_buildings.py"]

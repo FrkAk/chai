@@ -1,0 +1,81 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/screenshots/
+frontend/tests/qa/
+*.tsbuildinfo
+
+# Runtime state (all persistent data lives under data/)
+data/
+logs/
+*.log
+
+# IDE (the example workspace's .vscode/ is tracked)
+/.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+tmp/
+.tmp/
+
+# Testing
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Type checking and linting
+.mypy_cache/
+.ruff_cache/
+
+# Environment files
+.env
+.env.*
+
+# Local agent settings (the example workspace's and the development rules are tracked)
+/.claude/*
+!/.claude/rules/
+/.codex/
+/CLAUDE.local.md
+
+# chai: the local workspace, browser test output anywhere, and credentials,
+# private documents and workspace data wherever they land
+test-results/
+playwright-report/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-*
+*.pem
+*.key
+*.pdf
+*.docx
+*.eml
+# The demo workspace's synthetic CV and letters ship in the package
+# (scripts/check_package.py checks them)
+!/backend/chai/demo/demo-*.pdf
+!/frontend/public/assets/chai-cv.pdf
+# The invented test corpus commits its rendered CVs (backend/tests/corpus/manifest.json pins them)
+!/backend/tests/corpus/**/*.pdf
