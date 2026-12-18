@@ -1,0 +1,163 @@
+[
+  {
+    "url": "https://jobs.example.org/a?b=c#d",
+    "host": "jobs.example.org"
+  },
+  {
+    "url": "HTTPS://Jobs.Example.org:443/A",
+    "host": "jobs.example.org"
+  },
+  {
+    "url": "https://good.example.org?@other.example.org/",
+    "host": "good.example.org"
+  },
+  {
+    "url": "https://good.example.org/@other.example.org",
+    "host": "good.example.org"
+  },
+  {
+    "url": "https://b\u00fccher.example.org/",
+    "host": "xn--bcher-kva.example.org"
+  },
+  {
+    "url": "https://\u0430ds.example.org/",
+    "host": "xn--ds-6kc.example.org"
+  },
+  {
+    "url": "https://xn--bcher-kva.example.org/",
+    "host": "xn--bcher-kva.example.org"
+  },
+  {
+    "url": "https://93.184.216.34/",
+    "host": "93.184.216.34"
+  },
+  {
+    "url": "https://[2606:2800:220:1::1]/",
+    "host": "[2606:2800:220:1::1]"
+  },
+  {
+    "url": "https://[v1.a]/",
+    "host": null
+  },
+  {
+    "url": "https://[93.184.216.34]/",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org\\.other.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org\\@other.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org/a\\b",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org@other.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://@other.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org\t.other.example.org/",
+    "host": "good.example.org.other.example.org"
+  },
+  {
+    "url": "https://good.example.org\n/",
+    "host": "good.example.org"
+  },
+  {
+    "url": "https://good.example.org /",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org/a b",
+    "host": "good.example.org"
+  },
+  {
+    "url": "https://good.example.org/a\tb\r\nc d?e f#g h",
+    "host": "good.example.org",
+    "kept": "https://good.example.org/abc%20d?e%20f#g%20h"
+  },
+  {
+    "url": " https://good.example.org/",
+    "host": "good.example.org"
+  },
+  {
+    "url": "\n https://good.example.org \t",
+    "host": "good.example.org"
+  },
+  {
+    "url": "https:// good.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org./",
+    "host": null
+  },
+  {
+    "url": "https://good\uff0eexample.org/",
+    "host": null
+  },
+  {
+    "url": "https://good\u3002example.org/",
+    "host": null
+  },
+  {
+    "url": "https://good\uff61example.org/",
+    "host": null
+  },
+  {
+    "url": "https://\uff47ood.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://go\u00adod.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://go\u200bod.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://g%6fod.example.org/",
+    "host": null
+  },
+  {
+    "url": "https://2130706433/",
+    "host": null
+  },
+  {
+    "url": "https://0x5d.0xb8.0xd8.0x22/",
+    "host": null
+  },
+  {
+    "url": "https://93.184.216.042/",
+    "host": null
+  },
+  {
+    "url": "https:/good.example.org/",
+    "host": null
+  },
+  {
+    "url": "https:good.example.org/",
+    "host": null
+  },
+  {
+    "url": "ftp://good.example.org/",
+    "host": null
+  },
+  {
+    "url": "javascript:alert(1)",
+    "host": null
+  },
+  {
+    "url": "https://good.example.org:99999/",
+    "host": null
+  }
+]
