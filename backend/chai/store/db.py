@@ -1,0 +1,280 @@
+"""Small connection-per-operation SQLite store; no connections cross worker threads."""
+
+import os
+import re
+import sqlite3
+import tempfile
+import threading
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ..common import encode, now, posting_complete
+from ..dates import day_start, interview_ahead, local_day, publication_day
+from ..errors import DomainError
+from ..home import home_missing
+from . import compaction
+from .migrations import upgrade
+
+SCHEMA_VERSION = upgrade.SCHEMA_VERSION
+# Stopping a second look leaves the completed answer and its local marks alone.
+STOP_CHAT = """UPDATE chat_messages SET checking=NULL,
+ state=CASE WHEN state='writing' THEN 'stopped' ELSE state END
+ WHERE (state='writing' OR checking IS NOT NULL)"""
+file_bytes = upgrade.file_bytes
+LOCK_NAME = ".chai.lock"
+TEMP_PREFIX = ".chai-temp-"
+TEMP_BACKUP = re.compile(r"\.chai-temp-backup-[0-9]+-[0-9]+\.sqlite")
+TEMP_COPY = re.compile(
+    r"\.chai-temp-(?:backup|compact|restore|restoring|rollback|upgrade)-[a-z0-9_]+\.sqlite"
+    + "|"
+    + TEMP_BACKUP.pattern
+)
+SIDECARS = upgrade.SIDECARS
+
+
+def utc_stamp():
+    """A UTC timestamp for file names: ``20260302T080000Z``."""
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+def stamp_backup(copy):
+    """Mark a backup's continuity record, in the caller's transaction, so a start from a
+    copy of it holds everything (``operations.open_continuity``)."""
+    copy.execute(
+        "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES('continuity',?,1,?)",
+        (encode({"backup": True}), now()),
+    )
+
+
+def write_verified_copy(conn, temp, target, check=None):
+    """``VACUUM INTO`` a temporary name, stamp it as a backup, check it, make it private
+    and rename it into place.
+
+    ``temp`` must not exist. The copy must pass ``quick_check`` (and ``check`` on
+    its connection, when given) before it takes its final name; the rename and the
+    file are flushed to disk. On failure the temporary copy is removed and the
+    error is raised.
+    """
+    try:
+        conn.execute("VACUUM INTO ?", (str(temp),))
+        with closing(sqlite3.connect(temp)) as copy:
+            with copy:
+                stamp_backup(copy)
+            if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("The copy failed its integrity check.")
+            if check:
+                check(copy)
+        os.chmod(temp, 0o600)
+        handle = os.open(temp, os.O_RDONLY)
+        try:
+            os.fsync(handle)
+        finally:
+            os.close(handle)
+        os.replace(temp, target)
+        compaction.fsync_directory(Path(target).parent)
+    except BaseException:
+        Database.remove_temp(temp)
+        raise
+
+
+@contextmanager
+def opening(path):
+    """Name what keeps chai from opening the workspace and what the person can do."""
+    try:
+        if home_missing():
+            raise DomainError(500, "workspace_open", "Chai cannot find its folder.")
+        if path.name == LOCK_NAME:
+            raise DomainError(
+                400, "workspace_open", f"Choose a database name other than {LOCK_NAME}."
+            )
+        if path.is_file() and (path.stat().st_mode & 0o222 == 0 or not os.access(path, os.W_OK)):
+            raise DomainError(
+                500,
+                "workspace_open",
+                f"{path} is read-only. Check its owner and permissions, then start chai again.",
+            )
+        yield
+    except (sqlite3.DatabaseError, OSError) as error:
+        result = getattr(error, "sqlite_errorcode", 0) & 0xFF
+        folder = next(item for item in path.parents if item.exists())
+        files = [Path(f"{path}{suffix}") for suffix in ("", *SIDECARS)]
+        files.append(path.parent / LOCK_NAME)
+        closed = [] if os.access(folder, os.R_OK | os.W_OK | os.X_OK) else [folder]
+        closed += [
+            item for item in files if item.exists() and not os.access(item, os.R_OK | os.W_OK)
+        ]
+        status, code = 500, "workspace_open"
+        if result == sqlite3.SQLITE_NOTADB:
+            status, code = 400, "schema_version"
+            message = (
+                f"{path.name} is not a chai workspace, or it is damaged. Choose a database made "
+                "by chai. If this was your workspace, move it to another folder, start chai and "
+                "restore a backup under Settings › Your data."
+            )
+        elif result == sqlite3.SQLITE_CORRUPT:
+            message = (
+                f"{path.name} is damaged. Move it and any {path.name}-wal, {path.name}-shm and "
+                f"{path.name}-journal files together to another folder and keep them. Then start "
+                "chai and restore a backup under Settings › Your data."
+            )
+        elif path.is_dir():
+            message = f"{path} is a folder. Choose a database file."
+        elif closed:
+            message = (
+                f"Chai cannot read and write {closed[0]}. Check its owner and permissions, "
+                "then start chai again."
+            )
+        else:
+            message = (
+                f"Chai could not open {path}: {error}. Keep the database and its journal files "
+                "together and start chai again once this is solved."
+            )
+        raise DomainError(status, code, message) from error
+
+
+def clean_copies(database, directory, pattern):
+    """Remove only matching temporary files, excluding the workspace and its sidecars."""
+    protected = {Path(f"{database}{suffix}") for suffix in ("", *SIDECARS)}
+    for item in directory.glob(TEMP_PREFIX + "*"):
+        if item in protected or item.is_symlink() or not item.is_file():
+            continue
+        name = item.name
+        if name.endswith(SIDECARS):
+            name = name.rsplit("-", 1)[0]
+        if pattern.fullmatch(name) and not os.path.lexists(directory / f"{name}.keep"):
+            item.unlink(missing_ok=True)
+
+
+def prepare(path):
+    """Create an empty workspace, open a marked file or upgrade a supported schema."""
+    wal = Path(f"{path}-wal")
+    if not (path.exists() and path.stat().st_size) and wal.exists() and wal.stat().st_size:
+        # SQLite would delete this file with the changes in it.
+        raise DomainError(
+            409,
+            "workspace_open",
+            f"{path.name} is missing or empty, but {wal.name} still holds changes that belong "
+            "to it. Put the database back beside that file. To start with a new workspace, move "
+            f"{wal.name} to another folder.",
+        )
+    try:
+        if not path.exists():
+            upgrade.recover(path)
+        number = upgrade.startup_version(path)
+        if number is None:
+            with closing(sqlite3.connect(path)) as conn:
+                conn.executescript("BEGIN;\n" + upgrade.SCHEMA_SQL.read_text() + "\nCOMMIT;")
+        # A workspace deliberately opened under a temporary name must survive
+        # cleanup when a different workspace starts in this folder later.
+        if TEMP_COPY.fullmatch(path.name):
+            keep = path.with_name(path.name + ".keep")
+            if not os.path.lexists(keep):
+                keep.touch(mode=0o600, exist_ok=False)
+        # No backup or restore survives a restart. Remove copies left by a crash before an
+        # upgrade needs their room.
+        clean_copies(path, path.parent, TEMP_COPY)
+        if number not in (None, upgrade.SCHEMA_VERSION):
+            upgrade.at_start(path, number)
+    except upgrade.UpgradeError as error:
+        status = {
+            "upgrade_room": 507,
+            "upgrade_state": 409,
+            "upgrade_source": 400,
+            "schema_version": 400,
+        }.get(error.code, 500)
+        raise DomainError(status, error.code, error.message, error.details) from error
+
+
+class Database:
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        self.lock = threading.RLock()
+        self.closed = False
+        with opening(self.path):
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            prepare(self.path)
+            with self.connect() as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+            self.path.chmod(0o600)
+        from .compaction import compact
+
+        compact(self)  # large deletions may have left most of the file free
+
+    def close(self):
+        """Wait for a write under way and refuse whatever a thread left behind tries later."""
+        with self.lock:
+            self.closed = True
+
+    @contextmanager
+    def connect(self):
+        if self.closed:
+            raise sqlite3.OperationalError("Chai has stopped using this workspace.")
+        if home_missing():
+            raise sqlite3.OperationalError("Chai cannot find its folder.")
+        conn = sqlite3.connect(self.path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        conn.create_function("posting_complete", 3, posting_complete, deterministic=True)
+        conn.create_function("publication_day", 1, publication_day, deterministic=True)
+        conn.create_function("local_day", 1, local_day)
+        conn.create_function("day_start", 1, day_start)
+        conn.create_function("interview_ahead", 1, interview_ahead)
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA busy_timeout=10000")
+        conn.execute("PRAGMA synchronous=FULL")
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @contextmanager
+    def transaction(self):
+        with self.lock, self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def one(self, sql, params=()):
+        with self.connect() as conn:
+            row = conn.execute(sql, params).fetchone()
+            return dict(row) if row else None
+
+    def all(self, sql, params=()):
+        with self.connect() as conn:
+            return [dict(row) for row in conn.execute(sql, params).fetchall()]
+
+    def execute(self, sql, params=()):
+        with self.transaction() as conn:
+            return conn.execute(sql, params).rowcount
+
+    def temp_file(self, purpose):
+        """Reserve a private file beside the database, on the same data volume."""
+        handle, name = tempfile.mkstemp(
+            prefix=TEMP_PREFIX + purpose + "-", suffix=".sqlite", dir=self.path.parent
+        )
+        os.close(handle)
+        return name
+
+    @staticmethod
+    def remove_temp(name):
+        """Remove a temporary copy and the WAL sidecars SQLite created beside it."""
+        for suffix in ("", *SIDECARS):
+            Path(str(name) + suffix).unlink(missing_ok=True)
+
+    def backup(self, destination):
+        with self.lock, self.connect() as source, closing(sqlite3.connect(destination)) as target:
+            source.backup(target)
+
+    def collect_blobs(self):
+        """Remove file bytes that no file references any more."""
+        with self.transaction() as conn:
+            collect_unused(conn)
+
+
+def collect_unused(conn):
+    """Remove file bytes that no file references any more, in the caller's transaction."""
+    conn.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM files)")
