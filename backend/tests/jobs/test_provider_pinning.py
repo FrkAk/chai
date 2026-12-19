@@ -1,0 +1,357 @@
+"""Public fetches and provider sessions (requests, curl) connect only to the checked address."""
+
+import socket
+
+import httpcore
+import httpx
+import pytest
+from curl_cffi import CurlOpt
+
+from chai._vendor.sites.util import RequestsRotating, TLSRotating
+from chai.errors import DomainError
+from chai.jobs.collectors.pinning import PinnedAdapter, curl_resolve_entry
+from chai.jobs.collectors.policy import ProviderPatch
+from chai.jobs.discovery import DiscoveryService, network
+from discovery_fixtures import mock_http, open_gate, patch_discovery, synthetic_resolver
+
+
+@pytest.fixture
+def gate(workspace):
+    """The provider gate with its real URL checks; only DNS answers are scripted."""
+    service = DiscoveryService(workspace)
+    open_gate(service, "manual")
+    return service
+
+
+def session_for(gate, session_class):
+    session = session_class()
+    session.transport = gate.http_budget("manual")
+    return session
+
+
+def runtime(gate):
+    return gate.providers.get("manual")["runtime"]
+
+
+@pytest.mark.parametrize(
+    ("address", "public"),
+    [
+        ("93.184.216.34", True),
+        ("2606:2800:220:1::1", True),
+        ("::ffff:93.184.216.34", True),
+        ("64:ff9b::5db8:d822", True),
+        ("127.0.0.1", False),
+        ("169.254.169.254", False),
+        ("::ffff:127.0.0.1", False),
+        # NAT64 and IPv4-compatible forms of loopback, private and link-local addresses.
+        ("64:ff9b::7f00:1", False),
+        ("64:ff9b::a00:1", False),
+        ("64:ff9b::a9fe:a9fe", False),
+        ("::127.0.0.1", False),
+        ("::10.0.0.1", False),
+        ("2002:7f00:1::", False),
+    ],
+)
+def test_an_ipv6_address_is_public_only_with_a_public_embedded_ipv4(address, public):
+    assert network.is_public_address(address) is public
+
+
+@pytest.mark.parametrize(
+    ("reason", "url"),
+    [
+        ("task_cancelled", "https://example.org/feed"),
+        ("provider_paused", "https://example.org/feed"),
+        ("provider_redirect", "https://jobs.lever.co/feed"),
+        # The socket codec maps the fullwidth l to ASCII. HTTPX refuses it.
+        ("invalid_url", "https://jobs.\uff4cever.co/feed"),
+        ("invalid_url", "https://user@example.org/feed"),
+        ("invalid_url", "https://@example.org/feed"),
+        ("invalid_url", "https://example.org:invalid/feed"),
+        ("invalid_url", "https:// example.org/feed"),
+    ],
+)
+def test_refused_fetch_stops_before_dns_and_reservation(gate, monkeypatch, reason, url):
+    """The explicit budget must allow a hop before even its first lookup."""
+    if reason == "provider_paused":
+        version = gate.providers.get("manual")["version"]
+        gate.update_provider("manual", ProviderPatch(expected_version=version, enabled=False))
+    budget = gate.http_budget("manual", active=lambda: reason != "task_cancelled")
+    lookups = synthetic_resolver(
+        monkeypatch,
+        {
+            host: ["93.184.216.34"]
+            for host in ("example.org", "jobs.lever.co", "jobs.\uff4cever.co")
+        },
+    )
+    mock_http(monkeypatch, lambda request: pytest.fail("Sent a refused request."))
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes(url, budget=budget)
+    assert refused.value.code == reason
+    assert not lookups and not budget.responses
+    assert runtime(gate)["total_requests"] == budget.requests == 0
+
+
+@pytest.mark.parametrize(
+    "allowed", [0, 1, 2], ids=["reservation", "url_lookup", "connection_lookup"]
+)
+def test_fetch_cancellation_stops_the_next_network_step(gate, monkeypatch, allowed):
+    """A reserved hop can still be stopped before DNS, a pooled send or the dial."""
+    lookups = synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"] * 2})
+
+    def active():
+        """Cancel as soon as the reservation or the chosen lookup completes."""
+        return budget.requests == 0 or len(lookups) < allowed
+
+    budget = gate.http_budget("manual", active=active)
+    monkeypatch.setattr(
+        httpcore.SyncBackend,
+        "connect_tcp",
+        lambda *args, **kwargs: pytest.fail("Dialed after cancellation."),
+    )
+    if allowed == 1:
+        # A reused connection skips the backend's checks.
+        mock_http(monkeypatch, lambda request: pytest.fail("Sent after cancellation."))
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes("https://example.org/feed", budget=budget)
+    assert refused.value.code == "task_cancelled"
+    assert lookups == ["example.org"] * allowed
+    assert runtime(gate)["total_requests"] == budget.requests == len(budget.responses) == 1
+    assert runtime(gate)["last_error"] == "task_cancelled"
+
+
+@pytest.mark.parametrize(
+    ("target", "reason"),
+    [
+        ("/next", "task_cancelled"),
+        ("https://jobs.lever.co./feed", "invalid_url"),
+        ("https://jobs.lever。co/feed", "invalid_url"),
+    ],
+)
+def test_refused_redirect_never_resolves_or_charges_the_next_hop(gate, monkeypatch, target, reason):
+    """Allow an internationalized host but refuse a disguised provider on redirect."""
+    lookups = synthetic_resolver(monkeypatch, {"xn--bcher-kva.example.org": ["93.184.216.34"] * 2})
+    budget = gate.http_budget(
+        "manual", active=lambda: reason != "task_cancelled" or not budget.responses
+    )
+
+    def redirect(request):
+        """Return a UTF-8 Location from the one allowed hop."""
+        assert str(request.url) == "https://xn--bcher-kva.example.org/feed"
+        return httpx.Response(302, headers={"Location": target.encode()})
+
+    mock_http(monkeypatch, redirect)
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes("https://bücher.example.org/feed", budget=budget)
+    assert refused.value.code == reason
+    assert lookups == ["xn--bcher-kva.example.org"]
+    assert runtime(gate)["total_requests"] == budget.requests == 1
+    assert budget.responses == [{"status": 302, "retry_after": None}]
+
+
+@pytest.mark.parametrize("redirect", [False, True])
+def test_feed_lookup_uses_the_httpx_hostname(gate, monkeypatch, redirect):
+    """The socket codec maps ß to ss, while HTTPX preserves it in the A-label."""
+    host = "xn--strae-oqa.example.org"
+    url = "https://straße.example.org:8443/feed%2Fjobs?tag=a+b&tag=b%20c"
+    lookups = synthetic_resolver(
+        monkeypatch,
+        {"example.org": ["93.184.216.34"], host: ["93.184.216.34"]},
+    )
+    budget = gate.http_budget("manual")
+
+    def send(request):
+        """Return the redirect or check the internationalized destination."""
+        if str(request.url) == "https://example.org/start":
+            return httpx.Response(302, headers={"Location": url.encode()})
+        assert str(request.url) == f"https://{host}:8443/feed%2Fjobs?tag=a+b&tag=b%20c"
+        return httpx.Response(200, content=b"ok")
+
+    mock_http(monkeypatch, send)
+    start = "https://example.org/start" if redirect else url
+    assert network.fetch_bytes(start, budget=budget) == b"ok"
+    assert lookups == (["example.org", host] if redirect else [host])
+
+
+def test_refused_initial_address_records_one_failed_attempt(gate, monkeypatch):
+    """An address refusal follows reservation and cannot reach the client."""
+    budget = gate.http_budget("manual")
+    synthetic_resolver(monkeypatch, {"example.org": ["127.0.0.1"]})
+    mock_http(monkeypatch, lambda request: pytest.fail("Sent to a private address."))
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes("https://example.org/feed", budget=budget)
+    assert refused.value.code == "private_url"
+    assert runtime(gate)["total_requests"] == budget.requests == len(budget.responses) == 1
+    assert runtime(gate)["last_error"] == "private_url"
+
+
+def test_a_public_fetch_connects_only_to_the_checked_address(gate, monkeypatch, local_server):
+    """``fetch_bytes`` (httpx): each hop is checked, then dialed at the checked address."""
+    port = local_server.server_address[1]
+    budget = gate.http_budget("manual")
+    with monkeypatch.context() as public:
+        patch_discovery(public, "is_public_address", lambda address: address == "127.0.0.1")
+        synthetic_resolver(public, {"pinned.example.test": ["127.0.0.1"] * 2})
+        assert (
+            network.fetch_bytes(f"http://pinned.example.test:{port}/page", budget=budget)
+            == b"internal"
+        )
+        assert local_server.seen == [("pinned.example.test", "/page")]
+        local_server.redirect = f"http://rebind.example.test:{port}/secret"
+        synthetic_resolver(
+            public,
+            {
+                "start.example.test": ["127.0.0.1", "127.0.0.1"],
+                "rebind.example.test": ["127.0.0.1", "10.0.0.8"],
+            },
+        )
+        with pytest.raises(DomainError) as refused:
+            network.fetch_bytes(f"http://start.example.test:{port}/start", budget=budget)
+        assert refused.value.code == "private_url"
+        assert local_server.seen[1:] == [("start.example.test", "/start")]
+    # A name that rebinds to a private address after the URL check is refused unconnected.
+    calls = synthetic_resolver(monkeypatch, {"rebind.example.test": ["93.184.216.34", "127.0.0.1"]})
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes(f"http://rebind.example.test:{port}/secret", budget=budget)
+    assert refused.value.code == "private_url" and calls == [
+        "rebind.example.test",
+        "rebind.example.test",
+    ]
+    assert len(local_server.seen) == 2
+
+
+@pytest.mark.parametrize("session_class", [RequestsRotating, TLSRotating])
+def test_a_provider_session_connects_only_to_the_checked_address(
+    gate, monkeypatch, local_server, session_class
+):
+    """Each case uses a fresh session, so no connection is reused across them."""
+    port = local_server.server_address[1]
+
+    def get(url):
+        session = session_for(gate, session_class)
+        try:
+            return session.get(url)
+        finally:
+            session.close()
+
+    # A public name is dialed at the address that was checked, once per request.
+    # The synthetic server counts as public; its name is unresolvable by the system.
+    with monkeypatch.context() as public:
+        patch_discovery(public, "is_public_address", lambda address: address == "127.0.0.1")
+        calls = synthetic_resolver(public, {"pinned.example.test": ["127.0.0.1"] * 4})
+        for path in ("/first", "/second"):
+            assert get(f"http://pinned.example.test:{port}{path}").content == b"internal"
+        assert local_server.seen == [
+            ("pinned.example.test", "/first"),
+            ("pinned.example.test", "/second"),
+        ]
+        assert set(calls) == {"pinned.example.test"}
+        assert runtime(gate)["total_requests"] == 2 and runtime(gate)["last_status"] == 200
+
+        # Every redirect hop is checked and pinned again.
+        local_server.redirect = f"http://rebind.example.test:{port}/secret"
+        synthetic_resolver(
+            public,
+            {
+                "start.example.test": ["127.0.0.1", "127.0.0.1"],
+                "rebind.example.test": ["127.0.0.1", "10.0.0.8"],
+            },
+        )
+        with pytest.raises(DomainError) as refused:
+            get(f"http://start.example.test:{port}/start")
+        assert refused.value.code == "private_url"
+        assert local_server.seen[2:] == [("start.example.test", "/start")]
+        assert runtime(gate)["total_requests"] == 4
+
+    # A name that rebinds to a private address after the check is refused inside the gate:
+    # the attempt is reserved and recorded, without a response.
+    calls = synthetic_resolver(monkeypatch, {"rebind.example.test": ["93.184.216.34", "127.0.0.1"]})
+    with pytest.raises(DomainError) as refused:
+        get(f"http://rebind.example.test:{port}/secret")
+    assert refused.value.code == "private_url" and calls == [
+        "rebind.example.test",
+        "rebind.example.test",
+    ]
+    assert runtime(gate)["total_requests"] == 5
+    assert runtime(gate)["last_status"] is None and runtime(gate)["last_error"] == "DomainError"
+
+    # A private literal address is refused at connection time alone.
+    session = session_for(gate, session_class)
+    session.transport.validate_url = None
+    try:
+        with pytest.raises(DomainError) as refused:
+            session.get(f"http://127.0.0.1:{port}/secret")
+    finally:
+        session.close()
+    assert refused.value.code == "private_url"
+    assert len(local_server.seen) == 3
+
+
+def test_requests_adapter_is_mounted_once_and_tries_the_checked_addresses_in_turn(
+    gate, monkeypatch, local_server
+):
+    port = local_server.server_address[1]
+    closed = socket.socket()
+    closed.bind(("127.0.0.1", 0))
+    refused_port = closed.getsockname()[1]
+    closed.close()
+    session = session_for(gate, RequestsRotating)
+    budget = session.transport
+    budget.validate_url = None
+    dialed = []
+
+    def resolve(host, port_):
+        dialed.append((host, port_))
+        return ["::1", "127.0.0.1"]  # nothing listens on the first address
+
+    budget.resolve_host = resolve
+    try:
+        assert session.get(f"http://one.example.test:{port}/a").content == b"internal"
+        adapter = session.adapters["https://"]
+        assert isinstance(adapter, PinnedAdapter) and session.adapters["http://"] is adapter
+        assert session.get(f"http://one.example.test:{port}/b").content == b"internal"
+        assert session.adapters["https://"] is adapter
+        # Every new connection is checked when it is dialed.
+        assert dialed == [("one.example.test", port)] * 2
+        with pytest.raises(Exception) as failed:
+            session.get(f"http://two.example.test:{refused_port}/c")
+        assert type(failed.value).__name__ == "ConnectionError"
+        assert dialed[-1] == ("two.example.test", refused_port)
+    finally:
+        session.close()
+    assert [path for _, path in local_server.seen] == ["/a", "/b"]
+    assert gate.providers.get("manual")["runtime"]["last_error"] == "ConnectionError"
+
+
+def test_curl_entries_cover_every_checked_address_and_replace_the_previous_pin(gate):
+    answers = {"a.example.test": ["203.0.113.7", "2001:db8::7"], "203.0.113.9": ["203.0.113.9"]}
+
+    def resolve(host, port):
+        return answers[host]
+
+    assert (
+        curl_resolve_entry("https://a.example.test/jobs", resolve)
+        == "a.example.test:443:203.0.113.7,[2001:db8::7]"
+    )
+    assert curl_resolve_entry("http://a.example.test:8080/", resolve).startswith(
+        "a.example.test:8080:"
+    )
+    assert curl_resolve_entry("https://203.0.113.9/jobs", resolve) is None
+
+    session = TLSRotating()
+    budget = gate.http_budget("manual")
+    budget.validate_url, budget.resolve_host = None, resolve
+    sent = []
+
+    def send(method, url, **kwargs):
+        sent.append(dict(session.curl_options))
+        raise RuntimeError("synthetic transport")
+
+    send.__self__ = session
+    try:
+        for url in ("https://a.example.test/jobs", "https://203.0.113.9/jobs"):
+            with pytest.raises(RuntimeError):
+                budget.request(send, "GET", url)
+    finally:
+        session.close()
+    assert sent[0][CurlOpt.RESOLVE] == ["a.example.test:443:203.0.113.7,[2001:db8::7]"]
+    assert CurlOpt.RESOLVE not in sent[1]
