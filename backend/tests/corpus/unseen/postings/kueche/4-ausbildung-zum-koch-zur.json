@@ -1,0 +1,48 @@
+{
+  "id": "kueche-4",
+  "persona": "kueche",
+  "language": "de",
+  "source": {
+    "provider": "join",
+    "complete": true
+  },
+  "title": "Ausbildung zum Koch / zur Köchin (m/w/d) ab September 2027",
+  "company": "Hotel Drei Fuhrleute",
+  "location": "Nürnberg",
+  "posting": "Du probierst zu Hause ständig neue Rezepte aus? Dann mach mehr daraus!\n\nIm Hotel Drei Fuhrleute lernst du in drei Jahren alles, was eine gute Küche ausmacht: Fonds und Saucen, Patisserie, Einkauf, Kalkulation. In der Berufsschule bist du blockweise, und vor der Prüfung bekommst du eine Woche frei zum Lernen.\n\nDu brauchst einen Hauptschulabschluss oder mehr, ein Praktikum in einer Küche wäre super. Gute Noten sind uns weniger wichtig als Lust am Kochen und Pünktlichkeit.\n\nWir zahlen die Ausbildungsvergütung nach Tarif, deine Messer und die Arbeitskleidung. Wenn du bestehst und wir uns verstehen, übernehmen wir dich gern.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "nurnberg"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "employment",
+        "value": "apprenticeship"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

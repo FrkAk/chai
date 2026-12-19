@@ -1,0 +1,81 @@
+{
+  "id": "kueche-3",
+  "persona": "kueche",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Koch / Köchin (m/w/d) Seniorenverpflegung",
+  "company": "Seniorenzentrum Am Rednitzbogen gGmbH",
+  "location": "Fürth",
+  "posting": "Stelle: Koch / Köchin\nUmfang: Teilzeit, 20 Stunden wöchentlich\nBeginn: ab sofort\nBefristung: zunächst auf ein Jahr befristet, eine Übernahme ist angestrebt\nVergütung: 1.640 € brutto im Monat\n\nGutes Essen ist für die 120 Bewohnerinnen und Bewohner unseres Hauses oft der schönste Moment des Tages. Sie kochen frisch, auch für Diäten und mit angepasster Konsistenz, und kennen nach kurzer Zeit die Lieblingsgerichte im Haus.\n\nWir wünschen uns eine abgeschlossene Berufsausbildung als Koch oder Köchin, Kenntnisse in der Diätküche und Deutsch mindestens auf B1-Niveau. Ein Herz für ältere Menschen setzen wir voraus.\n\nDen Dienstplan bekommen Sie vier Wochen im Voraus. Wir zahlen eine Jahressonderzahlung und beteiligen uns an Ihrer Altersvorsorge.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "shifts"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "furth"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 20,
+          "max": 20
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 1640,
+          "max": 1640,
+          "currency": "EUR",
+          "period": "month"
+        }
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

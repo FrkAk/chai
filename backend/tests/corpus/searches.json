@@ -1,0 +1,77 @@
+{
+  "nurse": {
+    "name": "Marta Lindqvist",
+    "languages": ["de", "en"],
+    "looking_for": ["Teilzeit als Pflegefachkraft in Kassel, am liebsten ohne Schichtdienst", "Ich berate Angehörige gern"],
+    "ruled_out": ["Nachtdienst", "Zeitarbeit"],
+    "entries": [
+      {"kind": "experience", "title": "Pflegefachkraft Innere Medizin", "organization": "Klinik Am Fuchsberg", "skills": ["Wundversorgung", "Entlassmanagement"]},
+      {"kind": "course", "title": "Praxisanleiterin", "organization": "Bildungswerk Fulda-Aue", "skills": []}
+    ],
+    "country": "germany",
+    "first": ["pflege"],
+    "other_names": ["case manage", "pflegeberat", "entlassmanagement", "sozialdienst", "praxisanleit", "wund"],
+    "never": ["nacht", "zeitarbeit"],
+    "remote": false
+  },
+  "electrician": {
+    "name": "Jonas Ferber",
+    "languages": ["de"],
+    "looking_for": ["Elektriker im Raum Leipzig, gern mit Firmenwagen", "Wärmepumpen und Photovoltaik interessieren mich"],
+    "ruled_out": ["Bundesweite Montage"],
+    "entries": [
+      {"kind": "education", "title": "Elektroniker für Energie- und Gebäudetechnik", "organization": "Handwerkskammer Beispielstadt", "skills": []},
+      {"kind": "experience", "title": "Elektroniker bei Elektro Sommerfeld GmbH", "organization": "Elektro Sommerfeld GmbH", "skills": ["Schaltschrankbau", "Smart Home"]}
+    ],
+    "country": "germany",
+    "first": ["elektr"],
+    "other_names": ["servicetechnik", "wärmepumpe", "photovoltaik", "solar", "kundendienst", "gebäudetechnik"],
+    "never": ["bundesweit"],
+    "remote": false
+  },
+  "bookkeeper": {
+    "name": "Aylin Beispiel",
+    "languages": ["en", "de"],
+    "looking_for": ["Bookkeeping, 25 hours a week, in Vienna or from home"],
+    "ruled_out": ["Cold calling"],
+    "entries": [
+      {"kind": "experience", "title": "Bookkeeper", "organization": "Donaukies Handels GmbH", "skills": ["BMD", "VAT returns", "Payroll"]},
+      {"kind": "language", "title": "German (C1)", "organization": "", "skills": []}
+    ],
+    "country": "austria",
+    "first": ["bookkeep", "buchhalt", "accountant"],
+    "other_names": ["accounts payable", "kreditoren", "payroll", "lohnverrechn", "personalverrechn", "accountant", "accounting", "rechnungswesen", "bilanz"],
+    "never": ["call"],
+    "remote": true
+  },
+  "teacher": {
+    "name": "Tomasz Musterski",
+    "languages": ["en", "pl"],
+    "looking_for": ["I taught maths for years and want to leave the classroom but keep teaching adults", "Dublin"],
+    "ruled_out": ["Primary schools"],
+    "entries": [
+      {"kind": "experience", "title": "Maths Teacher at Greenhollow Secondary School", "organization": "Greenhollow Secondary School", "skills": ["Curriculum design", "Moodle"]},
+      {"kind": "education", "title": "MSc Mathematics", "organization": "University of Elmbridge", "skills": []}
+    ],
+    "country": "ireland",
+    "first": ["train", "teach", "learning", "tutor", "lectur"],
+    "other_names": ["learning and development", "learning & development", "instructional design", "learning design", "corporate train", "trainer", "e-learning", "curriculum"],
+    "never": ["primary"],
+    "remote": false
+  },
+  "technical-illustrator": {
+    "name": "Nora Example",
+    "languages": ["en"],
+    "looking_for": ["Technical illustrator in Bremen, remote in Germany is fine too", "I like drawing assembly steps for instruction manuals"],
+    "ruled_out": ["Jobs that need German"],
+    "entries": [
+      {"kind": "experience", "title": "Packaging Illustrator", "organization": "Paperwren Carton Studio", "skills": ["Vector drawing", "Assembly diagrams", "Print layout"]},
+      {"kind": "education", "title": "Diploma in Illustration", "organization": "Copperleaf School of Design", "skills": []}
+    ],
+    "country": "germany",
+    "first": ["technical illustrator"],
+    "other_names": ["technical artist", "instructional illustrator", "diagram illustrator", "manual illustrator", "information illustrator"],
+    "never": ["zeichner", "illustratorin", "medizinisch"],
+    "remote": true
+  }
+}

@@ -1,0 +1,238 @@
+{
+  "id": "handel",
+  "language": "de",
+  "layout": "plain",
+  "profile": {
+    "name": "Sabine Kowalczyk",
+    "headline": "Verkäuferin",
+    "location": "Leipzig",
+    "email": "sabine.kowalczyk@example.org",
+    "phone": "+49 000 2290 5517"
+  },
+  "printed_only": {
+    "address": "Birkenhainer Weg 4, 04179 Leipzig",
+    "birth_date": "12.03.1986",
+    "birth_place": "Leipzig",
+    "marital_status": "verheiratet, zwei Kinder"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Beruflicher Werdegang",
+      "title": "Verkaufsaushilfe (Minijob)",
+      "organization": "Bäckerei Sommerfeld",
+      "location": "Leipzig",
+      "dates": {
+        "kind": "period",
+        "start": "2024-09",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Verkauf und Beratung an der Theke"
+        },
+        {
+          "key": "h2",
+          "text": "Kassenabschluss und Bestellungen für den Folgetag"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "other",
+      "section": "Beruflicher Werdegang",
+      "title": "Familienzeit (Elternzeit und Betreuung von zwei Kindern)",
+      "dates": {
+        "kind": "period",
+        "start": "2016-04",
+        "end": "2024-08"
+      }
+    },
+    {
+      "key": "e3",
+      "kind": "experience",
+      "section": "Beruflicher Werdegang",
+      "title": "Verkäuferin Damenmode",
+      "organization": "Modehaus Brühlmann GmbH",
+      "location": "Leipzig",
+      "dates": {
+        "kind": "period",
+        "start": "2009-09",
+        "end": "2016-03"
+      },
+      "highlights": [
+        {
+          "key": "h3",
+          "text": "Beratung und Verkauf in der Damenabteilung"
+        },
+        {
+          "key": "h4",
+          "text": "Kassenabrechnung, Warenannahme und Preisauszeichnung"
+        },
+        {
+          "key": "h5",
+          "text": "Gestaltung der Schaufenster nach Vorgaben der Zentrale"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "experience",
+      "section": "Beruflicher Werdegang",
+      "title": "Verkäuferin",
+      "organization": "Schuhhaus Kranich",
+      "location": "Markkleeberg",
+      "dates": {
+        "kind": "period",
+        "start": "2008-08",
+        "end": "2009-08"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Kundenberatung und Kasse"
+        }
+      ]
+    },
+    {
+      "key": "e5",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "Ausbildung zur Verkäuferin",
+      "organization": "Schuhhaus Kranich",
+      "location": "Markkleeberg",
+      "dates": {
+        "kind": "period",
+        "start": "2006-09",
+        "end": "2008-07"
+      },
+      "highlights": [
+        {
+          "key": "h7",
+          "text": "Abschlussprüfung vor der IHK"
+        }
+      ]
+    },
+    {
+      "key": "e6",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "Realschulabschluss",
+      "organization": "Oberschule Am Kirschberg",
+      "location": "Leipzig",
+      "dates": {
+        "kind": "single",
+        "start": "2006"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Hygieneschulung nach § 43 Infektionsschutzgesetz",
+      "dates": {
+        "kind": "single",
+        "start": "2024-08"
+      }
+    },
+    {
+      "key": "e8",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Polnisch (gute Kenntnisse)"
+    },
+    {
+      "key": "e10",
+      "kind": "skill",
+      "section": "Kenntnisse",
+      "title": "EDV",
+      "skills": [
+        "Kassensysteme",
+        "Warenwirtschaft",
+        "MS Word"
+      ]
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "verkauf",
+        "label": "Verkauf und Kasse",
+        "terms": {
+          "de": [
+            "Verkäufer",
+            "Verkäuferin",
+            "Verkaufsmitarbeiter",
+            "Fachverkäufer",
+            "Kassierer",
+            "Kassiererin"
+          ],
+          "en": [
+            "sales assistant",
+            "cashier"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Leipzig",
+        "radius_km": 10
+      }
+    ],
+    "employment": [
+      "part_time"
+    ],
+    "weekly_hours": {
+      "min": 15,
+      "max": 25
+    },
+    "shifts": {
+      "ruled_out": [
+        "sunday"
+      ]
+    },
+    "weights": {
+      "shifts": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 10,
+      "undated": [
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": [
+        "birth_date",
+        "birth_place",
+        "marital_status"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Verkäuferin"
+      ],
+      "role_terms_en": [
+        "sales assistant"
+      ],
+      "places": [
+        "Leipzig"
+      ]
+    }
+  }
+}

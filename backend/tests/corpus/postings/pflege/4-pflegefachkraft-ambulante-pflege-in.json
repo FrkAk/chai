@@ -1,0 +1,55 @@
+{
+  "id": "pflege-4",
+  "persona": "pflege",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Pflegefachkraft (m/w/d) ambulante Pflege in Teilzeit",
+  "company": "Pflegedienst Sonnenhof Hürth GmbH",
+  "location": "Hürth",
+  "posting": "Wir sind ein familiengeführter ambulanter Pflegedienst in Hürth und versorgen mit 35 Mitarbeitenden rund 180 Klientinnen und Klienten im Rhein-Erft-Kreis. Zur Verstärkung unseres Teams suchen wir eine Pflegefachkraft (m/w/d) in Teilzeit mit 28 bis 32 Wochenstunden.\n\nDeine Aufgaben\n- Grund- und Behandlungspflege bei unseren Klientinnen und Klienten zu Hause\n- Pflegevisiten, Beratungseinsätze und Pflegeplanung\n- Zusammenarbeit mit Hausärzten, Angehörigen und Therapeuten\n\nDein Profil\n- Ausbildung als Pflegefachfrau/-mann, Altenpfleger/-in oder Gesundheits- und Krankenpfleger/-in\n- Führerschein Klasse B\n\nDas bieten wir\n- Touren im Früh- und Spätdienst, keine Nachtdienste\n- Ein Dienstfahrzeug für deine Touren\n- Planbare Dienste mit Wunschdienstbuch\n- Ein herzliches, kleines Team",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [
+      "min_salary"
+    ],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 28,
+          "max": 32
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "night",
+        "negated": true
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e12"
+      ]
+    }
+  }
+}

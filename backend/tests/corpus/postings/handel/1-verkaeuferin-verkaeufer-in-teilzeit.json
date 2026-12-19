@@ -1,0 +1,54 @@
+{
+  "id": "handel-1",
+  "persona": "handel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Verkäuferin / Verkäufer (m/w/d) in Teilzeit",
+  "company": "Modehaus Kesselberg GmbH",
+  "location": "Leipzig",
+  "posting": "Für unser Modehaus in der Leipziger Innenstadt suchen wir ab sofort Verstärkung im Verkauf in Teilzeit mit 20 Std./Woche.\n\nDeine Aufgaben\n- Beratung unserer Kundinnen und Kunden\n- Kassieren und Warenpräsentation\n- Annahme und Auszeichnung der Ware\n\nDein Profil\n- Erfahrung im Einzelhandel, gerne auch nach einer Familienpause\n- Freude an Mode und am Umgang mit Menschen\n\nWir bieten\n- Feste Arbeitszeiten von Montag bis Samstag, sonntags immer frei\n- 15,20 € pro Stunde und Mitarbeiterrabatt\n- Einen unbefristeten Arbeitsvertrag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 20,
+          "max": 20
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "sunday",
+        "negated": true
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e3"
+      ],
+      "excludes": []
+    }
+  }
+}

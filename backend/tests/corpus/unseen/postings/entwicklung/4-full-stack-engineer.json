@@ -1,0 +1,75 @@
+{
+  "id": "entwicklung-4",
+  "persona": "entwicklung",
+  "language": "en",
+  "source": {
+    "provider": "ashby",
+    "complete": true
+  },
+  "title": "Full Stack Engineer (m/f/d)",
+  "company": "Tauwetter Climate Data GmbH",
+  "location": "Stuttgart, Germany",
+  "posting": "Cities ask Tauwetter one question: where will the water go when it rains for three days? We answer it with maps, models and a web application that 140 municipalities open every week.\n\nYou will work across the stack. On Monday that may be a slow PostGIS query, on Tuesday an accessible date picker, and on Thursday a call with a fire department that found a bug before you did.\n\nWe use Django, Vue and PostgreSQL, and we deploy several times a day. You should feel at home in at least two of the three and be willing to learn the rest. We work in English and expect a C1 level. A few of our customers only speak German, so basic German is welcome.\n\nWe offer a permanent, full-time contract, EUR 72,000 to 84,000 per year and a budget for train travel. The team meets in the Stuttgart office on Tuesdays and Wednesdays and works from home on the other days.",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "seniority"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "stuttgart"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "basic"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 72000,
+          "max": 84000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

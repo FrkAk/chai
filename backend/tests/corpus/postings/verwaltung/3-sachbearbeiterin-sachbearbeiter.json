@@ -1,0 +1,38 @@
+{
+  "id": "verwaltung-3",
+  "persona": "verwaltung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Sachbearbeiterin / Sachbearbeiter (m/w/d) Elterngeld – Elternzeitvertretung",
+  "company": "Kreisverwaltung Ruhr-Lippe",
+  "location": "Hamm",
+  "posting": "Wir suchen zum 1. Februar 2027 befristet als Elternzeitvertretung bis zum 31. Januar 2029 eine Sachbearbeiterin / einen Sachbearbeiter (m/w/d) für die Elterngeldstelle in Hamm.\n\nIhre Aufgaben\n- Bearbeitung von Anträgen nach dem Bundeselterngeld- und Elternzeitgesetz\n- Berechnung des Elterngeldes und Erteilung von Bescheiden\n- Auskünfte an Bürgerinnen und Bürger\n\nIhr Profil\n- Ausbildung als Verwaltungsfachangestellte/r\n- Erfahrung in der Leistungssachbearbeitung ist wünschenswert\n\nWir bieten\n- Vollzeit im Beschäftigtenverhältnis mit Vergütung nach EG 9a TVöD\n- Mobiles Arbeiten an bis zu zwei Tagen pro Woche\n- Fortbildungen und ein kollegiales Team",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "contract"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "lines": ["Pine Works", "Engineer", "2017 – 2019", "Senior Engineer", "2020 – Current"],
+  "answer": {
+    "language": "en",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Engineer", "lines": [2]},
+        "organization": {"text": "Pine Works", "lines": [1]},
+        "location": null,
+        "dates": {"text": "2017 – 2019", "lines": [3], "start": "2017", "end": "2019", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "Senior Engineer", "lines": [4]},
+        "organization": {"text": "Pine Works", "lines": [1]},
+        "location": null,
+        "dates": {"text": "2020 – Current", "lines": [5], "start": "2020", "end": null, "current": true},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "Engineer",
+        "organization": "Pine Works",
+        "dates": {"kind": "period", "start": "2017", "end": "2019", "current": false},
+        "kind": "experience"
+      },
+      "marks": ["reused_evidence"],
+      "lines": [1, 2, 3]
+    },
+    {
+      "values": {
+        "title": "Senior Engineer",
+        "organization": "Pine Works",
+        "dates": {"kind": "period", "start": "2020", "end": null, "current": true},
+        "kind": "experience"
+      },
+      "marks": ["reused_evidence"],
+      "lines": [1, 4, 5]
+    }
+  ],
+  "unused": {}
+}

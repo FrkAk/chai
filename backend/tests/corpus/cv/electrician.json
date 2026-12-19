@@ -1,0 +1,57 @@
+{
+  "lines": [
+    "Oren Mire",
+    "14 Elm Lane",
+    "Electrician",
+    "https://example.org/Oren",
+    "Wire Tree Ltd",
+    "Electrician",
+    "Leeds"
+  ],
+  "answer": {
+    "language": "en",
+    "name": {"text": "Oren Mire", "lines": [1]},
+    "headline": {"text": "Electrician", "lines": [3]},
+    "email": null,
+    "phone": null,
+    "location": {"text": "14 Elm Lane", "lines": [2]},
+    "summary": [],
+    "links": [{"text": "https://example.org/Oren", "lines": [4]}],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Electrician", "lines": [6]},
+        "organization": {"text": "Wire Tree Ltd", "lines": [5]},
+        "location": {"text": "Leeds", "lines": [7]},
+        "dates": null,
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {
+    "values": {
+      "name": "Oren Mire",
+      "headline": "Electrician",
+      "location": "14 Elm Lane",
+      "links": [{"label": "https://example.org/Oren", "url": "https://example.org/Oren"}]
+    },
+    "marks": [],
+    "lines": [1, 2, 3, 4]
+  },
+  "entries": [
+    {
+      "values": {
+        "title": "Electrician",
+        "organization": "Wire Tree Ltd",
+        "location": "Leeds",
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [5, 6, 7]
+    }
+  ],
+  "unused": {}
+}

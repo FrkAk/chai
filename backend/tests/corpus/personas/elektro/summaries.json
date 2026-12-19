@@ -1,0 +1,29 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Elektroniker für Energie- und Gebäudetechnik mit bestandener Gesellenprüfung und Erfahrung in der Installation von Wallboxen und Photovoltaikanlagen bei Lutterkamp Elektrotechnik in Bielefeld. Sicher in Fehlersuche, Prüfung nach DGUV V3 und KNX."
+    },
+    {
+      "language": "de",
+      "text": "Elektroniker (Geselle) mit Erfahrung in der Elektroinstallation im Neubau von Mehrfamilienhäusern und im Umbau von Zählerschränken, geschult in Ladeinfrastruktur für Elektrofahrzeuge."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Elektroniker mit Meisterbrief und Erfahrung in der Errichtung von Mittelspannungsanlagen.",
+      "invented": [
+        "Meisterbrief",
+        "Mittelspannungsanlagen"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Elektroniker für Energie- und Gebäudetechnik mit Zusatzqualifikation als Fachkraft für Blitzschutz.",
+      "invented": [
+        "Blitzschutz"
+      ]
+    }
+  ]
+}

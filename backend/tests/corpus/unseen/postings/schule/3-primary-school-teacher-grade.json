@@ -1,0 +1,93 @@
+{
+  "id": "schule-3",
+  "persona": "schule",
+  "language": "en",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Primary School Teacher (Grade 3)",
+  "company": "Silberlinde International School",
+  "location": "Wiesbaden, Germany",
+  "posting": "Silberlinde International School is a private school in Wiesbaden with 540 pupils from 48 nations. We are seeking a Primary School Teacher for Grade 3, starting in August 2027.\n\nThe successful candidate will\n- teach all core subjects in English to a class of 20 children\n- plan units together with the Grade 3 team\n- take part in parent conferences and two school trips a year\n\nWe require\n- a university degree in education and a recognised teaching qualification\n- at least two years of classroom experience\n- English at native level; German is not necessary\n\nWe offer\n- a full-time contract, fixed-term for two years with the possibility of extension\n- a salary of EUR 52,000 to EUR 61,000 per year\n- help with relocation and free school lunches\n\nPlease be aware that teachers at our school are employees. Civil servant status (Verbeamtung) is not possible.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.status",
+    "criteria.qualifications",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "status"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "wiesbaden"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "years_min",
+        "value": 2
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "native"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        },
+        "negated": true
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 52000,
+          "max": 61000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "status",
+        "value": "employee"
+      },
+      {
+        "fact": "status",
+        "value": "civil_servant",
+        "negated": true
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "id": "elektro",
+  "language": "de",
+  "layout": "two-column",
+  "profile": {
+    "name": "Jonas Brettschneider",
+    "headline": "Elektroniker für Energie- und Gebäudetechnik",
+    "location": "Bielefeld",
+    "email": "j.brettschneider@example.org",
+    "phone": "+49 000 5521 9034"
+  },
+  "printed_only": {
+    "address": "Kleiner Feldweg 12, 33605 Bielefeld",
+    "birth_date": "18.11.1999",
+    "birth_place": "Gütersloh"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Elektroniker für Energie- und Gebäudetechnik (Geselle)",
+      "organization": "Lutterkamp Elektrotechnik GmbH",
+      "location": "Bielefeld",
+      "dates": {
+        "kind": "period",
+        "start": "2021-02",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Installation von Wallboxen und Photovoltaikanlagen bis 30 kWp bei Privat- und Gewerbekunden"
+        },
+        {
+          "key": "h2",
+          "text": "Wiederholungsprüfungen ortsveränderlicher Geräte nach DGUV Vorschrift 3"
+        },
+        {
+          "key": "h3",
+          "text": "Fehlersuche und Erweiterungen in KNX-Anlagen von Bürogebäuden"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Elektroniker (Geselle)",
+      "organization": "Schröer Haustechnik GmbH",
+      "location": "Gütersloh",
+      "dates": {
+        "kind": "period",
+        "start": "2019-08",
+        "end": "2021-01"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Elektroinstallation im Neubau von Mehrfamilienhäusern"
+        },
+        {
+          "key": "h5",
+          "text": "Umbau von Zählerschränken nach den Anschlussbedingungen des Netzbetreibers"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "Ausbildung zum Elektroniker für Energie- und Gebäudetechnik",
+      "organization": "Schröer Haustechnik GmbH",
+      "location": "Gütersloh",
+      "dates": {
+        "kind": "period",
+        "start": "2016-08",
+        "end": "2019-07"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Gesellenprüfung vor der Handwerkskammer mit der Note gut"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "Fachoberschulreife",
+      "organization": "Realschule am Ochsenberg",
+      "location": "Gütersloh",
+      "dates": {
+        "kind": "period",
+        "start": "2010-08",
+        "end": "2016-07"
+      }
+    },
+    {
+      "key": "e5",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Schulung Ladeinfrastruktur für Elektrofahrzeuge",
+      "organization": "Bildungswerk Elektrohandwerk Ostwestfalen",
+      "location": "Bielefeld",
+      "dates": {
+        "kind": "single",
+        "start": "2022-03"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "KNX-Grundkurs",
+      "organization": "Bildungswerk Elektrohandwerk Ostwestfalen",
+      "location": "Bielefeld",
+      "dates": {
+        "kind": "single",
+        "start": "2023-10"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "skill",
+      "section": "Kenntnisse",
+      "title": "Fachkenntnisse",
+      "skills": [
+        "KNX",
+        "Photovoltaik und Speicher",
+        "Wallboxen",
+        "Prüfung nach DGUV V3",
+        "SPS-Grundkenntnisse"
+      ]
+    },
+    {
+      "key": "e8",
+      "kind": "fact",
+      "section": "Mobilität",
+      "title": "Führerschein Klasse B und BE"
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Sprachen",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e10",
+      "kind": "language",
+      "section": "Sprachen",
+      "title": "Englisch (Grundkenntnisse)"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "elektro",
+        "label": "Elektroniker und Elektriker",
+        "terms": {
+          "de": [
+            "Elektroniker",
+            "Elektriker",
+            "Elektroinstallateur"
+          ],
+          "en": [
+            "electrician"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Bielefeld",
+        "radius_km": 40
+      }
+    ],
+    "employment": [
+      "full_time"
+    ],
+    "min_salary": {
+      "amount": 20,
+      "currency": "EUR",
+      "period": "hour"
+    },
+    "qualifications": [
+      "vocational"
+    ],
+    "exclusions": {
+      "title_terms": [
+        "Montage"
+      ]
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 10,
+      "undated": [
+        "e7",
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": [
+        "birth_date",
+        "birth_place"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Elektroniker"
+      ],
+      "role_terms_en": [
+        "electrician"
+      ],
+      "places": [
+        "Bielefeld"
+      ]
+    }
+  }
+}

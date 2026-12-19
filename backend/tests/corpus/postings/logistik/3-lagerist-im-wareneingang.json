@@ -1,0 +1,45 @@
+{
+  "id": "logistik-3",
+  "persona": "logistik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Lagerist (m/w/d) im Wareneingang",
+  "company": "Nordkai Fulfilment GmbH",
+  "location": "Hamburg",
+  "posting": "Wir sind ein Fulfilment-Dienstleister für Onlinehändler im Hamburger Hafen. Für unseren Wareneingang suchen wir einen Lageristen (m/w/d) in Vollzeit.\n\nIhre Aufgaben\n- Annahme und Kontrolle von Anlieferungen\n- Einlagerung mit dem Stapler und Inventuren\n- Abstimmung mit Speditionen und Lieferanten\n\nIhr Profil\n- Ausbildung als Fachlagerist oder Fachkraft für Lagerlogistik und Staplerschein\n- Verhandlungssicheres Deutsch (C1) für die Abstimmung mit unseren Kunden\n\nWir bieten\n- Arbeitszeiten im Tagdienst von 7 bis 16 Uhr, keine Nachtschicht\n- 3.000 € brutto im Monat\n- Einen unbefristeten Vertrag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [
+      "languages"
+    ],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "C1"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e2"
+      ],
+      "excludes": []
+    }
+  }
+}

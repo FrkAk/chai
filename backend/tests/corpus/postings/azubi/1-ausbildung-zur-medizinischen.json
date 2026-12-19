@@ -1,0 +1,41 @@
+{
+  "id": "azubi-1",
+  "persona": "azubi",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Ausbildung zur Medizinischen Fachangestellten (MFA) 2027 (m/w/d)",
+  "company": "Hausarztpraxis am Bergpark",
+  "location": "Kassel",
+  "posting": "Unsere hausärztliche Gemeinschaftspraxis im Kasseler Westen bildet zum 1. August 2027 eine Medizinische Fachangestellte oder einen Medizinischen Fachangestellten (m/w/d) aus.\n\nDas erwartet dich\n- Drei Jahre Ausbildung in einem freundlichen Team von acht Kolleginnen\n- Empfang und Terminvergabe, Blutabnahme, EKG und Assistenz bei Untersuchungen\n- Abrechnung und Dokumentation\n\nDas bringst du mit\n- Einen guten Realschulabschluss\n- Freundlichkeit im Umgang mit Patientinnen und Patienten und Interesse an Medizin\n\nDas bieten wir\n- Ausbildungsvergütung nach Tarif\n- Übernahme nach bestandener Prüfung\n- Einen Zuschuss zum Deutschlandticket",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "apprenticeship"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e3"
+      ],
+      "excludes": []
+    }
+  }
+}

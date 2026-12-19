@@ -1,0 +1,53 @@
+{
+  "id": "elektro-1",
+  "persona": "elektro",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Elektroniker für Energie- und Gebäudetechnik (m/w/d) – Geselle",
+  "company": "Hörster Elektrotechnik GmbH & Co. KG",
+  "location": "Gütersloh",
+  "posting": "Wir sind ein Elektrofachbetrieb mit 28 Mitarbeitern in Gütersloh und arbeiten für Privatkunden, Wohnungsbaugesellschaften und Gewerbe in Ostwestfalen.\n\nDeine Aufgaben\n- Elektroinstallation in Neubau und Sanierung\n- Montage und Inbetriebnahme von PV-Anlagen, Speichern und Wallboxen\n- Prüfung von Anlagen nach DIN VDE 0100-600\n- Kundendienst und Störungssuche\n\nDein Profil\n- Abgeschlossene Berufsausbildung als Elektroniker für Energie- und Gebäudetechnik oder Elektroinstallateur (Gesellenbrief)\n- Führerschein Klasse B\n\nWir bieten\n- Eine unbefristete Festanstellung in Vollzeit (39 Stunden, freitags ab 13 Uhr frei)\n- 21,50 € pro Stunde, Weihnachts- und Urlaubsgeld\n- Ein Firmenfahrzeug, moderne Werkzeuge und Messtechnik\n- Einsätze im Umkreis von 30 km, keine Montage auf Fernbaustellen",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "salary",
+        "value": {
+          "min": 21.5,
+          "max": 21.5,
+          "currency": "EUR",
+          "period": "hour"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

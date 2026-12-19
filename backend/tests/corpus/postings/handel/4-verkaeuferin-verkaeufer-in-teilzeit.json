@@ -1,0 +1,37 @@
+{
+  "id": "handel-4",
+  "persona": "handel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Verkäuferin / Verkäufer (m/w/d) in Teilzeit – Hauptbahnhof",
+  "company": "Reiseproviant Mitteldeutschland GmbH",
+  "location": "Leipzig",
+  "posting": "Für unseren Shop im Leipziger Hauptbahnhof suchen wir Verstärkung im Verkauf in Teilzeit mit 20 bis 25 Std./Woche.\n\nDeine Aufgaben\n- Verkauf von Zeitschriften, Snacks und Reisebedarf\n- Kasse und Warenannahme\n\nDein Profil\n- Freude am Verkauf und Zuverlässigkeit\n- Bereitschaft zur Arbeit im Schichtdienst, auch sonntags und an Feiertagen\n\nWir bieten\n- 14,80 € pro Stunde mit Sonn- und Feiertagszuschlägen\n- Einen unbefristeten Vertrag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "shifts"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "shift",
+        "value": "sunday"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

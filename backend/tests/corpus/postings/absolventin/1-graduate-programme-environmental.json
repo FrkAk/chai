@@ -1,0 +1,43 @@
+{
+  "id": "absolventin-1",
+  "persona": "absolventin",
+  "language": "en",
+  "source": {
+    "provider": "greenhouse",
+    "complete": true
+  },
+  "title": "Graduate Programme Environmental Engineering (m/f/d)",
+  "company": "Spreebogen Engineering GmbH",
+  "location": "Berlin",
+  "posting": "Spreebogen Engineering plans water, energy and transport infrastructure for cities across Europe. Our 24-month Graduate Programme starts in October 2027 and takes graduates through three rotations in our Berlin office.\n\nWhat you will do\n- Work on real projects in water management, environmental assessment and climate adaptation\n- Rotate through three teams and complete a project abroad\n- Learn from a personal mentor and a structured training curriculum\n\nWhat you bring\n- A master's degree in environmental, civil or water engineering, completed by autumn 2027\n- Up to one year of professional experience\n- Excellent English (C1); German is a plus but not required, as our working language is English\n\nWhat we offer\n- A full-time, permanent contract from day one\n- A starting salary of EUR 52,000 per year",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "en",
+      "includes": [
+        "e1",
+        "e3"
+      ],
+      "excludes": []
+    }
+  }
+}

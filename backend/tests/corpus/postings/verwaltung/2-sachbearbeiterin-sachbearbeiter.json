@@ -1,0 +1,41 @@
+{
+  "id": "verwaltung-2",
+  "persona": "verwaltung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Sachbearbeiterin / Sachbearbeiter (m/w/d) Registratur und Poststelle",
+  "company": "Landesamt für Vermessung und Archivwesen Westfalen",
+  "location": "Münster",
+  "posting": "Das Landesamt sucht für seine Zentralabteilung in Münster zum nächstmöglichen Zeitpunkt eine Sachbearbeiterin / einen Sachbearbeiter (m/w/d) für Registratur und Poststelle.\n\nIhre Aufgaben\n- Annahme, Erfassung und Verteilung der Ein- und Ausgangspost\n- Führung der Registratur und Aktenverwaltung\n- Unterstützung bei der Umstellung auf die E-Akte\n\nIhr Profil\n- Abgeschlossene Ausbildung als Verwaltungsfachangestellte/r oder Kauffrau/-mann für Büromanagement\n- Sorgfalt und Teamfähigkeit\n\nWir bieten\n- Eine unbefristete Stelle in Vollzeit im Beschäftigtenverhältnis\n- Bezahlung nach Entgeltgruppe E 6 TV-L\n- Mobiles Arbeiten an bis zu zwei Tagen pro Woche und Gleitzeit",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "min_salary"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tv-l",
+          "group": "E6"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

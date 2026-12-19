@@ -1,0 +1,31 @@
+{
+  "id": "logistik-5",
+  "persona": "logistik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Berufskraftfahrer C/CE (m/w/d) Nahverkehr",
+  "company": "Spedition Moorkamp GmbH",
+  "location": "Neustadt",
+  "posting": "Für unsere Niederlassung in Neustadt suchen wir Berufskraftfahrer (m/w/d) mit Führerschein C oder CE für den Nahverkehr.\n\nIhre Aufgaben\n- Auslieferung von Baustoffen an Baustellen und Händler in der Region\n- Bedienung des Ladekrans\n- Kontrolle und Pflege der Fahrzeuge\n\nIhr Profil\n- Führerschein C/CE und Schlüsselzahl 95\n- Deutschkenntnisse auf B1-Niveau\n\nWir bieten\n- Arbeitszeiten tagsüber von Montag bis Freitag, keine Nacht- und Wochenendarbeit\n- 3.000 € brutto im Monat\n- Eine unbefristete Anstellung",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "places"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

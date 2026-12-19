@@ -1,0 +1,36 @@
+{
+  "id": "elektro-2",
+  "persona": "elektro",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Elektroniker-Meister (m/w/d) als Projektleiter",
+  "company": "Brakelmann Gebäudetechnik GmbH",
+  "location": "Herford",
+  "posting": "Für unsere Projektabteilung in Herford suchen wir einen Elektroniker-Meister (m/w/d), der Bauvorhaben in Ostwestfalen eigenverantwortlich leitet.\n\nIhre Aufgaben\n- Planung, Kalkulation und Leitung von Elektroinstallationsprojekten in Gewerbe- und Wohnbau\n- Führung von zwei Installationsteams\n- Abnahmen mit Bauherren und Netzbetreibern\n\nIhr Profil\n- Meisterprüfung im Elektrotechniker-Handwerk oder staatlich geprüfter Techniker Elektrotechnik\n- Mehrjährige Berufserfahrung und sicherer Umgang mit Kalkulationssoftware\n\nWir bieten\n- Eine unbefristete Vollzeitstelle\n- 4.600 € bis 5.200 € brutto im Monat und einen Firmenwagen zur privaten Nutzung\n- 30 Tage Urlaub",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "qualifications"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "qualification",
+        "value": "master_craftsman"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

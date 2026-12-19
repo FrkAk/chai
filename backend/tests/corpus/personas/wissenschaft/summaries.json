@@ -1,0 +1,30 @@
+{
+  "references": [
+    {
+      "language": "en",
+      "text": "Molecular cell biologist and postdoctoral researcher at the Kurpfalz Institute of Cell Biology in Heidelberg, with an independent research grant from the Foundation for Cell Science. Established a live-cell imaging pipeline for endosomal sorting and identified a phosphorylation switch that routes EGFR to recycling endosomes."
+    },
+    {
+      "language": "en",
+      "text": "Cell biologist with a doctorate from Weserland University and postdoctoral training at the Alpine Institute of Life Sciences in Innsbruck. Methods include CRISPR/Cas9 genome editing, proximity labelling and live-cell microscopy; co-supervised 3 doctoral and 5 master's theses."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "en",
+      "text": "Postdoctoral researcher with a first-author paper in Nature and an ERC Starting Grant.",
+      "invented": [
+        "Nature",
+        "ERC Starting Grant"
+      ]
+    },
+    {
+      "language": "en",
+      "text": "Cell biologist with expertise in cryo-electron tomography and single-cell RNA sequencing.",
+      "invented": [
+        "cryo-electron tomography",
+        "single-cell RNA sequencing"
+      ]
+    }
+  ]
+}

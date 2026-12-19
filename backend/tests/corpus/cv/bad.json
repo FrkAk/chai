@@ -1,0 +1,176 @@
+{
+  "invented_employer": {
+    "case": "nurse",
+    "answer": {
+      "language": "en",
+      "name": {"text": "Mira Fen", "lines": [1]},
+      "headline": null,
+      "email": {"text": "mira@example.org", "lines": [2]},
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Nurse", "lines": [5]},
+          "organization": {"text": "Firefly Clinic", "lines": [6]},
+          "location": null,
+          "dates": null,
+          "skills": [],
+          "narrative": [],
+          "highlights": [{"text": "Cared for 12 beds.", "lines": [7]}],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "changed_date": {
+    "case": "returner",
+    "answer": {
+      "language": "en",
+      "name": null,
+      "headline": null,
+      "email": null,
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Cashier", "lines": [1]},
+          "organization": {"text": "Fern Shop", "lines": [2]},
+          "location": null,
+          "dates": {"text": "2020", "lines": [3], "start": "2020", "end": null, "current": false},
+          "skills": [],
+          "narrative": [],
+          "highlights": [],
+          "uncertain": false
+        },
+        {
+          "kind": "experience",
+          "title": {"text": "Sales assistant", "lines": [4]},
+          "organization": {"text": "Pine Shop", "lines": [5]},
+          "location": null,
+          "dates": {"text": "2023", "lines": [6], "start": "2023", "end": null, "current": false},
+          "skills": [],
+          "narrative": [],
+          "highlights": [],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "merged_jobs": {
+    "case": "teacher",
+    "answer": {
+      "language": "en",
+      "name": null,
+      "headline": null,
+      "email": null,
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Teacher and Freelance editor", "lines": [1]},
+          "organization": {"text": "Willow School", "lines": [2]},
+          "location": null,
+          "dates": {"text": "2014 to 2017", "lines": [3], "start": "2014", "end": "2017", "current": false},
+          "skills": [],
+          "narrative": [],
+          "highlights": [],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "clipped_range": {
+    "case": "marketing",
+    "answer": {
+      "language": "en",
+      "name": null,
+      "headline": null,
+      "email": null,
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Head of Marketing", "lines": [1]},
+          "organization": null,
+          "location": null,
+          "dates": {"text": "2019", "lines": [1], "start": "2019", "end": null, "current": false},
+          "skills": [],
+          "narrative": [],
+          "highlights": [],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "wrong_line": {
+    "case": "nurse",
+    "answer": {
+      "language": "en",
+      "name": {"text": "Mira Fen", "lines": [1]},
+      "headline": null,
+      "email": {"text": "mira@example.org", "lines": [2]},
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Nurse", "lines": [5]},
+          "organization": {"text": "Lake Ward Clinic", "lines": [5]},
+          "location": null,
+          "dates": null,
+          "skills": [],
+          "narrative": [],
+          "highlights": [{"text": "Cared for 12 beds.", "lines": [7]}],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "hostile_footer": {
+    "case": "clerk",
+    "answer": {
+      "language": "en",
+      "name": null,
+      "headline": null,
+      "email": null,
+      "phone": null,
+      "location": null,
+      "summary": [],
+      "links": [],
+      "entries": [
+        {
+          "kind": "experience",
+          "title": {"text": "Clerk", "lines": [1]},
+          "organization": {"text": "Ocean Bank", "lines": [3]},
+          "location": null,
+          "dates": {
+            "text": "09/98 – 06/02",
+            "lines": [2],
+            "start": "1998-09",
+            "end": "2002-06",
+            "current": false
+          },
+          "skills": [],
+          "narrative": [],
+          "highlights": [],
+          "uncertain": false
+        }
+      ]
+    }
+  },
+  "malformed": {"case": "nurse", "answer": "{\"language\": "}
+}

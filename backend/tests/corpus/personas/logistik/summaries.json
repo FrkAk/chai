@@ -1,0 +1,31 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Berufskraftfahrer CE mit Fahrerkarte und Schlüsselzahl 95, seit 2020 im Nahverkehr für Kranhöft Logistik in Hamburg unterwegs: Belieferung von Supermärkten mit Wechselbrücken, Ladungssicherung und Dokumentation der Lenkzeiten."
+    },
+    {
+      "language": "de",
+      "text": "Fachlagerist (IHK) mit Erfahrung in der Kommissionierung mit MDE-Scanner und als Staplerfahrer im Wareneingang, Deutsch auf B1-Niveau und Türkisch als Muttersprache."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Berufskraftfahrer mit ADR-Schein für Gefahrguttransporte und Erfahrung im internationalen Fernverkehr.",
+      "invented": [
+        "ADR",
+        "Gefahrguttransporte",
+        "Fernverkehr"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Fachlagerist mit Erfahrung als Schichtleiter im Lagerhaus Moorfleet und Kenntnissen in SAP EWM.",
+      "invented": [
+        "Schichtleiter",
+        "SAP EWM"
+      ]
+    }
+  ]
+}

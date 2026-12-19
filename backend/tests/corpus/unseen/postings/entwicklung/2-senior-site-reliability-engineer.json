@@ -1,0 +1,82 @@
+{
+  "id": "entwicklung-2",
+  "persona": "entwicklung",
+  "language": "en",
+  "source": {
+    "provider": "greenhouse",
+    "complete": true
+  },
+  "title": "Senior Site Reliability Engineer (all genders)",
+  "company": "Basaltkeller Hosting GmbH",
+  "location": "Germany - Remote",
+  "posting": "Basaltkeller runs managed Kubernetes for 1,900 customers, from two-person shops to a federal archive. Twelve engineers keep it running and we would like to be thirteen.\n\n## The job\n\n- You own the reliability of our control plane and the automation around it\n- You turn incidents into code, runbooks and calmer nights\n- You join the on-call rotation, one week in eight, with compensation for every shift\n- You talk directly to customers during larger incidents\n\n## You\n\n- Deep Linux and networking knowledge, Go or Rust in your toolbox\n- Experience with Terraform and at least one large outage you can tell us about\n- Fluent English. German is nice to have, since some customers prefer it\n\n## Us\n\n- Fully remote since 2015. You need to live in Germany, we cannot hire in other countries\n- Permanent and full-time\n- €85,000 – €105,000 per year. We publish the formula\n- Two voluntary meetups a year, travel and hotel paid",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "seniority",
+        "value": "senior"
+      },
+      {
+        "fact": "work_mode",
+        "value": "remote"
+      },
+      {
+        "fact": "remote_countries",
+        "value": [
+          "DE"
+        ]
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "shift",
+        "value": "on_call"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 85000,
+          "max": 105000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

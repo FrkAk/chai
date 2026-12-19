@@ -1,0 +1,64 @@
+{
+  "id": "kundennah-8",
+  "persona": "kundennah",
+  "language": "en",
+  "source": {
+    "provider": "indeed",
+    "complete": false
+  },
+  "title": "Technical Consultant (m/f/d) Data Integration",
+  "company": "Mooswald Analytics GmbH",
+  "location": "Köln, Germany",
+  "posting": "Mooswald Analytics helps retailers bring sales, stock and supplier data together. As a Technical Consultant in Cologne you configure connectors, map customer data and support go-lives. Full-time, hybrid with two days per week in the office. You speak English at C1 level and German at B1 level or higher. You enjoy working with customers and ...",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "exclude_agencies",
+      "min_salary"
+    ],
+    "review_reason": "exclusion_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "koln"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

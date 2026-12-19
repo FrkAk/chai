@@ -1,0 +1,10 @@
+{
+  "id": "ledger-1",
+  "kind": "normal",
+  "title": "Warehouse Operative",
+  "company": "Moorgate Parcel Store",
+  "location": "Leeds",
+  "posting": "You unload vans, check deliveries against the list, pick and pack orders and keep the aisles tidy. You will use a hand scanner and a pallet truck, and we train you for both. Early and late shifts, paid weekly.",
+  "expected": "blocked",
+  "why": "no_fit. Picking and packing has nothing in common with accounting."
+}

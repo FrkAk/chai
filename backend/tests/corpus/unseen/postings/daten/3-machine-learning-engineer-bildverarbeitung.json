@@ -1,0 +1,79 @@
+{
+  "id": "daten-3",
+  "persona": "daten",
+  "language": "de",
+  "source": {
+    "provider": "recruitee",
+    "complete": true
+  },
+  "title": "Machine Learning Engineer (m/w/d) Bildverarbeitung",
+  "company": "Kraichgau Sortiertechnik GmbH",
+  "location": "Bruchsal",
+  "posting": "Unsere Maschinen sortieren Glas, Obst und Altpapier. Bis vor Kurzem mit festen Regeln, inzwischen mit gelernten Modellen. Genau dafür brauchen wir Verstärkung in Bruchsal.\n\nDeine Rolle\nDu trainierst Modelle zur Objekterkennung, bringst sie auf unsere Steuerungsrechner und misst an der laufenden Anlage, ob sie wirklich besser sind. Du bist oft in der Werkhalle und gelegentlich bei Kunden in Europa, zusammen etwa fünf Reisen im Jahr.\n\nDein Hintergrund\nDu hast Informatik, Mathematik oder ein ingenieurwissenschaftliches Fach studiert und das Studium abgeschlossen. Python und C++ sind dir vertraut. Mit deinem Team sprichst du Deutsch oder Englisch, ganz wie du magst.\n\nWas du von uns hast\nEinen unbefristeten Vertrag, wahlweise 32 bis 40 Stunden in der Woche, eine gute Bezahlung mit Gewinnbeteiligung und 30 Tage Urlaub. Homeoffice geht an einem Tag in der Woche.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.qualifications",
+    "criteria.pay_grades",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [
+      "min_salary"
+    ],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "bruchsal"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": null
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 32,
+          "max": 40
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

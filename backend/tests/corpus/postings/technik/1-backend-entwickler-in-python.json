@@ -1,0 +1,50 @@
+{
+  "id": "technik-1",
+  "persona": "technik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Backend-Entwickler:in Python (m/w/d)",
+  "company": "Domhafen Logistik IT GmbH",
+  "location": "Köln",
+  "posting": "Wir entwickeln die Software, mit der unsere Gruppe täglich 40.000 Sendungen durch Europa steuert. Für unser Plattform-Team in Köln suchen wir eine Backend-Entwicklerin oder einen Backend-Entwickler (m/w/d) in Vollzeit.\n\nDeine Aufgaben\n- Du entwickelst Dienste in Python und Go für Sendungsverfolgung und Abrechnung\n- Du betreibst PostgreSQL und Kafka gemeinsam mit unserem Plattform-Team\n- Du begleitest Werkstudierende im Team\n\nDein Profil\n- Mehrjährige Erfahrung in der Backend-Entwicklung mit Python\n- Erfahrung mit Datenbanken und ereignisgesteuerten Systemen\n- Sehr gute Deutsch- und gute Englischkenntnisse\n\nWir bieten\n- Hybrides Arbeiten mit zwei Tagen pro Woche im Büro\n- 72.000 bis 82.000 € Jahresgehalt\n- 30 Urlaubstage und ein jährliches Weiterbildungsbudget",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 72000,
+          "max": 82000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e3",
+        "e7"
+      ]
+    }
+  }
+}

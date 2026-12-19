@@ -1,0 +1,248 @@
+{
+  "id": "logistik",
+  "language": "de",
+  "layout": "plain",
+  "profile": {
+    "name": "Emre Aydoğan",
+    "headline": "Berufskraftfahrer CE / Fachlagerist",
+    "location": "Hamburg",
+    "email": "emre.aydogan@example.org",
+    "phone": "+49 000 6403 7781"
+  },
+  "printed_only": {
+    "address": "Krähenwinkel 9, 22117 Hamburg",
+    "birth_date": "12.02.1993",
+    "birth_place": "İzmir"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "",
+      "title": "Berufskraftfahrer CE im Nahverkehr",
+      "organization": "Kranhöft Logistik GmbH",
+      "location": "Hamburg-Billbrook",
+      "dates": {
+        "kind": "period",
+        "start": "2020-03",
+        "current": true
+      },
+      "printed_dates": "seit 03/2020",
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Belieferung von Supermärkten im Raum Hamburg mit Wechselbrücken"
+        },
+        {
+          "key": "h2",
+          "text": "Ladungssicherung, Abfahrtskontrolle und Dokumentation der Lenkzeiten"
+        },
+        {
+          "key": "h3",
+          "text": "Tourenabwicklung mit Telematik und Scanner"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "",
+      "title": "Fachlagerist",
+      "organization": "Lagerhaus Moorfleet GmbH",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2015-08",
+        "end": "2020-02"
+      },
+      "printed_dates": "08.2015 - 02.2020",
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Kommissionierung mit MDE-Scanner"
+        },
+        {
+          "key": "h5",
+          "text": "Staplerfahrer im Wareneingang und bei der Verladung"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "course",
+      "section": "",
+      "title": "Führerschein Klasse CE mit beschleunigter Grundqualifikation",
+      "organization": "Fahrschule Elbbrücken",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "single",
+        "start": "2019-10"
+      },
+      "printed_dates": "Okt. 2019"
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "",
+      "title": "Ausbildung zum Fachlageristen (IHK)",
+      "organization": "Lagerhaus Moorfleet GmbH",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2013-08",
+        "end": "2015-07"
+      },
+      "printed_dates": "2013 bis 2015"
+    },
+    {
+      "key": "e5",
+      "kind": "course",
+      "section": "",
+      "title": "Integrationskurs Deutsch, Zertifikat B1",
+      "organization": "Sprachschule am Hauptbahnhof",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "single",
+        "start": "2013-06"
+      },
+      "printed_dates": "6/2013"
+    },
+    {
+      "key": "e6",
+      "kind": "education",
+      "section": "",
+      "title": "Schulabschluss Lise (Abitur)",
+      "location": "İzmir, Türkei",
+      "dates": {
+        "kind": "single",
+        "start": "2011"
+      },
+      "printed_dates": "2011"
+    },
+    {
+      "key": "e7",
+      "kind": "fact",
+      "section": "",
+      "title": "Führerschein B, C1, C, CE"
+    },
+    {
+      "key": "e8",
+      "kind": "fact",
+      "section": "",
+      "title": "Fahrerkarte und Schlüsselzahl 95"
+    },
+    {
+      "key": "e9",
+      "kind": "fact",
+      "section": "",
+      "title": "Staplerschein"
+    },
+    {
+      "key": "e10",
+      "kind": "language",
+      "section": "",
+      "title": "Türkisch Muttersprache"
+    },
+    {
+      "key": "e11",
+      "kind": "language",
+      "section": "",
+      "title": "Deutsch B1"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "fahrer",
+        "label": "Berufskraftfahrer",
+        "terms": {
+          "de": [
+            "Berufskraftfahrer",
+            "Kraftfahrer",
+            "LKW-Fahrer"
+          ],
+          "en": [
+            "truck driver"
+          ]
+        }
+      },
+      {
+        "id": "lager",
+        "label": "Lager",
+        "terms": {
+          "de": [
+            "Lagerist",
+            "Fachlagerist",
+            "Lagermitarbeiter",
+            "Fachkraft für Lagerlogistik"
+          ],
+          "en": [
+            "warehouse operative"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Hamburg",
+        "radius_km": 30
+      }
+    ],
+    "min_salary": {
+      "amount": 2900,
+      "currency": "EUR",
+      "period": "month"
+    },
+    "shifts": {
+      "ruled_out": [
+        "night"
+      ]
+    },
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "B1"
+      },
+      {
+        "code": "tr",
+        "min_level": "native"
+      }
+    ],
+    "weights": {
+      "shifts": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 11,
+      "undated": [
+        "e7",
+        "e8",
+        "e9",
+        "e10",
+        "e11"
+      ],
+      "max_unread_lines": 6,
+      "never_imported": [
+        "birth_date",
+        "birth_place"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Berufskraftfahrer",
+        "Fachlagerist"
+      ],
+      "role_terms_en": [
+        "truck driver"
+      ],
+      "places": [
+        "Hamburg"
+      ]
+    }
+  }
+}

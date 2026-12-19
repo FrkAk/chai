@@ -1,0 +1,100 @@
+{
+  "files": {
+    "negatives/scan.pdf": {
+      "sha256": "905460bb41579934a4531b09e0dddd4ae8dffae175712dd5bab32d98ed084b57",
+      "inputs": "50a177b378e0810e95807974e8b51a77b55b73ce1e3f340b3865fca1d66d0c63",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/absolventin/cv.pdf": {
+      "sha256": "31a23a6f879f145f54d05c096735641d8c0891ca9c9ded26c74a876f13a21ddc",
+      "inputs": "9d4b125350dca4d34cea3c5c8834f292ac815a27031257ee262851dd8e5d17ce",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/azubi/cv.pdf": {
+      "sha256": "f3bb38e94813e2615e80f3c9c11c4b793545d23bb68129225f2c5ee04ae393bf",
+      "inputs": "48dfb7111b0b0c8918fa4743032e7de4365e7d8ad959c24255568fb1ffa708cd",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/elektro/cv.pdf": {
+      "sha256": "342934792a7515d7ed5657fe9d26261529d2382251816b480d8f0265a604399b",
+      "inputs": "388fa07a708779b6fa085dea36d7f9e8483f441bd7055e7bf914dd70ecf4f3ba",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/fuehrung/cv.pdf": {
+      "sha256": "5f679e7534726e28a6a748b7c7900ddba7999d296fe3cbe3472b3ce43214aefa",
+      "inputs": "dc31d2c3860582c87ecbc475af9a66169e71f379ee596b35a9827d5e679979a0",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/handel/cv.pdf": {
+      "sha256": "a3e625d9ef0a19258b1509d5059d625feb92860aee0dd4a7b2b8344b619f9c2e",
+      "inputs": "26a9ccc8bf3587c3c18c2ddbb6b7984b57b323ff656dfb42a84eec9db0c43919",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/logistik/cv.pdf": {
+      "sha256": "05d4754efd6fbc8b60344aaa06d30720fd1a41f48b5184dee3937e83db639cf5",
+      "inputs": "e9654579b1a3e2018dc6b3641a526f0fea7cb2f149d9f2fd07ba6f31ede3a895",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/pflege/cv.pdf": {
+      "sha256": "26988ee218b70c7148b9a1c613dbda57486f8536212ae9546771410efe884773",
+      "inputs": "bd1e70ed5594c3f616d1b1b3fafbb944a54c982f729687abd79213154790e1a8",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/technik/cv.pdf": {
+      "sha256": "ba3c6be6c84b54a8980209585d42af9f867cc5a098723a1a1468749c13738d38",
+      "inputs": "872816c04eb5095a5d2ac0889bed904bb38b36888da41d4198350d4f697692d1",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.112"
+      }
+    },
+    "personas/verwaltung/cv.pdf": {
+      "sha256": "7e241438e7b985e4b1bb86b7dc7b526b4b32d7b2a58ec9277f9992f04022ea97",
+      "inputs": "d5fc18ef1412eb0248685b12cd263ad8f41dddc5e4a08a2a2de63fe995da45f5",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/wechsel/cv.pdf": {
+      "sha256": "adf48f27ac2796a18e8c1253e5645268e2456c64e0655228c798d2d6ff87cc99",
+      "inputs": "9752cab90d68979f4a35e8115725b341855ce8fc5e739d53ac6c327c165933ed",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    },
+    "personas/wissenschaft/cv.pdf": {
+      "sha256": "70c43f47905cf976a880cba5f1189988d1315d4e98492405107886cb68fee12f",
+      "inputs": "679145d5a5f131efc1e05c5ba59d4b7846ddf1bac97dd996a24581ed403a8a50",
+      "generator": {
+        "playwright": "1.65.2",
+        "browser": "159.0.8154.107"
+      }
+    }
+  }
+}

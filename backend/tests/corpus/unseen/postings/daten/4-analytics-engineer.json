@@ -1,0 +1,76 @@
+{
+  "id": "daten-4",
+  "persona": "daten",
+  "language": "en",
+  "source": {
+    "provider": "arbeitnow",
+    "complete": true
+  },
+  "title": "Analytics Engineer",
+  "company": "Badenia Outdoor GmbH",
+  "location": "Baden-Baden, Germany",
+  "posting": "Badenia sells tents, boots and rucksacks in 22 countries. Our data team of five supports buying, logistics and the online shop, and we are hiring an Analytics Engineer to look after the models everybody depends on.\n\nWhat the job involves\n- Building and testing dbt models on Snowflake\n- Agreeing on definitions with finance and purchasing, and writing them down\n- Replacing a large number of spreadsheets with a small number of dashboards\n\nWhat helps you succeed\n- Strong SQL and a feeling for clean naming\n- Patience with people who love their spreadsheets\n- Good English\n\nWhat we promise\n- A permanent contract and a salary of €68,000 to €76,000 per year\n- Working hours of 35 to 40 per week, as you prefer\n- Two days a week from home, three in our office next to the warehouse\n- Staff discount on everything you can carry",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.qualifications",
+    "criteria.pay_grades",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "qualifications"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "baden baden"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "good"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 68000,
+          "max": 76000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 35,
+          "max": 40
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

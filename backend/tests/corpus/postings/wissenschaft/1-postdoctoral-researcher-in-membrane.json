@@ -1,0 +1,55 @@
+{
+  "id": "wissenschaft-1",
+  "persona": "wissenschaft",
+  "language": "en",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Postdoctoral Researcher (m/f/d) in Membrane Trafficking",
+  "company": "Rhein-Neckar Institute of Cell Biology",
+  "location": "Heidelberg, Germany",
+  "posting": "The Rhein-Neckar Institute of Cell Biology studies how cells sort and deliver membrane proteins. The group of Prof. Annika Strohmeier invites applications for a Postdoctoral Researcher (m/f/d) to study receptor recycling with live-cell imaging and proteomics.\n\nYour tasks\n- Design and run a research project on endosomal sorting of signalling receptors\n- Build quantitative imaging assays and analyse them computationally\n- Co-supervise doctoral researchers and publish in international journals\n\nYour profile\n- PhD in cell biology, biochemistry or a related field\n- Experience with live-cell microscopy; proteomics is a plus\n- Excellent command of English is required; German is not required\n\nWe offer\n- A full-time position (100 %), fixed-term for three years\n- Salary according to E 13 TV-L\n- A collaborative institute with core facilities for imaging and mass spectrometry",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tv-l",
+          "group": "E13"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "en",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "id": "technik",
+  "language": "de",
+  "layout": "plain",
+  "profile": {
+    "name": "Mara Grünwald",
+    "headline": "Senior Backend-Entwicklerin",
+    "location": "Köln",
+    "email": "mara.gruenwald@example.org",
+    "phone": "+49 000 2214 6608"
+  },
+  "printed_only": {},
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Senior Backend-Entwicklerin",
+      "organization": "Rheinfracht Logistik GmbH",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2021-03",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Entwicklung einer Sendungsverfolgungs-API in Go für 12 Partnerunternehmen"
+        },
+        {
+          "key": "h2",
+          "text": "Migration von 3 Altsystemen auf PostgreSQL mit Kafka als Ereignisbus"
+        },
+        {
+          "key": "h3",
+          "text": "Betreuung von 2 Werkstudierenden im Plattform-Team"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Backend-Entwicklerin",
+      "organization": "Zahlwerk Süd AG",
+      "location": "München",
+      "dates": {
+        "kind": "period",
+        "start": "2019-01",
+        "end": "2021-02"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Umsetzung von SEPA-Lastschrift-Workflows in Python mit FastAPI"
+        },
+        {
+          "key": "h5",
+          "text": "Verkürzung der Abrechnungslaufzeit von 6 Stunden auf 45 Minuten"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "project",
+      "section": "Projekte",
+      "title": "Fahrplan-Prüfer",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Offenes Werkzeug zur Prüfung von GTFS-Fahrplandaten, geschrieben in Go"
+        }
+      ]
+    },
+    {
+      "key": "e7",
+      "kind": "project",
+      "section": "Projekte",
+      "title": "Vereinskasse Kanuclub Weidenpesch",
+      "dates": {
+        "kind": "single",
+        "start": "2020"
+      },
+      "highlights": [
+        {
+          "key": "h8",
+          "text": "Ehrenamtliche Kassenprüfung für 140 Mitglieder"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "M.Sc. Informatik",
+      "organization": "Hochschule Rheinaue",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2017-10",
+        "end": "2019-09"
+      },
+      "highlights": [
+        {
+          "key": "h7",
+          "text": "Abschlussarbeit über Ereignisströme in verteilten Systemen"
+        }
+      ]
+    },
+    {
+      "key": "e5",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "B.Sc. Wirtschaftsinformatik",
+      "organization": "Hochschule Düsselaue",
+      "location": "Düsseldorf",
+      "dates": {
+        "kind": "period",
+        "start": "2013",
+        "end": "2016"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "course",
+      "section": "Zertifikate",
+      "title": "Certified Kubernetes Administrator",
+      "organization": "Wolkenhain Computing Foundation",
+      "dates": {
+        "kind": "single",
+        "start": "2022-05"
+      }
+    },
+    {
+      "key": "e8",
+      "kind": "skill",
+      "section": "Kenntnisse",
+      "title": "Technologien",
+      "skills": [
+        "Python",
+        "Go",
+        "SQL",
+        "PostgreSQL",
+        "Kafka",
+        "Kubernetes"
+      ]
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e10",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Englisch (fließend, C1)"
+    }
+  ],
+  "wording": {
+    "en": {
+      "e1": "Senior Backend Engineer",
+      "e2": "Backend Engineer",
+      "e3": "Timetable Checker",
+      "e4": "M.Sc. Computer Science",
+      "e5": "B.Sc. Business Informatics",
+      "e6": "Certified Kubernetes Administrator",
+      "e7": "Kanuclub Weidenpesch club treasury",
+      "e8": "Technologies",
+      "e9": "German (native)",
+      "e10": "English (fluent, C1)",
+      "h1": "Built a shipment tracking API in Go used by 12 partner companies",
+      "h2": "Migrated 3 legacy systems to PostgreSQL with Kafka as the event bus",
+      "h3": "Mentored 2 working students on the platform team",
+      "h4": "Implemented SEPA direct debit workflows in Python with FastAPI",
+      "h5": "Cut the billing run from 6 hours to 45 minutes",
+      "h6": "Open tool that checks GTFS timetable data, written in Go",
+      "h7": "Thesis on event streams in distributed systems",
+      "h8": "Volunteer audit of the accounts for 140 members"
+    }
+  },
+  "visibility": {
+    "e7": "hidden",
+    "e3": "ask"
+  },
+  "criteria": {
+    "role_families": [
+      {
+        "id": "backend",
+        "label": "Backend-Entwicklung",
+        "terms": {
+          "de": [
+            "Backend-Entwickler",
+            "Softwareentwickler"
+          ],
+          "en": [
+            "Backend Engineer",
+            "Backend Developer",
+            "Platform Engineer"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Köln"
+      }
+    ],
+    "work_modes": [
+      "hybrid",
+      "remote"
+    ],
+    "max_office_days": 2,
+    "min_salary": {
+      "amount": 70000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "employment": [
+      "full_time"
+    ],
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "native"
+      },
+      {
+        "code": "en",
+        "min_level": "C1"
+      }
+    ]
+  },
+  "expect": {
+    "import": {
+      "entries": 10,
+      "undated": [
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "max_unread_lines": 2,
+      "never_imported": []
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Backend-Entwicklerin"
+      ],
+      "role_terms_en": [
+        "Backend Engineer"
+      ],
+      "places": [
+        "Köln"
+      ]
+    }
+  }
+}

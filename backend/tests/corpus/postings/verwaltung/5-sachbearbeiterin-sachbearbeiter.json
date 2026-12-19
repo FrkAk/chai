@@ -1,0 +1,38 @@
+{
+  "id": "verwaltung-5",
+  "persona": "verwaltung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Sachbearbeiterin / Sachbearbeiter (m/w/d) Gewerbeangelegenheiten",
+  "company": "Zweckverband Wirtschaftsförderung Emscher",
+  "location": "Bochum",
+  "posting": "Für unser Team Gewerbe- und Gaststättenangelegenheiten in Bochum suchen wir eine Sachbearbeiterin / einen Sachbearbeiter (m/w/d) in Vollzeit.\n\nIhre Aufgaben\n- Bearbeitung von Gewerbeanzeigen und Gaststättenerlaubnissen\n- Erteilung von Auskünften an Gewerbetreibende\n- Zusammenarbeit mit Ordnungsamt und Polizei\n\nIhr Profil\n- Abgeschlossene Ausbildung zur/zum Verwaltungsfachangestellten\n- Kenntnisse im Gewerberecht\n\nWir bieten\n- Eine unbefristete Stelle im Beschäftigtenverhältnis mit einer Vergütung nach TVöD\n- Mobiles Arbeiten an bis zu zwei Tagen pro Woche\n- Gleitzeit und Fortbildungsangebote",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "min_salary"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "status",
+        "value": "employee"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

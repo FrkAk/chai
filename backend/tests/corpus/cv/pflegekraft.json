@@ -1,0 +1,40 @@
+{
+  "lines": ["Pflegekraft", "Klinik am Mond", "März 2021 bis heute"],
+  "answer": {
+    "language": "de",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Pflegekraft", "lines": [1]},
+        "organization": {"text": "Klinik am Mond", "lines": [2]},
+        "location": null,
+        "dates": {"text": "März 2021 bis heute", "lines": [3], "start": "2021-03", "end": null, "current": true},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "Pflegekraft",
+        "organization": "Klinik am Mond",
+        "dates": {"kind": "period", "start": "2021-03", "end": null, "current": true},
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [1, 2, 3]
+    }
+  ],
+  "unused": {}
+}

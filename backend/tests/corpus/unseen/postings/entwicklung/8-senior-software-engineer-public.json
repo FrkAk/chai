@@ -1,0 +1,78 @@
+{
+  "id": "entwicklung-8",
+  "persona": "entwicklung",
+  "language": "en",
+  "source": {
+    "provider": "linkedin",
+    "complete": true
+  },
+  "title": "Senior Software Engineer, Public Sector",
+  "company": "Polarkiefer Consulting Group",
+  "location": "Germany",
+  "posting": "Polarkiefer advises ministries, cities and public agencies on their digital services and builds many of them too. We have six offices in Germany; which of them becomes yours is something we agree on during the interviews.\n\nIn this role you will\n- design and build citizen-facing services with Java and React\n- take technical responsibility for a delivery team of four to seven people\n- work at the client's site for two days a week on average, depending on the project\n\nYou bring\n- a degree in computer science or a completed apprenticeship as an IT specialist\n- several years of professional software development\n- fluent German, because our clients work in German, and good English\n\nWe offer\n- a permanent contract in full-time\n- EUR 78,000 to EUR 92,000 a year plus a project bonus\n- a training week every year and a clear path to principal engineer",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "places"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "seniority",
+        "value": "senior"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "good"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 78000,
+          "max": 92000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

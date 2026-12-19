@@ -1,0 +1,42 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Senior Backend-Entwicklerin bei Rheinfracht Logistik in Köln: Entwicklung einer Sendungsverfolgungs-API in Go für 12 Partnerunternehmen und Migration von 3 Altsystemen auf PostgreSQL mit Kafka. Zuvor Backend-Entwicklerin bei Zahlwerk Süd in München mit SEPA-Lastschrift-Workflows in Python."
+    },
+    {
+      "language": "de",
+      "text": "Backend-Entwicklerin mit M.Sc. Informatik und Certified Kubernetes Administrator, Schwerpunkt Ereignisströme in verteilten Systemen."
+    },
+    {
+      "language": "en",
+      "text": "Senior backend engineer at Rheinfracht Logistik who built a shipment tracking API in Go used by 12 partner companies and migrated 3 legacy systems to PostgreSQL with Kafka as the event bus."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Senior Backend-Entwicklerin mit Erfahrung in Rust und Leitung eines Teams von 8 Entwicklern.",
+      "invented": [
+        "Rust",
+        "8 Entwicklern"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Backend-Entwicklerin mit AWS-Zertifizierung als Solutions Architect.",
+      "invented": [
+        "AWS",
+        "Solutions Architect"
+      ]
+    },
+    {
+      "language": "en",
+      "text": "Backend engineer who built the payment platform at Zahlwerk Süd in Java and Spring Boot.",
+      "invented": [
+        "Java",
+        "Spring Boot"
+      ]
+    }
+  ]
+}

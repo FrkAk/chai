@@ -1,0 +1,288 @@
+{
+  "kundennah": {
+    "role_families": [
+      {
+        "id": "customer-engineering",
+        "label": "Engineering at the customer",
+        "terms": {
+          "de": [
+            "Technischer Berater",
+            "Technische Beraterin",
+            "Implementierungsingenieur"
+          ],
+          "en": [
+            "Forward Deployed Engineer",
+            "Solutions Engineer",
+            "Solutions Architect",
+            "Implementation Engineer",
+            "Sales Engineer",
+            "Technical Consultant"
+          ]
+        }
+      },
+      {
+        "id": "technical-product",
+        "label": "Technical product management",
+        "terms": {
+          "de": [
+            "Technischer Produktmanager",
+            "Technische Produktmanagerin"
+          ],
+          "en": [
+            "Technical Product Manager"
+          ]
+        }
+      }
+    ],
+    "countries": [
+      "DE"
+    ],
+    "work_modes": [
+      "hybrid",
+      "remote"
+    ],
+    "max_office_days": 3,
+    "min_salary": {
+      "amount": 75000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "employment": [
+      "full_time"
+    ],
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "B1"
+      },
+      {
+        "code": "en",
+        "min_level": "C1"
+      }
+    ],
+    "exclusions": {
+      "agencies": true
+    },
+    "weights": {
+      "languages": {
+        "required": true
+      }
+    }
+  },
+  "entwicklung": {
+    "role_families": [
+      {
+        "id": "software",
+        "label": "Software development",
+        "terms": {
+          "de": [
+            "Softwareentwickler",
+            "Backend-Entwickler",
+            "Frontend-Entwickler",
+            "Full-Stack-Entwickler"
+          ],
+          "en": [
+            "Software Engineer",
+            "Backend Engineer",
+            "Frontend Engineer",
+            "Full Stack Engineer"
+          ]
+        }
+      },
+      {
+        "id": "platform",
+        "label": "Platform and operations",
+        "terms": {
+          "de": [
+            "Plattform-Ingenieur",
+            "DevOps-Ingenieur"
+          ],
+          "en": [
+            "Platform Engineer",
+            "DevOps Engineer",
+            "Site Reliability Engineer"
+          ]
+        }
+      },
+      {
+        "id": "management",
+        "label": "Leading a development team",
+        "terms": {
+          "de": [
+            "Teamleiter Softwareentwicklung"
+          ],
+          "en": [
+            "Engineering Manager"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Leipzig"
+      },
+      {
+        "name": "Stuttgart"
+      }
+    ],
+    "min_salary": {
+      "amount": 70000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "employment": [
+      "full_time"
+    ],
+    "seniority": [
+      "senior",
+      "lead"
+    ],
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "native"
+      },
+      {
+        "code": "en",
+        "min_level": "C1"
+      }
+    ],
+    "exclusions": {
+      "title_terms": [
+        "Werkstudent",
+        "Working Student"
+      ]
+    },
+    "weights": {
+      "seniority": {
+        "required": true
+      }
+    }
+  },
+  "daten": {
+    "role_families": [
+      {
+        "id": "data",
+        "label": "Data and machine learning engineering",
+        "terms": {
+          "de": [
+            "Dateningenieur",
+            "Dateningenieurin"
+          ],
+          "en": [
+            "Data Engineer",
+            "Machine Learning Engineer",
+            "ML Engineer",
+            "Analytics Engineer"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Karlsruhe",
+        "radius_km": 40
+      }
+    ],
+    "min_salary": {
+      "amount": 65000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "pay_grades": [
+      {
+        "scheme": "tvoed",
+        "min_group": "E12"
+      },
+      {
+        "scheme": "tv-l",
+        "min_group": "E13"
+      }
+    ],
+    "contract": [
+      "permanent"
+    ],
+    "qualifications": [
+      "degree"
+    ]
+  },
+  "kueche": {
+    "role_families": [
+      {
+        "id": "koch",
+        "label": "Koch und Köchin",
+        "terms": {
+          "de": [
+            "Koch",
+            "Köchin",
+            "Beikoch"
+          ],
+          "en": [
+            "cook",
+            "chef de partie"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Nürnberg",
+        "radius_km": 25
+      }
+    ],
+    "employment": [
+      "part_time",
+      "mini_job"
+    ],
+    "weekly_hours": {
+      "max": 20
+    },
+    "shifts": {
+      "ruled_out": [
+        "sunday"
+      ]
+    },
+    "weights": {
+      "shifts": {
+        "required": true
+      }
+    }
+  },
+  "schule": {
+    "role_families": [
+      {
+        "id": "grundschule",
+        "label": "Unterricht an der Grundschule",
+        "terms": {
+          "de": [
+            "Grundschullehrer",
+            "Grundschullehrerin",
+            "Lehrkraft"
+          ],
+          "en": [
+            "primary teacher",
+            "primary school teacher"
+          ]
+        }
+      }
+    ],
+    "regions": [
+      {
+        "country": "DE",
+        "admin1": "05"
+      }
+    ],
+    "status": [
+      "civil_servant"
+    ],
+    "pay_grades": [
+      {
+        "scheme": "besoldung",
+        "min_group": "A12"
+      }
+    ],
+    "qualifications": [
+      "degree"
+    ]
+  }
+}

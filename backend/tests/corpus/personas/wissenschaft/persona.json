@@ -1,0 +1,826 @@
+{
+  "id": "wissenschaft",
+  "language": "en",
+  "layout": "plain",
+  "profile": {
+    "name": "Dr. Lena Voigtländer",
+    "headline": "Molecular cell biologist",
+    "location": "Heidelberg",
+    "email": "lena.voigtlaender@example.org",
+    "phone": "+49 000 6221 4410"
+  },
+  "printed_only": {},
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Research positions",
+      "title": "Postdoctoral Researcher",
+      "organization": "Kurpfalz Institute of Cell Biology",
+      "location": "Heidelberg, Germany",
+      "dates": {
+        "kind": "period",
+        "start": "2022-01",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Established a live-cell imaging pipeline that follows endosomal sorting of receptor tyrosine kinases"
+        },
+        {
+          "key": "h2",
+          "text": "Identified a phosphorylation switch that routes EGFR to recycling endosomes"
+        },
+        {
+          "key": "h3",
+          "text": "Coordinate the day-to-day work of 4 doctoral researchers and 2 technicians"
+        },
+        {
+          "key": "h7",
+          "text": "Run the institute's shared spinning-disk and TIRF microscopes for 6 research groups"
+        },
+        {
+          "key": "h8",
+          "text": "Started collaborations with two structural biology groups that led to three joint publications"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Research positions",
+      "title": "Postdoctoral Fellow",
+      "organization": "Alpine Institute of Life Sciences",
+      "location": "Innsbruck, Austria",
+      "dates": {
+        "kind": "period",
+        "start": "2019-10",
+        "end": "2021-12"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Mapped Rab GTPase interactors by proximity labelling and quantitative mass spectrometry"
+        },
+        {
+          "key": "h5",
+          "text": "Built a CRISPR knockout panel of 48 trafficking genes"
+        },
+        {
+          "key": "h9",
+          "text": "Developed an image analysis workflow in Python that three groups of the institute adopted"
+        },
+        {
+          "key": "h10",
+          "text": "Supervised 2 master's students and 1 technician"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "education",
+      "section": "Education",
+      "title": "Dr. rer. nat. in Cell Biology (summa cum laude)",
+      "organization": "Weserland University",
+      "location": "Bremen, Germany",
+      "dates": {
+        "kind": "period",
+        "start": "2015-10",
+        "end": "2019-09"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Thesis: Lipid-dependent sorting at the trans-Golgi network"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "Education",
+      "title": "M.Sc. Molecular Biology",
+      "organization": "Weserland University",
+      "location": "Bremen, Germany",
+      "dates": {
+        "kind": "period",
+        "start": "2013-10",
+        "end": "2015-09"
+      },
+      "highlights": [
+        {
+          "key": "h11",
+          "text": "Thesis: Cholesterol-dependent export of apical cargo from the Golgi"
+        }
+      ]
+    },
+    {
+      "key": "e5",
+      "kind": "education",
+      "section": "Education",
+      "title": "B.Sc. Biology",
+      "organization": "Elbtal University",
+      "location": "Dresden, Germany",
+      "dates": {
+        "kind": "period",
+        "start": "2010-10",
+        "end": "2013-09"
+      },
+      "highlights": [
+        {
+          "key": "h12",
+          "text": "Thesis: Carrier formation in budding yeast"
+        }
+      ]
+    },
+    {
+      "key": "e6",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Independent Research Grant, Foundation for Cell Science (EUR 240,000, three years)",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Postdoctoral Fellowship, Alpine Life Sciences Fellowship Programme",
+      "dates": {
+        "kind": "single",
+        "start": "2019"
+      }
+    },
+    {
+      "key": "e8",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Best Doctoral Thesis Award, Weserland Graduate School",
+      "dates": {
+        "kind": "single",
+        "start": "2020"
+      }
+    },
+    {
+      "key": "e16",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Travel Grant, European Congress of Cell Science",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "e17",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Equipment Grant, Kurpfalz Institute of Cell Biology (EUR 35,000)",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "e18",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Poster Prize, Alpine Membrane Meeting",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "e19",
+      "kind": "award",
+      "section": "Grants and fellowships",
+      "title": "Doctoral Scholarship, Weserland Graduate School",
+      "dates": {
+        "kind": "period",
+        "start": "2015-10",
+        "end": "2018-09"
+      }
+    },
+    {
+      "key": "e9",
+      "kind": "other",
+      "section": "Teaching and supervision",
+      "title": "Practical course Advanced Cell Biology for 24 master's students a year",
+      "organization": "Kurpfalz Institute of Cell Biology",
+      "dates": {
+        "kind": "period",
+        "start": "2022-04",
+        "current": true
+      }
+    },
+    {
+      "key": "e10",
+      "kind": "other",
+      "section": "Teaching and supervision",
+      "title": "Co-supervision of 3 doctoral and 5 master's theses",
+      "dates": {
+        "kind": "period",
+        "start": "2017-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e11",
+      "kind": "other",
+      "section": "Teaching and supervision",
+      "title": "Teaching assistant, Introduction to Cell Biology (BSc)",
+      "organization": "Weserland University",
+      "dates": {
+        "kind": "period",
+        "start": "2016-04",
+        "end": "2019-07"
+      }
+    },
+    {
+      "key": "e20",
+      "kind": "other",
+      "section": "Teaching and supervision",
+      "title": "Lectures on membrane trafficking (4 a year) in the master's programme Molecular Biosciences",
+      "organization": "Kurpfalz Institute of Cell Biology",
+      "dates": {
+        "kind": "period",
+        "start": "2023-10",
+        "current": true
+      }
+    },
+    {
+      "key": "e21",
+      "kind": "other",
+      "section": "Teaching and supervision",
+      "title": "Tutor, Summer School in Quantitative Cell Imaging",
+      "organization": "Alpine Institute of Life Sciences",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "p1",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Okafor-Brandt J, Strohmeier A. A phosphorylation switch routes EGFR to recycling endosomes. Journal of Cell Dynamics 41:112–129.",
+      "dates": {
+        "kind": "single",
+        "start": "2026"
+      }
+    },
+    {
+      "key": "p2",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Haferkamp T, Strohmeier A. Live-cell imaging of receptor sorting at single-endosome resolution. Membrane Traffic Reports 18:e2207.",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "p3",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Haferkamp T, Voigtländer L, Weißgerber M, Strohmeier A. Rab11 effectors couple recycling to cell migration. Cellular Logistics 9:301–318.",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "p4",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Neubauer F, Voigtländer L, Strohmeier A. Retromer-independent recycling of integrins in migrating cells. Cellular Logistics 9:411–427.",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "p5",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Okafor-Brandt J. Live imaging of receptor tyrosine kinase sorting: pitfalls and controls. Methods in Membrane Biology 13:58–74.",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "p6",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Pichler E, Gruber-Lenz S. Proximity labelling maps the Rab35 interactome in polarised cells. Journal of Cell Dynamics 39:77–94.",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "p7",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Pichler E, Voigtländer L, Gruber-Lenz S. A CRISPR panel of trafficking genes reveals redundancy in endosomal recycling. Cellular Logistics 8:45–61.",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "p8",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Gruber-Lenz S. Quantifying endosome maturation in live cells: a practical guide. Methods in Membrane Biology 12:201–219.",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "p9",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Okafor-Brandt J, Voigtländer L, Strohmeier A. Lipid packing controls cargo selection at the trans-Golgi network. Membrane Traffic Reports 16:e1984.",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "p10",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Pichler E, Haferkamp T, Voigtländer L, Gruber-Lenz S. Rab35 and ARF6 coordinate fast recycling. Journal of Cell Dynamics 38:301–317.",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "p11",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Pichler E, Gruber-Lenz S. Proximity labelling in polarised epithelia: a protocol. Methods in Membrane Biology 11:122–139.",
+      "dates": {
+        "kind": "single",
+        "start": "2022"
+      }
+    },
+    {
+      "key": "p12",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Gruber-Lenz S, Pichler E, Voigtländer L. Sorting nexins at the crossroads of degradation and recycling. Annual Notes in Cell Science 7:88–110.",
+      "dates": {
+        "kind": "single",
+        "start": "2022"
+      }
+    },
+    {
+      "key": "p13",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Brüning K, Asmussen P. Sphingolipids define a sorting domain at the trans-Golgi network. Journal of Cell Dynamics 35:233–251.",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "p14",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Brüning K, Thielking R, Voigtländer L, Asmussen P. Ceramide transport shapes Golgi export sites. Membrane Traffic Reports 14:e1502.",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "p15",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Brüning K, Voigtländer L, Asmussen P. A fluorescent sensor for Golgi lipid order. Membrane Traffic Reports 13:e1311.",
+      "dates": {
+        "kind": "single",
+        "start": "2020"
+      }
+    },
+    {
+      "key": "p16",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Asmussen P. Cargo adaptors in polarised secretion. Cellular Logistics 4:12–29.",
+      "dates": {
+        "kind": "single",
+        "start": "2020"
+      }
+    },
+    {
+      "key": "p17",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Asmussen P, Voigtländer L, Brüning K, Thielking R. Golgi exit of apical cargo depends on cholesterol. Journal of Cell Dynamics 32:510–527.",
+      "dates": {
+        "kind": "single",
+        "start": "2019"
+      }
+    },
+    {
+      "key": "p18",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Asmussen P. Lipid order at the trans-Golgi network. Annual Notes in Cell Science 4:31–52.",
+      "dates": {
+        "kind": "single",
+        "start": "2019"
+      }
+    },
+    {
+      "key": "p19",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Voigtländer L, Thielking R, Asmussen P. A screen for regulators of post-Golgi carriers. Methods in Membrane Biology 7:55–70.",
+      "dates": {
+        "kind": "single",
+        "start": "2018"
+      }
+    },
+    {
+      "key": "p20",
+      "kind": "publication",
+      "section": "Publications",
+      "title": "Thielking R, Voigtländer L. Imaging carrier formation in yeast and mammalian cells. Cellular Logistics 1:7–19.",
+      "dates": {
+        "kind": "single",
+        "start": "2017"
+      }
+    },
+    {
+      "key": "p21",
+      "kind": "publication",
+      "section": "Preprints",
+      "title": "Voigtländer L, Neubauer F, Okafor-Brandt J. A degron toolkit for acute depletion of trafficking regulators. Preprint, CellArchive 2026.03.118.",
+      "dates": {
+        "kind": "single",
+        "start": "2026"
+      }
+    },
+    {
+      "key": "p22",
+      "kind": "publication",
+      "section": "Preprints",
+      "title": "Haferkamp T, Voigtländer L. Endosome positioning tunes receptor signalling output. Preprint, CellArchive 2025.11.042.",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "t1",
+      "kind": "other",
+      "section": "Talks",
+      "title": "Receptor recycling at single-endosome resolution. Invited talk, Alpine Membrane Meeting, Obergurgl",
+      "dates": {
+        "kind": "single",
+        "start": "2026"
+      }
+    },
+    {
+      "key": "t2",
+      "kind": "other",
+      "section": "Talks",
+      "title": "A phosphorylation switch for EGFR fate. Invited seminar, Institute of Biochemistry, Lund",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "t3",
+      "kind": "other",
+      "section": "Talks",
+      "title": "Mapping Rab35 in polarised cells. Selected talk, European Congress of Cell Science, Ghent",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "t4",
+      "kind": "other",
+      "section": "Talks",
+      "title": "Endosome maturation in live cells. Invited seminar, Department of Cell Biology, Weserland University, Bremen",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "t5",
+      "kind": "other",
+      "section": "Talks",
+      "title": "Lipids and cargo selection at the TGN. Invited seminar, Center for Molecular Medicine, Leiden",
+      "dates": {
+        "kind": "single",
+        "start": "2022"
+      }
+    },
+    {
+      "key": "t6",
+      "kind": "other",
+      "section": "Talks",
+      "title": "Proximity maps of Rab GTPases. Selected talk, Alpine Membrane Meeting, Obergurgl",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "c1",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Acute depletion of Rab35 rewires recycling routes. Poster, Membrane Biology Conference, Heidelberg",
+      "dates": {
+        "kind": "single",
+        "start": "2025"
+      }
+    },
+    {
+      "key": "c2",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Single-endosome tracking of EGFR. Poster, European Congress of Cell Science, Ghent",
+      "dates": {
+        "kind": "single",
+        "start": "2024"
+      }
+    },
+    {
+      "key": "c3",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "A phosphorylation switch for receptor fate. Poster, Alpine Membrane Meeting, Obergurgl",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "c4",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Proximity maps of Rab GTPases in polarised cells. Poster, Alpine Membrane Meeting, Obergurgl",
+      "dates": {
+        "kind": "single",
+        "start": "2021"
+      }
+    },
+    {
+      "key": "c5",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "CRISPR screening of trafficking genes. Poster, Online Symposium on Membrane Traffic",
+      "dates": {
+        "kind": "single",
+        "start": "2020"
+      }
+    },
+    {
+      "key": "c6",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Cholesterol and apical cargo exit. Poster, Golgi Workshop, Bremen",
+      "dates": {
+        "kind": "single",
+        "start": "2019"
+      }
+    },
+    {
+      "key": "c7",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Sphingolipid domains at the trans-Golgi network. Poster, European Congress of Cell Science, Prague",
+      "dates": {
+        "kind": "single",
+        "start": "2018"
+      }
+    },
+    {
+      "key": "c8",
+      "kind": "other",
+      "section": "Conference posters",
+      "title": "Imaging post-Golgi carriers. Poster, Graduate Symposium, Weserland University, Bremen",
+      "dates": {
+        "kind": "single",
+        "start": "2017"
+      }
+    },
+    {
+      "key": "e22",
+      "kind": "other",
+      "section": "Service and memberships",
+      "title": "Reviewer for Journal of Cell Dynamics, Membrane Traffic Reports and Cellular Logistics",
+      "dates": {
+        "kind": "period",
+        "start": "2021-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e23",
+      "kind": "other",
+      "section": "Service and memberships",
+      "title": "Organiser of the weekly research seminar",
+      "organization": "Kurpfalz Institute of Cell Biology",
+      "dates": {
+        "kind": "period",
+        "start": "2023-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e24",
+      "kind": "other",
+      "section": "Service and memberships",
+      "title": "Member of the equal opportunities committee",
+      "organization": "Kurpfalz Institute of Cell Biology",
+      "dates": {
+        "kind": "period",
+        "start": "2024-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e25",
+      "kind": "other",
+      "section": "Service and memberships",
+      "title": "Member, Society for Cell Science",
+      "dates": {
+        "kind": "period",
+        "start": "2016-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e26",
+      "kind": "other",
+      "section": "Service and memberships",
+      "title": "Lab days for secondary school students (volunteer)",
+      "dates": {
+        "kind": "period",
+        "start": "2022-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e12",
+      "kind": "skill",
+      "section": "Methods and software",
+      "title": "Methods",
+      "skills": [
+        "live-cell confocal and TIRF microscopy",
+        "CRISPR/Cas9 genome editing",
+        "proximity labelling (TurboID)",
+        "quantitative proteomics",
+        "image analysis in Python and Fiji"
+      ]
+    },
+    {
+      "key": "e27",
+      "kind": "skill",
+      "section": "Methods and software",
+      "title": "Software",
+      "skills": [
+        "Python (NumPy, scikit-image)",
+        "Fiji",
+        "R",
+        "MaxQuant",
+        "LaTeX"
+      ]
+    },
+    {
+      "key": "e13",
+      "kind": "language",
+      "section": "Languages",
+      "title": "English (C2)"
+    },
+    {
+      "key": "e14",
+      "kind": "language",
+      "section": "Languages",
+      "title": "German (B2)"
+    },
+    {
+      "key": "e15",
+      "kind": "language",
+      "section": "Languages",
+      "title": "French (B1)"
+    },
+    {
+      "key": "r1",
+      "kind": "other",
+      "section": "Referees",
+      "title": "Prof. Dr. Annette Strohmeier, Kurpfalz Institute of Cell Biology, annette.strohmeier@example.org"
+    },
+    {
+      "key": "r2",
+      "kind": "other",
+      "section": "Referees",
+      "title": "Prof. Dr. Stefan Gruber-Lenz, Alpine Institute of Life Sciences, stefan.gruber-lenz@example.org"
+    },
+    {
+      "key": "r3",
+      "kind": "other",
+      "section": "Referees",
+      "title": "Prof. Dr. Peter Asmussen, Weserland University, peter.asmussen@example.org"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "research",
+        "label": "Research positions",
+        "terms": {
+          "de": [
+            "Postdoc",
+            "Wissenschaftler",
+            "Gruppenleiter",
+            "Gruppenleitung",
+            "Professur"
+          ],
+          "en": [
+            "Postdoc",
+            "Postdoctoral",
+            "Research Scientist",
+            "Group Leader",
+            "Professor"
+          ]
+        }
+      }
+    ],
+    "countries": [
+      "DE",
+      "AT",
+      "CH"
+    ],
+    "employment": [
+      "full_time"
+    ],
+    "contract": [
+      "permanent",
+      "fixed_term"
+    ],
+    "pay_grades": [
+      {
+        "scheme": "tv-l",
+        "min_group": "E13"
+      }
+    ],
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "B2"
+      },
+      {
+        "code": "en",
+        "min_level": "C2"
+      }
+    ]
+  },
+  "expect": {
+    "import": {
+      "entries": 66,
+      "undated": [
+        "e12",
+        "e27",
+        "e13",
+        "e14",
+        "e15",
+        "r1",
+        "r2",
+        "r3"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": []
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Postdoc"
+      ],
+      "role_terms_en": [
+        "Postdoctoral Researcher"
+      ],
+      "places": []
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "pflege-1",
+  "persona": "pflege",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Pflegefachkraft (m/w/d) in Teilzeit für die Neurologie",
+  "company": "Klinikum Am Stadtwald Köln",
+  "location": "Köln",
+  "posting": "Das Klinikum Am Stadtwald ist ein Haus der Maximalversorgung im Kölner Westen mit 1.100 Betten. Für unsere neurologische Normalstation in Köln-Lindenthal suchen wir zum nächstmöglichen Zeitpunkt eine Pflegefachkraft (m/w/d) in Teilzeit mit 30 Stunden pro Woche.\n\nIhre Aufgaben\n- Ganzheitliche Pflege von Patientinnen und Patienten mit Schlaganfall, Epilepsie und Multipler Sklerose\n- Bezugspflege in einem festen Team\n- Mitwirkung an der Praxisanleitung unserer Auszubildenden\n\nIhr Profil\n- Abgeschlossene Ausbildung als Pflegefachfrau/-mann oder Gesundheits- und Krankenpfleger/-in\n- Freude an der Arbeit im interprofessionellen Team\n\nWir bieten\n- Einsatz ausschließlich im Tagdienst (Früh- und Spätdienst), keine Nachtdienste\n- Vergütung nach TVöD-P, Entgeltgruppe P8, mit Jahressonderzahlung und betrieblicher Altersvorsorge\n- Einen unbefristeten Arbeitsvertrag\n- Eine strukturierte Einarbeitung und ein Fortbildungsbudget\n\nWir freuen uns auf Ihre Bewerbung über unser Online-Portal.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "night",
+        "negated": true
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tvoed",
+          "group": "P8"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e12"
+      ]
+    }
+  }
+}

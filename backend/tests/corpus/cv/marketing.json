@@ -1,0 +1,39 @@
+{
+  "lines": ["Head of Marketing\t2019 – 2021"],
+  "answer": {
+    "language": "en",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Head of Marketing", "lines": [1]},
+        "organization": null,
+        "location": null,
+        "dates": {"text": "2019 – 2021", "lines": [1], "start": "2019", "end": "2021", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "Head of Marketing",
+        "dates": {"kind": "period", "start": "2019", "end": "2021", "current": false},
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [1]
+    }
+  ],
+  "unused": {}
+}

@@ -1,0 +1,48 @@
+{
+  "id": "wechsel-1",
+  "persona": "wechsel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Personalentwickler (m/w/d)",
+  "company": "Mainfeld Versicherung AG",
+  "location": "Frankfurt am Main",
+  "posting": "Die Mainfeld Versicherung ist ein mittelständischer Versicherer mit 1.800 Mitarbeitenden. Für unser Team Personalentwicklung in Frankfurt am Main suchen wir einen Personalentwickler (m/w/d) in Vollzeit.\n\nIhre Aufgaben\n- Konzeption und Durchführung von Trainings zu Führung, Kommunikation und Zusammenarbeit\n- Aufbau digitaler Lernangebote auf unserer Lernplattform\n- Beratung von Führungskräften zu Entwicklungsgesprächen\n\nIhr Profil\n- Abgeschlossenes Studium, gerne Pädagogik, Psychologie oder Lehramt\n- Erfahrung in der Erwachsenenbildung oder im Training\n- Sehr gute Deutsch- und gute Englischkenntnisse\n\nWir bieten\n- Hybrides Arbeiten mit bis zu drei Tagen pro Woche im Homeoffice\n- Ein Jahresgehalt von 62.000 bis 70.000 €\n- 30 Tage Urlaub und ein Weiterbildungsbudget",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 62000,
+          "max": 70000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e2"
+      ],
+      "excludes": []
+    }
+  }
+}

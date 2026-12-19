@@ -1,0 +1,266 @@
+{
+  "id": "pflege",
+  "language": "de",
+  "layout": "tabular",
+  "profile": {
+    "name": "Aylin Demirtaş",
+    "headline": "Pflegefachfrau und Praxisanleiterin",
+    "location": "Köln",
+    "email": "aylin.demirtas@example.org",
+    "phone": "+49 000 3184 2207"
+  },
+  "printed_only": {
+    "address": "Am Kesselbruch 7, 50827 Köln",
+    "birth_date": "03.07.1994",
+    "birth_place": "Bergisch Gladbach",
+    "nationality": "deutsch",
+    "marital_status": "verheiratet"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Beruflicher Werdegang",
+      "title": "Pflegefachfrau und Praxisanleiterin",
+      "organization": "Klinikum Am Rheinbogen gGmbH",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2020-04",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Bezugspflege auf einer internistischen Station mit 32 Betten"
+        },
+        {
+          "key": "h2",
+          "text": "Praxisanleitung für bis zu vier Auszubildende je Jahrgang nach Pflegeberufegesetz"
+        },
+        {
+          "key": "h3",
+          "text": "Mitarbeit im Qualitätszirkel Sturzprophylaxe"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Beruflicher Werdegang",
+      "title": "Gesundheits- und Krankenpflegerin",
+      "organization": "Klinik Lindenhöhe Bergheim",
+      "location": "Bergheim",
+      "dates": {
+        "kind": "period",
+        "start": "2017-10",
+        "end": "2020-03"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Pflege auf einer kardiologischen Station mit Telemetrie"
+        },
+        {
+          "key": "h5",
+          "text": "Einarbeitung neuer Kolleginnen und Kollegen"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "education",
+      "section": "Berufsausbildung",
+      "title": "Ausbildung zur Gesundheits- und Krankenpflegerin",
+      "organization": "Pflegeschule am Klinikum Am Rheinbogen",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2014-10",
+        "end": "2017-09"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Staatliches Examen mit der Gesamtnote 1,9"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Weiterbildung zur Praxisanleiterin (300 Stunden)",
+      "organization": "Bildungszentrum Pflege Rhein-Erft",
+      "dates": {
+        "kind": "period",
+        "start": "2019-03",
+        "end": "2019-11"
+      }
+    },
+    {
+      "key": "e5",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Fortbildung Wundmanagement (40 Unterrichtseinheiten)",
+      "organization": "Bildungszentrum Pflege Rhein-Erft",
+      "dates": {
+        "kind": "single",
+        "start": "2022-05"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "education",
+      "section": "Schulbildung",
+      "title": "Fachhochschulreife, Schwerpunkt Gesundheit und Soziales",
+      "organization": "Berufskolleg An der Lindenallee",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2011-08",
+        "end": "2014-07"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "language",
+      "section": "Sprachkenntnisse",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e8",
+      "kind": "language",
+      "section": "Sprachkenntnisse",
+      "title": "Türkisch (Muttersprache)"
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Sprachkenntnisse",
+      "title": "Englisch (gute Kenntnisse, B1)"
+    },
+    {
+      "key": "e10",
+      "kind": "fact",
+      "section": "Weitere Kenntnisse",
+      "title": "Führerschein Klasse B"
+    },
+    {
+      "key": "e11",
+      "kind": "skill",
+      "section": "Weitere Kenntnisse",
+      "title": "EDV",
+      "skills": [
+        "digitale Pflegedokumentation",
+        "Krankenhausinformationssystem (KIS)",
+        "MS Office"
+      ]
+    },
+    {
+      "key": "e12",
+      "kind": "other",
+      "section": "Ehrenamt",
+      "title": "Übungsleiterin Kinderschwimmen",
+      "organization": "Schwimmverein Rheinwelle Köln e. V.",
+      "dates": {
+        "kind": "period",
+        "start": "2015-01",
+        "current": true
+      }
+    }
+  ],
+  "wording": {},
+  "visibility": {
+    "e12": "hidden"
+  },
+  "criteria": {
+    "role_families": [
+      {
+        "id": "pflege",
+        "label": "Pflegefachkraft und Praxisanleitung",
+        "terms": {
+          "de": [
+            "Pflegefachkraft",
+            "Pflegefachfrau",
+            "Pflegefachmann",
+            "Gesundheits- und Krankenpfleger",
+            "Praxisanleiter",
+            "Praxisanleitung"
+          ],
+          "en": [
+            "nurse"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Köln",
+        "radius_km": 25
+      }
+    ],
+    "employment": [
+      "part_time"
+    ],
+    "weekly_hours": {
+      "min": 28,
+      "max": 32
+    },
+    "shifts": {
+      "ruled_out": [
+        "night"
+      ]
+    },
+    "min_salary": {
+      "amount": 3300,
+      "currency": "EUR",
+      "period": "month"
+    },
+    "pay_grades": [
+      {
+        "scheme": "tvoed",
+        "min_group": "P8"
+      }
+    ],
+    "exclusions": {
+      "agencies": true
+    },
+    "weights": {
+      "shifts": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 12,
+      "undated": [
+        "e7",
+        "e8",
+        "e9",
+        "e10",
+        "e11"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": [
+        "birth_date",
+        "birth_place",
+        "nationality",
+        "marital_status"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Pflegefachfrau",
+        "Praxisanleiterin"
+      ],
+      "role_terms_en": [
+        "nurse"
+      ],
+      "places": [
+        "Köln"
+      ]
+    }
+  }
+}

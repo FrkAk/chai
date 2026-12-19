@@ -1,0 +1,57 @@
+{
+  "id": "logistik-1",
+  "persona": "logistik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Berufskraftfahrer CE (m/w/d) im Nahverkehr",
+  "company": "Hansekontor Distribution GmbH",
+  "location": "Hamburg",
+  "posting": "Wir beliefern von unserem Standort in Hamburg-Allermöhe aus Lebensmittelmärkte in Hamburg und im Umland. Zur Verstärkung suchen wir Berufskraftfahrer CE (m/w/d) für den Nahverkehr in Vollzeit.\n\nDeine Aufgaben\n- Auslieferung mit Sattelzug und Kühlauflieger an 8 bis 12 Filialen pro Tour\n- Be- und Entladen mit dem Hubwagen\n- Abfahrtskontrolle und Dokumentation\n\nDein Profil\n- Führerschein Klasse CE mit Schlüsselzahl 95 und Fahrerkarte\n- Deutschkenntnisse auf B1-Niveau\n\nWir bieten\n- Nur Tagschicht von 5 bis 14 Uhr, keine Nachtfahrten und jeden Abend zu Hause\n- 3.100 € brutto im Monat plus Spesen\n- Einen unbefristeten Arbeitsvertrag und moderne Fahrzeuge",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "salary",
+        "value": {
+          "min": 3100,
+          "max": 3100,
+          "currency": "EUR",
+          "period": "month"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "night",
+        "negated": true
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

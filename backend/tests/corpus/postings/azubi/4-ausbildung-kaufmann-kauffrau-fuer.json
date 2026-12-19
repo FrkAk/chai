@@ -1,0 +1,41 @@
+{
+  "id": "azubi-4",
+  "persona": "azubi",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Ausbildung Kaufmann/Kauffrau für Büromanagement (m/w/d) 2027",
+  "company": "Baunataler Präzisionsteile GmbH",
+  "location": "Baunatal",
+  "posting": "Wir sind ein Zulieferer der Automobilindustrie mit 240 Mitarbeitenden in Baunatal und bilden zum 1. August 2027 eine Kauffrau oder einen Kaufmann für Büromanagement (m/w/d) aus.\n\nDeine Ausbildung\n- Drei Jahre in Einkauf, Vertrieb, Personal und Buchhaltung\n- Berufsschule in Kassel\n- Prüfungsvorbereitung im Betrieb\n\nDein Profil\n- Ein mittlerer Schulabschluss\n- Sicherer Umgang mit Word und Excel\n- Organisationstalent\n\nWir bieten\n- Ausbildungsvergütung nach dem Tarif der Metall- und Elektroindustrie\n- 30 Tage Urlaub\n- Übernahme nach der Ausbildung",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "apprenticeship"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e4"
+      ],
+      "excludes": []
+    }
+  }
+}

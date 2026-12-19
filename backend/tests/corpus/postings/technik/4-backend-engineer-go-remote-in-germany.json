@@ -1,0 +1,47 @@
+{
+  "id": "technik-4",
+  "persona": "technik",
+  "language": "en",
+  "source": {
+    "provider": "ashby",
+    "complete": true
+  },
+  "title": "Backend Engineer (Go) – remote in Germany",
+  "company": "Fernweh Mobility GmbH",
+  "location": "Remote, Germany",
+  "posting": "Fernweh Mobility builds booking software for regional rail and bus operators. We are hiring a Backend Engineer (m/f/d) to work fully remote from anywhere in Germany.\n\nWhat you will do\n- Build and run services in Go and Python for ticketing and timetables\n- Design APIs used by 30 transport operators\n- Share on-call duty with five other engineers\n\nWhat you bring\n- Several years of backend development with Go or Python\n- Experience with PostgreSQL and event-driven systems\n- Fluent English; German is a plus\n\nWhat we offer\n- Fully remote work within Germany, with a team week in Berlin twice a year\n- A salary of EUR 75,000–85,000 per year\n- A full-time, permanent contract and a home office budget",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "remote"
+      },
+      {
+        "fact": "remote_countries",
+        "value": [
+          "DE"
+        ]
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "en",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e3",
+        "e7"
+      ]
+    }
+  }
+}

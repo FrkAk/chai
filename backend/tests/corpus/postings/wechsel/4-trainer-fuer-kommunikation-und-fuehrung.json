@@ -1,0 +1,46 @@
+{
+  "id": "wechsel-4",
+  "persona": "wechsel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Trainer für Kommunikation und Führung (m/w/d)",
+  "company": "Domstadt Akademie GmbH",
+  "location": "Köln",
+  "posting": "Die Domstadt Akademie bietet offene Seminare und Firmentrainings zu Kommunikation, Führung und Konfliktmanagement. Wir suchen einen Trainer (m/w/d) in Vollzeit.\n\nDeine Aufgaben\n- Durchführung von Präsenz- und Online-Trainings\n- Weiterentwicklung unserer Seminarkonzepte\n- Beratung von Kundinnen und Kunden bei Inhouse-Trainings\n\nDein Profil\n- Erfahrung als Trainer, Lehrkraft oder in der Erwachsenenbildung\n- Sicheres Auftreten vor Gruppen\n\nWir bieten\n- Hybrides Arbeiten mit zwei Tagen pro Woche im Homeoffice\n- Ein Jahresgehalt von 48.000 €\n- Ein kleines, herzliches Team",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [
+      "min_salary"
+    ],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "salary",
+        "value": {
+          "min": 48000,
+          "max": 48000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e2"
+      ],
+      "excludes": []
+    }
+  }
+}

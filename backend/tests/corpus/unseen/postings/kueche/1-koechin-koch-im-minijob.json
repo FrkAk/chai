@@ -1,0 +1,77 @@
+{
+  "id": "kueche-1",
+  "persona": "kueche",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Köchin / Koch (m/w/d) im Minijob für unser Betriebsrestaurant",
+  "company": "Frankenpresswerk AG",
+  "location": "Erlangen",
+  "posting": "Rund 900 Kolleginnen und Kollegen essen mittags in unserem Betriebsrestaurant am Standort Erlangen. Damit das so bleibt, brauchen wir Verstärkung am Herd.\n\nWAS SIE ERWARTET\n• Zubereitung von drei Mittagsgerichten und der Salattheke\n• Mitarbeit bei Menüplanung und Wareneinkauf\n• Einhaltung der HACCP-Vorgaben\n\nWAS SIE MITBRINGEN\n• Eine abgeschlossene Ausbildung zur Köchin oder zum Koch\n• Erfahrung in der Gemeinschaftsverpflegung ist hilfreich, aber kein Muss\n\nWAS WIR BIETEN\n• Einen Minijob mit 8 Stunden pro Woche, Beginn um 7 Uhr, Feierabend spätestens um 15 Uhr\n• Kein Sonntagsdienst, und an Feiertagen bleibt die Küche kalt\n• 16,20 € pro Stunde\n• Einen unbefristeten Arbeitsvertrag und ein Mittagessen am Tag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "erlangen"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "employment",
+        "value": "mini_job"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 8,
+          "max": 8
+        }
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      },
+      {
+        "fact": "shift",
+        "value": "sunday",
+        "negated": true
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 16.2,
+          "max": 16.2,
+          "currency": "EUR",
+          "period": "hour"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

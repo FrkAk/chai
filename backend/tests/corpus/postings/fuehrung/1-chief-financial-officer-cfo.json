@@ -1,0 +1,48 @@
+{
+  "id": "fuehrung-1",
+  "persona": "fuehrung",
+  "language": "en",
+  "source": {
+    "provider": "linkedin",
+    "complete": true
+  },
+  "title": "Chief Financial Officer (CFO) (m/f/d)",
+  "company": "Albrecht & Kessling Executive Search",
+  "location": "Stuttgart, Germany",
+  "posting": "On behalf of our client, a family-owned manufacturer of industrial pumps and drive systems in Baden-Württemberg with EUR 900 million revenue, 4,200 employees and production sites in Germany, Poland and Mexico, we are looking for the Chief Financial Officer (m/f/d).\n\nYour responsibilities\n- Lead finance, controlling, treasury, tax, legal and IT as a member of the management board\n- Prepare the group for a planned bond issue and further acquisitions\n- Develop a finance team of 60 people across four countries\n\nYour profile\n- At least ten years in senior finance leadership in an international industrial company\n- Experience with financing transactions and M&A\n- Fluent German and English\n\nThe offer\n- A permanent, full-time position on the management board\n- A base salary of EUR 180,000–220,000 per year plus a performance bonus and a company car",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "agency",
+        "value": true
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 180000,
+          "max": 220000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "en",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

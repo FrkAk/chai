@@ -1,0 +1,78 @@
+{
+  "id": "entwicklung-3",
+  "persona": "entwicklung",
+  "language": "de",
+  "source": {
+    "provider": "join",
+    "complete": true
+  },
+  "title": "Junior Frontend-Entwickler (m/w/d)",
+  "company": "Studio Sonnenrain Digitalagentur GmbH",
+  "location": "Stuttgart",
+  "posting": "Wir sind 24 Menschen in einer alten Druckerei in Stuttgart-Heslach und gestalten Webseiten und Shops für Verlage, Museen und Weingüter.\n\nDEINE AUFGABEN\n> Umsetzung von Entwürfen in React und CSS\n> Pflege bestehender Shops\n> Tests auf allen möglichen und unmöglichen Geräten\n\nDEIN PROFIL\n> Eine abgeschlossene Ausbildung, zum Beispiel als Fachinformatiker oder Mediengestalter, oder ein Studium\n> Erste eigene Projekte, die du uns zeigen kannst\n> Gutes Deutsch in Wort und Schrift\n\nUNSER ANGEBOT\n> 44.000 € brutto im Jahr\n> Vollzeit, unbefristet\n> Freitags ist um 14 Uhr Schluss\n> Eine erfahrene Kollegin als Mentorin im ersten Jahr",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "seniority",
+      "min_salary"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "stuttgart"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "seniority",
+        "value": "junior"
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "good"
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 44000,
+          "max": 44000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

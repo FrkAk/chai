@@ -1,0 +1,70 @@
+{
+  "id": "entwicklung-5",
+  "persona": "entwicklung",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Werkstudent (m/w/d) DevOps und Automatisierung",
+  "company": "Rosentalbank eG",
+  "location": "Leipzig",
+  "posting": "Die Rosentalbank eG ist eine Genossenschaftsbank mit 38 Filialen. In unserer IT in Leipzig hast du die Möglichkeit, neben dem Studium praktische Erfahrung zu sammeln.\n\nDas machst du bei uns:\n- Pipelines in GitLab pflegen und erweitern\n- Server mit Ansible einrichten\n- Unsere DevOps-Ingenieure bei Updates unterstützen\n\nDas bringst du mit:\n- Du bist an einer Hochschule in einem technischen Fach eingeschrieben\n- Du hast schon einmal mit Linux gearbeitet\n- Du sprichst gut Deutsch\n\nDas bekommst du:\n- 16,50 € Stundenlohn\n- 15 bis 20 Stunden pro Woche, in den Semesterferien auf Wunsch mehr\n- Rücksicht auf Prüfungen\n- Die Chance, nach dem Abschluss fest bei uns anzufangen",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "role_families",
+      "employment",
+      "exclude_title_terms"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "leipzig"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "employment",
+        "value": "working_student"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "good"
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 16.5,
+          "max": 16.5,
+          "currency": "EUR",
+          "period": "hour"
+        }
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 15,
+          "max": 20
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

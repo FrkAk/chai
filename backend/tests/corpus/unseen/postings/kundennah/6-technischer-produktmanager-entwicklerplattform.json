@@ -1,0 +1,74 @@
+{
+  "id": "kundennah-6",
+  "persona": "kundennah",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Technischer Produktmanager (m/w/d) Entwicklerplattform",
+  "company": "Zeisig Payments GmbH",
+  "location": "Nürnberg",
+  "posting": "Hey, wir sind Zeisig! 70 Leute aus 21 Ländern, eine Schnittstelle für Zahlungen und ziemlich viele Meinungen dazu, wie gute Doku aussieht.\n\nDarum geht's\nDu verantwortest unsere Entwicklerplattform: SDKs, Sandbox, Webhooks und Dokumentation. Du sprichst jede Woche mit Entwicklern bei unseren Kunden, schreibst Spezifikationen, die unser Team ohne Rückfragen umsetzen kann, und entscheidest, was wir nicht bauen.\n\nDas solltest du mitbringen\n- Du hast selbst Software entwickelt oder eng mit Entwicklungsteams gearbeitet\n- Du kannst eine API entwerfen und begründen, warum sie so aussieht\n- Englisch auf C1-Niveau, das ist unsere Teamsprache. Deutsch ist ein Plus, aber keine Voraussetzung\n\nDas kriegst du\n- 78.000 bis 90.000 Euro Jahresgehalt, transparent nach unserem Gehaltsraster\n- Eine unbefristete Vollzeitstelle\n- Zwei gemeinsame Bürotage pro Woche in Nürnberg, sonst arbeitest du im Homeoffice\n- Einen Hund namens Bruno, der die Bürotage ernst nimmt",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "nurnberg"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 78000,
+          "max": 90000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

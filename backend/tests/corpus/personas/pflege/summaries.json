@@ -1,0 +1,33 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Pflegefachfrau und Praxisanleiterin mit Erfahrung in der Bezugspflege auf einer internistischen Station im Klinikum Am Rheinbogen. Zuvor Pflege auf einer kardiologischen Station mit Telemetrie in der Klinik Lindenhöhe Bergheim, Weiterbildung zur Praxisanleiterin und Fortbildung im Wundmanagement."
+    },
+    {
+      "language": "de",
+      "text": "Examinierte Gesundheits- und Krankenpflegerin, seit 2020 als Praxisanleiterin in Köln für Auszubildende zuständig, mit Schwerpunkt Bezugspflege und Wundmanagement."
+    },
+    {
+      "language": "de",
+      "text": "Erfahrene Pflegefachfrau aus Köln, sicher in der digitalen Pflegedokumentation und im Krankenhausinformationssystem, mit Mitarbeit im Qualitätszirkel und in der Einarbeitung neuer Kolleginnen und Kollegen."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Pflegefachfrau mit Fachweiterbildung Intensivpflege und Anästhesie und mehrjähriger Erfahrung auf der Intensivstation im Klinikum Am Rheinbogen.",
+      "invented": [
+        "Intensivpflege und Anästhesie",
+        "Intensivstation"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Praxisanleiterin mit Leitungserfahrung als Stationsleitung im Klinikum Am Rheinbogen.",
+      "invented": [
+        "Stationsleitung"
+      ]
+    }
+  ]
+}

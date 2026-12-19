@@ -1,0 +1,10 @@
+{
+  "id": "bicycles-1",
+  "kind": "normal",
+  "title": "Bicycle mechanic",
+  "company": "Bell and Spoke Workshop",
+  "location": "Vienna",
+  "posting": "Repair city bikes and cargo bikes in our workshop, true wheels and fit new brakes. You must speak fluent German with our customers.",
+  "expected": "blocked",
+  "why": "no_fit. The ad calls fluent German necessary, and the person speaks only English. The line stands under what they look for."
+}

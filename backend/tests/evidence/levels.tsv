@@ -1,0 +1,244 @@
+field	phrase	frame	expected
+title	Senior Consultant Sustainability (m/f/d)	modifier	senior
+title	(Junior) Buchhalter	modifier	junior
+title	Junior-Projektleiter	modifier	junior
+title	Sr. Pflegefachkraft	modifier	senior
+title	Jr. Accountant	modifier	junior
+title	Entry level carpenter	modifier	junior
+title	Entry-level administrator	modifier	junior
+title	Berufseinsteiger Verkauf	modifier	junior
+title	Berufseinsteigerin im Handel	modifier	junior
+title	Mid level painter	modifier	mid
+title	Mid-level analyst	modifier	mid
+title	Intermediate Accountant	modifier	mid
+title	Lead Welder	modifier	lead
+title	Principal Architect	modifier	lead
+title	Senior Living Advisor	modifier	-
+title	Senior Care Nurse	modifier	-
+title	Senior-Citizen Services	modifier	-
+title	Senior Citizens Coordinator	modifier	-
+title	Senior School Teacher	modifier	-
+title	Junior Suite Attendant	modifier	-
+title	Junior High Teacher	modifier	-
+title	Junior Club Coach	modifier	-
+title	Lead Generation Manager	modifier	-
+title	Lead Gen Manager	modifier	-
+title	Lead Abatement Specialist	modifier	-
+title	Lead Paint Inspector	modifier	-
+title	Lead Pipes Specialist	modifier	-
+title	Lead Manager	modifier	-
+title	Lead Qualifier	modifier	-
+title	Principal Investigator	modifier	-
+title	Intermediate Care Nurse	modifier	-
+title	Verkäufer (m/w/d) Junior-Mode	modifier	-
+title	Recruiter for Senior Roles	modifier	-
+title	Intern, Senior Leadership Office	modifier	-
+title	Senior*innen Betreuung	modifier	-
+title	Senior:innen Betreuung	modifier	-
+title	Senior/innen Betreuung	modifier	-
+title	Seniorenbetreuer	modifier	-
+title	Elektroniker (m/w/d) Junior	part	junior
+title	Fachkraft für Lagerlogistik (m/w/d) – Senior	part	senior
+title	Engineer (Junior/Senior)	part	junior|senior
+title	Nurse | Mid-Level	part	mid
+title	Coach, Junior Tennis Program	part	-
+title	Mentor for (Junior/Senior)	part	-
+title	Pflegekraft für [Senior]	part	-
+title	Assistent der Leitung (Senior)	part	-
+title	Ausbildung zum Verkäufer – Junior	part	-
+title	Berater (nicht Senior)	part	-
+title	Teamleiter Vertrieb	noun	lead
+title	Teamleiterin Labor	noun	lead
+title	Teamleitung Pflege	noun	lead
+title	Team Lead Warehouse	noun	lead
+title	Tech Lead	noun	lead
+title	Team-Lead Vertrieb	noun	lead
+title	Tech-Lead Operations	noun	lead
+title	Head of Finance	noun	head
+title	VP Operations	noun	head
+title	Director of Nursing	noun	head
+title	Managing Director	noun	head
+title	Leiter Vertrieb	noun	head
+title	Leiterin Verwaltung	noun	head
+title	Leitung des Kindergartens	noun	head
+title	Abteilungsleiter Pflege	noun	head
+title	Abteilungsleiterin Finanzen	noun	head
+title	Abteilungsleitung Stadtarchiv	noun	head
+title	Bereichsleiter Produktion	noun	head
+title	Bereichsleiterin Produktion	noun	head
+title	Bereichsleitung Montage	noun	head
+title	Sekretariat der Bereichsleitung	noun	-
+title	PA to Director of Operations	noun	-
+title	Director’s Driver	noun	-
+title	Managing Director's Assistant	noun	-
+title	VP-Bank Kundenberater	noun	-
+title	Teamleiter-Assistenz	noun	-
+title	Leitung-Assistentin	noun	-
+title	Assistant Team Lead	noun	-
+title	Assistenz der Abteilungsleitung	noun	-
+title	Stellvertretende Leitung Pflege	noun	-
+title	Stv. Leiter	noun	-
+title	Deputy Director of Nursing	noun	-
+title	Vice Principal	noun	-
+title	Associate Director of Finance	noun	-
+title	Trainee Team Lead	noun	-
+title	Ausbildung zum Teamleiter-Assistenten	noun	-
+title	Praktikant der Leitung	noun	-
+title	Werkstudent im Team des Head of Finance	noun	-
+title	Art Director	noun	-
+title	Meister Elektrotechnik	noun	-
+posting	Seniority: Senior	label	senior
+posting	Level – Mid	label	mid
+posting	Career level? Entry level.	label	junior
+posting	Karrierelevel: Head	label	head
+posting	Seniority: Junior (not available)	label	-
+posting	Supervisor: Senior	label	-
+posting	Level: report to Team Lead	label	-
+posting	This is a senior role.	subject	senior
+posting	This role is mid-level.	subject	mid
+posting	Die Stelle ist eine Junior-Position.	subject	junior
+posting	Die Position ist eine Einstiegsposition.	subject	junior
+posting	Wir suchen eine Teamleitung für unser Lager.	subject	lead
+posting	We are looking for a Team Lead.	subject	lead
+posting	We are hiring a team lead.	subject	lead
+posting	Wir suchen dich als Berufseinsteiger.	subject	junior
+posting	Für unsere Schule suchen wir zum 3. Mai 2028 Lehrkräfte als Berufseinsteiger.	subject	junior
+posting	This is not a junior role.	subject	-
+posting	We are looking for an assistant to the Team Lead.	subject	-
+posting	Wir suchen Mentoren für Berufseinsteiger.	subject	-
+posting	Du betreust Berufseinsteiger.	subject	-
+posting	Report to mid-level managers.	subject	-
+posting	Aufstieg in eine Senior-Position möglich.	subject	-
+posting	Our senior engineers mentor you.	subject	-
+posting	Diese Stelle könnte eine Junior-Position werden.	subject	-
+posting	Wenn wir eine Teamleitung finden.	subject	-
+posting	Senior-Level Position	item	senior
+posting	Eine Einstiegsposition für Berufseinsteiger.	item	junior
+posting	Entry-level role	item	junior
+posting	Teamleitung	item	lead
+posting	Senior role?	item	-
+posting	Senior role after probation	item	-
+posting	Keine Junior-Stelle	item	-
+posting	Senior role (future promotion)	item	-
+posting	Mindestens 3 Jahre Berufserfahrung in der Pflege	exp.item	3
+posting	At least 5 years of experience in sustainability consulting	exp.item	5
+posting	3+ Jahre Erfahrung	exp.item	3
+posting	4 + yrs experience	exp.item	4
+posting	Mehr als drei Jahre Berufspraxis	exp.item	3
+posting	Über zwei Jahre Praxiserfahrung	exp.item	2
+posting	More than six years of relevant experience	exp.item	6
+posting	3-5 years of professional experience	exp.item	3
+posting	Two – four years’ experience	exp.item	2
+posting	Between 1 and 2 years of experience	exp.item	1
+posting	1 bis 3 Jahre Erfahrung	exp.item	1
+posting	15 years of work experience required	exp.item	15
+posting	Sechs Jahre Erfahrung im Vertrieb	exp.item	-
+posting	15 years experience in elder care	exp.item	-
+posting	25 Jahre Erfahrung am Markt	exp.item	-
+posting	Up to 5 years of experience	exp.item	-
+posting	Bis zu 2 Jahre Berufserfahrung	exp.item	-
+posting	Maximal 4 Jahre Erfahrung	exp.item	-
+posting	Less than 5 years of experience	exp.item	-
+posting	1.5+ years of experience	exp.item	-
+posting	Mindestens 2,5 Jahre Berufserfahrung	exp.item	-
+posting	3+ months of experience	exp.item	-
+posting	5-2 years of experience	exp.item	-
+posting	16+ years of experience	exp.item	-
+posting	3+ years of experience would be a plus	exp.item	-
+posting	3+ years of experience in retail preferred	exp.item	-
+posting	3+ years of experience (optional)	exp.item	-
+posting	3+ Jahre Erfahrung von Vorteil	exp.item	-
+posting	3+ Jahre Erfahrung kein Muss	exp.item	-
+posting	Idealerweise 2+ Jahre Erfahrung	exp.item	-
+posting	Meisterbrief oder 5 Jahre Erfahrung als Geselle	exp.item	-
+posting	3+ years of experience or a degree	exp.item	-
+posting	3+ years of experience in our team	exp.item	-
+posting	At least 3 years of experience in retail make us your partner	exp.item	-
+posting	Kinder von 3 bis 6 Jahren und Erfahrung in der Kita	exp.item	-
+posting	Mit 10 Jahren Erfahrung im Markt sind wir Ihr Partner.	exp.item	-
+posting	Du hast ein Jahr Berufserfahrung.	exp.subject	1
+posting	Sie haben sechs Jahre Erfahrung im Vertrieb.	exp.subject	6
+posting	Du bringst fünf Jahre Erfahrung mit.	exp.subject	5
+posting	You have 5+ years of experience in logistics.	exp.subject	5
+posting	You need one year of experience as a welder.	exp.subject	1
+posting	Wir erwarten 4 Jahre Berufserfahrung.	exp.subject	4
+posting	We require a minimum of 2 years of experience.	exp.subject	2
+posting	Wir wünschen uns 3 Jahre Erfahrung.	exp.subject	-
+posting	We have 5 years of experience as a team.	exp.subject	-
+posting	Wir haben 10 Jahre Erfahrung in der Beratung.	exp.subject	-
+posting	Dein Teamleiter bringt 8 Jahre Erfahrung mit.	exp.subject	-
+posting	Our team has 12 years of experience.	exp.subject	-
+posting	Kunden mit 5 Jahren Erfahrung im Verkauf.	exp.subject	-
+posting	You have up to 2 years of experience.	exp.subject	-
+posting	Wir erwarten höchstens 3 Jahre Berufserfahrung.	exp.subject	-
+posting	Du hast erste Erfahrung.	exp.subject	-
+posting	You need two years of experience?	exp.subject	-
+posting	Erfahrung: 3 Jahre	exp.label	3
+posting	Experience: at least 3 years	exp.label	3
+posting	Experience: up to 3 years	exp.label	-
+posting	Alter: 3 Jahre	exp.label	-
+posting	Berufserfahrung von mindestens drei Jahren	exp.inverted	3
+posting	Experience of 4 years	exp.inverted	4
+posting	Berufserfahrung von weniger als drei Jahren	exp.inverted	-
+posting	Erfahrung von mindestens zwei Jahren wünschenswert	exp.inverted	-
+title	Junior/Senior Operator	modifier	junior|senior
+title	Title for [Junior | Senior]	part	-
+title	Mentor for (Junior – Senior)	part	-
+title	Advisor – Senior/innen	part	-
+title	(Deputy) Head of Sales – Senior	part	-
+title	Senior (Care) Nurse	modifier	-
+posting	This is an intermediate position.	subject	mid
+posting	For our Munich office we are looking for a Senior Consultant Sustainability (m/f/d).	subject	senior
+posting	Wir suchen eine Teamleitung für unser Lager als Option.	subject	-
+posting	We are looking for a team lead assistant.	subject	-
+posting	We are looking for a lead generation manager.	subject	-
+posting	We are looking for senior citizens.	subject	-
+posting	We are looking for a senior mentor for juniors.	subject	-
+posting	You need 2 years of experience in the sector would help	exp.subject	-
+posting	At least 5 years of experience in IT a bonus	exp.item	-
+posting	We require 5 years of experience in London unless waived	exp.subject	-
+posting	5+ years experience in trade a benefit.	exp.item	-
+title	Kita-Leitung (m/w/d)	noun	head
+title	Lager-Leiterin	noun	head
+title	Team-Leitung	noun	lead
+title	Assistenz der Kita-Leitung	noun	-
+title	Stellvertretende Kita-Leitung	noun	-
+title	Kita-Leitung gesucht?	noun	-
+title	Büro für Kita-Leitung	noun	-
+title	Kita-Leitung-Büro	noun	-
+posting	Over 4 years of work experience	exp.item	4
+posting	3+ years of experience in sales desired	exp.item	-
+posting	3+ Jahre Erfahrung im Vertrieb erwünscht	exp.item	-
+posting	Über 5 Jahre Erfahrung als Unternehmen	exp.item	-
+posting	Over 5 years of experience as a team	exp.item	-
+posting	3+ years of experience in sales	exp.item	3
+posting	3+ Jahre Erfahrung im Vertrieb	exp.item	3
+posting	Du hast 3 Jahre Erfahrung als Schweißer.	exp.subject	3
+posting	We are looking for senior management experience.	subject	-
+posting	We are looking for senior leadership skills.	subject	-
+posting	We are looking for a senior management course.	subject	-
+posting	We are looking for a senior assistant (m/f/d).	subject	-
+posting	Wir suchen zum 1. Oktober 2027 eine Teamleitung.	subject	lead
+posting	Wir suchen zum 1. Oktober 2027 keine Teamleitung.	subject	-
+posting	Wir suchen zum 1. Oktober 2027 eine Assistenz der Teamleitung.	subject	-
+title	Senior/Intermediate Accountant	modifier	senior|mid
+title	Senior/in Betreuung	modifier	-
+posting	We are hiring a Head of Finance.	subject	head
+posting	Wir suchen zum 2. Januar 2028 einen Team-Lead.	subject	lead
+posting	We are looking for an assistant to the Head of Finance.	subject	-
+posting	We are looking for a head of retail assistant.	subject	-
+posting	Mindestens 3 Jahre Erfahrung im Vertrieb bevorzugt.	exp.item	-
+posting	At least 3 years of experience in sales helpful.	exp.item	-
+posting	You need 2 years of experience in sales welcome.	exp.subject	-
+posting	At least 3 years of experience in nursing advantageous.	exp.item	-
+posting	At least 3 years of experience in sales appreciated.	exp.item	-
+posting	You have 5+ years of experience in backend development.	exp.subject	5
+posting	3+ years of experience in textile manufacturing	exp.item	3
+posting	Wir erwarten 3 Jahre Erfahrung in der öffentlichen Verwaltung.	exp.subject	3
+title	Mid-Level/Senior Accountant	modifier	mid|senior
+title	Mid Level/Senior Accountant	modifier	mid|senior
+title	Senior/Mid-Level Accountant	modifier	senior|mid
+title	Mentor for Mid-Level/Senior Accountants	part	-
+posting	Wir suchen zum 1. Oktober 2027 eine Teamleitung für unser Lager.	subject	lead
+posting	Wir suchen zum 1. Oktober 2027 keine Teamleitung für unser Lager.	subject	-
+posting	Wir suchen zum 1. Oktober 2027 eine Assistenz der Teamleitung für unser Lager.	subject	-

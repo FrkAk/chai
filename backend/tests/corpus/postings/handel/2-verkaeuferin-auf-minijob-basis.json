@@ -1,0 +1,38 @@
+{
+  "id": "handel-2",
+  "persona": "handel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Verkäuferin (m/w/d) auf Minijob-Basis",
+  "company": "Backstube am Auensee GmbH",
+  "location": "Leipzig",
+  "posting": "Wir suchen für unsere Filiale in Leipzig-Gohlis eine freundliche Verkäuferin (m/w/d) als Minijob auf 603-€-Basis.\n\nDeine Aufgaben\n- Verkauf von Backwaren und Snacks\n- Kaffeezubereitung, Kasse und Sauberkeit im Laden\n\nWir wünschen uns\n- Freundlichkeit und Zuverlässigkeit\n- Gerne Erfahrung im Verkauf\n\nWir bieten\n- Flexible Einsätze nach Absprache an zwei bis drei Vormittagen pro Woche\n- Sonntags geschlossen\n- Ein nettes Team und Mitarbeiterverpflegung",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "mini_job"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "id": "daten-1",
+  "persona": "daten",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Data Engineer (m/w/d) für das städtische Datenportal",
+  "company": "Stadtwerke und Digitales Karlsruhe-Hardt AöR",
+  "location": "Karlsruhe",
+  "posting": "Verkehrszählung, Baustellen, Wasserstände: Die Stadt sammelt viele Daten, nutzt sie aber noch zu selten. Das wollen wir mit Ihnen ändern.\n\nWir suchen ab dem 01.04.2027 unbefristet einen Data Engineer (m/w/d) in Vollzeit oder Teilzeit.\n\nZu Ihren Aufgaben gehören\n* der Aufbau von Datenstrecken aus rund 40 Fachverfahren\n* die Qualitätssicherung und Beschreibung der Datensätze\n* die Veröffentlichung im offenen Datenportal der Stadt\n\nWir erwarten\n* ein abgeschlossenes Studium der Informatik, Statistik, Geoinformatik oder eines verwandten Fachs\n* sichere Kenntnisse in SQL und Python\n* Deutsch auf dem Niveau C1\n\nFreuen Sie sich auf\n* eine Bezahlung nach Entgeltgruppe 12 TVöD\n* mobiles Arbeiten an bis zu drei Tagen je Woche\n* ein vergünstigtes Deutschlandticket und eine Kindertagesstätte im Haus\n\nFragen beantwortet Frau Imke Dornfeld unter +49 000 555010.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.qualifications",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "karlsruhe"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tvoed",
+          "group": "E12"
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

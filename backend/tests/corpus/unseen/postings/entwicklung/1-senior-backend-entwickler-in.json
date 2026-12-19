@@ -1,0 +1,79 @@
+{
+  "id": "entwicklung-1",
+  "persona": "entwicklung",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Senior Backend-Entwickler:in Kotlin (m/w/d)",
+  "company": "Saalequell Energiehandel AG",
+  "location": "Leipzig",
+  "posting": "An der Leipziger Pleiße handeln wir rund um die Uhr Strom und Gas. Damit Prognosen, Fahrpläne und Abrechnungen stimmen, betreibt unsere IT mit 85 Kolleginnen und Kollegen über 60 eigene Dienste.\n\nWas du bei uns machst\n\nDu entwickelst Services in Kotlin und Spring Boot, die in Sekunden auf Marktpreise reagieren. Du triffst Architekturentscheidungen im Team, reviewst Code und nimmst weniger erfahrene Kollegen an die Hand. Etwa alle sechs Wochen übernimmst du für eine Woche die Rufbereitschaft, die wir extra vergüten.\n\nWas wir uns wünschen\n\nDu hast mindestens fünf Jahre Berufserfahrung in der Backend-Entwicklung und kennst dich mit PostgreSQL und Kafka aus. Unsere Fachabteilungen sprechen Deutsch, deshalb solltest du es fließend beherrschen.\n\nWas wir dir geben\n\nEine unbefristete Stelle in Vollzeit mit einem Jahresgehalt zwischen 75.000 € und 90.000 €, hybrides Arbeiten mit zwei festen Tagen im Büro pro Woche, 31 Urlaubstage und Strom zum Mitarbeitertarif.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "leipzig"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "seniority",
+        "value": "senior"
+      },
+      {
+        "fact": "shift",
+        "value": "on_call"
+      },
+      {
+        "fact": "years_min",
+        "value": 5
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 75000,
+          "max": 90000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Erfahrene Verkäuferin mit Abschlussprüfung vor der IHK und mehreren Jahren in Beratung und Verkauf im Modehaus Brühlmann. Nach der Familienzeit seit 2024 wieder im Verkauf an der Theke der Bäckerei Sommerfeld in Leipzig."
+    },
+    {
+      "language": "de",
+      "text": "Verkäuferin mit Erfahrung in Kassenabrechnung, Warenannahme und Kundenberatung, guten Polnischkenntnissen und Hygieneschulung nach dem Infektionsschutzgesetz."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Verkäuferin mit Erfahrung als stellvertretende Filialleiterin im Modehaus Brühlmann.",
+      "invented": [
+        "Filialleiterin"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Verkäuferin mit abgeschlossener Weiterbildung zur Handelsfachwirtin.",
+      "invented": [
+        "Handelsfachwirtin"
+      ]
+    }
+  ]
+}

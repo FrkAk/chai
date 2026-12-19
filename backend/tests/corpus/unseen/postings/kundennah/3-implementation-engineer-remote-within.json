@@ -1,0 +1,74 @@
+{
+  "id": "kundennah-3",
+  "persona": "kundennah",
+  "language": "en",
+  "source": {
+    "provider": "greenhouse",
+    "complete": true
+  },
+  "title": "Implementation Engineer, remote within Germany (m/f/d)",
+  "company": "Lindgrün Health Software GmbH",
+  "location": "Remote (Germany)",
+  "posting": "Hospitals use Lindgrün to plan operating theatres. Getting a new hospital live takes about ten weeks, and the Implementation Engineer runs those ten weeks.\n\nYour responsibilities:\n- Set up HL7 and FHIR interfaces together with the hospital's IT department\n- Write import scripts for historical data and check the results with the clinical team\n- Train key users and stay their technical contact until go-live\n- Visit each customer twice per project; everything else happens over video\n\nYour background:\n- Some years in software integration, support engineering or hospital IT\n- Working knowledge of Python or JavaScript\n- German at B1 level is enough for calls with ward staff, our internal language is English (C1)\n\nConditions:\n- 100% remote. You can live anywhere in Germany, but for tax reasons not outside of it\n- Full-time and permanent\n- Annual salary between EUR 76,000 and EUR 88,000, depending on experience\n- Laptop, desk and chair for your workplace at home",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "remote"
+      },
+      {
+        "fact": "remote_countries",
+        "value": [
+          "DE"
+        ]
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 76000,
+          "max": 88000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

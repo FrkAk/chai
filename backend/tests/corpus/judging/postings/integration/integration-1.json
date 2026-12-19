@@ -1,0 +1,10 @@
+{
+  "id": "integration-1",
+  "kind": "normal",
+  "title": "Forward Deployed Engineer, Cargo Operations",
+  "company": "Bay Ledger Systems",
+  "location": "Germany (remote)",
+  "posting": "A vessel can be halfway to Rotterdam before we get the final list of containers on board. Your first project here will be to make late changes show up on a terminal planner's screen without undoing a morning's work.\n\nYou'll spend a few days at the terminal watching a shift change and tracing messages with the local IT team. Then you'll build the adapter in Python, replay a week's traffic against it and stay with the team through the first live sailing. When a second port needs the same thing, it's yours to turn into a feature.\n\nWe're interested in a service you've run and what you learned the first time it stopped working. Shipping experience is welcome. We'll teach you the vocabulary.\n\nWe employ full-time staff anywhere in Germany on permanent contracts. Work from home between site visits, usually one trip a quarter. The annual salary band is €76,000–€91,000 plus a share of profits.",
+  "expected": "recommended",
+  "why": "The permanent remote role combines occasional visits with ownership of production integrations and pays above the minimum."
+}

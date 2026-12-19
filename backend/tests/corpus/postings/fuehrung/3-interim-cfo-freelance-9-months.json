@@ -1,0 +1,40 @@
+{
+  "id": "fuehrung-3",
+  "persona": "fuehrung",
+  "language": "en",
+  "source": {
+    "provider": "linkedin",
+    "complete": true
+  },
+  "title": "Interim CFO (freelance) – 9 months (m/f/d)",
+  "company": "Transitio Interim Management GmbH",
+  "location": "Zürich, Switzerland",
+  "posting": "For a listed medical technology client in Zurich we are looking for an Interim CFO (m/f/d) on a freelance basis, for a fixed-term mandate of nine months starting in February 2027.\n\nYour mandate\n- Lead the finance function while the client searches for a permanent CFO\n- Prepare the annual report under IFRS\n- Steer the refinancing of the client's credit lines\n\nYour profile\n- Several years as CFO of a listed company\n- Availability at short notice\n- Fluent English and German\n\nDaily rate: CHF 2,400 plus expenses.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment",
+      "contract"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "freelance"
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

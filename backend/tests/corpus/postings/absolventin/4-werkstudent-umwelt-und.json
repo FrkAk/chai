@@ -1,0 +1,36 @@
+{
+  "id": "absolventin-4",
+  "persona": "absolventin",
+  "language": "de",
+  "source": {
+    "provider": "join",
+    "complete": true
+  },
+  "title": "Werkstudent (m/w/d) Umwelt- und Nachhaltigkeitsberatung",
+  "company": "Grünzeit Umweltberatung GmbH",
+  "location": "Berlin",
+  "posting": "Wir unterstützen Unternehmen bei Umweltgenehmigungen und CO₂-Bilanzen. Für unser Büro in Berlin suchen wir ab sofort einen Werkstudenten (m/w/d) mit 15 bis 20 Stunden pro Woche.\n\nDeine Aufgaben\n- Recherche zu Umweltauflagen\n- Datenerfassung für CO₂-Bilanzen\n- Unterstützung bei Präsentationen\n\nDein Profil\n- Eingeschriebenes Studium im Bereich Umweltwissenschaften oder Ingenieurwesen\n- Sicherer Umgang mit Excel\n\nWir bieten\n- 16 € pro Stunde\n- Flexible Arbeitszeiten\n- Die Möglichkeit, deine Abschlussarbeit bei uns zu schreiben",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "role_families",
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "working_student"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

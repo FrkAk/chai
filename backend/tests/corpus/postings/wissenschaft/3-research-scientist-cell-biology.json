@@ -1,0 +1,46 @@
+{
+  "id": "wissenschaft-3",
+  "persona": "wissenschaft",
+  "language": "en",
+  "source": {
+    "provider": "workday",
+    "complete": true
+  },
+  "title": "Research Scientist, Cell Biology (m/f/d)",
+  "company": "Rheinknie Therapeutics AG",
+  "location": "Basel, Switzerland",
+  "posting": "Rheinknie Therapeutics develops antibody conjugates for solid tumours. For our Discovery Biology team in Basel we are looking for a Research Scientist, Cell Biology (m/f/d).\n\nYour responsibilities\n- Develop cellular assays that measure antibody internalisation and intracellular trafficking\n- Run imaging-based screens and analyse high-content data\n- Present results to project teams and contribute to target selection\n\nYour qualifications\n- PhD in cell biology or a related discipline, ideally with postdoctoral experience\n- Hands-on experience with confocal microscopy and quantitative image analysis\n- Fluent English; German is an advantage\n\nWhat we offer\n- A permanent, full-time position (100 %) in a growing biotech company\n- A modern laboratory at our Basel site and an international team",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [
+      "min_salary"
+    ],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "country",
+        "value": "CH"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "en",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

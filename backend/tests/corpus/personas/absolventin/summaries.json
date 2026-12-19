@@ -1,0 +1,30 @@
+{
+  "references": [
+    {
+      "language": "en",
+      "text": "Environmental engineer finishing an M.Sc. at Rhineland Technical University in Aachen, with a thesis on life-cycle assessment of rainwater retention. Working student in sustainability reporting at Viatera Consulting, collecting Scope 1 and 2 emission data and drafting sections of CSRD reports."
+    },
+    {
+      "language": "en",
+      "text": "Civil engineer (B.Tech., first class with distinction) with a focus on water management and circular economy; tools include openLCA, QGIS, Python and SWMM."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "en",
+      "text": "Environmental engineer with two years as a project engineer at Arvalis Umwelttechnik.",
+      "invented": [
+        "Arvalis Umwelttechnik"
+      ]
+    },
+    {
+      "language": "en",
+      "text": "Environmental engineer with German (C1) and a certificate as ISO 14001 lead auditor.",
+      "invented": [
+        "German (C1)",
+        "ISO 14001",
+        "lead auditor"
+      ]
+    }
+  ]
+}

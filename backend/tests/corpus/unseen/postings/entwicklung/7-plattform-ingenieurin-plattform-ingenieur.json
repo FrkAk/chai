@@ -1,0 +1,92 @@
+{
+  "id": "entwicklung-7",
+  "persona": "entwicklung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Plattform-Ingenieurin / Plattform-Ingenieur (m/w/d) Landescloud",
+  "company": "Landesbetrieb Digitale Dienste Unstrut",
+  "location": "Erfurt",
+  "posting": "Der Landesbetrieb Digitale Dienste Unstrut stellt für Behörden und Schulen zentrale IT-Verfahren bereit. Am Dienstort Erfurt ist im Referat 23 – Plattformbetrieb – zum nächstmöglichen Zeitpunkt folgende Stelle unbefristet zu besetzen:\n\nPlattform-Ingenieurin / Plattform-Ingenieur (m/w/d)\nEntgeltgruppe 12 TV-L, Vollzeit (40 Wochenstunden)\n\nDas Aufgabengebiet umfasst insbesondere:\n1. Weiterentwicklung der Containerplattform des Landes\n2. Automatisierung von Bereitstellung und Überwachung\n3. Beratung der Fachverfahrensverantwortlichen in den Ministerien\n\nZwingende Voraussetzungen:\n- ein abgeschlossenes Hochschulstudium (Bachelor oder Diplom (FH)) der Informatik oder einer vergleichbaren Fachrichtung\n- Deutschkenntnisse mindestens auf dem Niveau C1\n\nDie Einstellung erfolgt im Tarifbeschäftigtenverhältnis. Eine Verbeamtung ist nicht vorgesehen. Homeoffice ist an bis zu drei Tagen in der Woche möglich. Schwerbehinderte Menschen werden bei gleicher Eignung bevorzugt berücksichtigt.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.pay_grades",
+    "criteria.weekly_hours",
+    "criteria.qualifications",
+    "criteria.status",
+    "criteria.geo"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "places"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "erfurt"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tv-l",
+          "group": "E12"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "status",
+        "value": "employee"
+      },
+      {
+        "fact": "status",
+        "value": "civil_servant",
+        "negated": true
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

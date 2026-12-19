@@ -1,0 +1,36 @@
+{
+  "id": "elektro-3",
+  "persona": "elektro",
+  "language": "de",
+  "source": {
+    "provider": "indeed",
+    "complete": true
+  },
+  "title": "Elektroniker (m/w/d) für bundesweite Montage",
+  "company": "Nordlicht Industriemontagen GmbH",
+  "location": "Bielefeld",
+  "posting": "Wir realisieren Elektroinstallationen in Logistikzentren und Industriehallen in ganz Deutschland. Für unsere Montageteams suchen wir Elektroniker (m/w/d) in Vollzeit.\n\nDas erwartet dich\n- Installation von Beleuchtung, Kabeltrassen und Unterverteilungen auf Baustellen im gesamten Bundesgebiet\n- Einsatz von Montag bis Donnerstag, freitags Heimfahrt\n\nDas bringst du mit\n- Eine abgeschlossene Ausbildung als Elektroniker oder Elektriker\n- Reisebereitschaft und Führerschein Klasse B\n\nDas bieten wir\n- Auslöse und Hotelunterkunft\n- Ein Firmenfahrzeug für die Fahrgemeinschaft\n- Einen unbefristeten Arbeitsvertrag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "exclude_title_terms"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

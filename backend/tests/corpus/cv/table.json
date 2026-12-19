@@ -1,0 +1,86 @@
+{
+  "lines": [
+    "2017–2019\tNurse Band 6\tLake Clinic",
+    "2019–2021\t1st Line Support\tSun Support",
+    "2021–2023\t3D Designer\tBloom Studio"
+  ],
+  "answer": {
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Nurse Band 6", "lines": [1]},
+        "organization": {"text": "Lake Clinic", "lines": [1]},
+        "location": null,
+        "dates": {"text": "2017–2019", "lines": [1], "start": "2017", "end": "2019", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "1st Line Support", "lines": [2]},
+        "organization": {"text": "Sun Support", "lines": [2]},
+        "location": null,
+        "dates": {"text": "2019–2021", "lines": [2], "start": "2019", "end": "2021", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "3D Designer", "lines": [3]},
+        "organization": {"text": "Bloom Studio", "lines": [3]},
+        "location": null,
+        "dates": {"text": "2021–2023", "lines": [3], "start": "2021", "end": "2023", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ],
+    "language": "en"
+  },
+  "profile": {"values": {}, "lines": [], "marks": []},
+  "entries": [
+    {
+      "values": {
+        "kind": "experience",
+        "title": "Nurse Band 6",
+        "organization": "Lake Clinic",
+        "dates": {"kind": "period", "start": "2017", "end": "2019", "current": false}
+      },
+      "lines": [1],
+      "marks": []
+    },
+    {
+      "values": {
+        "kind": "experience",
+        "title": "1st Line Support",
+        "organization": "Sun Support",
+        "dates": {"kind": "period", "start": "2019", "end": "2021", "current": false}
+      },
+      "lines": [2],
+      "marks": []
+    },
+    {
+      "values": {
+        "kind": "experience",
+        "title": "3D Designer",
+        "organization": "Bloom Studio",
+        "dates": {"kind": "period", "start": "2021", "end": "2023", "current": false}
+      },
+      "lines": [3],
+      "marks": []
+    }
+  ],
+  "unused": {}
+}

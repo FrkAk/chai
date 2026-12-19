@@ -1,0 +1,45 @@
+{
+  "id": "verwaltung-4",
+  "persona": "verwaltung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Beamtin / Beamter (m/w/d) im gehobenen Dienst – Sachbearbeitung Haushalt",
+  "company": "Kreisverwaltung Ruhr-Lippe",
+  "location": "Unna",
+  "posting": "Die Kreisverwaltung besetzt im Fachbereich Finanzen eine Stelle für die Sachbearbeitung Haushalt und Controlling im Beamtenverhältnis (Laufbahngruppe 2, erstes Einstiegsamt).\n\nIhre Aufgaben\n- Aufstellung und Bewirtschaftung des Haushalts\n- Arbeiten zum Jahresabschluss\n- Berichtswesen für den Kreistag\n\nIhr Profil\n- Befähigung für die Laufbahngruppe 2 im allgemeinen Verwaltungsdienst (Bachelor of Laws oder Diplom-Verwaltungswirt/in)\n\nWir bieten\n- Besoldung nach A 10 LBesG NRW\n- Eine unbefristete Stelle mit mobilem Arbeiten an bis zu zwei Tagen pro Woche\n- Gleitzeit und ein umfangreiches Fortbildungsprogramm",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "status"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "status",
+        "value": "civil_servant"
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "besoldung",
+          "group": "A10"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

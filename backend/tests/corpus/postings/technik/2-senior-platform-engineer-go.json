@@ -1,0 +1,42 @@
+{
+  "id": "technik-2",
+  "persona": "technik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Senior Platform Engineer (Go) (m/w/d)",
+  "company": "Isarlicht Payments GmbH",
+  "location": "München",
+  "posting": "Isarlicht Payments verarbeitet Kartenzahlungen für Händler in ganz Europa. Für unser Plattform-Team in München suchen wir einen Senior Platform Engineer (m/w/d) in Vollzeit.\n\nDeine Aufgaben\n- Du baust unsere Kubernetes-Plattform weiter aus\n- Du automatisierst Deployments und verbesserst Monitoring und Ausfallsicherheit\n\nDein Profil\n- Mehrjährige Erfahrung mit Go und Kubernetes\n- Erfahrung im Betrieb kritischer Systeme\n- Fließend Deutsch und Englisch\n\nWir bieten\n- Arbeit ausschließlich vor Ort in unserem Büro in München, an fünf Tagen pro Woche\n- 85.000 € Jahresgehalt\n- Eine betriebliche Altersvorsorge",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "places",
+      "work_modes",
+      "max_office_days"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "onsite"
+      },
+      {
+        "fact": "place",
+        "value": {
+          "name": "munchen"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

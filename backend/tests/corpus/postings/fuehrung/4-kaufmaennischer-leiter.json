@@ -1,0 +1,33 @@
+{
+  "id": "fuehrung-4",
+  "persona": "fuehrung",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Kaufmännischer Leiter (m/w/d)",
+  "company": "Donaukanal Bau- und Immobilien GmbH",
+  "location": "Wien, Österreich",
+  "posting": "Wir sind ein Wiener Bauträger mit 450 Mitarbeiterinnen und Mitarbeitern und Projekten in Wien, Niederösterreich und Bratislava. Wir suchen einen Kaufmännischen Leiter (m/w/d) als Mitglied der Geschäftsleitung.\n\nIhre Aufgaben\n- Gesamtverantwortung für Finanzen, Rechnungswesen, Controlling, Personal und IT\n- Projektfinanzierung mit Banken\n- Weiterentwicklung des Berichtswesens\n\nIhr Profil\n- Abgeschlossenes Studium der Wirtschaftswissenschaften\n- Langjährige Führungserfahrung als CFO oder in der kaufmännischen Leitung\n- Sehr gute Deutschkenntnisse\n\nWir bieten\n- Eine unbefristete Vollzeitposition mit großem Gestaltungsspielraum\n- Für diese Position bieten wir ein Jahresbruttogehalt ab EUR 165.000; die tatsächliche Höhe richtet sich nach Qualifikation und Erfahrung.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "country",
+        "value": "AT"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

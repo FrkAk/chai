@@ -1,0 +1,10 @@
+{
+  "id": "integration-7",
+  "kind": "normal",
+  "title": "Software Engineer, Metadata",
+  "company": "Hearth Index",
+  "location": "Remote, Europe",
+  "posting": "Our readers can search a century of newspaper scans. We need a Python engineer to get the same search working across our new audio collection. You'll design the public API, backfill catalog records and help librarians test the results.\n\nPermanent, full time. Salary €74,000 to €86,000.\n\nA note on location\nWe overlap from 10 to 3 Dublin time and have no office attendance requirement. Our payroll currently covers the Republic of Ireland and Portugal only. You must be based in one of those countries for the duration of your employment.",
+  "expected": "blocked",
+  "why": "The employer limits remote work to Ireland and Portugal, excluding a home base in Bremen."
+}

@@ -1,0 +1,104 @@
+{
+  "lines": [
+    "﻿Mira Fen",
+    "+49 000 1234 5678  mira@example.org",
+    "03.2021 – heute   Stationsleitung, Klinik am See, Musterstadt",
+    "• Betreue 12 Betten.",
+    "• Plane Schichten.",
+    "01.03.2019 – 28.02.2021  Pflege­kraft, Klinik am Wald",
+    "• Begleitete Familien.",
+    "2016–2019  BSc Pflege, Hochschule am See"
+  ],
+  "answer": {
+    "name": {"text": "Mira Fen", "lines": [1]},
+    "headline": null,
+    "email": {"text": "mira@example.org", "lines": [2]},
+    "phone": {"text": "+49 000 1234 5678", "lines": [2]},
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Stationsleitung", "lines": [3]},
+        "organization": {"text": "Klinik am See", "lines": [3]},
+        "location": {"text": "Musterstadt", "lines": [3]},
+        "dates": {"text": "03.2021 – heute", "lines": [3], "start": "2021-03", "end": null, "current": true},
+        "skills": [],
+        "narrative": [],
+        "highlights": [{"text": "Betreue 12 Betten.", "lines": [4]}, {"text": "Plane Schichten.", "lines": [5]}],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "Pflegekraft", "lines": [6]},
+        "organization": {"text": "Klinik am Wald", "lines": [6]},
+        "location": null,
+        "dates": {
+          "text": "01.03.2019 – 28.02.2021",
+          "lines": [6],
+          "start": "2019-03",
+          "end": "2021-02",
+          "current": false
+        },
+        "skills": [],
+        "narrative": [],
+        "highlights": [{"text": "Begleitete Familien.", "lines": [7]}],
+        "uncertain": false
+      },
+      {
+        "kind": "education",
+        "title": {"text": "BSc Pflege", "lines": [8]},
+        "organization": {"text": "Hochschule am See", "lines": [8]},
+        "location": null,
+        "dates": {"text": "2016–2019", "lines": [8], "start": "2016", "end": "2019", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ],
+    "language": "de"
+  },
+  "profile": {
+    "values": {"name": "Mira Fen", "email": "mira@example.org", "phone": "+49 000 1234 5678"},
+    "lines": [1, 2],
+    "marks": []
+  },
+  "entries": [
+    {
+      "values": {
+        "kind": "experience",
+        "title": "Stationsleitung",
+        "organization": "Klinik am See",
+        "location": "Musterstadt",
+        "dates": {"kind": "period", "start": "2021-03", "end": null, "current": true},
+        "highlights": ["Betreue 12 Betten.", "Plane Schichten."]
+      },
+      "lines": [3, 4, 5],
+      "marks": []
+    },
+    {
+      "values": {
+        "kind": "experience",
+        "title": "Pflegekraft",
+        "organization": "Klinik am Wald",
+        "dates": {"kind": "period", "start": "2019-03", "end": "2021-02", "current": false},
+        "highlights": ["Begleitete Familien."]
+      },
+      "lines": [6, 7],
+      "marks": []
+    },
+    {
+      "values": {
+        "kind": "education",
+        "title": "BSc Pflege",
+        "organization": "Hochschule am See",
+        "dates": {"kind": "period", "start": "2016", "end": "2019", "current": false}
+      },
+      "lines": [8],
+      "marks": []
+    }
+  ],
+  "unused": {}
+}

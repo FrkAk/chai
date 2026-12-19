@@ -1,0 +1,37 @@
+{
+  "id": "elektro-4",
+  "persona": "elektro",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Ausbildung zum Elektroniker für Energie- und Gebäudetechnik (m/w/d) 2027",
+  "company": "Weserbergland Elektro GmbH",
+  "location": "Bielefeld",
+  "posting": "Starte am 1. August 2027 deine Ausbildung zum Elektroniker für Energie- und Gebäudetechnik (m/w/d) bei uns in Bielefeld!\n\nWas dich erwartet\n- Dreieinhalb Jahre Ausbildung in Betrieb und Berufskolleg\n- Eigene Projekte von der Steckdose bis zur Photovoltaikanlage\n- Ein fester Ausbildungspate an deiner Seite\n\nWas du mitbringst\n- Einen guten Haupt- oder Realschulabschluss\n- Interesse an Technik und Mathematik und handwerkliches Geschick\n\nWas wir bieten\n- Ausbildungsvergütung nach Tarif, im ersten Jahr 900 € im Monat\n- Übernahme nach erfolgreicher Gesellenprüfung\n- Ein Tablet für die Berufsschule",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "apprenticeship"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

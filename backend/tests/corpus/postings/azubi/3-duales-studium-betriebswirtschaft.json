@@ -1,0 +1,37 @@
+{
+  "id": "azubi-3",
+  "persona": "azubi",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Duales Studium Betriebswirtschaft – Gesundheitsmanagement (B.A.) 2027",
+  "company": "Klinikverbund Reinhardswald gGmbH",
+  "location": "Kassel",
+  "posting": "Zum 1. Oktober 2027 bieten wir ein duales Studium Betriebswirtschaft mit Schwerpunkt Gesundheitsmanagement (Bachelor of Arts) an. Die Theoriephasen absolvierst du an einer Berufsakademie in Kassel, die Praxisphasen in unseren Kliniken in Verwaltung, Controlling und Personal.\n\nDein Profil\n- Abitur oder Fachhochschulreife\n- Interesse an wirtschaftlichen Zusammenhängen im Gesundheitswesen\n- Gute Noten in Mathematik und Deutsch\n\nWir bieten\n- Eine monatliche Vergütung von 1.300 €\n- Die Übernahme der Studiengebühren\n- Gute Übernahmechancen nach dem Studium",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "role_families",
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "dual_study"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

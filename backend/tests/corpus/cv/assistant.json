@@ -1,0 +1,39 @@
+{
+  "lines": ["Office assistant", "Excel", "General skills", "Excel"],
+  "answer": {
+    "headline": null,
+    "location": null,
+    "looks_for": [],
+    "entries": [
+      {
+        "id": "1",
+        "kind": "experience",
+        "title": "Office assistant",
+        "organization": null,
+        "place": null,
+        "employment": "work",
+        "start": null,
+        "end": null,
+        "current": false,
+        "facts": [],
+        "skills": [{"lines": [2], "name": "Excel"}],
+        "lines": [1, 2],
+        "unsure": null
+      }
+    ],
+    "other_skills": [{"name": "Excel", "lines": [4]}],
+    "languages": [],
+    "other_facts": [],
+    "questions": []
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {"id": "1", "title": "Office assistant", "skills": ["Excel"], "skill_lines": {"Excel": [2]}, "kind": "experience", "facts": [], "employment": "work"},
+      "marks": [],
+      "lines": [1, 2]
+    },
+    {"values": {"title": "Skills", "kind": "skill", "skills": ["Excel"], "skill_lines": {"Excel": [4]}, "facts": []}, "marks": [], "lines": [4]}
+  ],
+  "unused": {"3": "General skills"}
+}

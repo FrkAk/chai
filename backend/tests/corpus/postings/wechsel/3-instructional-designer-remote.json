@@ -1,0 +1,38 @@
+{
+  "id": "wechsel-3",
+  "persona": "wechsel",
+  "language": "en",
+  "source": {
+    "provider": "arbeitnow",
+    "complete": true
+  },
+  "title": "Instructional Designer (m/f/d) – remote",
+  "company": "Lernwerk Digital GmbH",
+  "location": "Remote",
+  "posting": "Lernwerk Digital produces e-learning courses for companies in healthcare and manufacturing. We are looking for an Instructional Designer (m/f/d) to join our fully remote team.\n\nYour tasks\n- Design learning journeys together with subject-matter experts\n- Write storyboards and build courses in Articulate Storyline and Rise\n- Evaluate courses with learners and improve them\n\nYour profile\n- Experience in instructional design, teaching or training\n- Strong writing skills and good English\n\nWe offer\n- A fully remote, full-time position\n- A salary of EUR 60,000–68,000 per year\n- A yearly team week",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "countries"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "work_mode",
+        "value": "remote"
+      },
+      {
+        "fact": "remote_countries",
+        "value": "unknown"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

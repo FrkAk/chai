@@ -1,0 +1,10 @@
+{
+  "id": "artwork-1",
+  "kind": "normal",
+  "title": "ASIC Design Engineer",
+  "company": "Quartz Fen Semiconductor",
+  "location": "Leipzig",
+  "posting": "You design digital circuits for our sensor chips in SystemVerilog, simulate them and work with the layout team until the chip is ready for production. You have a degree in electrical engineering and first experience in chip design.",
+  "expected": "blocked",
+  "why": "no_fit. The word design is shared, but this is circuit engineering."
+}

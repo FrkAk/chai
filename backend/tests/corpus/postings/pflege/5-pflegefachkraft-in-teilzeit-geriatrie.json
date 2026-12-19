@@ -1,0 +1,41 @@
+{
+  "id": "pflege-5",
+  "persona": "pflege",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Pflegefachkraft (m/w/d) in Teilzeit – Geriatrie",
+  "company": "Evangelisches Stift Rheinpark Düsseldorf",
+  "location": "Düsseldorf",
+  "posting": "Das Stift Rheinpark ist eine geriatrische Fachklinik mit 120 Betten im Düsseldorfer Norden. Wir suchen eine Pflegefachkraft (m/w/d) in Teilzeit mit 30 Stunden pro Woche, ausschließlich im Tagdienst.\n\nIhre Aufgaben\n- Aktivierende Pflege älterer Menschen nach akuten Erkrankungen\n- Mitarbeit im geriatrischen Team mit Physio- und Ergotherapie\n- Entlassmanagement gemeinsam mit dem Sozialdienst\n\nIhr Profil\n- Abgeschlossene Ausbildung in der Pflege\n- Geduld und Freude an der Arbeit mit älteren Menschen\n\nWir bieten\n- Vergütung nach TVöD-P, Entgeltgruppe P8\n- Keine Nachtdienste und ein verlässlicher Dienstplan\n- Betriebliche Altersvorsorge und Kinderbetreuungszuschuss",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "places"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "dusseldorf"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

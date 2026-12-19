@@ -1,0 +1,10 @@
+{
+  "id": "integration-10",
+  "kind": "normal",
+  "title": "Softwareentwicklerin oder Softwareentwickler (m/w/d)",
+  "company": "Stiftung Nordwestliches Klangarchiv",
+  "location": "Bremen",
+  "posting": "Stellenausschreibung 17/27\n\nDie Stiftung digitalisiert im Rahmen des Verbundprojekts »Stimmen am Deich« Tonbänder aus kommunalen Sammlungen. Für das Referat Digitale Dienste suchen wir zum 1. Juli Verstärkung in Vollzeit (38,5 Stunden). Die Vergütung beträgt 69.800 Euro brutto jährlich.\n\nSie entwickeln die serverseitigen Komponenten des Rechercheportals in Python und stimmen mit den beteiligten Archiven die Schnittstellen für den Datenaustausch ab. Erfahrungen mit der Erschließung von Archivgut sind von Vorteil.\n\nDie Projektförderung endet im Dezember 2029. Die Stiftung übernimmt anschließend den dauerhaften Betrieb des Portals.",
+  "expected": "review",
+  "why": "The funding period and the portal's future are stated, but the length of the employment contract is unclear."
+}

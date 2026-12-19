@@ -1,0 +1,220 @@
+{
+  "id": "verwaltung",
+  "language": "de",
+  "layout": "europass",
+  "profile": {
+    "name": "Katrin Oelschläger",
+    "headline": "Verwaltungsfachangestellte",
+    "location": "Dortmund",
+    "email": "katrin.oelschlaeger@example.org",
+    "phone": "+49 000 7702 1468"
+  },
+  "printed_only": {
+    "address": "Hellweger Bogen 23, 44137 Dortmund",
+    "birth_date": "21/09/1994",
+    "nationality": "Deutsch"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Sachbearbeiterin Wohngeld",
+      "organization": "Stadtverwaltung Kemnadingen, Fachbereich Soziales",
+      "location": "Kemnadingen, Deutschland",
+      "dates": {
+        "kind": "period",
+        "start": "2018-01",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Prüfung und Bescheidung von rund 600 Wohngeldanträgen im Jahr"
+        },
+        {
+          "key": "h2",
+          "text": "Vorbereitung von Widerspruchsverfahren für das Rechtsamt"
+        },
+        {
+          "key": "h3",
+          "text": "Mitarbeit bei der Einführung der elektronischen Akte im Fachbereich"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Verwaltungsfachangestellte im Ordnungsamt",
+      "organization": "Stadtverwaltung Kemnadingen",
+      "location": "Kemnadingen, Deutschland",
+      "dates": {
+        "kind": "period",
+        "start": "2014-07",
+        "end": "2017-12"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Bearbeitung von Ordnungswidrigkeiten im ruhenden Verkehr"
+        },
+        {
+          "key": "h5",
+          "text": "Bearbeitung von Gewerbeanmeldungen, -ummeldungen und -abmeldungen"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "course",
+      "section": "Allgemeine und berufliche Bildung",
+      "title": "Angestelltenlehrgang II",
+      "organization": "Kommunales Bildungszentrum Ruhr-Lippe",
+      "location": "Kemnadingen, Deutschland",
+      "dates": {
+        "kind": "period",
+        "start": "2020-09",
+        "end": "2022-06"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Abschluss als Verwaltungsfachwirtin"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "Allgemeine und berufliche Bildung",
+      "title": "Ausbildung zur Verwaltungsfachangestellten, Fachrichtung Kommunalverwaltung",
+      "organization": "Stadtverwaltung Kemnadingen",
+      "location": "Kemnadingen, Deutschland",
+      "dates": {
+        "kind": "period",
+        "start": "2011-08",
+        "end": "2014-06"
+      }
+    },
+    {
+      "key": "e5",
+      "kind": "education",
+      "section": "Allgemeine und berufliche Bildung",
+      "title": "Allgemeine Hochschulreife",
+      "organization": "Gesamtschule Kemnadingen-Nord",
+      "location": "Kemnadingen, Deutschland",
+      "dates": {
+        "kind": "single",
+        "start": "2011"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "language",
+      "section": "Sprachkenntnisse",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e7",
+      "kind": "language",
+      "section": "Sprachkenntnisse",
+      "title": "Englisch (B2)"
+    },
+    {
+      "key": "e8",
+      "kind": "skill",
+      "section": "Digitale Kompetenzen",
+      "title": "Digitale Kompetenzen",
+      "skills": [
+        "MS Office",
+        "Fachverfahren Wohngeld",
+        "elektronische Akte (E-Akte)"
+      ]
+    },
+    {
+      "key": "e9",
+      "kind": "fact",
+      "section": "Führerschein",
+      "title": "Führerschein: B"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "verwaltung",
+        "label": "Sachbearbeitung in der Verwaltung",
+        "terms": {
+          "de": [
+            "Sachbearbeiter",
+            "Sachbearbeitung",
+            "Verwaltungsfachangestellte",
+            "Verwaltungsfachangestellter"
+          ],
+          "en": [
+            "administrative officer"
+          ]
+        }
+      }
+    ],
+    "regions": [
+      {
+        "country": "DE",
+        "admin1": "07"
+      }
+    ],
+    "contract": [
+      "permanent"
+    ],
+    "status": [
+      "employee"
+    ],
+    "pay_grades": [
+      {
+        "scheme": "tvoed",
+        "min_group": "E9a"
+      },
+      {
+        "scheme": "tv-l",
+        "min_group": "E9a"
+      }
+    ],
+    "work_modes": [
+      "hybrid"
+    ],
+    "max_office_days": 3,
+    "weights": {
+      "min_salary": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 9,
+      "undated": [
+        "e6",
+        "e7",
+        "e8",
+        "e9"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": [
+        "birth_date",
+        "nationality"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Sachbearbeiterin",
+        "Verwaltungsfachangestellte"
+      ],
+      "role_terms_en": [
+        "administrative officer"
+      ],
+      "places": []
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "handel-3",
+  "persona": "handel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Verkäufer / Kassierer (m/w/d) in Vollzeit",
+  "company": "Markthalle Plagwitz GmbH",
+  "location": "Leipzig",
+  "posting": "Für unseren Lebensmittelmarkt in Leipzig-Plagwitz suchen wir Verkäufer und Kassierer (m/w/d) in Vollzeit mit 40 Std./Woche.\n\nDeine Aufgaben\n- Kasse und Kundenservice\n- Warenverräumung und Pflege der Frischeabteilung\n\nDein Profil\n- Erfahrung im Lebensmittelhandel von Vorteil\n\nWir bieten\n- Bezahlung nach Tarif und einen unbefristeten Vertrag\n- Arbeitszeiten von Montag bis Samstag zwischen 7 und 21 Uhr, sonntags geschlossen\n- Mitarbeiterrabatt und Zuschuss zum Deutschlandticket",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment",
+      "weekly_hours"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 40,
+          "max": 40
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "id": "kundennah-4",
+  "persona": "kundennah",
+  "language": "de",
+  "source": {
+    "provider": "indeed",
+    "complete": true
+  },
+  "title": "Technischer Berater / Technische Beraterin (m/w/d) für Cloud-Einführungen",
+  "company": "Ostermann Projektpersonal GmbH",
+  "location": "Düsseldorf",
+  "posting": "Ostermann Projektpersonal vermittelt seit 1998 IT-Fachkräfte an Unternehmen in Nordrhein-Westfalen. Für einen unserer Kunden, einen Energieversorger mit Sitz in Düsseldorf, suchen wir im Wege der Arbeitnehmerüberlassung zum 1. Februar 2027 eine Technische Beraterin oder einen Technischen Berater.\n\nEinsatz: Beratung der Fachabteilungen bei der Einführung neuer Cloud-Dienste, Abstimmung mit dem Betrieb, Dokumentation der Schnittstellen\nEinsatzort: Düsseldorf, drei Tage pro Woche beim Kunden, zwei Tage im Homeoffice\nArbeitszeit: Vollzeit, 40 Stunden pro Woche\nLaufzeit: befristet auf 18 Monate, Übernahme durch den Kunden denkbar\nGehalt: 78.000 € im Jahr\n\nSie bringen mit:\n• Kenntnisse in Azure oder AWS\n• Erfahrung in der Beratung oder im IT-Service\n• Deutsch auf B1-Niveau oder besser\n\nIhr Vertrag läuft über uns, eingesetzt werden Sie beim Kunden.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "exclude_agencies"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "dusseldorf"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "agency",
+        "value": true
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 78000,
+          "max": 78000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,366 @@
+{
+  "absolventin": {
+    "group": "other",
+    "looking_for": [
+      "I'm finishing my master's in environmental engineering and would love a graduate scheme or a first job in sustainability consulting in Berlin, Hamburg or Munich.",
+      "I work in English at C1 and I'm taking intensive German classes before I graduate."
+    ],
+    "ruled_out": [
+      "I'm still at A2 in German, so I'd need to check whether I can grow into a role that calls for fluency, and I can't show an advanced certificate up front.",
+      "I need full-time work after graduation, and I don't have the experience to lead projects or take a senior post."
+    ]
+  },
+  "azubi": {
+    "group": "other",
+    "looking_for": [
+      "Nach der Realschule würde ich gern in einer Arztpraxis MFA lernen.",
+      "Eine Ausbildung zur Kauffrau für Büromanagement kann ich mir genauso gut vorstellen."
+    ],
+    "ruled_out": [
+      "Mehr als 20 Kilometer von Kassel weg schaffe ich den Weg zur Arbeit nicht.",
+      "Ich habe noch keinen Beruf gelernt und möchte eine Ausbildung machen, kein duales Studium."
+    ]
+  },
+  "elektro": {
+    "group": "other",
+    "looking_for": [
+      "Ich suche als Elektroniker eine volle Stelle im Umkreis von 40 Kilometern um Bielefeld.",
+      "Beim Stundenlohn peile ich 20 Euro oder mehr an."
+    ],
+    "ruled_out": [
+      "Als Geselle fange ich nicht noch mal als Azubi an.",
+      "Einen Meisterbrief oder Technikerabschluss habe ich nicht.",
+      "Auf Montage mit Übernachtung fahre ich nicht mehr."
+    ]
+  },
+  "fuehrung": {
+    "group": "other",
+    "looking_for": [
+      "I'd like to run finance for a business in Germany, Austria or Switzerland, ideally with a seat on the board.",
+      "I'm comfortable working in either German or English."
+    ],
+    "ruled_out": [
+      "I only take permanent, full-time appointments.",
+      "I need at least €160,000 a year in fixed pay before any bonus."
+    ]
+  },
+  "handel": {
+    "group": "other",
+    "looking_for": [
+      "Ich würde gern wieder im Verkauf arbeiten, auch an der Kasse.",
+      "Am liebsten bleibe ich in Leipzig oder fahre höchstens zehn Kilometer raus."
+    ],
+    "ruled_out": [
+      "Ich brauche eine richtige Teilzeitstelle mit 15 bis 25 Stunden die Woche, ein Minijob reicht mir nicht.",
+      "Sonntags kann ich nicht einspringen, auch nicht ab und zu."
+    ]
+  },
+  "logistik": {
+    "group": "other",
+    "looking_for": [
+      "Ich fahre Lkw mit CE oder arbeite wieder als Fachlagerist, den Staplerschein habe ich auch.",
+      "Ich suche in Hamburg und bis zu 30 Kilometer drumherum, am liebsten für 2.900 Euro brutto im Monat oder mehr.",
+      "Türkisch ist meine Muttersprache, auf Deutsch komme ich im Lager gut zurecht und zeige das auch gern beim Probearbeiten."
+    ],
+    "ruled_out": [
+      "Früh und spät geht beides, nachts kann ich nicht arbeiten.",
+      "Wenn ich für die Stelle ein Deutschzertifikat über B1 vorlegen muss, bin ich raus."
+    ]
+  },
+  "pflege": {
+    "group": "other",
+    "looking_for": [
+      "Ich möchte als examinierte Pflegefachfrau wieder näher an den Patienten arbeiten, auf Station oder ambulant.",
+      "Wenn ich dabei auch Azubis anleiten kann, umso besser.",
+      "Beim Gehalt denke ich an P8 nach TVöD oder rund 3.300 Euro brutto im Monat."
+    ],
+    "ruled_out": [
+      "Ich kann nur 28 bis 32 Stunden pro Woche arbeiten und keine Nachtdienste übernehmen.",
+      "Weiter als 25 Kilometer von Köln möchte ich nicht pendeln.",
+      "Zeitarbeit und Vermittlung über Personaldienstleister kommen für mich nicht infrage."
+    ]
+  },
+  "technik": {
+    "group": "software",
+    "looking_for": [
+      "Ich würde gern weiter Backend oder Plattformen entwickeln, am liebsten mit Python oder Go.",
+      "Im Team arbeite ich auf Deutsch oder Englisch und beim Gehalt stelle ich mir ab 70.000 Euro im Jahr vor."
+    ],
+    "ruled_out": [
+      "Ich bleibe in Köln und kann höchstens zweimal pro Woche hier ins Büro kommen.",
+      "Teilzeit geht nicht und ich bin auch nicht mehr eingeschrieben."
+    ]
+  },
+  "verwaltung": {
+    "group": "other",
+    "looking_for": [
+      "Als gelernte Verwaltungsfachangestellte suche ich eine Stelle in der Sachbearbeitung in Nordrhein-Westfalen.",
+      "Ich möchte gerne zwei Tage in der Woche von zu Hause aus arbeiten."
+    ],
+    "ruled_out": [
+      "Ich wechsle nur in ein unbefristetes Angestelltenverhältnis mit mindestens E 9a nach TVöD oder TV-L.",
+      "Für eine reine Beamtenstelle fehlt mir die Laufbahnbefähigung.",
+      "Mehr als drei Präsenztage pro Woche bekomme ich nicht eingerichtet."
+    ]
+  },
+  "wechsel": {
+    "group": "other",
+    "looking_for": [
+      "Aus der Lehrerfortbildung würde ich gern in die Personalentwicklung wechseln, Seminare geben oder digitale Lernangebote für Erwachsene konzipieren.",
+      "Ich hätte gern 55.000 Euro im Jahr, bin beim Gehalt für den Einstieg aber flexibel."
+    ],
+    "ruled_out": [
+      "Zurück in den Schuldienst möchte ich nicht.",
+      "Ich muss von Deutschland aus arbeiten können, zumindest teilweise im Homeoffice."
+    ]
+  },
+  "wissenschaft": {
+    "group": "other",
+    "looking_for": [
+      "I'd like to continue my work in cell biology in Germany, Austria or Switzerland, either in industry or at a university.",
+      "I'm open to another postdoc, my own group or a faculty position, ideally at the equivalent of TV-L E13 or above.",
+      "I publish and teach in English and my German is at B2."
+    ],
+    "ruled_out": [
+      "I already have a doctorate and won't enroll for another one.",
+      "A fixed term is fine, but I can't take a part-time post."
+    ]
+  },
+  "kundennah": {
+    "group": "software",
+    "looking_for": [
+      "I'd like to work directly with customers on software, from the first demo to getting it running on their systems.",
+      "I'd also enjoy owning a technical product and working out what developers need from it.",
+      "I'm aiming for €75,000 a year or more in Germany and I'm happy to travel to customers."
+    ],
+    "ruled_out": [
+      "I need full-time employment directly with the company, no staffing firms or freelance contracts.",
+      "I can't commit to more than three office days a week.",
+      "I can work in English at C1, but my German is B1 and I can't handle negotiations or workshops that require more."
+    ]
+  },
+  "entwicklung": {
+    "group": "software",
+    "looking_for": [
+      "Ich möchte als Senior weiter Software entwickeln, eine Plattform betreiben oder ein Entwicklungsteam leiten.",
+      "Ich arbeite auf Deutsch oder Englisch und würde gern mindestens 70.000 Euro im Jahr verdienen."
+    ],
+    "ruled_out": [
+      "Ich suche ausschließlich Vollzeit auf Senior- oder Leitungsebene.",
+      "Für regelmäßige Bürotage kommen nur Leipzig und Stuttgart infrage, ganz remote aus Deutschland geht auch."
+    ]
+  },
+  "daten": {
+    "group": "software",
+    "looking_for": [
+      "Ich möchte mein Informatikstudium im Beruf nutzen und Datenpipelines bauen, Daten für die Analyse aufbereiten oder ML-Modelle in Produktion bringen.",
+      "Ich denke an 65.000 Euro im Jahr oder im öffentlichen Dienst an mindestens E 12 TVöD oder E 13 TV-L."
+    ],
+    "ruled_out": [
+      "Ich möchte mich nicht mehr von einem Zeitvertrag zum nächsten hangeln und unterschreibe nur unbefristet.",
+      "Die Stelle darf höchstens 40 Kilometer von Karlsruhe entfernt sein."
+    ]
+  },
+  "kueche": {
+    "group": "other",
+    "looking_for": [
+      "Ich bin gelernter Koch und möchte wieder an den Herd, gern auch in einer Kantine.",
+      "Teilzeit oder ein Minijob in Nürnberg und bis zu 25 Kilometer im Umkreis wären prima."
+    ],
+    "ruled_out": [
+      "Sonntag bleibt bei mir frei und mehr als 20 Stunden die Woche geht nicht.",
+      "Eine Lehrstelle brauche ich nicht mehr."
+    ]
+  },
+  "schule": {
+    "group": "other",
+    "looking_for": [
+      "Ich habe beide Staatsexamina fürs Grundschullehramt und möchte in Hessen eine Klasse übernehmen.",
+      "Bei der Besoldung rechne ich mit A 12 oder höher."
+    ],
+    "ruled_out": [
+      "Ein Angestelltenvertrag ohne Aussicht auf Verbeamtung kommt für mich nicht infrage."
+    ]
+  },
+  "integration": {
+    "group": "software",
+    "looking_for": [
+      "I like sitting down with customers to figure out why their systems don't talk to each other, then writing the code that fixes it.",
+      "I'd be just as happy on a backend team building APIs and services in Python or Java.",
+      "I work in German and English and don't mind an occasional trip."
+    ],
+    "ruled_out": [
+      "I need a permanent full-time job that I can do from Bremen, either locally or from home.",
+      "I won't go through a recruitment agency or work as a contractor.",
+      "I want to keep writing software, so I'd turn down a pure demo role or anything with a sales quota.",
+      "My minimum base salary is €68,000 a year."
+    ]
+  },
+  "layout": {
+    "group": "other",
+    "looking_for": [
+      "I want to design print magazines in Hamburg. I've spent two years laying out pages with InDesign and Photoshop, the only design tools I know. I learned on the job and have no degree."
+    ],
+    "ruled_out": [
+      "I won't take a job managing staff."
+    ]
+  },
+  "booking": {
+    "group": "other",
+    "looking_for": [
+      "I want to book hotel rooms in Berlin. My German is basic."
+    ],
+    "ruled_out": [
+      "No night shifts."
+    ]
+  },
+  "reservations": {
+    "group": "other",
+    "looking_for": [
+      "I want to book hotel rooms in Berlin. My German is basic."
+    ],
+    "ruled_out": [
+      "No jobs that require German."
+    ]
+  },
+  "ward": {
+    "group": "other",
+    "looking_for": [
+      "I want to nurse patients on a surgical ward in Leeds. I don't have UK nursing registration yet."
+    ],
+    "ruled_out": [
+      "No night shifts."
+    ]
+  },
+  "payroll": {
+    "group": "other",
+    "looking_for": [
+      "I want to run the monthly payroll for a company in Bristol."
+    ],
+    "ruled_out": [
+      "I don't want a senior or lead role."
+    ]
+  },
+  "bicycles": {
+    "group": "other",
+    "looking_for": [
+      "I want to repair bicycles in a workshop in Vienna. English is the only language I speak."
+    ],
+    "ruled_out": [
+      "No work on commission."
+    ]
+  },
+  "bindery": {
+    "group": "other",
+    "looking_for": [
+      "I want to bind and repair books in Leipzig.",
+      "My German is basic."
+    ],
+    "ruled_out": [
+      "No Sunday shifts."
+    ],
+    "spoken_languages": ["en"]
+  },
+  "printing": {
+    "group": "other",
+    "looking_for": [
+      "I want to run a digital press in Dresden."
+    ],
+    "ruled_out": [
+      "No night shifts."
+    ],
+    "spoken_languages": ["en"]
+  },
+  "gardens": {
+    "group": "other",
+    "looking_for": [
+      "I want to look after private gardens around Norwich. I don't have a driver's license and won't be getting one."
+    ],
+    "ruled_out": [
+      "No work at weekends."
+    ]
+  },
+  "models": {
+    "group": "software",
+    "looking_for": [
+      "Roles: AI engineer, Software engineer",
+      "Where: Munich, or remote in Europe"
+    ]
+  },
+  "nursing": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Pflegefachkraft, Registered nurse",
+      "Where: Köln"
+    ]
+  },
+  "wiring": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Elektriker",
+      "Where: Dortmund und Umgebung"
+    ]
+  },
+  "catering": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Koch",
+      "Where: Nürnberg"
+    ]
+  },
+  "ledger": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Accountant",
+      "Where: Leeds"
+    ]
+  },
+  "teaching": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Primary school teacher",
+      "Where: Bristol"
+    ]
+  },
+  "haulage": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Lkw-Fahrer",
+      "Where: Kassel"
+    ]
+  },
+  "artwork": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Graphic designer",
+      "Where: Leipzig, or remote in Germany"
+    ]
+  },
+  "clerks": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Bürokauffrau, Sachbearbeiterin",
+      "Where: Bremen"
+    ]
+  },
+  "several": {
+    "group": "other",
+    "looking_for": [
+      "Roles: Florist, Barista, Office assistant",
+      "Where: Vienna"
+    ]
+  },
+  "contact": {
+    "group": "other",
+    "looking_for": [
+      "Roles: something with people",
+      "Where: Hannover"
+    ]
+  },
+  "anywhere": {
+    "group": "other",
+    "looking_for": [
+      "Where: Hamburg"
+    ]
+  }
+}

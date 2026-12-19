@@ -1,0 +1,47 @@
+{
+  "id": "logistik-4",
+  "persona": "logistik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Lagermitarbeiter (m/w/d) Kommissionierung",
+  "company": "Alstertal Logistik GmbH",
+  "location": "Norderstedt",
+  "posting": "Für unser Zentrallager in Norderstedt suchen wir Lagermitarbeiter (m/w/d) in der Kommissionierung.\n\nDeine Aufgaben\n- Kommissionierung mit Handscanner\n- Verpackung und Versandvorbereitung\n- Bedienung von Flurförderzeugen\n\nDein Profil\n- Erfahrung im Lager, Staplerschein von Vorteil\n- Deutschkenntnisse auf B1-Niveau\n\nWir bieten\n- Zwei-Schicht-System mit Früh- und Spätschicht, keine Nachtarbeit\n- 2.600 € brutto im Monat\n- Einen unbefristeten Vertrag nach sechs Monaten",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [
+      "min_salary"
+    ],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "salary",
+        "value": {
+          "min": 2600,
+          "max": 2600,
+          "currency": "EUR",
+          "period": "month"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e2"
+      ],
+      "excludes": []
+    }
+  }
+}

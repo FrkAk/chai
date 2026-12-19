@@ -1,0 +1,222 @@
+{
+  "id": "absolventin",
+  "language": "en",
+  "layout": "plain",
+  "profile": {
+    "name": "Priya Raman",
+    "headline": "Environmental Engineer (M.Sc.)",
+    "location": "Aachen",
+    "email": "priya.raman@example.org",
+    "phone": "+49 000 2418 6620"
+  },
+  "printed_only": {},
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "education",
+      "section": "Education",
+      "title": "M.Sc. Environmental Engineering",
+      "organization": "Rhineland Technical University",
+      "location": "Aachen, Germany",
+      "dates": {
+        "kind": "period",
+        "start": "2024-10",
+        "end": "2026-09"
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Thesis: Life-cycle assessment of rainwater retention in dense urban districts (grade 1.3)"
+        },
+        {
+          "key": "h2",
+          "text": "Focus on water management, circular economy and environmental impact assessment"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "education",
+      "section": "Education",
+      "title": "B.Tech. Civil Engineering",
+      "organization": "Coromandel Institute of Technology",
+      "location": "Chennai, India",
+      "dates": {
+        "kind": "period",
+        "start": "2019-07",
+        "end": "2023-05"
+      },
+      "highlights": [
+        {
+          "key": "h3",
+          "text": "First class with distinction"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "experience",
+      "section": "Experience",
+      "title": "Working Student, Sustainability Reporting",
+      "organization": "Viatera Consulting GmbH",
+      "location": "Köln",
+      "dates": {
+        "kind": "period",
+        "start": "2025-04",
+        "end": "2026-03"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Collected and checked Scope 1 and 2 emission data for 14 client sites"
+        },
+        {
+          "key": "h5",
+          "text": "Drafted sections of CSRD reports with the consulting team"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "experience",
+      "section": "Experience",
+      "title": "Intern, Water Resources",
+      "organization": "Kaveri Infra Consultants Pvt. Ltd.",
+      "location": "Chennai, India",
+      "dates": {
+        "kind": "period",
+        "start": "2022-05",
+        "end": "2022-07"
+      },
+      "highlights": [
+        {
+          "key": "h6",
+          "text": "Modelled storm-water runoff for a 40-hectare housing project"
+        }
+      ]
+    },
+    {
+      "key": "e5",
+      "kind": "skill",
+      "section": "Skills",
+      "title": "Tools",
+      "skills": [
+        "openLCA",
+        "QGIS",
+        "Python",
+        "SWMM",
+        "MS Excel"
+      ]
+    },
+    {
+      "key": "e6",
+      "kind": "language",
+      "section": "Languages",
+      "title": "English (C1)"
+    },
+    {
+      "key": "e7",
+      "kind": "language",
+      "section": "Languages",
+      "title": "Tamil (native)"
+    },
+    {
+      "key": "e8",
+      "kind": "language",
+      "section": "Languages",
+      "title": "German (A2)"
+    },
+    {
+      "key": "e9",
+      "kind": "other",
+      "section": "Activities",
+      "title": "Volunteer at a neighbourhood repair café",
+      "dates": {
+        "kind": "period",
+        "start": "2025-01",
+        "current": true
+      }
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "graduate",
+        "label": "Graduate and trainee roles",
+        "terms": {
+          "de": [
+            "Trainee",
+            "Berater",
+            "Consultant"
+          ],
+          "en": [
+            "Graduate",
+            "Trainee",
+            "Consultant"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Berlin"
+      },
+      {
+        "name": "Hamburg"
+      },
+      {
+        "name": "München"
+      }
+    ],
+    "employment": [
+      "full_time",
+      "trainee"
+    ],
+    "seniority": [
+      "junior"
+    ],
+    "languages": [
+      {
+        "code": "de",
+        "min_level": "A2"
+      },
+      {
+        "code": "en",
+        "min_level": "C1"
+      }
+    ],
+    "weights": {
+      "seniority": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 9,
+      "undated": [
+        "e5",
+        "e6",
+        "e7",
+        "e8"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": []
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Trainee"
+      ],
+      "role_terms_en": [
+        "Graduate"
+      ],
+      "places": [
+        "Berlin",
+        "Hamburg",
+        "München"
+      ]
+    }
+  }
+}

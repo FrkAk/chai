@@ -1,0 +1,63 @@
+phrase	frame	expected	source
+Remote (Deutschland)	eligibility	{"country":"DE"}	location
+Remote in Germany	eligibility	{"country":"DE"}	location
+Germany (Remote)	eligibility	{"country":"DE"}	location
+Germany - Remote	eligibility	{"country":"DE"}	location
+Remote - US	eligibility	{"country":"US"}	location
+Remote, Europe	eligibility	-	location
+Fully remote within EU	eligibility	-	location
+Remote or Germany	eligibility	{"country":"DE"}	location
+Wartung remote in Deutschland	eligibility	-	location
+Work from home in Germany	eligibility	{"country":"DE"}	location
+Remote in Berlin	eligibility	{"place":{"name":"berlin","alias_of":null},"country":"DE"}	location
+Remote (us)	eligibility	-	location
+Remote from the US	eligibility	{"country":"US"}	location
+Remote (Europe only)	eligibility	-	location
+Remote (nur Europa)	eligibility	-	location
+Remote	mode	-	location
+Home-Office	mode	-	location
+Work from home	mode	-	location
+Telearbeit	mode	-	location
+Mobiles Arbeiten	mode	-	location
+100 % Remote	mode	-	location
+On-site	mode	-	location
+Vor Ort	mode	-	location
+Remote Sensing	mode	-	location
+Hybridfahrzeuge	mode	-	location
+kein Remote	mode	-	location
+kein Hybrid	mode	-	location
+Hybrid work	mode	-	location
+Home-Office möglich	mode	-	location
+On-site technician	mode	-	location
+Vor-Ort-Service	mode	-	location
+Hybrid - Köln	mode	{"place":{"name":"koln","alias_of":"cologne"},"country":"DE"}	location
+Office-based only	mode	-	location
+Home office only	mode	-	location
+Remote/Hybrid not available	mode	-	location
+No in-office or Remote	mode	-	location
+kein Remote oder Hybrid · Vor Ort	mode	-	location
+bundesweit	place	-	location
+Deutschland	place	{"country":"DE"}	location
+Deutschlandweit	place	-	location
+No Office	place	-	location
+No Location	place	-	location
+TBD	place	-	location
+Unassigned	place	-	location
+N/A	place	-	location
+Unknown	place	-	location
+Frankfurt	place	-	location
+Neustadt	place	-	location
+Münster	place	-	location
+Muenster	place	-	location
+Halle	place	-	location
+Bayern	place	-	location
+Nordrhein-Westfalen	place	-	location
+NRW	place	-	location
+Various locations	place	-	location
+N.A.	place	-	location
+Location TBD	place	-	location
+Unspecified	place	-	location
+Mehrere Standorte	place	-	location
+Join us in Berlin	place	-	location
+Baden-Wuerttemberg	place	-	location
+Vollzeit	place	-	location

@@ -1,0 +1,34 @@
+{
+  "id": "technik-3",
+  "persona": "technik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Werkstudent:in Backend-Entwicklung (m/w/d)",
+  "company": "Rheinkabel Netze GmbH",
+  "location": "Köln",
+  "posting": "Für unser Team Netzdaten in Köln suchen wir eine Werkstudentin oder einen Werkstudenten (m/w/d) mit 20 Stunden pro Woche.\n\nDeine Aufgaben\n- Du unterstützt unsere Backend-Entwickler bei Schnittstellen in Python\n- Du schreibst Tests und pflegst Datenbankabfragen\n\nDein Profil\n- Studium der Informatik oder Wirtschaftsinformatik\n- Erste Erfahrung mit Python und SQL\n\nWir bieten\n- 17 € pro Stunde\n- Flexible Arbeitszeiten und hybrides Arbeiten\n- Ein Team, das sich Zeit für deine Einarbeitung nimmt",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "working_student"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

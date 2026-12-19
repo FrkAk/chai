@@ -1,0 +1,51 @@
+{
+  "id": "handel-5",
+  "persona": "handel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Verkäuferin (m/w/d) Teilzeit",
+  "company": "Drogerie Auenblick GmbH",
+  "location": "Markkleeberg",
+  "posting": "Für unsere Drogerie im Zentrum von Markkleeberg suchen wir eine Verkäuferin (m/w/d) in Teilzeit mit 18 bis 22 Wochenstunden.\n\nIhre Aufgaben\n- Kundenberatung zu Pflege- und Gesundheitsprodukten\n- Kasse, Warenverräumung und Bestellwesen\n\nIhr Profil\n- Abgeschlossene Ausbildung im Einzelhandel\n- Wiedereinsteigerinnen sind herzlich willkommen\n\nWir bieten\n- Arbeitszeiten von Montag bis Samstag, an Sonn- und Feiertagen geschlossen\n- 15,50 € pro Stunde und einen unbefristeten Arbeitsvertrag\n- Personalrabatt",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "markkleeberg"
+        }
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 18,
+          "max": 22
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1",
+        "e3"
+      ],
+      "excludes": []
+    }
+  }
+}

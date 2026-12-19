@@ -1,0 +1,36 @@
+{
+  "id": "azubi-2",
+  "persona": "azubi",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Medizinische Fachangestellte (MFA) in Vollzeit (m/w/d)",
+  "company": "Orthopädie im Fuldatal",
+  "location": "Kassel",
+  "posting": "Für unsere orthopädische Praxis in Kassel suchen wir eine Medizinische Fachangestellte (MFA, m/w/d) in Vollzeit.\n\nIhre Aufgaben\n- Patientenempfang und Terminvergabe\n- Assistenz bei Behandlungen und beim Röntgen\n- Abrechnung nach EBM und GOÄ\n\nIhr Profil\n- Abgeschlossene Ausbildung als MFA\n- Röntgenschein wünschenswert\n\nWir bieten\n- Bezahlung über Tarif\n- Keine Samstagsarbeit\n- Einen unbefristeten Vertrag",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

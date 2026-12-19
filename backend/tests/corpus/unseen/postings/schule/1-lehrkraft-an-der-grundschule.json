@@ -1,0 +1,66 @@
+{
+  "id": "schule-1",
+  "persona": "schule",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Lehrkraft (m/w/d) an der Grundschule am Lahnufer",
+  "company": "Schulamt Mittelhessen-Nord",
+  "location": "Gießen",
+  "posting": "An der Grundschule am Lahnufer in Gießen (dreizügig, 270 Kinder, Ganztagsangebot) ist zum 1. August 2027 eine Stelle zu besetzen.\n\nVoraussetzung ist die Befähigung für das Lehramt an Grundschulen, nachgewiesen durch ein abgeschlossenes Lehramtsstudium und die Zweite Staatsprüfung. Gewünscht sind die Fächer Mathematik oder Sachunterricht sowie die Bereitschaft, eine Klasse zu leiten.\n\nDie Einstellung erfolgt in das Beamtenverhältnis auf Probe, sofern die beamtenrechtlichen Voraussetzungen vorliegen. Die Stelle ist mit Besoldungsgruppe A 13 bewertet. Sie wird in Vollzeit ausgeschrieben und ist grundsätzlich teilbar.\n\nDas Land fördert die Gleichstellung aller Beschäftigten. Bewerbungen von Menschen mit Schwerbehinderung sind ausdrücklich erwünscht. Bitte richten Sie Ihre Unterlagen ausschließlich über das Bewerbungsportal an das Schulamt.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.status",
+    "criteria.qualifications",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "giessen"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "status",
+        "value": "civil_servant"
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "besoldung",
+          "group": "A13"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "employment",
+        "value": "part_time"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

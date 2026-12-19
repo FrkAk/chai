@@ -1,0 +1,180 @@
+{
+  "id": "azubi",
+  "language": "de",
+  "layout": "tabular",
+  "profile": {
+    "name": "Mia Schönfelder",
+    "headline": "Bewerbung um einen Ausbildungsplatz",
+    "location": "Kassel",
+    "email": "mia.schoenfelder@example.org",
+    "phone": "+49 000 5617 2043"
+  },
+  "printed_only": {
+    "address": "Rosenhang 3, 34131 Kassel",
+    "birth_date": "14.05.2010",
+    "birth_place": "Kassel",
+    "nationality": "deutsch"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "education",
+      "section": "Schulbildung",
+      "title": "Mittlerer Schulabschluss (voraussichtlich Juni 2027)",
+      "organization": "Gesamtschule Wilhelmshöher Tal",
+      "location": "Kassel",
+      "dates": {
+        "kind": "period",
+        "start": "2020-08",
+        "current": true
+      }
+    },
+    {
+      "key": "e2",
+      "kind": "education",
+      "section": "Schulbildung",
+      "title": "Grundschule",
+      "organization": "Grundschule Am Rosenhang",
+      "location": "Kassel",
+      "dates": {
+        "kind": "period",
+        "start": "2016-08",
+        "end": "2020-07"
+      }
+    },
+    {
+      "key": "e3",
+      "kind": "experience",
+      "section": "Praktika",
+      "title": "Schülerpraktikum in einer Hausarztpraxis",
+      "organization": "Gemeinschaftspraxis am Lindenplatz",
+      "location": "Kassel",
+      "dates": {
+        "kind": "single",
+        "start": "2025-02"
+      },
+      "printed_dates": "03.02. – 14.02.2025",
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Empfang, Terminvergabe und Vorbereitung der Behandlungsräume"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "experience",
+      "section": "Praktika",
+      "title": "Praktikum in der Verwaltung",
+      "organization": "Autohaus Fuldablick GmbH",
+      "location": "Kassel",
+      "dates": {
+        "kind": "single",
+        "start": "2026-03"
+      },
+      "printed_dates": "09.03. – 20.03.2026",
+      "highlights": [
+        {
+          "key": "h2",
+          "text": "Ablage, Post und Rechnungseingang"
+        }
+      ]
+    },
+    {
+      "key": "e5",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e6",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Englisch (Schulkenntnisse)"
+    },
+    {
+      "key": "e7",
+      "kind": "language",
+      "section": "Kenntnisse",
+      "title": "Französisch (Grundkenntnisse)"
+    },
+    {
+      "key": "e8",
+      "kind": "skill",
+      "section": "Kenntnisse",
+      "title": "EDV",
+      "skills": [
+        "Word",
+        "Excel",
+        "PowerPoint"
+      ]
+    },
+    {
+      "key": "e9",
+      "kind": "other",
+      "section": "Interessen",
+      "title": "Handball in der Vereinsmannschaft, Lesen"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "ausbildung",
+        "label": "Ausbildung MFA oder Büromanagement",
+        "terms": {
+          "de": [
+            "Medizinische Fachangestellte",
+            "Medizinischer Fachangestellter",
+            "MFA",
+            "Kauffrau für Büromanagement",
+            "Kaufmann für Büromanagement"
+          ],
+          "en": [
+            "medical assistant"
+          ]
+        }
+      }
+    ],
+    "places": [
+      {
+        "name": "Kassel",
+        "radius_km": 20
+      }
+    ],
+    "employment": [
+      "apprenticeship"
+    ]
+  },
+  "expect": {
+    "import": {
+      "entries": 9,
+      "undated": [
+        "e5",
+        "e6",
+        "e7",
+        "e8",
+        "e9"
+      ],
+      "max_unread_lines": 2,
+      "never_imported": [
+        "birth_date",
+        "birth_place",
+        "nationality"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Medizinische Fachangestellte",
+        "Kauffrau für Büromanagement"
+      ],
+      "role_terms_en": [
+        "medical assistant"
+      ],
+      "places": [
+        "Kassel"
+      ]
+    }
+  }
+}

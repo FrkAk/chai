@@ -1,0 +1,102 @@
+{
+  "lines": [
+    "Oren Mire",
+    "www.example.org",
+    "Electrician, Pine Works Ltd (2019-2023)",
+    "- Reduced downtime but did not",
+    "  change staffing.",
+    "- Tested 12 circuits.",
+    "Apprentice, Cedar Works (2016–2019)",
+    "Excel, Excel VBA"
+  ],
+  "answer": {
+    "name": {"text": "Oren Mire", "lines": [1]},
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [{"text": "www.example.org", "lines": [2]}],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Electrician", "lines": [3]},
+        "organization": {"text": "Pine Works Ltd", "lines": [3]},
+        "location": null,
+        "dates": {"text": "(2019-2023)", "lines": [3], "start": "2019", "end": "2023", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [
+          {"text": "Reduced downtime but did not change staffing.", "lines": [4, 5]},
+          {"text": "Tested 12 circuits.", "lines": [6]}
+        ],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "Apprentice", "lines": [7]},
+        "organization": {"text": "Cedar Works", "lines": [7]},
+        "location": null,
+        "dates": {"text": "2016–2019", "lines": [7], "start": "2016", "end": "2019", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "skill",
+        "title": {"text": "Excel", "lines": [8]},
+        "organization": null,
+        "location": null,
+        "dates": null,
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "skill",
+        "title": {"text": "Excel VBA", "lines": [8]},
+        "organization": null,
+        "location": null,
+        "dates": null,
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ],
+    "language": "en"
+  },
+  "profile": {
+    "values": {"name": "Oren Mire", "links": [{"label": "www.example.org", "url": "https://www.example.org"}]},
+    "lines": [1, 2],
+    "marks": []
+  },
+  "entries": [
+    {
+      "values": {
+        "kind": "experience",
+        "title": "Electrician",
+        "organization": "Pine Works Ltd",
+        "dates": {"kind": "period", "start": "2019", "end": "2023", "current": false},
+        "highlights": ["Reduced downtime but did not change staffing.", "Tested 12 circuits."]
+      },
+      "lines": [3, 4, 5, 6],
+      "marks": []
+    },
+    {
+      "values": {
+        "kind": "experience",
+        "title": "Apprentice",
+        "organization": "Cedar Works",
+        "dates": {"kind": "period", "start": "2016", "end": "2019", "current": false}
+      },
+      "lines": [7],
+      "marks": []
+    },
+    {"values": {"kind": "skill", "title": "Excel"}, "lines": [8], "marks": []},
+    {"values": {"kind": "skill", "title": "Excel VBA"}, "lines": [8], "marks": []}
+  ],
+  "unused": {}
+}

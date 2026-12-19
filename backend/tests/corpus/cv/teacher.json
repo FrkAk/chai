@@ -1,0 +1,68 @@
+{
+  "lines": [
+    "Teacher",
+    "Willow School",
+    "2014 to 2017",
+    "Freelance editor",
+    "2018 – Present",
+    "Edited schoolbooks."
+  ],
+  "answer": {
+    "language": "en",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Teacher", "lines": [1]},
+        "organization": {"text": "Willow School", "lines": [2]},
+        "location": null,
+        "dates": {"text": "2014 to 2017", "lines": [3], "start": "2014", "end": "2017", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "Freelance editor", "lines": [4]},
+        "organization": null,
+        "location": null,
+        "dates": {"text": "2018 – Present", "lines": [5], "start": "2018", "end": null, "current": true},
+        "skills": [],
+        "narrative": [{"text": "Edited schoolbooks.", "lines": [6]}],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "Teacher",
+        "organization": "Willow School",
+        "dates": {"kind": "period", "start": "2014", "end": "2017", "current": false},
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [1, 2, 3]
+    },
+    {
+      "values": {
+        "title": "Freelance editor",
+        "dates": {"kind": "period", "start": "2018", "end": null, "current": true},
+        "narrative": "Edited schoolbooks.",
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [4, 5, 6]
+    }
+  ],
+  "unused": {}
+}

@@ -1,0 +1,54 @@
+{
+  "id": "schule-2",
+  "persona": "schule",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Grundschullehrer:in (m/w/d) mit halber Stelle",
+  "company": "Freie Schule Lindenpfad e. V.",
+  "location": "Marburg",
+  "posting": "Die Freie Schule Lindenpfad ist eine kleine Grundschule in Marburg mit altersgemischten Gruppen. Eltern haben sie 1994 gegründet, heute besuchen sie 88 Kinder.\n\nUnsere Schule wächst, und zum neuen Schuljahr brauchen wir Unterstützung in der Gruppe der Sechs- bis Achtjährigen. Es geht um eine Teilzeitstelle mit halbem Deputat.\n\nBei uns\n- gibt es Wochenpläne statt Noten\n- unterrichten immer zwei Erwachsene gemeinsam\n- trifft sich das Team jeden Donnerstagnachmittag\n\nDu\n- hast ein Lehramtsstudium für die Grundschule abgeschlossen\n- arbeitest gern draußen, auch bei Regen\n- kannst mit Eltern auf Augenhöhe reden\n\nWir zahlen nach unserem Haustarif. Lerne uns bei einer Hospitation kennen, schreib dafür an schule@lindenpfad.example.org.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.status",
+    "criteria.qualifications",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "status",
+      "min_salary"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "marburg"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

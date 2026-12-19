@@ -1,0 +1,55 @@
+{
+  "id": "kundennah-5",
+  "persona": "kundennah",
+  "language": "en",
+  "source": {
+    "provider": "linkedin",
+    "complete": true
+  },
+  "title": "Sales Engineer (m/f/d) DACH",
+  "company": "Pellworm Security AG",
+  "location": "Hamburg",
+  "posting": "Pellworm Security protects industrial networks for more than 600 companies. We are growing our pre-sales team in Hamburg.\n\nAs a Sales Engineer you are the technical voice in the sales process. You run product demonstrations, answer security questionnaires, plan proofs of concept and hand over to our delivery colleagues once the contract is signed. You work closely with two account executives and report to the VP Sales.\n\nWhat we are looking for\n• A solid understanding of networks, firewalls and identity management\n• Pleasure in presenting, whether to an administrator or to a board\n• Curiosity about how a chemical plant or a port terminal actually works\n• Willingness to visit customers in Germany, Austria and Switzerland, about one trip a week\n\nWhat you can expect\n• A permanent full-time position in a profitable company\n• A hybrid setup that you arrange with your team\n• Competitive pay with a fixed and a variable part\n• A certification budget and two conference visits a year\n\nWe look forward to hearing from you at jobs@pellworm.example.org.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "max_office_days",
+      "min_salary",
+      "languages"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "hamburg"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

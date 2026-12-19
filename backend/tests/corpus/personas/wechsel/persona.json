@@ -1,0 +1,213 @@
+{
+  "id": "wechsel",
+  "language": "de",
+  "layout": "interleaved",
+  "profile": {
+    "name": "Tobias Reinhardt",
+    "headline": "Lehrer und Fortbildner auf dem Weg in die Personalentwicklung",
+    "location": "Darmstadt",
+    "email": "tobias.reinhardt@example.org",
+    "phone": "+49 000 6151 3092"
+  },
+  "printed_only": {
+    "address": "Am Hirschköpfel 5, 64287 Darmstadt",
+    "birth_date": "09.05.1985"
+  },
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Studienrat für Deutsch und Geschichte",
+      "organization": "Gymnasium am Hegwald",
+      "location": "Darmstadt",
+      "dates": {
+        "kind": "period",
+        "start": "2014-08",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Unterricht in Deutsch und Geschichte in der Sekundarstufe I und II"
+        },
+        {
+          "key": "h2",
+          "text": "Konzeption und Leitung von 12 schulinternen Fortbildungen zu digitalem Unterricht"
+        },
+        {
+          "key": "h3",
+          "text": "Koordination der Lernplattform für 85 Lehrkräfte"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Referent für Lehrkräftefortbildung (Teilabordnung)",
+      "organization": "Regionales Fortbildungszentrum Bergstraße-Odenwald",
+      "location": "Heppenheim",
+      "dates": {
+        "kind": "period",
+        "start": "2021-02",
+        "end": "2024-07"
+      },
+      "highlights": [
+        {
+          "key": "h4",
+          "text": "Entwicklung von Blended-Learning-Kursen für 300 Teilnehmende im Jahr"
+        },
+        {
+          "key": "h5",
+          "text": "Moderation von Workshops zu Feedback und Gesprächsführung"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "experience",
+      "section": "Berufserfahrung",
+      "title": "Studienreferendar",
+      "organization": "Studienseminar Bergstraße",
+      "location": "Bensheim",
+      "dates": {
+        "kind": "period",
+        "start": "2012-11",
+        "end": "2014-07"
+      }
+    },
+    {
+      "key": "e4",
+      "kind": "education",
+      "section": "Ausbildung",
+      "title": "Erstes Staatsexamen Lehramt an Gymnasien (Deutsch, Geschichte)",
+      "organization": "Rhein-Main-Universität",
+      "location": "Frankfurt am Main",
+      "dates": {
+        "kind": "period",
+        "start": "2006-10",
+        "end": "2012-06"
+      }
+    },
+    {
+      "key": "e5",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Zertifikat Instructional Design und E-Learning",
+      "organization": "Akademie für Weiterbildung Rhein-Neckar",
+      "dates": {
+        "kind": "single",
+        "start": "2025-03"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "course",
+      "section": "Weiterbildung",
+      "title": "Systemische Beratung, Grundkurs (120 Stunden)",
+      "organization": "Institut für Beratung Südhessen",
+      "dates": {
+        "kind": "single",
+        "start": "2023"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "skill",
+      "section": "Kenntnisse",
+      "title": "Methoden und Werkzeuge",
+      "skills": [
+        "Didaktisches Design",
+        "Moodle",
+        "Articulate Storyline",
+        "Moderation",
+        "Feedbackgespräche"
+      ]
+    },
+    {
+      "key": "e8",
+      "kind": "language",
+      "section": "Sprachen",
+      "title": "Deutsch (Muttersprache)"
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Sprachen",
+      "title": "Englisch (C1)"
+    },
+    {
+      "key": "e10",
+      "kind": "language",
+      "section": "Sprachen",
+      "title": "Französisch (B1)"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "lernen",
+        "label": "Personalentwicklung und Lernen",
+        "terms": {
+          "de": [
+            "Personalentwickler",
+            "Personalentwicklung",
+            "Trainer",
+            "Referent Weiterbildung",
+            "Weiterbildungsreferent"
+          ],
+          "en": [
+            "Instructional Designer",
+            "Learning and Development",
+            "Trainer"
+          ]
+        }
+      }
+    ],
+    "work_modes": [
+      "remote",
+      "hybrid"
+    ],
+    "countries": [
+      "DE"
+    ],
+    "min_salary": {
+      "amount": 55000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "exclusions": {
+      "title_terms": [
+        "Lehrkraft"
+      ]
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 10,
+      "undated": [
+        "e7",
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": [
+        "birth_date"
+      ]
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Personalentwickler",
+        "Trainer"
+      ],
+      "role_terms_en": [
+        "Instructional Designer"
+      ],
+      "places": []
+    }
+  }
+}

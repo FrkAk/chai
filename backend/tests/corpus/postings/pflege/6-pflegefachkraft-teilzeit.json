@@ -1,0 +1,50 @@
+{
+  "id": "pflege-6",
+  "persona": "pflege",
+  "language": "de",
+  "source": {
+    "provider": "indeed",
+    "complete": false
+  },
+  "title": "Pflegefachkraft (m/w/d) Teilzeit",
+  "company": "Haus Kastanienhof Köln",
+  "location": "Köln",
+  "posting": "Pflegefachkraft (m/w/d) in Teilzeit mit 30 Std./Woche für unsere Station in Köln-Nippes, nur Tagdienst, keine Nachtdienste. Vergütung nach TVöD-P, P8. Abgeschlossene Ausbildung als Pflegefachkraft erforderlich. …",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "exclude_agencies"
+    ],
+    "review_reason": "exclusion_unknown",
+    "evidence": [
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 30,
+          "max": 30
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e12"
+      ]
+    }
+  }
+}

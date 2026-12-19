@@ -1,0 +1,10 @@
+{
+  "id": "integration-4",
+  "kind": "normal",
+  "title": "Werkstudent:in Softwareentwicklung (Backend)",
+  "company": "Hörkante Verlagsservice",
+  "location": "Bremen",
+  "posting": "Du studierst in Bremen und hast zwischen den Vorlesungen noch 12 bis 16 Stunden pro Woche Zeit? Bei uns kannst du mit Python dafür sorgen, dass die richtigen Hörproben beim richtigen Buch landen. Wir zeigen dir, wie unsere Auslieferung funktioniert, dann übernimmst du nach und nach eigene Tickets.\n\n18 €/Stunde, in der Prüfungsphase kannst du pausieren. Deine aktuelle Immatrikulationsbescheinigung brauchen wir jeweils zu Semesterbeginn.",
+  "expected": "blocked",
+  "why": "The weekly hours and enrollment requirement make this a student job instead of full-time employment."
+}

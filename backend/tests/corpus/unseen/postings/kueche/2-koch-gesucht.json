@@ -1,0 +1,65 @@
+{
+  "id": "kueche-2",
+  "persona": "kueche",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Koch (m/w/d) gesucht",
+  "company": "Gasthof Zum Siebten Karpfen",
+  "location": "Lauf an der Pegnitz",
+  "posting": "Wir, das sind Marlies, Toni und ein Team von neun Leuten, führen den Gasthof Zum Siebten Karpfen in dritter Generation. Unser zweiter Koch geht nach 22 Jahren in den Ruhestand, deshalb suchen wir jemanden in Teilzeit, 18 bis 20 Stunden in der Woche.\n\nDu kochst fränkisch, gern auch mal moderner, und redest bei der Karte mit. Bei uns gibt es Schäufele, Karpfen und im Frühjahr Spargel aus dem Knoblauchsland.\n\nEhrlich gesagt: Der Sonntag ist unser stärkster Tag, da stehst du mit in der Küche. Dafür haben wir montags und dienstags Ruhetag, und im August machen wir zwei Wochen zu.\n\nGelernt haben solltest du den Beruf, also mit abgeschlossener Kochlehre. Was du verdienst, besprechen wir persönlich, unter Tarif zahlen wir nicht. Auf Wunsch gibt es ein Zimmer im Haus.\n\nRuf einfach an oder komm vorbei, am besten nachmittags.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.employment_types",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "shifts"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "lauf an der pegnitz"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 18,
+          "max": 20
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "sunday"
+      },
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

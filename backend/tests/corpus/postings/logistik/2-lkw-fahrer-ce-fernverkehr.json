@@ -1,0 +1,36 @@
+{
+  "id": "logistik-2",
+  "persona": "logistik",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "LKW-Fahrer CE (m/w/d) Fernverkehr",
+  "company": "Elbe-Balkan Transporte GmbH",
+  "location": "Hamburg",
+  "posting": "Für unsere Linienverkehre zwischen Hamburg, dem Ruhrgebiet und Süddeutschland suchen wir LKW-Fahrer CE (m/w/d) im Fernverkehr.\n\nDeine Aufgaben\n- Fahrten überwiegend in der Nacht\n- Wechselbrückenverkehr zwischen unseren Umschlagslagern\n- Ladungssicherung und Fahrzeugkontrolle\n\nDein Profil\n- Führerschein CE, Fahrerkarte und Schlüsselzahl 95\n- Bereitschaft zu Nachtarbeit und Wochenendfahrten\n\nWir bieten\n- 3.400 € brutto im Monat plus steuerfreie Nachtzuschläge und Spesen\n- Eine unbefristete Festanstellung",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.shifts"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "shifts"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "shift",
+        "value": "night"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

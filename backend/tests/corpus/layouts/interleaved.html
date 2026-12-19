@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="$lang">
+<head>
+<meta charset="utf-8">
+<title>$title</title>
+<style>
+@page { size: A4; margin: 15mm 15mm 15mm 15mm; }
+body { font: 9.5pt/1.35 Carlito, Calibri, sans-serif; color: #202020; margin: 0; }
+h1 { font-size: 21pt; font-weight: 700; margin: 0; }
+header p { margin: 1mm 0 5mm; font-size: 11pt; color: #7a4b16; }
+/* One grid row per printed line, left cell before right cell in the document: the text
+   runs row by row across both columns, as a CV laid out in a table. */
+.rows { display: grid; grid-template-columns: 50mm 1fr; column-gap: 8mm; }
+.rows > div { min-height: 1em; }
+.heading { font-weight: 700; color: #7a4b16; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 2mm; }
+.title { font-weight: 600; }
+.meta { color: #555; }
+</style>
+</head>
+<body>
+$body
+</body>
+</html>

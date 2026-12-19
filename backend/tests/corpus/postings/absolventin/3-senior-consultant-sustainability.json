@@ -1,0 +1,30 @@
+{
+  "id": "absolventin-3",
+  "persona": "absolventin",
+  "language": "en",
+  "source": {
+    "provider": "workday",
+    "complete": true
+  },
+  "title": "Senior Consultant Sustainability (m/f/d)",
+  "company": "Northbridge Sustainability Advisory GmbH",
+  "location": "München",
+  "posting": "We advise industrial clients on decarbonisation and sustainability reporting. For our Munich office we are looking for a Senior Consultant Sustainability (m/f/d).\n\nYour tasks\n- Lead client projects on CSRD reporting and transition plans\n- Manage project budgets and teams of three to five consultants\n- Develop new business with existing clients\n\nYour profile\n- At least 5 years of experience in sustainability consulting\n- A degree in engineering or economics\n- Fluent English\n\nWe offer\n- A full-time, permanent position\n- Hybrid working and a company pension",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "seniority"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

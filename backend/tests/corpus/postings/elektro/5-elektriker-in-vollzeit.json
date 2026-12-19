@@ -1,0 +1,42 @@
+{
+  "id": "elektro-5",
+  "persona": "elektro",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Elektriker (m/w/d) in Vollzeit",
+  "company": "Paderquell Haustechnik GmbH",
+  "location": "Paderborn",
+  "posting": "Wir sind ein Meisterbetrieb für Elektro-, Sanitär- und Heizungstechnik in Paderborn mit 15 Mitarbeitenden.\n\nIhre Aufgaben\n- Elektroinstallationen in Ein- und Mehrfamilienhäusern\n- Austausch von Zählerschränken und Installation von Smart-Home-Komponenten\n- Wartung und Kundendienst bei unseren Stammkunden\n\nIhr Profil\n- Abgeschlossene Berufsausbildung als Elektriker, Elektroniker oder Elektroinstallateur\n- Selbstständige und saubere Arbeitsweise\n- Führerschein Klasse B\n\nWir bieten\n- Einen unbefristeten Arbeitsplatz in Vollzeit\n- Einsätze nur in Paderborn und Umgebung\n- Pünktliche Bezahlung und ein gutes Betriebsklima",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [
+      "min_salary"
+    ],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "qualification",
+        "value": "vocational"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "lines": ["Education", "BSc (honours)", "Amber Vale College", "2018 – 2021"],
+  "answer": {
+    "language": "en",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "education",
+        "title": {"text": "BSc (honours)", "lines": [2]},
+        "organization": {"text": "Amber Vale College", "lines": [3]},
+        "location": null,
+        "dates": {"text": "2018 – 2021", "lines": [4], "start": "2018", "end": "2021", "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "BSc (honours)",
+        "organization": "Amber Vale College",
+        "dates": {"kind": "period", "start": "2018", "end": "2021", "current": false},
+        "kind": "education"
+      },
+      "marks": [],
+      "lines": [2, 3, 4]
+    }
+  ],
+  "unused": {"1": "Education"}
+}

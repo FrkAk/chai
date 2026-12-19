@@ -1,0 +1,10 @@
+{
+  "id": "ward-1",
+  "kind": "normal",
+  "title": "Surgical ward nurse",
+  "company": "Elm Beck Hospital",
+  "location": "Leeds",
+  "posting": "Care for patients after surgery, change dressings and monitor pain on day shifts only. You must hold current UK nursing registration before starting work.",
+  "expected": "review",
+  "why": "maybe. The ad calls UK registration necessary before the start, and the person does not have it yet. Name it in the reason."
+}

@@ -1,0 +1,357 @@
+{
+  "id": "fuehrung",
+  "language": "en",
+  "layout": "plain",
+  "profile": {
+    "name": "Henrik Albrechtsen",
+    "headline": "Chief Financial Officer",
+    "location": "Hamburg",
+    "email": "henrik.albrechtsen@example.org",
+    "phone": "+49 000 4093 1128"
+  },
+  "printed_only": {},
+  "entries": [
+    {
+      "key": "e1",
+      "kind": "experience",
+      "section": "Professional experience",
+      "title": "Chief Financial Officer (CFO)",
+      "organization": "Nordwerk Pumpen- und Anlagenbau GmbH",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2018-04",
+        "current": true
+      },
+      "highlights": [
+        {
+          "key": "h1",
+          "text": "Lead finance, controlling, treasury, tax and IT of a group with EUR 640 million revenue and 2,300 employees in 9 countries"
+        },
+        {
+          "key": "h2",
+          "text": "Refinanced the group's EUR 220 million syndicated loan and placed a Schuldschein loan"
+        },
+        {
+          "key": "h3",
+          "text": "Introduced rolling forecasts and cut the monthly close from 12 to 6 working days"
+        },
+        {
+          "key": "h4",
+          "text": "Led the carve-out and sale of the marine services unit"
+        },
+        {
+          "key": "h10",
+          "text": "Built a group treasury with cash pooling in 9 countries and a hedging policy for USD and PLN"
+        },
+        {
+          "key": "h11",
+          "text": "Led the SAP S/4HANA migration of 14 entities within a EUR 18 million budget"
+        },
+        {
+          "key": "h12",
+          "text": "Report to the advisory board and chair the group's pension committee"
+        }
+      ]
+    },
+    {
+      "key": "e2",
+      "kind": "experience",
+      "section": "Professional experience",
+      "title": "Vice President Finance DACH",
+      "organization": "Halvard Medical Devices GmbH",
+      "location": "Frankfurt am Main",
+      "dates": {
+        "kind": "period",
+        "start": "2012-01",
+        "end": "2018-03"
+      },
+      "highlights": [
+        {
+          "key": "h5",
+          "text": "Responsible for the finance of three subsidiaries in Germany, Austria and Switzerland with EUR 310 million revenue"
+        },
+        {
+          "key": "h6",
+          "text": "Led the post-merger integration of an acquired Swiss distributor"
+        },
+        {
+          "key": "h13",
+          "text": "Set up a shared service centre in Poznań for the accounting of all three subsidiaries"
+        },
+        {
+          "key": "h14",
+          "text": "Negotiated a EUR 60 million acquisition facility with three banks"
+        }
+      ]
+    },
+    {
+      "key": "e3",
+      "kind": "experience",
+      "section": "Professional experience",
+      "title": "Head of Group Controlling",
+      "organization": "Brandtstedt Handelsgruppe AG",
+      "location": "Düsseldorf",
+      "dates": {
+        "kind": "period",
+        "start": "2007-07",
+        "end": "2011-12"
+      },
+      "highlights": [
+        {
+          "key": "h7",
+          "text": "Built group reporting under IFRS for 40 entities"
+        },
+        {
+          "key": "h8",
+          "text": "Ran budgeting and the quarterly forecast for the executive board"
+        },
+        {
+          "key": "h15",
+          "text": "Rolled out a group-wide consolidation system for monthly reporting"
+        },
+        {
+          "key": "h16",
+          "text": "Led a team of 12 controllers in Düsseldorf and Leipzig"
+        }
+      ]
+    },
+    {
+      "key": "e4",
+      "kind": "experience",
+      "section": "Professional experience",
+      "title": "Senior Associate, Audit",
+      "organization": "Kessler Wirtschaftsprüfung GmbH",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2003-09",
+        "end": "2007-06"
+      },
+      "highlights": [
+        {
+          "key": "h9",
+          "text": "Audited industrial and retail clients under HGB and IFRS"
+        },
+        {
+          "key": "h17",
+          "text": "Led audit teams of up to 6 for family-owned and listed clients"
+        }
+      ]
+    },
+    {
+      "key": "e12",
+      "kind": "experience",
+      "section": "Professional experience",
+      "title": "Intern, Corporate Finance",
+      "organization": "Rendsborg Bank AG",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2001-06",
+        "end": "2001-09"
+      }
+    },
+    {
+      "key": "e13",
+      "kind": "project",
+      "section": "Selected projects",
+      "title": "Carve-out and sale of the marine services unit (EUR 85 million enterprise value)",
+      "dates": {
+        "kind": "single",
+        "start": "2022"
+      }
+    },
+    {
+      "key": "e14",
+      "kind": "project",
+      "section": "Selected projects",
+      "title": "SAP S/4HANA migration of 14 entities",
+      "dates": {
+        "kind": "period",
+        "start": "2019-01",
+        "end": "2021-06"
+      }
+    },
+    {
+      "key": "e15",
+      "kind": "project",
+      "section": "Selected projects",
+      "title": "Post-merger integration of a Swiss distributor",
+      "dates": {
+        "kind": "single",
+        "start": "2014"
+      }
+    },
+    {
+      "key": "e5",
+      "kind": "education",
+      "section": "Education",
+      "title": "Diplom-Kaufmann, Finance and Accounting",
+      "organization": "Hanseatic School of Economics",
+      "location": "Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "1998-10",
+        "end": "2003-07"
+      }
+    },
+    {
+      "key": "e6",
+      "kind": "course",
+      "section": "Education",
+      "title": "Executive Programme in Corporate Finance",
+      "organization": "Alpine Business School",
+      "location": "St. Gallen",
+      "dates": {
+        "kind": "single",
+        "start": "2016"
+      }
+    },
+    {
+      "key": "e7",
+      "kind": "other",
+      "section": "Board roles",
+      "title": "Member of the Supervisory Board",
+      "organization": "Elbmarsch Energie eG",
+      "dates": {
+        "kind": "period",
+        "start": "2020-06",
+        "current": true
+      }
+    },
+    {
+      "key": "e16",
+      "kind": "other",
+      "section": "Board roles",
+      "title": "Member of the Advisory Board",
+      "organization": "Hanseatic School of Economics",
+      "dates": {
+        "kind": "period",
+        "start": "2021-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e17",
+      "kind": "other",
+      "section": "Board roles",
+      "title": "Treasurer",
+      "organization": "Ruderclub Alsterwelle e. V.",
+      "dates": {
+        "kind": "period",
+        "start": "2016-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e18",
+      "kind": "other",
+      "section": "Board roles",
+      "title": "Member, Finance Executives Circle Hamburg",
+      "dates": {
+        "kind": "period",
+        "start": "2015-01",
+        "current": true
+      }
+    },
+    {
+      "key": "e8",
+      "kind": "skill",
+      "section": "Skills",
+      "title": "Skills",
+      "skills": [
+        "IFRS and HGB",
+        "SAP S/4HANA",
+        "M&A and carve-outs",
+        "Treasury and financing",
+        "ERP transformation"
+      ]
+    },
+    {
+      "key": "e9",
+      "kind": "language",
+      "section": "Languages",
+      "title": "Danish (native)"
+    },
+    {
+      "key": "e10",
+      "kind": "language",
+      "section": "Languages",
+      "title": "German (fluent)"
+    },
+    {
+      "key": "e11",
+      "kind": "language",
+      "section": "Languages",
+      "title": "English (fluent)"
+    }
+  ],
+  "wording": {},
+  "visibility": {},
+  "criteria": {
+    "role_families": [
+      {
+        "id": "cfo",
+        "label": "CFO and finance leadership",
+        "terms": {
+          "de": [
+            "Kaufmännischer Leiter",
+            "Finanzvorstand",
+            "Leiter Finanzen",
+            "Finanzdirektor"
+          ],
+          "en": [
+            "CFO",
+            "Chief Financial Officer",
+            "Finance Director",
+            "Head of Finance"
+          ]
+        }
+      }
+    ],
+    "countries": [
+      "DE",
+      "AT",
+      "CH"
+    ],
+    "min_salary": {
+      "amount": 160000,
+      "currency": "EUR",
+      "period": "year"
+    },
+    "contract": [
+      "permanent"
+    ],
+    "employment": [
+      "full_time"
+    ],
+    "weights": {
+      "min_salary": {
+        "required": true
+      }
+    }
+  },
+  "expect": {
+    "import": {
+      "entries": 18,
+      "undated": [
+        "e8",
+        "e9",
+        "e10",
+        "e11"
+      ],
+      "max_unread_lines": 3,
+      "never_imported": []
+    },
+    "criteria_proposal": {
+      "role_terms_de": [
+        "Kaufmännischer Leiter"
+      ],
+      "role_terms_en": [
+        "Chief Financial Officer"
+      ],
+      "places": []
+    }
+  }
+}

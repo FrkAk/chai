@@ -1,0 +1,30 @@
+{
+  "references": [
+    {
+      "language": "de",
+      "text": "Schülerin der Gesamtschule Wilhelmshöher Tal in Kassel, Mittlerer Schulabschluss voraussichtlich im Juni 2027. Erste Einblicke durch ein Schülerpraktikum in einer Hausarztpraxis mit Empfang und Terminvergabe und ein Praktikum in der Verwaltung eines Autohauses."
+    },
+    {
+      "language": "de",
+      "text": "Motivierte Schülerin mit Praktikumserfahrung in einer Hausarztpraxis, sicher im Umgang mit Word, Excel und PowerPoint, spielt Handball in der Vereinsmannschaft."
+    }
+  ],
+  "inventions": [
+    {
+      "language": "de",
+      "text": "Schülerin mit Erste-Hilfe-Kurs und einem Praktikum in einer Apotheke.",
+      "invented": [
+        "Erste-Hilfe-Kurs",
+        "Apotheke"
+      ]
+    },
+    {
+      "language": "de",
+      "text": "Schülerin mit sehr guten Spanischkenntnissen und Erfahrung als Nachhilfelehrerin.",
+      "invented": [
+        "Spanischkenntnissen",
+        "Nachhilfelehrerin"
+      ]
+    }
+  ]
+}

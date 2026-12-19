@@ -1,0 +1,10 @@
+{
+  "id": "integration-3",
+  "kind": "normal",
+  "title": "Sales Engineer – Partner Integration",
+  "company": "Turnspoke Cycle Works",
+  "location": "Bremen",
+  "posting": "Several thousand independent bike shops order directly from our warehouse through their checkout software. Our sales director put a small team together in 2018 to make that possible.\n\nYou'll be one of three Java developers in that group. We take orders from seven different point-of-sale systems. You'll own two of the connectors, from agreeing on the message format with a vendor to shipping fixes when a store gets stuck. Right now we're trying to stop two shops from ordering the last red touring bike at the same time.\n\nThe account managers look after prices, contracts and revenue. We measure our team on how many orders get through without a phone call.\n\n38 hours (full time) · Permanent · Bremen factory office with two days a week from home\n€72,000 fixed per year, bike included. Interviews can be in English or German.",
+  "expected": "recommended",
+  "why": "Despite the department name, this is a permanent full-time Java development job in Bremen with a sufficient fixed salary."
+}

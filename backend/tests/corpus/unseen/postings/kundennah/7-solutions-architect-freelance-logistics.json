@@ -1,0 +1,63 @@
+{
+  "id": "kundennah-7",
+  "persona": "kundennah",
+  "language": "en",
+  "source": {
+    "provider": "linkedin",
+    "complete": true
+  },
+  "title": "Solutions Architect (freelance) - Logistics Platform",
+  "company": "Brackwede Freight Technologies GmbH",
+  "location": "Frankfurt am Main, Germany",
+  "posting": "We need an experienced Solutions Architect on a freelance basis to help us move a freight booking platform from two data centres to the cloud.\n\nStart: 1 March 2027\nWorkload: five days a week\nLocation: Frankfurt am Main, three days a week in our office and two days remote\nDaily rate: up to EUR 850 plus VAT\n\nScope of the assignment\n- Review the current architecture and write the target design\n- Define the migration steps with our three development teams\n- Present progress to the steering committee every second week\n\nRequirements\n- Proven experience with event-driven systems on AWS or Google Cloud\n- Knowledge of transport or logistics processes is helpful\n- English at C1 level; German at B1 level is sufficient for the workshops\n\nPlease note that this is a contract for services with an independent contractor. We do not offer employment for this project.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "frankfurt am main"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "employment",
+        "value": "freelance"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "B1"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

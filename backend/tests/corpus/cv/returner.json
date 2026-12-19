@@ -1,0 +1,61 @@
+{
+  "lines": ["Cashier", "Fern Shop", "2019", "Sales assistant", "Pine Shop", "2023"],
+  "answer": {
+    "language": "en",
+    "name": null,
+    "headline": null,
+    "email": null,
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Cashier", "lines": [1]},
+        "organization": {"text": "Fern Shop", "lines": [2]},
+        "location": null,
+        "dates": {"text": "2019", "lines": [3], "start": "2019", "end": null, "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      },
+      {
+        "kind": "experience",
+        "title": {"text": "Sales assistant", "lines": [4]},
+        "organization": {"text": "Pine Shop", "lines": [5]},
+        "location": null,
+        "dates": {"text": "2023", "lines": [6], "start": "2023", "end": null, "current": false},
+        "skills": [],
+        "narrative": [],
+        "highlights": [],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {}, "marks": [], "lines": []},
+  "entries": [
+    {
+      "values": {
+        "title": "Cashier",
+        "organization": "Fern Shop",
+        "dates": {"kind": "single", "start": "2019", "end": null, "current": false},
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [1, 2, 3]
+    },
+    {
+      "values": {
+        "title": "Sales assistant",
+        "organization": "Pine Shop",
+        "dates": {"kind": "single", "start": "2023", "end": null, "current": false},
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [4, 5, 6]
+    }
+  ],
+  "unused": {}
+}

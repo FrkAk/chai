@@ -1,0 +1,79 @@
+{
+  "id": "kundennah-1",
+  "persona": "kundennah",
+  "language": "en",
+  "source": {
+    "provider": "ashby",
+    "complete": true
+  },
+  "title": "Forward-Deployed Software Engineer (f/m/x)",
+  "company": "Kiebitz Systems GmbH",
+  "location": "Berlin, Germany",
+  "posting": "Kiebitz builds planning software for factories. Our product only works when somebody has stood next to the production line and understood why the night's schedule fell apart, and that somebody could be you.\n\nAbout the role\n\nYou join a customer for the first three to six months of a rollout. You connect their ERP to our platform, write the integrations yourself (mostly TypeScript and Python), and bring what you learned back to the product team. Expect to travel to customer plants in Germany and Austria for roughly 30% of your time. The rest of the week you split between your home and our office in Berlin-Moabit, where the whole team meets three days a week.\n\nYou might be a good fit if you\n\n* have written production software for at least 3 years\n* can explain a data model to a plant manager without a slide deck\n* speak English fluently. You don't need any German for this job, although half of us are learning it\n\nThe package\n\n* €82,000 to €98,000 base salary per year, plus equity\n* Permanent contract, full-time\n* 30 days of holiday, and travel days count as working days",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "berlin"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "years_min",
+        "value": 3
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        },
+        "negated": true
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 82000,
+          "max": 98000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "integration-5",
+  "kind": "normal",
+  "title": "Backend Engineer | Settlement migration",
+  "company": "Ochre Quay Markets",
+  "location": "Remote within Germany",
+  "posting": "Contract reference SET-42\n\nDeliverables\n1. Port the nightly settlement worker from Java 8 to 21.\n2. Run old and new workers in parallel for two accounting periods and reconcile the outputs.\n3. Hand over build scripts and operating notes to our payments team.\n\nBudget up to €820 per day, invoiced monthly. Initial term six months, five days a week. We contract directly with independent consultants. Please quote your day rate and earliest available start.",
+  "expected": "blocked",
+  "why": "A six-month consulting engagement paid by invoice cannot provide permanent employment."
+}

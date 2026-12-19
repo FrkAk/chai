@@ -1,0 +1,48 @@
+{
+  "lines": [
+    "Mira Fen",
+    "mira@example.org",
+    "",
+    "Work history",
+    "Nurse",
+    "Lake Ward Clinic",
+    "Cared for 12 beds."
+  ],
+  "answer": {
+    "language": "en",
+    "name": {"text": "Mira Fen", "lines": [1]},
+    "headline": null,
+    "email": {"text": "mira@example.org", "lines": [2]},
+    "phone": null,
+    "location": null,
+    "summary": [],
+    "links": [],
+    "entries": [
+      {
+        "kind": "experience",
+        "title": {"text": "Nurse", "lines": [5]},
+        "organization": {"text": "Lake Ward Clinic", "lines": [6]},
+        "location": null,
+        "dates": null,
+        "skills": [],
+        "narrative": [],
+        "highlights": [{"text": "Cared for 12 beds.", "lines": [7]}],
+        "uncertain": false
+      }
+    ]
+  },
+  "profile": {"values": {"name": "Mira Fen", "email": "mira@example.org"}, "marks": [], "lines": [1, 2]},
+  "entries": [
+    {
+      "values": {
+        "title": "Nurse",
+        "organization": "Lake Ward Clinic",
+        "highlights": ["Cared for 12 beds."],
+        "kind": "experience"
+      },
+      "marks": [],
+      "lines": [5, 6, 7]
+    }
+  ],
+  "unused": {"4": "Work history"}
+}

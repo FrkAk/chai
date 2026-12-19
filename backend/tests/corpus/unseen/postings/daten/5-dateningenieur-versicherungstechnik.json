@@ -1,0 +1,81 @@
+{
+  "id": "daten-5",
+  "persona": "daten",
+  "language": "de",
+  "source": {
+    "provider": "indeed",
+    "complete": true
+  },
+  "title": "Dateningenieur (m/w/d) Versicherungstechnik",
+  "company": "Enzkreis Versicherungsverein a. G.",
+  "location": "Pforzheim",
+  "posting": "Als Versicherungsverein auf Gegenseitigkeit gehören wir unseren 410.000 Mitgliedern. In der Direktion in Pforzheim arbeiten 700 Menschen, 60 davon in der IT.\n\nIhr neuer Arbeitsplatz\nSie bauen unser Data Warehouse um: weg von nächtlichen Stapelläufen, hin zu laufend aktualisierten Daten für Schaden, Vertrag und Aktuariat. Sie stimmen sich mit den Fachbereichen ab und dokumentieren die Herkunft jeder Kennzahl.\n\nUnsere Erwartungen\nHochschulabschluss in Informatik, Wirtschaftsinformatik oder Mathematik. Mehrjährige Praxis mit relationalen Datenbanken und ETL-Werkzeugen. Fließendes Deutsch.\n\nUnsere Leistungen\nVollzeit mit 38 Stunden pro Woche und Gleitzeit. 5.900 € Monatsgehalt, dreizehnmal im Jahr. Vier Tage vor Ort und ein Tag mobil sind bei uns üblich. Betriebsrestaurant, Fitnessraum, Parkplätze.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.qualifications",
+    "criteria.pay_grades",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "contract"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "pforzheim"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE",
+        "needs": "criteria.geo"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 38,
+          "max": 38
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 5900,
+          "max": 5900,
+          "currency": "EUR",
+          "period": "month"
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

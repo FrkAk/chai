@@ -1,0 +1,30 @@
+{
+  "id": "wechsel-2",
+  "persona": "wechsel",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Lehrkraft (m/w/d) für Deutsch und Geschichte – Gymnasium",
+  "company": "Privatgymnasium Schloss Hainfeld",
+  "location": "Darmstadt",
+  "posting": "Das Privatgymnasium Schloss Hainfeld ist ein staatlich anerkanntes Gymnasium mit Internat. Zum Schuljahr 2027/28 suchen wir eine Lehrkraft (m/w/d) für die Fächer Deutsch und Geschichte in Vollzeit.\n\nIhre Aufgaben\n- Unterricht in der Sekundarstufe I und II\n- Übernahme einer Klassenleitung\n- Mitarbeit in der Schulentwicklung\n\nIhr Profil\n- Zweites Staatsexamen für das Lehramt an Gymnasien\n- Freude an der Arbeit mit Jugendlichen\n\nWir bieten\n- Vergütung in Anlehnung an den TV-H\n- Kleine Klassen und ein engagiertes Kollegium",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "role_families",
+      "exclude_title_terms"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

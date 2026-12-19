@@ -1,0 +1,57 @@
+{
+  "id": "verwaltung-1",
+  "persona": "verwaltung",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Sachbearbeiterin / Sachbearbeiter (m/w/d) Wohngeld",
+  "company": "Zweckverband Wohngeld und Grundsicherung Ruhr",
+  "location": "Dortmund",
+  "posting": "Der Zweckverband Wohngeld und Grundsicherung Ruhr bearbeitet für zwölf Mitgliedskommunen Leistungen nach dem Wohngeldgesetz. Zum 1. März 2027 suchen wir für unseren Standort Dortmund eine Sachbearbeiterin / einen Sachbearbeiter (m/w/d) Wohngeld.\n\nIhre Aufgaben\n- Prüfung und Bescheidung von Anträgen nach dem Wohngeldgesetz\n- Beratung von Antragstellenden telefonisch und vor Ort\n- Bearbeitung von Widersprüchen in Abstimmung mit der Rechtsabteilung\n\nIhr Profil\n- Abgeschlossene Ausbildung als Verwaltungsfachangestellte/r oder Angestelltenlehrgang I\n- Sicherer Umgang mit MS Office und Fachverfahren\n\nWir bieten\n- Eine unbefristete Vollzeitstelle im Beschäftigtenverhältnis mit Eingruppierung in EG 9b TVöD\n- Mobiles Arbeiten an bis zu zwei Tagen pro Woche\n- Gleitende Arbeitszeit, Jobticket und betriebliches Gesundheitsmanagement",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tvoed",
+          "group": "E9b"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "status",
+        "value": "employee"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": []
+    }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "id": "entwicklung-6",
+  "persona": "entwicklung",
+  "language": "en",
+  "source": {
+    "provider": "workday",
+    "complete": true
+  },
+  "title": "Engineering Manager / Team Lead Checkout (m/f/d)",
+  "company": "Marktplatz Mitteldeutschland Digital GmbH",
+  "location": "Leipzig, Germany",
+  "posting": "Marktplatz Mitteldeutschland connects 3,000 independent shops with customers who prefer to buy nearby. Our checkout team is looking for its next Engineering Manager.\n\nYOUR MISSION\nYou lead eight engineers. You hold weekly one-to-ones, hire, give feedback and make sure that the team works on the right problems. You still read code and join design discussions, but you are no longer the person who writes most of it.\n\nYOUR PROFILE\n- At least two years of experience leading a software team\n- A background as a backend or full stack developer\n- Good knowledge of payment processes is an advantage\n- Business-fluent German and English\n\nOUR OFFER\n- EUR 95,000 to EUR 112,000 per year\n- Full-time, permanent, with a sabbatical option after three years\n- Hybrid work: three days a week in our Leipzig office\n- A works council, a canteen and free parking for bicycles",
+  "metadata": {},
+  "needs": [
+    "matching"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "leipzig"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "seniority",
+        "value": "lead"
+      },
+      {
+        "fact": "years_min",
+        "value": 2
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "fluent"
+        }
+      },
+      {
+        "fact": "salary",
+        "value": {
+          "min": 95000,
+          "max": 112000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

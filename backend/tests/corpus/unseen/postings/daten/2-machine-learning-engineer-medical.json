@@ -1,0 +1,91 @@
+{
+  "id": "daten-2",
+  "persona": "daten",
+  "language": "en",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Machine Learning Engineer (m/f/d), Medical Imaging",
+  "company": "Pfalz Institute for Imaging Research",
+  "location": "Kaiserslautern, Germany",
+  "posting": "The Pfalz Institute for Imaging Research develops methods that help radiologists find small changes in large images. Within a project funded until the end of 2029 we invite applications for a Machine Learning Engineer.\n\nTasks\n- Turn research prototypes into tested, documented software\n- Operate our GPU cluster together with the IT group\n- Prepare data sets from four partner hospitals\n\nRequirements\n- Master's degree in computer science, physics or a comparable subject\n- Very good programming skills in Python and experience with PyTorch\n- English at B2 level or above; knowledge of German is not required\n\nTerms of employment\n- Full-time position (39.5 hours per week), limited to three years\n- Remuneration according to pay group E 13 TV-L\n- Flexible hours and the option to work from home two days a week\n\nThe institute aims to increase the share of women in technical positions and encourages them to apply.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.geo",
+    "criteria.contract",
+    "criteria.qualifications",
+    "criteria.pay_grades",
+    "criteria.weekly_hours"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "places",
+      "contract"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "kaiserslautern"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "en",
+          "level": "B2"
+        }
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": null
+        },
+        "negated": true
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 39.5,
+          "max": 39.5
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tv-l",
+          "group": "E13"
+        }
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

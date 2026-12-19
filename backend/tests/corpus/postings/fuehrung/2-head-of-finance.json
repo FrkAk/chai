@@ -1,0 +1,40 @@
+{
+  "id": "fuehrung-2",
+  "persona": "fuehrung",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Head of Finance (m/w/d)",
+  "company": "Isarwerk Software GmbH",
+  "location": "München",
+  "posting": "Wir sind ein wachsender Anbieter von Planungssoftware für Stadtwerke mit 380 Mitarbeitenden. Als Head of Finance (m/w/d) berichtest du direkt an die Geschäftsführung.\n\nDeine Aufgaben\n- Verantwortung für Buchhaltung, Controlling und Liquiditätsplanung\n- Erstellung der Monats- und Jahresabschlüsse nach HGB\n- Begleitung von Finanzierungsrunden\n\nDein Profil\n- Mehrjährige Führungserfahrung im Finanzbereich, idealerweise in einem Softwareunternehmen\n\nWir bieten\n- Eine unbefristete Festanstellung in Vollzeit\n- Ein Jahresgehalt von 120.000 bis 140.000 € plus Bonus\n- Hybrides Arbeiten",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "min_salary"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "salary",
+        "value": {
+          "min": 120000,
+          "max": 140000,
+          "currency": "EUR",
+          "period": "year"
+        }
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

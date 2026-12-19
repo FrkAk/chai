@@ -1,0 +1,65 @@
+{
+  "id": "kundennah-2",
+  "persona": "kundennah",
+  "language": "de",
+  "source": {
+    "provider": "workday",
+    "complete": true
+  },
+  "title": "Solutions Engineer (m/w/d) Produktionsdaten",
+  "company": "Hartwig & Söhne Automation SE",
+  "location": "München",
+  "posting": "Hartwig & Söhne ist ein Familienunternehmen mit 6.400 Beschäftigten an 14 Standorten. Unser Geschäftsbereich Digitale Fabrik mit Sitz in München verkauft seit 2019 eigene Software an Maschinenbauer und Automobilzulieferer.\n\nIhre Aufgaben\n\n– Sie begleiten Interessenten vom ersten Workshop bis zur Abnahme und bauen Prototypen auf deren Daten\n– Sie binden Steuerungen, MES und Data Lake an unsere Schnittstellen an\n– Sie moderieren Termine mit Werkleitungen und Betriebsräten, meist beim Kunden in Süddeutschland (Reiseanteil etwa 40 %)\n\nIhre Qualifikation\n\n– Abgeschlossenes Studium der Informatik, Elektrotechnik oder Mechatronik\n– Praxis mit SQL, REST und mindestens einer Programmiersprache\n– Verhandlungssicheres Deutsch (C1), denn Workshops und Verträge laufen ausschließlich auf Deutsch\n\nUnser Angebot\n\n– Unbefristete Anstellung in Vollzeit\n– Hybride Zusammenarbeit: zwei Tage in der Woche im Büro, der Rest nach Ihrer Wahl von zu Hause oder unterwegs\n– Betriebliche Altersversorgung, Kantine, Leasingrad\n\nÜber Ihr Gehalt sprechen wir im ersten Gespräch.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.qualifications"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "languages"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "place",
+        "value": {
+          "name": "munchen"
+        }
+      },
+      {
+        "fact": "country",
+        "value": "DE"
+      },
+      {
+        "fact": "work_mode",
+        "value": "hybrid"
+      },
+      {
+        "fact": "qualification",
+        "value": "degree"
+      },
+      {
+        "fact": "language",
+        "value": {
+          "code": "de",
+          "level": "C1"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "permanent"
+      },
+      {
+        "fact": "employment",
+        "value": "full_time"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

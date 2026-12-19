@@ -1,0 +1,37 @@
+{
+  "id": "wissenschaft-2",
+  "persona": "wissenschaft",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "Doktorandin / Doktorand (m/w/d) Zellbiologie",
+  "company": "Institut für Zellbiologie der Elbtal-Universität",
+  "location": "Dresden",
+  "posting": "Im Institut für Zellbiologie ist zum 1. April 2027 die Stelle einer Doktorandin / eines Doktoranden (m/w/d) zu besetzen.\n\nIhre Aufgaben\n- Bearbeitung eines Promotionsprojekts zur Rolle von Lipiden beim Proteintransport\n- Mitarbeit in der Lehre im Umfang von 2 SWS\n\nIhr Profil\n- Abgeschlossenes Masterstudium in Biologie, Biochemie oder Molekularbiologie\n- Erfahrung mit Zellkultur\n- Sehr gute Englischkenntnisse in Wort und Schrift\n\nWir bieten\n- Eine Teilzeitstelle mit 65 % der regelmäßigen Arbeitszeit\n- Vergütung nach E 13 TV-L, befristet auf drei Jahre\n- Einbindung in ein strukturiertes Promotionsprogramm",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "blocked",
+    "failed": [
+      "role_families",
+      "employment"
+    ],
+    "unknown": null,
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "part_time"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "wissenschaft-4",
+  "persona": "wissenschaft",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true
+  },
+  "title": "W2-Professur für Molekulare Zellbiologie (Tenure-Track)",
+  "company": "Hochschule für Lebenswissenschaften Kiel",
+  "location": "Kiel",
+  "posting": "In der Fakultät für Biowissenschaften ist zum Wintersemester 2027/28 eine W2-Professur für Molekulare Zellbiologie zu besetzen.\n\nDie Professur soll das Gebiet der Zellbiologie in Forschung und Lehre vertreten. Erwartet werden international sichtbare Forschung zum intrazellulären Transport, die Einwerbung von Drittmitteln und die Beteiligung an den Bachelor- und Masterstudiengängen der Fakultät.\n\nEinstellungsvoraussetzungen sind ein abgeschlossenes Hochschulstudium, pädagogische Eignung, eine herausragende Promotion sowie zusätzliche wissenschaftliche Leistungen, die im Rahmen einer Juniorprofessur, einer Nachwuchsgruppenleitung oder einer Tätigkeit in Wissenschaft oder Wirtschaft erbracht wurden.\n\nDie Professur wird im Beamtenverhältnis auf Zeit für sechs Jahre besetzt (Tenure-Track). Bei positiver Evaluation erfolgt die Übernahme in ein Beamtenverhältnis auf Lebenszeit (W3).",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.contract",
+    "criteria.status",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "employment",
+      "min_salary",
+      "languages"
+    ],
+    "review_reason": "required_unknown",
+    "evidence": [
+      {
+        "fact": "status",
+        "value": "civil_servant"
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "besoldung",
+          "group": "W2"
+        }
+      },
+      {
+        "fact": "contract",
+        "value": "fixed_term"
+      }
+    ],
+    "signal": false,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

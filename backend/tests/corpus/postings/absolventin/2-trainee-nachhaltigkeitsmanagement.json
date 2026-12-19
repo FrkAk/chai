@@ -1,0 +1,35 @@
+{
+  "id": "absolventin-2",
+  "persona": "absolventin",
+  "language": "de",
+  "source": {
+    "provider": "personio",
+    "complete": true
+  },
+  "title": "Trainee Nachhaltigkeitsmanagement (m/w/d)",
+  "company": "Hanseatische Versorgungswerke AG",
+  "location": "Hamburg",
+  "posting": "Als Energieversorger für rund 800.000 Haushalte in Norddeutschland wollen wir bis 2040 klimaneutral werden. Für unser 18-monatiges Traineeprogramm Nachhaltigkeit suchen wir zum 1. Oktober 2027 Hochschulabsolventinnen und Hochschulabsolventen (m/w/d) als Berufseinsteiger.\n\nDeine Aufgaben\n- Mitarbeit an unserer Nachhaltigkeitsberichterstattung nach CSRD\n- Projekte zur Dekarbonisierung unserer Erzeugungsanlagen\n- Stationen in Netzbetrieb, Einkauf und Strategie\n\nDein Profil\n- Abgeschlossenes Masterstudium in Umweltingenieurwesen, Energietechnik oder einem vergleichbaren Fach\n- Fließend Deutsch und sehr gute Englischkenntnisse\n\nWir bieten\n- Ein Traineeprogramm in Vollzeit mit anschließender Übernahme\n- 54.000 € Jahresgehalt\n- Mentoring und hybrides Arbeiten",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "criteria.employment_types"
+  ],
+  "expect": {
+    "outcome": "recommended",
+    "failed": [
+      "languages"
+    ],
+    "unknown": [],
+    "review_reason": null,
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "trainee"
+      }
+    ],
+    "signal": true,
+    "auto_prepare": false,
+    "cv": null
+  }
+}

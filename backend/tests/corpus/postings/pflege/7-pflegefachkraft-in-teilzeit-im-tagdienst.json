@@ -1,0 +1,67 @@
+{
+  "id": "pflege-7",
+  "persona": "pflege",
+  "language": "de",
+  "source": {
+    "provider": "manual",
+    "complete": true,
+    "short": true
+  },
+  "title": "Pflegefachkraft (m/w/d) in Teilzeit im Tagdienst",
+  "company": "Wohnstift Ahornweg",
+  "location": "Köln",
+  "posting": "Das Wohnstift Ahornweg in Köln-Ehrenfeld sucht ab sofort eine Pflegefachkraft (m/w/d) in Teilzeit mit 30 Stunden pro Woche. Sie arbeiten ausschließlich im Tagdienst, keine Nachtdienste. Die Vergütung erfolgt nach TVöD-P, Entgeltgruppe P8. Voraussetzung ist eine abgeschlossene Ausbildung zur Pflegefachfrau oder zum Pflegefachmann. Wir freuen uns auf Ihre Bewerbung über unser Karriereportal.",
+  "metadata": {},
+  "needs": [
+    "matching",
+    "matching.closed_exclusions",
+    "criteria.geo",
+    "criteria.weekly_hours",
+    "criteria.shifts",
+    "criteria.pay_grades"
+  ],
+  "expect": {
+    "outcome": "review",
+    "failed": [],
+    "unknown": [
+      "exclude_agencies"
+    ],
+    "review_reason": "exclusion_unknown",
+    "evidence": [
+      {
+        "fact": "employment",
+        "value": "part_time"
+      },
+      {
+        "fact": "weekly_hours",
+        "value": {
+          "min": 30,
+          "max": 30
+        }
+      },
+      {
+        "fact": "shift",
+        "value": "night",
+        "negated": true
+      },
+      {
+        "fact": "pay_grade",
+        "value": {
+          "scheme": "tvoed",
+          "group": "P8"
+        }
+      }
+    ],
+    "signal": true,
+    "auto_prepare": true,
+    "cv": {
+      "language": "de",
+      "includes": [
+        "e1"
+      ],
+      "excludes": [
+        "e12"
+      ]
+    }
+  }
+}
