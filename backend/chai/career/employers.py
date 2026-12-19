@@ -1,0 +1,41 @@
+"""How the name of an employer is read."""
+
+import re
+import unicodedata
+
+from ..common import clean_line
+
+# Legal forms in the countries chai searches, each also with dots or spaces: S.p.A., e. V.
+_FORMS = (
+    "gGmbH GmbH mbH gAG AG SE KGaA KG OHG GbR PartG PartGmbB eG eV eK eU UG Co "
+    "Inc Incorporated Corp Corporation LLC LLP LP Ltd Limited PLC CIC Pty Pte Pvt "
+    "SA SAS SASU SARL Sàrl EURL SCI SNC BV BVBA NV VOF CVBA SpA Srl Srls Sapa "
+    "SL SLU SAU Lda Ltda EIRL SAdeCV AB AS ASA ApS Oy Oyj Spzoo spzoo sro Kft Zrt Nyrt "
+    "OÜ UAB SIA doo EOOD OOD AŞ Şti SdnBhd Tbk KK"
+)
+_FORM = "|".join(
+    r"\.? ?".join(map(re.escape, form)) for form in sorted(_FORMS.split(), key=len, reverse=True)
+)
+# "S A S A S A" splits into forms in many ways, and trying them all takes minutes for one long
+# name. So each form is read once, the longest that fits, with its dot.
+_LEGAL = rf"(?>(?:,| [&+]| und| and)? (?:(?:{_FORM})\.?+|\(haftungsbeschränkt\))(?!\w))+"
+_LEGAL_END = re.compile(_LEGAL + "$", re.IGNORECASE)
+# Where an employer stands in a title, up to a bracket or a mark.
+_AT = re.compile(r"(?:\s(?:at|bei|beim)\s|@)[^()\[\],|]*", re.IGNORECASE)
+
+
+def one_line(text):
+    """``text`` as one line in one form per character, as PDFs can hold letters in two."""
+    return clean_line(unicodedata.normalize("NFC", text))
+
+
+def without_legal_form(name):
+    """The name of an employer without GmbH, Ltd, S.p.A. and the like at its end."""
+    return _LEGAL_END.sub("", one_line(name))
+
+
+def job_words(title, organization):
+    """What a title says of the job. "Engineer at Student Lab" is no student job."""
+    title = _AT.sub(" ", one_line(title))
+    name = re.escape(without_legal_form(organization))
+    return re.sub(rf"(?<!\w){name}(?!\w)", " ", title, flags=re.IGNORECASE) if name else title

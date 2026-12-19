@@ -1,0 +1,51 @@
+{
+  "lang": "en",
+  "page_format": "a4",
+  "candidate": {
+    "name": "Mara Grünwald",
+    "title": "Senior Backend Engineer",
+    "phone": "+41 00 000 00 00",
+    "email": "mara.gruenwald@example.org",
+    "location": "Cologne, Germany"
+  },
+  "summary": "Backend engineer with 7 years of experience in Python and Go, focused on data pipelines for logistics and payments.",
+  "competencies": ["Python", "Go", "PostgreSQL", "Kafka", "FastAPI", "Kubernetes"],
+  "experience": [
+    {
+      "company": "Rheinfracht Logistik GmbH",
+      "context": "Rheinfracht Logistik GmbH",
+      "role": "Senior Backend Engineer",
+      "location": "Cologne",
+      "dates": "2021-2026",
+      "bullets": [
+        "Migrated 3 legacy systems to PostgreSQL with Kafka as the event bus",
+        "Built a shipment tracking API in Go used by 12 partner companies",
+        "Mentored 2 working students on the platform team"
+      ]
+    },
+    {
+      "company": "Zahlwerk Süd AG",
+      "context": "Zahlwerk Süd AG",
+      "role": "Backend Engineer",
+      "location": "Munich",
+      "dates": "2019-2021",
+      "bullets": [
+        "Cut the billing run from 6 hours to 45 minutes through batch optimisation",
+        "Implemented SEPA direct debit workflows in Python with FastAPI"
+      ]
+    }
+  ],
+  "projects": [
+    { "name": "Timetable Checker", "tech": "Go", "description": "Open tool that checks GTFS timetable data for consistency" }
+  ],
+  "education": [
+    { "title": "M.Sc. Computer Science", "org": "Rheinaue University", "year": "2019" },
+    { "title": "B.Sc. Business Informatics", "org": "Düsselaue University of Applied Sciences", "year": "2016" }
+  ],
+  "skills": [
+    { "category": "Languages", "items": "Python, Go, SQL" },
+    { "category": "Data", "items": "PostgreSQL, Kafka, Airflow" },
+    { "category": "Operations", "items": "Kubernetes, Terraform, GitLab CI" },
+    { "category": "Spoken", "items": "German (native), English (fluent)" }
+  ]
+}

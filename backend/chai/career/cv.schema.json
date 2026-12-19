@@ -1,0 +1,323 @@
+{
+  "type": "object",
+  "properties": {
+    "headline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What they call themselves, null if the CV does not say."
+    },
+    "location": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "City or region and country where they live, no street."
+    },
+    "looks_for": {
+      "type": "array",
+      "description": "What the CV itself shows of the work they want next. Offered to them, never saved unasked.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "description": "The numbers of the lines it comes from.",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "entries": {
+      "type": "array",
+      "description": "In the order of the CV. Each job with its own dates or title is an entry.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its number: 1, 2, 3."
+          },
+          "kind": {
+            "type": "string",
+            "description": "course = certificate, license or training.",
+            "enum": [
+              "experience",
+              "project",
+              "education",
+              "course",
+              "award",
+              "publication",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Their role, degree, or the name of the thing, as the CV has it."
+          },
+          "organization": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Employer, school or issuer."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "employment": {
+            "description": "What it was. volunteer = unpaid, for a club or a cause.",
+            "type": "string",
+            "enum": [
+              "work",
+              "internship",
+              "student_job",
+              "volunteer",
+              "not_a_job"
+            ]
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY or YYYY-MM, as exact as the CV. The only date goes here."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY or YYYY-MM, null if it goes on or there is one date."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "It still goes on."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The number of the entry and its own: 1.1, 1.2."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "The whole fact in the language of the CV, as they would note it under this entry themselves: without a word for the person, and without the entry's name again."
+                },
+                "lines": {
+                  "type": "array",
+                  "description": "The numbers of the lines it comes from.",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "lines"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "skills": {
+            "type": "array",
+            "description": "Tools, methods, technologies and trade skills the CV shows them using here.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The usual name on a CV, claiming no more than the CV does."
+                },
+                "lines": {
+                  "type": "array",
+                  "description": "The numbers of the lines it comes from.",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "lines"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "lines": {
+            "type": "array",
+            "description": "Every line about this entry, also those of its facts.",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "unsure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What about this entry you could not read for certain, as a question to the person."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "organization",
+          "place",
+          "employment",
+          "start",
+          "end",
+          "current",
+          "facts",
+          "skills",
+          "lines",
+          "unsure"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "languages": {
+      "type": "array",
+      "description": "Languages they speak.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the CV has it."
+          },
+          "lines": {
+            "type": "array",
+            "description": "The numbers of the lines it comes from.",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "other_skills": {
+      "type": "array",
+      "description": "Skills the CV only names, with no entry that shows them.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The usual name on a CV, claiming no more than the CV does."
+          },
+          "lines": {
+            "type": "array",
+            "description": "The numbers of the lines it comes from.",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "other_facts": {
+      "type": "array",
+      "description": "What belongs to no entry, such as a driving license or what they say about themselves.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A1, A2."
+          },
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "description": "The numbers of the lines it comes from.",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "questions": {
+      "type": "array",
+      "description": "Only those worth their time, the most useful first.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "about": {
+            "type": "string",
+            "description": "The id of the fact or entry that the answer would make stronger."
+          },
+          "question": {
+            "type": "string",
+            "description": "One thing, answered from memory in a minute, without suggesting an answer. In the language of the CV."
+          },
+          "why": {
+            "type": "string",
+            "description": "What it would do for them, in a few words."
+          }
+        },
+        "required": [
+          "about",
+          "question",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "headline",
+    "location",
+    "looks_for",
+    "entries",
+    "languages",
+    "other_skills",
+    "other_facts",
+    "questions"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,61 @@
+{
+  "lang": "de",
+  "page_format": "a4",
+  "candidate": {
+    "name": "Mara Grünwald",
+    "title": "Senior Backend-Entwicklerin",
+    "phone": "+41 00 000 00 00",
+    "email": "mara.gruenwald@example.org",
+    "location": "Köln, Deutschland"
+  },
+  "sections": {
+    "summary": "Kurzprofil",
+    "competencies": "Kernkompetenzen",
+    "experience": "Berufserfahrung",
+    "projects": "Projekte",
+    "education": "Ausbildung",
+    "certifications": "Zertifikate",
+    "awards": "Auszeichnungen",
+    "skills": "Kenntnisse"
+  },
+  "summary": "Backend-Entwicklerin mit 7 Jahren Erfahrung in Python und Go. Schwerpunkt auf Datenpipelines für Logistik und Zahlungsverkehr.",
+  "competencies": ["Python", "Go", "PostgreSQL", "Kafka", "FastAPI", "Kubernetes"],
+  "experience": [
+    {
+      "company": "Rheinfracht Logistik GmbH",
+      "context": "Rheinfracht Logistik GmbH",
+      "role": "Senior Backend-Entwicklerin",
+      "location": "Köln",
+      "dates": "2021-2026",
+      "bullets": [
+        "Migration von 3 Altsystemen auf PostgreSQL mit Kafka als Ereignisbus",
+        "Entwicklung einer Sendungsverfolgungs-API in Go für 12 Partnerunternehmen",
+        "Betreuung von 2 Werkstudierenden im Plattform-Team"
+      ]
+    },
+    {
+      "company": "Zahlwerk Süd AG",
+      "context": "Zahlwerk Süd AG",
+      "role": "Backend-Entwicklerin",
+      "location": "München",
+      "dates": "2019-2021",
+      "bullets": [
+        "Verkürzung der Abrechnungslaufzeit von 6 Stunden auf 45 Minuten durch Batch-Optimierung",
+        "Umsetzung von SEPA-Lastschrift-Workflows in Python mit FastAPI"
+      ]
+    }
+  ],
+  "projects": [
+    { "name": "Fahrplan-Prüfer", "tech": "Go", "description": "Offenes Werkzeug zur Prüfung von GTFS-Fahrplandaten auf Konsistenz" }
+  ],
+  "education": [
+    { "title": "M.Sc. Informatik", "org": "Universität Rheinaue", "year": "2019" },
+    { "title": "B.Sc. Wirtschaftsinformatik", "org": "Hochschule Düsselaue", "year": "2016" }
+  ],
+  "skills": [
+    { "category": "Sprachen", "items": "Python, Go, SQL" },
+    { "category": "Daten", "items": "PostgreSQL, Kafka, Airflow" },
+    { "category": "Betrieb", "items": "Kubernetes, Terraform, GitLab CI" },
+    { "category": "Sprachkenntnisse", "items": "Deutsch (Muttersprache), Englisch (verhandlungssicher)" }
+  ]
+}
