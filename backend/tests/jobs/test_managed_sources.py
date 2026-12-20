@@ -1,0 +1,1858 @@
+"""The release directory is an offline choice for the owner."""
+
+import hashlib
+import json
+import socket
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+import httpx
+import pytest
+
+from chai.actors import acting_as, token_actor
+from chai.career.preferences import PreferencesService, PreferencesUpdate
+from chai.common import encode
+from chai.errors import DomainError
+from chai.jobs.collectors import company
+from chai.jobs.discovery import SourceBulk, SourceCreate, SourcePatch, feeds, managed, selection
+from chai.jobs.discovery.directory import (
+    DIRECTORY,
+    SourceDirectory,
+    checked_directory,
+    read_boards,
+)
+from chai.jobs.discovery.models import SourceRunInput
+from chai.jobs.discovery.robots import LISTINGS
+from chai.jobs.discovery.selection import SelectionUpdate
+from chai.jobs.posting import CITIES, matches_filters, place_names
+from chai.models import JobInput
+from chai.store.operations import open_continuity, restore_database
+from chai.store.snapshots import export_records
+from chai.web.interfaces.core import jobs_create
+from conftest import PASSWORD
+from discovery_fixtures import mock_http, open_gate
+from jobs.test_company_boards import greenhouse_board, greenhouse_post
+
+
+@pytest.fixture
+def offline(collection, monkeypatch):
+    """Close collection and fail on any attempt to contact a site."""
+    _, service = collection
+    service.providers.closed = True
+
+    def unexpected(*args, **kwargs):
+        """Catch lookups and connections before any side effect."""
+        pytest.fail("The directory touched the network.")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unexpected)
+    monkeypatch.setattr(socket.socket, "connect", unexpected)
+    monkeypatch.setattr(socket.socket, "connect_ex", unexpected)
+    return service
+
+
+def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkeypatch):
+    """Even with collection closed, reading the release needs no workspace data or network."""
+    service = offline
+    monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
+    directory = service.source_directory()
+    assert SourceDirectory.model_validate(directory).revision == 7
+    item, *employers = directory["items"]
+    assert Counter(entry["kind"] for entry in employers) == {
+        "greenhouse": 28,
+        "personio": 63,
+        "ashby": 41,
+        "lever": 6,
+        "dvinci": 12,
+        "successfactors": 4,
+    }
+    for entry in employers:
+        assert entry["country"] == "DE" and entry["industries"]
+        assert entry["config"]["board"] in entry["provenance"]
+        assert entry["schedule"] == {"kind": "interval", "minutes": 30}
+    assert (item["key"], item["kind"], item["country"]) == ("arbeitnow-de", "arbeitnow", "DE")
+    assert item["config"] == {"max_pages": 2, "visa_sponsorship": False}
+    assert item["schedule"] == {"kind": "interval", "minutes": 60}
+    terms = next(row for row in service.source_schemas()["terms"] if row["site"] == "arbeitnow")
+    assert item["terms"] == terms
+    assert "location" in item["limitations"] and "pages" in item["limitations"]
+    item["terms"].clear()
+    item["config"]["max_pages"] = 3
+    again = service.source_directory()["items"][0]
+    assert again["terms"] == terms and again["config"]["max_pages"] == 2
+
+
+def scope(cities):
+    """What the owner confirmed, with these cities."""
+    return managed.ConfirmedScope(
+        revision=1, selection_version=1, kinds=["greenhouse"], cities=cities, excluded_keys=[]
+    )
+
+
+def test_a_change_of_the_list_needs_a_new_revision():
+    """A running source that differs from the list in one word is not checked any more.
+
+    Only a new revision brings the running sources up to date. Put its number here, with the
+    new sum.
+    """
+    compared = sorted(
+        [item.key, item.kind, item.country, item.cities]
+        + [managed._settings(item, scope(cities)) for cities in (None, ["Munich"])]
+        for item in DIRECTORY.items
+    )
+    found = hashlib.sha256(encode(compared).encode()).hexdigest()
+    assert (DIRECTORY.revision, found) == (
+        7,
+        "91480e0bff10c8dfc3f9d8796f4a9367cf996a26dd66867a1a7260f70a2a6d5d",
+    )
+
+
+def test_each_board_has_one_line_in_the_order_of_the_page():
+    """So a review shows the change of one source as one line."""
+    path = Path(managed.__file__).with_name("directory.json")
+    text = path.read_text(encoding="utf-8")
+    boards = json.loads(text)
+    lines = ",\n".join("  " + json.dumps(board, ensure_ascii=False) for board in boards)
+    assert text == f"[\n{lines}\n]\n"
+    assert boards == sorted(boards, key=lambda board: (board["kind"], board["name"].casefold()))
+    assert all(board.get("abroad") for board in boards if "also" in board)
+
+
+LINE = {
+    "kind": "personio",
+    "board": "example-care",
+    "name": "Example Care",
+    "cities": ["Bremen"],
+    "abroad": True,
+    "also": ["Talent Pool"],
+    "industries": ["health care"],
+    "provenance": "https://www.example.org/careers",
+    "reviewed_on": "2026-12-21",
+    "limitations": "Some roles need shift work.",
+}
+
+
+def test_a_line_is_joined_with_what_its_provider_shares():
+    """A line says only what is special about its board."""
+    [board] = read_boards(json.dumps([LINE]))
+    assert (board.key, board.identity) == (
+        "personio-example-care",
+        ("personio", "example-care"),
+    )
+    assert (board.country, board.cities) == ("DE", ["Bremen"])
+    assert board.reviewed_on == date(2026, 12, 21)
+    assert (board.config.max_results, board.schedule.minutes) == (100, 30)
+    assert board.terms.site == "personio"
+    [board] = read_boards(json.dumps([{**LINE, "max_results": 500}]))
+    assert board.config.max_results == 500
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kind": "lever"},
+        {"kind": "dvinci", "board": None},
+        {"kind": "successfactors", "board": "example-care"},
+        {"kind": "successfactors", "board": "jobs.example.org/portal/Care/"},
+        {"kind": "dvinci", "board": "jobs.example.org/portal/Care/", "cities": []},
+        {"city": "Bremen"},
+        {"schedule": {"minutes": 60}},
+        {"key": "care"},
+        {"limitations": ""},
+        {"reviewed_on": "21 December"},
+        {"board": "Example Care"},
+        {"also": "Bonn"},
+        {"also": [28195]},
+        {"cities": "Bremen"},
+        {"region": "Bremen"},
+        {"abroad": "false"},
+        {"abroad": 0},
+    ],
+)
+def test_a_wrong_line_is_named(change):
+    """An unknown provider or field, or a value that cannot be, stops the release."""
+    with pytest.raises(ValueError, match=r"directory\.json: .*Example Care"):
+        read_boards(json.dumps([LINE | change]))
+
+
+@pytest.mark.parametrize(
+    ("cities", "here", "other"),
+    [
+        (None, ["Munich", "Köln", "Dusseldorf", "Berlin, Germany", "Passau"], ["Hessen"]),
+        (
+            ["Munich"],
+            [
+                "München",
+                "Munich, Germany",
+                "Garching bei München",
+                "Berlin · Munich",
+                "Köln (Remote, Germany)",
+            ],
+            [
+                "Berlin",
+                "Berlin, Germany",
+                "Remote - Hamburg",
+                # chai reads only the start of a place that never ends.
+                " · ".join(["Berlin"] * 250 + ["Remote, Germany"]),
+            ],
+        ),
+        (["Hanover", "Munich"], ["Hannover", "München"], ["Berlin"]),
+        (["Frankfurt"], ["Frankfurt am Main"], ["Frankfurt (Oder)", "Frankfurt an der Oder"]),
+        (["Essen"], ["Essen, Germany"], ["Kassel, Hessen", "Wiesbaden, Hessen, Germany"]),
+        (["Hagen", "Hamm"], ["Hagen", "Hamm (Westf.)"], ["Copenhagen, Denmark", "Hammersmith"]),
+        ([], [], ["Munich", "Berlin, Germany"]),
+    ],
+)
+def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
+    """Keep the chosen cities, and national openings on boards with location filters."""
+    open_to_all = ["Germany", "Remote, Germany", "Remote - EU", "Global", "Ilmenau, Germany", ""]
+    abroad = ["London", "New York", "Remote, US", "Essendon", "Eugene", "Remote", "Anywhere"]
+    boards = [item for item in DIRECTORY.items if item.abroad]
+    assert boards
+    for item in boards:
+        filters = item.resolve(cities)["config"]["filters"]
+        if item.kind in LISTINGS:
+            selected = [city for city in item.cities if cities is None or city in cities]
+            assert filters["only_cities"] == selected
+            for city in item.cities:
+                assert matches_filters({"location": city}, filters) == (city in selected)
+            for place in open_to_all + abroad:
+                assert not matches_filters({"location": place}, filters), (item.key, place)
+            continue
+        for place in here + open_to_all:
+            assert matches_filters({"location": place}, filters), (item.key, place)
+        for place in other + abroad:
+            assert not matches_filters({"location": place}, filters), (item.key, place)
+
+
+@pytest.mark.parametrize(
+    "place,expected",
+    [
+        ("Berlin, US · Bonn, DE", {"Berlin", "Bonn"}),
+        ("Berlin, Connecticut, United States", {"Berlin"}),
+        ("Berlin (Germany) / Vienna (Austria)", {"Berlin"}),
+        ("Berlin, Germany, Vienna, Austria", {"Berlin"}),
+        ("Berlin, BE, Germany", {"Berlin"}),
+        ("Berlin, Germany (EU)", {"Berlin"}),
+        ("Berlin, BE, 10115", {"Berlin"}),
+        ("Berlin (BE)", {"Berlin"}),
+        ("Berlin, DE, Remote (US)", {"Berlin"}),
+        ("Frankfurt am Main (DE) - Zurich (CH)", {"Frankfurt"}),
+        ("Frankfurt am Main – Frankfurt (Oder)", {"Frankfurt", "Frankfurt (Oder)"}),
+        ("Frankfurt am Main, Frankfurt (Oder)", {"Frankfurt", "Frankfurt (Oder)"}),
+        ("Frankfurt oder München", {"Frankfurt", "Munich"}),
+        ("Frankfurt (Oder)", {"Frankfurt (Oder)"}),
+        ("Frankfurt an der Oder", {"Frankfurt (Oder)"}),
+        ("Frankfurt/Oder", {"Frankfurt (Oder)"}),
+        ("Frankfurt Oder", {"Frankfurt (Oder)"}),
+        ("Frankfurt Oder 15230", {"Frankfurt (Oder)"}),
+        ("Frankfurt Oder, DE", {"Frankfurt (Oder)"}),
+        ("Frankfurt Oder; Berlin", {"Frankfurt (Oder)", "Berlin"}),
+        ("[Frankfurt Oder]", {"Frankfurt (Oder)"}),
+        ("Frankfurt oder (nach Absprache) München", {"Frankfurt", "Munich"}),
+    ],
+)
+def test_named_cities_on_reviewed_boards(place, expected):
+    """The checker and each board keep every named city, including both Frankfurts."""
+    from chai.jobs.posting import CITIES, names_city
+
+    assert {city for city in CITIES if names_city(place, city)} == expected
+    # DE opens the remote job to other cities without naming them.
+    germany_wide = place == "Berlin, DE, Remote (US)"
+    choices = sorted(expected | {"Frankfurt", "Frankfurt (Oder)"})
+    for kind in ("greenhouse", "personio", "dvinci", "successfactors", "ashby", "lever"):
+        listing = kind in ("dvinci", "successfactors")
+        board = "jobs.example.org/" if listing else "example"
+        row = LINE | {"kind": kind, "board": board, "cities": choices}
+        if kind == "lever":
+            row["region"] = "eu"
+        [entry] = read_boards(json.dumps([row]))
+        for city in choices:
+            filters = entry.resolve([city])["config"]["filters"]
+            keep = city in expected or (germany_wide and not listing)
+            assert matches_filters({"location": place}, filters) == keep
+
+
+def test_a_remote_job_stays_although_the_employer_has_an_office_elsewhere():
+    """Greenhouse gives the offices beside the place of a job: "Remote, Germany · Berlin"."""
+    jobs = {
+        "Nurse": ("Remote, Germany", "Berlin"),
+        "Buyer": ("Hybrid", "Munich"),
+        "Tutor": ("Germany", "Berlin"),
+        "Baker": ("Berlin, Germany", None),
+        "Coach": ("Köln (Remote, Germany)", "Berlin"),
+        "Clerk": ("Remote, US", "Berlin"),
+    }
+    posts = [
+        greenhouse_post(number, number, title, place)
+        for number, (title, (place, _)) in enumerate(jobs.items(), 1)
+    ]
+    offices = [
+        {"id": number, "name": office, "departments": [{"jobs": [{"id": number}]}]}
+        for number, (_, office) in enumerate(jobs.values(), 1)
+        if office
+    ]
+
+    def request(url, **_):
+        """The offices or the listing of the board."""
+        answer = {"offices": offices} if url.endswith("/offices") else {"jobs": posts}
+        return json.dumps(answer).encode()
+
+    [board] = checked_directory(1, [employer() | {"abroad": True}]).items
+    source = {"name": board.name} | board.resolve(["Munich"])
+    kept = company.collect(source, request, feeds.html_text)
+    assert {(job["title"], job["location"]) for job in kept} == {
+        ("Nurse", "Remote, Germany · Berlin"),
+        ("Buyer", "Hybrid · Munich"),
+        ("Coach", "Köln (Remote, Germany) · Berlin"),
+    }
+
+
+def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones():
+    """Its places need no country, and what it writes without a city can be anywhere."""
+
+    def kept(cities, chosen):
+        """Which jobs stay of an employer in these cities."""
+        [item] = checked_directory(1, [employer() | {"cities": cities}]).items
+        filters = item.resolve(chosen)["config"].get("filters") or {}
+        places = ("Bremen", "Kiel", "Ilmenau")
+        return [place for place in places if matches_filters({"location": place}, filters)]
+
+    everything = ["Bremen", "Kiel", "Ilmenau"]
+    assert kept(["Bremen", "Kiel"], None) == everything
+    assert kept(["Bremen", "Kiel"], ["Kiel"]) == ["Kiel", "Ilmenau"]
+    assert kept(["Bremen"], ["Bremen"]) == kept([], ["Kiel"]) == everything
+
+
+def test_every_city_is_written_in_one_way():
+    """A choice of "Munich" would miss an employer in "München"."""
+    assert {city for item in DIRECTORY.items for city in item.cities} <= set(CITIES)
+    assert len({place_names(city) for city in CITIES}) == len(CITIES)
+
+
+def test_directory_requires_owner_authority(collection):
+    """A scoped agent cannot read the directory even through the shared service."""
+    agent = token_actor("t", "Synthetic", "agent", "discovery")
+    with acting_as(agent), pytest.raises(DomainError) as denied:
+        collection[1].source_directory()
+    assert denied.value.status == 403 and denied.value.code == "forbidden"
+
+
+def test_owner_can_read_the_directory_over_rest(app, client):
+    """The literal route takes precedence over a lookup by source id."""
+    response = client.get("/api/v1/sources/directory")
+    assert response.status_code == 200
+    directory = SourceDirectory.model_validate(app.state.discovery.source_directory())
+    assert response.json() == directory.model_dump(mode="json")
+
+
+def employer(kind="greenhouse"):
+    """Build a reviewed, fictional employer option with its own terms."""
+    return {
+        "key": f"{kind}-care",
+        "name": "Example Care",
+        "kind": kind,
+        "config": {"board": "example-care"},
+        "country": "DE",
+        "cities": ["Bremen"],
+        "industries": ["health care"],
+        "schedule": {"minutes": 120},
+        "reviewed_on": date(2026, 12, 21),
+        "provenance": "Example Care public careers page",
+        "terms": {
+            "site": kind,
+            "name": "Example Care",
+            "status": "ok",
+            "note": "The employer allows personal use.",
+            "url": "https://example.org/terms",
+        },
+        "limitations": "The board includes jobs outside Bremen.",
+    }
+
+
+def test_employer_identity_is_scoped_to_the_provider():
+    """Two providers can use the same board identifier."""
+    items = [employer(), employer("personio")]
+    directory = checked_directory(1, items)
+    assert [row.kind for row in directory.items] == ["greenhouse", "personio"]
+    assert all(row.config.board == "example-care" for row in directory.items)
+    assert all(row.terms.name == "Example Care" for row in directory.items)
+
+
+@pytest.mark.parametrize("change", [{"key": "other"}, {"config": {"board": "other"}}])
+def test_repeated_keys_and_boards_are_refused(change):
+    """Neither a renamed board nor a key reused for another board is unambiguous."""
+    with pytest.raises(ValueError, match="Duplicate"):
+        checked_directory(1, [employer(), employer() | change])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kind": "auto", "url": "https://example.org"},
+        {"kind": "sites"},
+        {"kind": "breezy"},
+        {"kind": "rss"},
+        {"kind": "lever"},
+        {"url": "https://example.org"},
+        {"config": {"board": "care", "url": "https://example.org"}},
+        {"config": {"board": "care", "filters": {}}},
+        {"config": {"board": "care", "max_results": 2001}},
+        {"config": {"board": "care", "max_results": 0}},
+        {"filters": {"locations": ["Berlin"]}},
+        {"cities": [28195]},
+        {"config": {}},
+        {"schedule": {"minutes": 14}},
+        {"schedule": {"minutes": 43201}},
+        {"terms": employer("personio")["terms"]},
+        {"terms": employer()["terms"] | {"status": "blocked"}},
+        {"terms": employer()["terms"] | {"url": "https://example.org/terms?token=private"}},
+        {"terms": employer()["terms"] | {"url": "https://owner@example.org/terms"}},
+        *(
+            {"config": {"board": board}}
+            for board in (
+                ".",
+                "..",
+                "a/../b",
+                "example.org",
+                "-care",
+                "care-",
+                "Care",
+                "care%2f",
+                "xn--care",
+                "a" * 64,
+            )
+        ),
+    ],
+)
+def test_invalid_release_entries_fail_before_resolution(change, monkeypatch):
+    """No malformed release entry can reach URL detection or a provider."""
+
+    def unexpected(*args, **kwargs):
+        """Fail even if resolution would silently drop an invalid field."""
+        pytest.fail("Invalid configuration reached the resolver.")
+
+    monkeypatch.setattr("chai.jobs.discovery.directory.resolve_source", unexpected)
+    with pytest.raises(ValueError):
+        checked_directory(1, [employer() | change])
+
+
+def test_blocked_terms_link_is_refused():
+    """A local review cannot override the shared block list."""
+    item = employer()
+    item["terms"]["url"] = "https://www.stepstone.de/terms"
+    with pytest.raises(DomainError) as denied:
+        checked_directory(1, [item])
+    assert denied.value.code == "blocked_site"
+
+
+UNCONFIRMED = {"confirmed": None, "confirmation_version": 0, "yours": None, "waiting": 0}
+
+
+def selection_body(state, **changes):
+    """Build a full replacement from the versions the owner read."""
+    return {
+        "expected_version": state["version"],
+        "expected_generation": state["generation"],
+        "expected_directory_revision": state["directory_revision"],
+        "selection": {"country": "DE", "cities": None, "kinds": [], "excluded_keys": []} | changes,
+    }
+
+
+@pytest.mark.parametrize("kinds", [[], ["arbeitnow"]])
+def test_selection_is_saved_offline_without_touching_collection(offline, kinds):
+    """Selecting none or a paused manual provider leaves all collection rows alone."""
+    offline.create_source(SourceCreate(name="Manual", kind="arbeitnow"))
+    db = offline.db
+
+    def untouched():
+        """Compare every collection row and all unrelated settings."""
+        return [
+            db.all(f"SELECT * FROM {table}")
+            for table in ("sources", "tasks", "collection_runs", "providers", "jobs")
+        ] + [
+            db.all(
+                "SELECT * FROM settings WHERE key NOT IN "
+                "('source_selection','source_directory:arbeitnow-de')"
+            )
+        ]
+
+    before = untouched()
+    initial = offline.source_selection()
+    unsaved = {
+        "version": 0,
+        "generation": 0,
+        "directory_revision": DIRECTORY.revision,
+        "selection": None,
+    }
+    assert initial == unsaved | UNCONFIRMED
+    body = selection_body(initial, kinds=kinds)
+    saved = offline.save_source_selection(SelectionUpdate(**body))
+    assert saved == unsaved | {"version": 1, "selection": body["selection"]}
+    assert offline.source_selection() == saved | UNCONFIRMED
+    assert untouched() == before
+    record = db.one("SELECT data,version FROM settings WHERE key='source_directory:arbeitnow-de'")
+    if kinds:
+        assert record["version"] == 1
+        assert json.loads(record["data"]) == {
+            "kind": "arbeitnow",
+            "board": None,
+            "revision": DIRECTORY.revision,
+        }
+    else:
+        assert record is None
+    exported = json.loads("".join(export_records(db)))["settings"]
+    assert "source_selection" not in exported and "source_directory:arbeitnow-de" not in exported
+
+
+def test_unproven_stop_invalidates_a_first_selection(offline):
+    """Losing continuity invalidates an open editor even before a setting exists."""
+    open_continuity(offline.db)
+    initial = offline.source_selection()
+    offline.db.path.with_suffix(".continuity").unlink()
+    open_continuity(offline.db)
+    assert offline.source_selection() == initial | {"generation": initial["generation"] + 1}
+    body = SelectionUpdate(**selection_body(initial))
+    with pytest.raises(DomainError) as stale:
+        offline.save_source_selection(body)
+    assert stale.value.status == 409
+    with pytest.raises(DomainError) as stale:
+        offline.review_source_confirmation(body)
+    assert stale.value.status == 409
+
+
+def test_new_selection_requires_country_coverage(offline, monkeypatch):
+    """A directory with no German options cannot offer a new German selection."""
+    monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", checked_directory(2, []))
+    body = selection_body(offline.source_selection())
+    with pytest.raises(DomainError) as missing:
+        offline.save_source_selection(SelectionUpdate(**body))
+    assert missing.value.status == 422
+
+
+def test_selection_requires_owner_authority(collection):
+    """Reading, reviewing and saving choices enforce access below the REST layer."""
+    _, service = collection
+    body = SelectionUpdate(**selection_body(service.source_selection()))
+    agent = token_actor("t", "Synthetic", "agent", "discovery")
+    with acting_as(agent):
+        with pytest.raises(DomainError) as read:
+            service.source_selection()
+        with pytest.raises(DomainError) as write:
+            service.save_source_selection(body)
+        with pytest.raises(DomainError) as review:
+            service.review_source_confirmation(body)
+    assert read.value.status == write.value.status == review.value.status == 403
+    assert service.source_selection()["selection"] is None
+
+
+def release(monkeypatch, revision, *items):
+    """Replace the release without changing the saved workspace."""
+    directory = checked_directory(revision, list(items))
+    monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", directory)
+
+
+def proposal(offline, **changes):
+    """Build a proposal from the versions in the current release and workspace."""
+    return SelectionUpdate(**selection_body(offline.source_selection(), **changes))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"key": "other"},
+        {"config": {"board": "other"}},
+        employer("personio") | {"key": "greenhouse-care"},
+    ],
+)
+def test_exclusion_survives_a_gap_in_the_directory(offline, monkeypatch, change):
+    """Neither side of an excluded key and board can be reassigned in a later release."""
+    release(monkeypatch, 2, employer())
+    choice = {"kinds": ["greenhouse"], "excluded_keys": ["greenhouse-care"]}
+    saved = offline.save_source_selection(proposal(offline, **choice))
+    release(monkeypatch, 3)
+    body = proposal(offline, **choice)
+    assert offline.review_source_confirmation(body)["items"] == []
+
+    release(monkeypatch, 4, employer() | change)
+    body = proposal(offline, **choice)
+    for operation in (offline.review_source_confirmation, offline.save_source_selection):
+        with pytest.raises(DomainError) as conflict:
+            operation(body)
+        assert conflict.value.status == 409 and conflict.value.code == "directory_conflict"
+    assert offline.source_selection() == saved | UNCONFIRMED | {"directory_revision": 4}
+
+
+@pytest.mark.parametrize("change", [{"key": "other"}, {"config": {"board": "other"}}])
+def test_selection_remembers_watches_and_out_of_scope_exclusions(offline, monkeypatch, change):
+    """Keep distinct providers and remember both boards after clearing the search."""
+    release(monkeypatch, 2, employer(), employer("personio"))
+    choice = {"kinds": ["personio"], "excluded_keys": ["greenhouse-care"], "cities": ["Bremen"]}
+    offline.save_source_selection(proposal(offline, **choice))
+    records = offline.db.all("SELECT * FROM settings WHERE key GLOB 'source_directory:*'")
+    assert {row["key"]: json.loads(row["data"]) for row in records} == {
+        f"source_directory:{kind}-care": {"kind": kind, "board": "example-care", "revision": 2}
+        for kind in ("personio", "greenhouse")
+    }
+
+    renamed = employer() | {"name": "Care Center", "schedule": {"minutes": 180}}
+    release(monkeypatch, 3, renamed, employer("personio"))
+    choice["kinds"] = ["greenhouse"]
+    edit = proposal(offline, **choice)
+    assert offline.review_source_confirmation(edit)["items"][0]["status"] == "excluded"
+    offline.save_source_selection(edit)
+
+    moved = renamed | {"cities": ["Hamburg"]} | change
+    release(monkeypatch, 4, moved, employer("personio"))
+    choice["kinds"] = []
+    empty = proposal(offline, **choice)
+    for operation in (offline.review_source_confirmation, offline.save_source_selection):
+        with pytest.raises(DomainError) as conflict:
+            operation(empty)
+        assert conflict.value.code == "directory_conflict"
+
+    unrelated = proposal(offline, kinds=["personio"])
+    assert offline.review_source_confirmation(unrelated)["items"][0]["status"] == "proposed"
+    offline.save_source_selection(proposal(offline))
+    other = employer("personio") | {"key": "other"}
+    release(monkeypatch, 5, other)
+    with pytest.raises(DomainError) as conflict:
+        offline.review_source_confirmation(proposal(offline, kinds=["personio"]))
+    assert conflict.value.code == "directory_conflict"
+    assert offline.db.all("SELECT * FROM settings WHERE key GLOB 'source_directory:*'") == records
+
+
+def selection_without_reservations(offline, **changes):
+    """Simulate a saved selection whose directory history is missing."""
+    choice = selection_body(offline.source_selection(), **changes)["selection"]
+    offline.db.execute(
+        "INSERT INTO settings(key,data,updated_at) VALUES('source_selection',?,'2026-01-01')",
+        (json.dumps(choice),),
+    )
+
+
+@pytest.mark.parametrize("removal", [{"kinds": ["personio"], "cities": ["Bremen"]}, {}])
+def test_unknown_old_exclusion_requires_separate_removal(offline, monkeypatch, removal):
+    """Do not assign a replacement board to an old exclusion or expand through it."""
+    choice = {"kinds": ["personio"], "cities": ["Bremen"]}
+    selection_without_reservations(offline, **choice, excluded_keys=["greenhouse-care"])
+    release(monkeypatch, 2, employer(), employer("personio"))
+    current = offline.source_selection()
+    for change in (
+        {"excluded_keys": ["greenhouse-care"]},
+        {"cities": None},
+        {"kinds": ["greenhouse"]},
+    ):
+        body = SelectionUpdate(**selection_body(current, **(choice | change)))
+        for operation in (offline.review_source_confirmation, offline.save_source_selection):
+            with pytest.raises(DomainError) as conflict:
+                operation(body)
+            assert conflict.value.code == "unknown_exclusion"
+    removed = offline.save_source_selection(SelectionUpdate(**selection_body(current, **removal)))
+    assert removed["selection"]["excluded_keys"] == []
+    assert not offline.db.one("SELECT * FROM settings WHERE key='source_directory:greenhouse-care'")
+    expanded = SelectionUpdate(**selection_body(removed, kinds=["greenhouse"]))
+    assert offline.review_source_confirmation(expanded)["items"][0]["status"] == "proposed"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "change"),
+    [
+        ("bad_key", {}),
+        ("other", {"kind": "unknown"}),
+        ("other", {"board": "xn--private"}),
+        ("other", {"board": "Private"}),
+        ("other", {"board": None}),
+        ("other", {"kind": "arbeitnow"}),
+        ("other", {"revision": True}),
+        ("other", {"revision": 0}),
+        ("other", {"extra": "private"}),
+        ("other", {"kind": "arbeitnow", "board": None}),
+    ],
+)
+def test_invalid_or_duplicate_history_fails_after_version_checks(offline, suffix, change):
+    """Reject inconsistent private rows without returning their contents."""
+    initial = offline.source_selection()
+    current = offline.save_source_selection(
+        SelectionUpdate(**selection_body(initial, kinds=["arbeitnow"]))
+    )
+    data = {"kind": "personio", "board": "private", "revision": 2} | change
+    offline.db.execute(
+        "INSERT INTO settings(key,data,updated_at) VALUES(?,?,'2026-01-01')",
+        ("source_directory:" + suffix, json.dumps(data)),
+    )
+    for operation in (offline.review_source_confirmation, offline.save_source_selection):
+        with pytest.raises(DomainError) as stale:
+            operation(SelectionUpdate(**selection_body(initial)))
+        assert stale.value.code == "conflict"
+        with pytest.raises(DomainError) as invalid:
+            operation(SelectionUpdate(**selection_body(current)))
+        assert invalid.value.status == 409 and invalid.value.code == "directory_history"
+        assert "private" not in invalid.value.message and invalid.value.details is None
+    assert offline.source_selection() == current | UNCONFIRMED
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        '{"kind":"greenhouse","board":"example-care","board":"other","revision":2}',
+        '{"kind":"greenhouse","kind":"personio","board":"example-care","revision":2}',
+        r'{"kind":"greenhouse","board":"example-care","revision":2,"revisi\u006fn":2}',
+    ],
+)
+def test_duplicate_reservation_fields_block_review_and_unchanged_save(offline, monkeypatch, data):
+    """A competing field cannot detach an excluded board from its original key."""
+    release(monkeypatch, 2, employer())
+    choice = {"kinds": ["greenhouse"], "excluded_keys": ["greenhouse-care"]}
+    offline.save_source_selection(proposal(offline, **choice))
+    offline.db.execute(
+        "UPDATE settings SET data=? WHERE key='source_directory:greenhouse-care'", (data,)
+    )
+    release(monkeypatch, 3, employer() | {"key": "other"})
+    body = proposal(offline, **choice)
+    for operation in (offline.review_source_confirmation, offline.save_source_selection):
+        with pytest.raises(DomainError) as invalid:
+            operation(body)
+        assert invalid.value.status == 409 and invalid.value.code == "directory_history"
+
+
+def test_failed_selection_rolls_back_the_destination(offline, monkeypatch):
+    """A failed event cannot leave the choice or its private history behind."""
+    body = proposal(offline, kinds=["arbeitnow"])
+
+    def fail(*args, **kwargs):
+        """Stop the save at its last step."""
+        raise RuntimeError("event failed")
+
+    monkeypatch.setattr(selection.events, "record", fail)
+    with pytest.raises(RuntimeError, match="event failed"):
+        offline.save_source_selection(body)
+    assert offline.source_selection()["selection"] is None
+    assert not offline.db.all("SELECT * FROM settings WHERE key GLOB 'source_directory:*'")
+
+
+def test_a_choice_of_cities_survives_directory_changes(offline, monkeypatch):
+    """National options still apply locally. Removed options stay until the owner drops them."""
+    feed = offline.source_directory()["items"][0]
+    local = [employer(), employer("personio") | {"cities": ["Hamburg"]}]
+    release(monkeypatch, 2, feed, *local)
+
+    def save(state, **changes):
+        """Use the last read versions to save the complete Bremen selection."""
+        choice = {
+            "cities": ["Bremen"],
+            "kinds": ["greenhouse", "arbeitnow"],
+            "excluded_keys": ["greenhouse-care", "arbeitnow-de"],
+        }
+        return offline.save_source_selection(
+            SelectionUpdate(**selection_body(state, **(choice | changes)))
+        )
+
+    initial = offline.source_selection()
+    for change in ({"kinds": ["personio"]}, {"excluded_keys": ["personio-care"]}):
+        with pytest.raises(DomainError) as invalid:
+            save(initial, **change)
+        assert invalid.value.status == 422
+
+    saved = save(initial)
+    assert saved["selection"]["kinds"] == ["arbeitnow", "greenhouse"]
+    assert saved["selection"]["excluded_keys"] == ["arbeitnow-de", "greenhouse-care"]
+    assert save(saved, kinds=["arbeitnow", "greenhouse"]) == saved
+    with pytest.raises(DomainError) as stale:
+        save(initial)
+    assert stale.value.status == 409 and stale.value.details["current_version"] == 1
+    (event,) = offline.db.all(
+        "SELECT kind, payload FROM events WHERE subject_id='source_selection'"
+    )
+    assert event["kind"] == "source_selection_updated"
+    assert json.loads(event["payload"]) == {"version": 1}
+
+    release(monkeypatch, 3, feed)
+    with pytest.raises(DomainError) as stale:
+        save(saved, kinds=["personio"])
+    assert stale.value.status == 409
+    current = offline.source_selection()
+    assert current == saved | UNCONFIRMED | {"directory_revision": 3}
+    review = offline.review_source_confirmation(
+        SelectionUpdate(**selection_body(current, **current["selection"]))
+    )
+    assert review["selection"] == current["selection"]
+    assert [(row["key"], row["status"]) for row in review["items"]] == [
+        ("arbeitnow-de", "excluded")
+    ]
+    unavailable = SelectionUpdate(
+        **selection_body(current, cities=["Bremen"], kinds=["greenhouse"])
+    )
+    assert offline.review_source_confirmation(unavailable)["items"] == []
+    changed = save(current, kinds=["greenhouse"])
+    assert changed["version"] == 2 and changed["selection"]["cities"] == ["Bremen"]
+    assert changed["selection"]["excluded_keys"] == saved["selection"]["excluded_keys"]
+    monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", checked_directory(4, []))
+    assert save(offline.source_selection(), kinds=["greenhouse"]) == changed | {
+        "directory_revision": 4
+    }
+    cleared = save(offline.source_selection(), cities=None, kinds=[], excluded_keys=[])
+    with pytest.raises(DomainError) as missing:
+        save(cleared)
+    assert missing.value.status == 422 and offline.source_selection() == cleared | UNCONFIRMED
+
+
+def test_a_city_can_be_chosen_where_only_national_employers_hire(offline, monkeypatch):
+    """Not one that nobody knows. A saved one stays, also after a release without it."""
+    release(monkeypatch, 2, employer() | {"cities": ["Bremen", "Ilmenau"]})
+    for cities in (["Atlantis"], ["München"], ["Bremen", ""]):
+        with pytest.raises(DomainError) as refused:
+            offline.save_source_selection(proposal(offline, cities=cities))
+        assert (refused.value.status, refused.value.code) == (422, "city")
+    saved = offline.save_source_selection(
+        proposal(offline, cities=["Passau", "Ilmenau", "Bremen", "Passau"])
+    )
+    assert saved["selection"]["cities"] == ["Bremen", "Ilmenau", "Passau"]
+    release(monkeypatch, 3, employer())
+    offline.save_source_selection(proposal(offline, cities=["Ilmenau"]))
+    offline.save_source_selection(proposal(offline, cities=["Bremen"]))
+    with pytest.raises(DomainError):
+        offline.save_source_selection(proposal(offline, cities=["Ilmenau"]))
+
+
+@pytest.mark.parametrize(
+    ("line", "yours"),
+    [
+        ("Where: München or remote", ["Munich"]),
+        ("Where: Frankfurt oder München", ["Frankfurt", "Munich"]),
+        ("Where: Frankfurt (Oder) und Frankfurt am Main", ["Frankfurt", "Frankfurt (Oder)"]),
+        ("Where: Frankfurt (Oder)", ["Frankfurt (Oder)"]),
+        ("Where: Frankfurt am Main, Koeln", ["Cologne", "Frankfurt"]),
+        ("Where: Passau", ["Passau"]),
+        ("Where: Bayern", None),
+        ("Where: Hessen", None),
+        ("Where: Ilmenau", None),
+        ("I like Munich", None),
+    ],
+)
+def test_the_choice_names_the_cities_the_owner_looks_in(collection, line, yours):
+    """None, where the owner has named no city, says nothing about where to look."""
+    workspace, service = collection
+    PreferencesService(workspace).update_preferences(
+        "looking_for", PreferencesUpdate(expected_version=0, items=[{"text": line}])
+    )
+    assert service.source_selection()["yours"] == yours
+
+
+SELECTION = "/api/v1/sources/directory/selection"
+REVIEW = "/api/v1/sources/directory/review"
+
+
+@pytest.mark.parametrize("kinds", [[], ["arbeitnow"]])
+def test_review_during_pause_leaves_the_proposal_unsaved(client, kinds):
+    """The owner can review a first proposal locally with automation paused."""
+    client.patch("/api/v1/automation", json={"paused": True}).raise_for_status()
+    current = client.get(SELECTION).json()
+    body = selection_body(current, kinds=kinds)
+    response = client.post(REVIEW, json=body)
+    assert response.status_code == 200
+    review = response.json()
+    assert review["selection"] == body["selection"] and review["stopping"] == []
+    proposed = {"key": "arbeitnow-de", "status": "proposed", "manual_sources": []}
+    assert review["items"] == ([proposed | {"effect": "start", "watch": None}] if kinds else [])
+    assert client.get(SELECTION).json() == current
+
+
+def test_owner_can_only_select_directory_options(client):
+    """REST refuses unreviewed sources, duplicate choices and implicit broadening."""
+    initial = client.get(SELECTION).json()
+    assert initial["selection"] is None
+    for change in (
+        {"country": "AT"},
+        {"cities": ["Unknown"]},
+        {"kinds": ["rss"]},
+        {"excluded_keys": ["other"]},
+        {"kinds": ["arbeitnow", "arbeitnow"]},
+        {"excluded_keys": ["arbeitnow-de", "arbeitnow-de"]},
+        {"config": {"max_pages": 3}},
+        {"url": "https://example.org"},
+    ):
+        body = selection_body(initial, **change)
+        assert client.put(SELECTION, json=body).status_code == 422
+        assert client.post(REVIEW, json=body).status_code == 422
+    incomplete = selection_body(initial)
+    del incomplete["selection"]["cities"]
+    assert client.put(SELECTION, json=incomplete).status_code == 422
+    assert client.post(REVIEW, json=incomplete).status_code == 422
+    assert client.get(SELECTION).json() == initial
+
+
+def test_restore_preserves_selection_but_invalidates_an_open_edit(
+    app, client, tmp_path, monkeypatch
+):
+    """A fresh session in recovery cannot replay an edit at the same version."""
+    release(monkeypatch, 2, employer())
+    initial = client.get(SELECTION).json()
+    saved = client.put(SELECTION, json=selection_body(initial, kinds=["greenhouse"])).json()
+    assert saved["version"] == 1
+    backup = tmp_path / "backup.sqlite"
+    app.state.workspace.db.backup(backup)
+    edit = selection_body(saved)
+    assert client.put(SELECTION, json=edit).json()["version"] == 2
+    restored = client.post(
+        "/api/v1/backup/restore",
+        content=backup.read_bytes(),
+        headers={"Content-Type": "application/vnd.sqlite3"},
+    )
+    assert restored.json()["sign_in_required"]
+    assert client.get(SELECTION).status_code == 401
+    auth = app.state.auth
+    cookie, session = auth.login(PASSWORD)
+    client.cookies.set(auth.cookie, cookie)
+    client.headers["X-CSRF-Token"] = session["csrf"]
+    current = client.get(SELECTION).json()
+    assert current == saved | UNCONFIRMED | {"generation": saved["generation"] + 1}
+    assert client.post(REVIEW, json=edit).status_code == 409
+    assert client.post(REVIEW, json=selection_body(current)).status_code == 200
+    assert client.put(SELECTION, json=edit).status_code == 409
+    assert client.get(SELECTION).json() == current
+    assert client.put(SELECTION, json=selection_body(current)).json()["version"] == 2
+    release(monkeypatch, 3, employer() | {"key": "other"})
+    body = selection_body(client.get(SELECTION).json(), kinds=["greenhouse"])
+    assert client.post(REVIEW, json=body).status_code == 409
+    assert app.state.discovery.providers.hold() == "recovery_required"
+    assert not app.state.workspace.db.all("SELECT * FROM sources")
+
+
+def test_review_checks_versions_before_unavailable_choices(offline, monkeypatch):
+    """Stale proposals require a reload before validating kinds or inferring coverage."""
+    current = offline.source_selection()
+    stale = SelectionUpdate(**selection_body(current, kinds=["unknown"]))
+    saved = offline.save_source_selection(SelectionUpdate(**selection_body(current)))
+    with pytest.raises(DomainError) as conflict:
+        offline.review_source_confirmation(stale)
+    assert conflict.value.status == 409 and conflict.value.details["current_version"] == 1
+
+    next_revision = current["directory_revision"] + 1
+    release(monkeypatch, next_revision)
+    body = SelectionUpdate(**selection_body(saved, kinds=["arbeitnow"]))
+    with pytest.raises(DomainError) as conflict:
+        offline.review_source_confirmation(body)
+    assert conflict.value.status == 409
+    assert offline.source_selection() == saved | UNCONFIRMED | {"directory_revision": next_revision}
+
+
+def test_review_reports_possible_manual_matches_without_writing(offline, monkeypatch):
+    """Report all matching rows in scope, even paused, filtered or beyond the first page."""
+    local = [
+        employer("personio"),
+        employer(),
+        employer() | {"key": "port", "cities": ["Hamburg"], "config": {"board": "port"}},
+        employer() | {"key": "abroad", "country": "AT", "config": {"board": "abroad"}},
+    ]
+    feed = offline.source_directory()["items"][0]
+    release(monkeypatch, 2, *local, feed)
+    with offline.db.transaction() as conn:
+        conn.executemany(
+            "INSERT INTO sources(id,name,kind,config,created_at,updated_at) "
+            """VALUES(?, 'A', 'personio', '{"board":"other"}', '2026-01-01', '2026-01-01')""",
+            [(str(n),) for n in range(501)],
+        )
+    manual = offline.create_source(
+        SourceCreate(
+            name="Private",
+            kind="personio",
+            config={"board": "Example-Care"},
+            url="https://example.org/care",
+            filters={"titles": ["Nurse"]},
+        )
+    )
+    second = offline.create_source(
+        SourceCreate(
+            name="Different", kind="personio", config={"board": "example-care"}, enabled=True
+        )
+    )
+    feed = offline.create_source(
+        SourceCreate(
+            name="Filtered", kind="arbeitnow", config={"max_pages": 1, "visa_sponsorship": True}
+        )
+    )
+    current = offline.source_selection()
+    body = selection_body(
+        current,
+        cities=["Bremen"],
+        kinds=["personio", "arbeitnow", "greenhouse"],
+        excluded_keys=["arbeitnow-de"],
+    )
+    monkeypatch.setattr(offline, "providers", None)
+    with offline.db.connect() as conn:
+        before = list(conn.iterdump())
+        result = offline.review_source_confirmation(SelectionUpdate(**body))
+        assert list(conn.iterdump()) == before
+    matches = [{"id": manual["id"], "enabled": False}, {"id": second["id"], "enabled": True}]
+    kinds = {"kinds": ["arbeitnow", "greenhouse", "personio"]}
+    assert result["selection"] == body["selection"] | kinds
+    assert result["items"] == [
+        {
+            "key": "personio-care",
+            "status": "manual",
+            "manual_sources": sorted(matches, key=lambda row: row["id"]),
+            "effect": "none",
+            "watch": None,
+        },
+        {
+            "key": "greenhouse-care",
+            "status": "proposed",
+            "manual_sources": [],
+            "effect": "start",
+            "watch": None,
+        },
+        {
+            "key": "arbeitnow-de",
+            "status": "excluded",
+            "manual_sources": [{"id": feed["id"], "enabled": False}],
+            "effect": "none",
+            "watch": None,
+        },
+    ]
+
+
+def test_review_uses_one_snapshot_for_versions_and_manual_sources(offline, monkeypatch):
+    """A source committed after the version read appears only in the next review."""
+    body = SelectionUpdate(**selection_body(offline.source_selection(), kinds=["arbeitnow"]))
+    read = selection.read
+
+    def add_source_after_read(conn, directory):
+        """Simulate a different request writing between the two reads."""
+        current = read(conn, directory)
+        offline.create_source(SourceCreate(name="New", kind="arbeitnow"))
+        return current
+
+    with monkeypatch.context() as patch:
+        patch.setattr(selection, "read", add_source_after_read)
+        assert offline.review_source_confirmation(body)["items"][0]["status"] == "proposed"
+    assert offline.review_source_confirmation(body)["items"][0]["status"] == "manual"
+
+
+def confirm(service, body, reviewed=None):
+    """Submit exactly the service's review of this proposal."""
+    reviewed = reviewed or service.review_source_confirmation(body)
+    return service.confirm_source_selection(
+        body,
+        expected_confirmation_version=reviewed["expected_confirmation_version"],
+        review_digest=reviewed["review_digest"],
+    )
+
+
+def confirmed_board(service, monkeypatch):
+    """Set up a fictional confirmed watch with an immediate scheduled check."""
+    release(monkeypatch, 2, employer())
+    service.providers.closed = False
+    open_gate(service, "greenhouse")
+    confirm(service, proposal(service, kinds=["greenhouse"]))
+    return service.db.one("SELECT id FROM sources")["id"]
+
+
+@pytest.mark.parametrize("delay", [1, 90])
+def test_own_sources_and_directory_take_turns(offline, monkeypatch, discovery_clock, delay):
+    """Alternate due groups, keeping due-time order and continuing after one empties."""
+    second = employer() | {"key": "second-board", "config": {"board": "bakery"}}
+    release(monkeypatch, 2, employer(), second)
+    offline.providers.closed = False
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    boards = offline.db.all("SELECT source_id FROM tasks ORDER BY next_run_at,created_at,id")
+    discovery_clock.advance(delay)
+    own = []
+    for kind, config in (
+        ("sites", {"query": "writer", "providers": ["linkedin"]}),
+        ("greenhouse", {"board": "bookshop"}),
+        ("rss", {"url": "https://example.org/feed"}),
+    ):
+        source = offline.create_source(
+            SourceCreate(name=kind, kind=kind, enabled=True, config=config)
+        )
+        own.append(source["id"])
+        discovery_clock.advance(1)
+
+    for expected in [own[0], boards[0]["source_id"], own[1], boards[1]["source_id"], own[2]]:
+        assert offline.claim_task("owner")["source_id"] == expected
+    assert offline.claim_task("owner") is None
+
+
+def test_managed_board_uses_reviewed_places_before_details_and_limit(offline, monkeypatch):
+    """Keep local and unknown places, then apply a new release to the same watch."""
+    board = employer() | {
+        "config": {"board": "example-care", "max_results": 3},
+        "abroad": True,
+    }
+    release(monkeypatch, 2, board)
+    offline.providers.closed = False
+    open_gate(offline, "greenhouse")
+    confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bremen"]))
+    (source,) = offline.list_sources()["items"]
+    assert "Germany" in source["filters"]["locations"]
+    assert source["filters"]["cities"] == ["Bremen"]
+    assert source["config"]["max_results"] == 3
+    jobs = [
+        greenhouse_post(1, 1, "Analyst", "London", text=""),
+        greenhouse_post(2, 2, "Developer", "Bremen"),
+        greenhouse_post(5, 5, "Buyer", "Berlin, Germany"),
+        greenhouse_post(3, 3, "Engineer", ""),
+        greenhouse_post(4, 4, "Architect", "Remote, Germany"),
+    ]
+    calls = greenhouse_board(monkeypatch, {"jobs": {"jobs": jobs}, "etag": None})
+    offline.run_task(offline.claim_task("worker"), "worker")
+    assert [path.rsplit("/", 1)[-1] for path, _ in calls] == ["jobs", "offices"]
+    assert {job["title"] for job in offline.workspace.list_jobs()["items"]} == {
+        "Architect",
+        "Developer",
+        "Engineer",
+    }
+
+    release(monkeypatch, 3, board | {"also": ["Talent Pool"]})
+    offline.schedule_due()
+    updated = offline.get_source(source["id"])
+    assert "Talent Pool" in updated["filters"]["locations"]
+    assert updated["version"] == source["version"] + 1
+
+
+def test_a_saved_choice_of_fewer_cities_stops_and_changes_what_runs(offline, monkeypatch):
+    """More cities only wait. The jobs of a source follow the cities that are confirmed."""
+    port = {"key": "port", "name": "Port", "config": {"board": "port"}}
+    both = employer() | {"cities": ["Bremen", "Hamburg"]}
+    release(monkeypatch, 2, both, employer() | port | {"cities": ["Hamburg"]})
+    confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Hamburg", "Bremen"]))
+
+    def running():
+        """The cities each running source keeps jobs of."""
+        return {
+            row["name"]: row["filters"].get("cities")
+            for row in offline.list_sources()["items"]
+            if row["enabled"]
+        }
+
+    # An employer in one city has no jobs to leave out.
+    before = {"Example Care": ["Bremen", "Hamburg"], "Port": None}
+    assert running() == before
+    for cities in (["Bremen"], None):
+        offline.save_source_selection(proposal(offline, kinds=["greenhouse"], cities=cities))
+        offline.schedule_due()
+        assert running() == {"Example Care": ["Bremen"]}
+        assert offline.source_selection()["confirmed"]["cities"] == ["Bremen"]
+    offline.providers.closed = False
+    assert offline.claim_task("worker")["source_name"] == "Example Care"
+    confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bremen", "Hamburg"]))
+    assert running() == before
+
+
+def test_managed_retry_never_promotes_a_scheduled_check(offline, monkeypatch):
+    """Even a cancelled task cannot become an explicit manual check."""
+    confirmed_board(offline, monkeypatch)
+    (task,) = offline.list_tasks()["items"]
+    offline.cancel_task(task["id"])
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.retry_task(task["id"])
+    assert offline.get_task(task["id"])["state"] == "cancelled"
+
+
+def test_managed_redirect_cannot_switch_tenant(offline, monkeypatch):
+    """A same-provider redirect must stop before reservation and DNS for a second board."""
+    confirmed_board(offline, monkeypatch)
+    seen = []
+
+    def redirect(request):
+        """Return a different tenant at the same provider."""
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "/v1/boards/other/jobs?content=true"})
+
+    mock_http(monkeypatch, redirect)
+    claimed = offline.claim_task("worker")
+    offline.run_task(claimed, "worker")
+    assert seen == ["https://boards-api.greenhouse.io/v1/boards/example-care/jobs?content=true"]
+    assert offline.providers.get("greenhouse")["runtime"]["total_requests"] == 1
+
+
+def test_a_paste_cannot_claim_a_managed_source(offline, monkeypatch):
+    """Only the authorized collector can supply a managed ID."""
+    source_id = confirmed_board(offline, monkeypatch)
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.workspace.ingest_job({"posting": "Support patients.", "source_id": source_id})
+    assert not offline.db.one("SELECT 1 FROM jobs")
+
+
+def test_confirmation_requires_owner_before_any_reads(offline, monkeypatch):
+    """Both the review proof and the grant are private to the owner."""
+    body = proposal(offline, kinds=["arbeitnow"])
+    reviewed = offline.review_source_confirmation(body)
+    monkeypatch.setattr(offline.db, "connect", lambda: pytest.fail("Read before owner check"))
+    with acting_as(token_actor("t", "Example", "agent", "discovery")):
+        with pytest.raises(DomainError) as denied:
+            offline.review_source_confirmation(body)
+        assert denied.value.status == 403
+        with pytest.raises(DomainError) as denied:
+            confirm(offline, body, reviewed)
+        assert denied.value.status == 403
+
+
+def test_confirmation_checks_first_manual_overlap_and_does_not_adopt_it(offline):
+    """A paused, edited or removed watch changes the proposal even before the first save."""
+    body = proposal(offline, kinds=["arbeitnow"])
+    initial = offline.review_source_confirmation(body)
+    manual = offline.create_source(
+        SourceCreate(name="Filtered", kind="arbeitnow", config={"max_pages": 1})
+    )
+    with pytest.raises(DomainError, match="review"):
+        confirm(offline, body, initial)
+    paused = offline.review_source_confirmation(body)
+    manual = offline.update_source(manual["id"], SourcePatch(expected_version=1, name="Renamed"))
+    with pytest.raises(DomainError, match="review"):
+        confirm(offline, body, paused)
+    edited = offline.review_source_confirmation(body)
+    assert edited["version"] == 0
+    assert confirm(offline, body, edited)["confirmation_version"] == 1
+    assert offline.get_source(manual["id"]) == manual
+    body = proposal(offline, kinds=["arbeitnow"])
+    reviewed = offline.review_source_confirmation(body)
+    offline.delete_source(manual["id"], manual["version"])
+    with pytest.raises(DomainError, match="review"):
+        confirm(offline, body, reviewed)
+    offline.schedule_due()
+    assert not offline.db.one("SELECT 1 FROM sources")
+    reviewed = offline.review_source_confirmation(body)
+    assert confirm(offline, body, reviewed)["confirmation_version"] == 2
+    with pytest.raises(DomainError, match="review"):
+        confirm(offline, body, reviewed)
+    assert offline.list_runs()["total"] == 1
+
+
+def test_confirmation_rolls_back_and_repeats_without_writing(offline, monkeypatch):
+    """Failure after queue insertion rolls back reservations, consent, source and work."""
+    selection_without_reservations(offline, kinds=["arbeitnow"])
+    body = proposal(offline, kinds=["arbeitnow"])
+    original = offline._queue_run
+
+    def fail(*args):
+        """Interrupt the operation after its final insert."""
+        original(*args)
+        raise RuntimeError("queue failed")
+
+    with offline.db.connect() as conn:
+        before = list(conn.iterdump())
+        with monkeypatch.context() as patch:
+            patch.setattr(offline, "_queue_run", fail)
+            with pytest.raises(RuntimeError, match="queue failed"):
+                confirm(offline, body)
+        assert list(conn.iterdump()) == before
+        saved = confirm(offline, body)
+        assert saved["version"] == saved["confirmation_version"] == 1
+        assert offline.db.one("SELECT 1 FROM settings WHERE key='source_directory:arbeitnow-de'")
+        assert offline.review_source_confirmation(body)["items"][0]["status"] == "proposed"
+        after = list(conn.iterdump())
+        assert confirm(offline, body) == saved
+        assert list(conn.iterdump()) == after
+    exported = json.loads("".join(export_records(offline.db)))["settings"]
+    assert not any(key.startswith("source_") for key in exported)
+
+
+def test_save_only_withdraws_work_and_reconfirmation_never_retries_old_snapshots(
+    offline, monkeypatch
+):
+    """Narrowing revokes in flight, broadening needs confirmation, old work stays dead."""
+    source_id = confirmed_board(offline, monkeypatch)
+    task = offline.claim_task("owner")
+    offline.save_source_selection(
+        proposal(offline, kinds=["greenhouse"], excluded_keys=["greenhouse-care"])
+    )
+    cancelled = offline.get_task(task["id"])
+    assert (
+        cancelled["state"] == "cancelled"
+        and not cancelled["lease_owner"]
+        and not cancelled["lease_until"]
+    )
+    offline.save_source_selection(proposal(offline, kinds=["greenhouse"]))
+    offline.schedule_due()
+    assert offline.claim_task("owner") is None
+    assert not offline.get_source(source_id)["enabled"]
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.get_source(source_id)["version"] == 3
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.retry_task(task["id"])
+    assert offline.claim_task("new")["id"] != task["id"]
+
+
+def test_manual_move_suppresses_watch_across_release_changes(offline, monkeypatch):
+    """Manual work wins even when paused. Removing it cannot silently restore the watch."""
+    source_id = confirmed_board(offline, monkeypatch)
+    manual = offline.create_source(
+        SourceCreate(name="Other", kind="greenhouse", config={"board": "other"})
+    )
+    assert offline.get_source(source_id)["enabled"]
+    moved = offline.update_source(
+        manual["id"], SourcePatch(expected_version=1, config={"board": "EXAMPLE-CARE"})
+    )
+    assert not offline.get_source(source_id)["enabled"]
+    assert offline.claim_task("worker") is None
+    offline.delete_source(manual["id"], moved["version"])
+    release(monkeypatch, 3, employer())
+    offline.schedule_due()
+    assert offline.claim_task("worker") is None
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("worker")["source_id"] == source_id
+
+
+def test_release_additions_removals_and_rollback_before_claim(offline, monkeypatch):
+    """Reconcile before a claim. What a release adds or brings back waits for the owner."""
+    release(monkeypatch, 2, employer())
+    confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bremen"]))
+    new = employer() | {"key": "bakery", "config": {"board": "bakery"}, "name": "Bakery"}
+    away = employer() | {"key": "other", "config": {"board": "other"}, "cities": ["Hamburg"]}
+    release(monkeypatch, 3, new, away, employer("personio"))
+    assert offline.claim_task("worker") is None
+    (source,) = offline.db.all("SELECT * FROM sources")
+    assert (source["name"], source["enabled"]) == ("Example Care", 0)
+    assert not offline.list_tasks(state="queued")["total"]
+    assert offline.source_selection()["waiting"] == 1  # The bakery, and not the one in Hamburg.
+    offline.providers.closed = False
+    release(monkeypatch, 2, employer())
+    assert offline.claim_task("worker") is None
+    assert offline.source_selection()["waiting"] == 1
+    body = proposal(offline, kinds=["greenhouse"], cities=["Bremen"])
+    assert confirm(offline, body)["waiting"] == 0
+    current = offline.claim_task("worker")
+    assert current["source_name"] == "Example Care" and current["payload"]["source_version"] == 3
+    release(monkeypatch, 4, employer(), new, away)
+    offline.schedule_due()
+    assert offline.list_tasks(state="running")["total"] == 1
+    assert not offline.list_tasks(state="queued")["total"]
+    review = offline.review_source_confirmation(
+        proposal(offline, kinds=["greenhouse"], cities=["Bremen"])
+    )
+    assert {row["key"]: row["effect"] for row in review["items"]} == {
+        "greenhouse-care": "none",
+        "bakery": "start",
+    }
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "DELETE FROM settings WHERE key GLOB 'source_watch:*'",
+        "UPDATE settings SET version=version+1 WHERE key GLOB 'source_watch:*'",
+        "UPDATE settings SET data=json_set(data,'$.board','other') WHERE key GLOB 'source_watch:*'",
+        "INSERT INTO settings SELECT 'source_watch:managed_greenhouse-care_other',data,version,updated_at FROM settings WHERE key GLOB 'source_watch:*'",
+    ],
+)
+def test_broken_bindings_cannot_be_reviewed_or_run(offline, monkeypatch, damage):
+    """An incomplete or ambiguous private mapping cannot turn into a manual watch."""
+    source_id = confirmed_board(offline, monkeypatch)
+    offline.db.execute(damage)
+    body = proposal(offline, kinds=["greenhouse"])
+    with pytest.raises(DomainError, match="verify"):
+        offline.review_source_confirmation(body)
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.delete_source(source_id)
+    assert offline.claim_task("worker") is None
+
+
+def test_manual_escape_paths_are_closed_before_resolution(offline, monkeypatch):
+    """Reject saved previews, edits, promotion, overrides and deletion without probing."""
+    source_id = confirmed_board(offline, monkeypatch)
+    monkeypatch.setattr(offline, "_resolve_source", lambda *_: pytest.fail("Unexpected resolution"))
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.run_source(SourceRunInput(source_id=source_id, preview=True))
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.update_source(source_id, SourcePatch(expected_version=1, config={"board": "other"}))
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        offline.queue_collection(source_id, manual=False, overrides={"max_results": 10})
+    for action in ("enable", "pause", "run", "delete"):
+        result = offline.bulk_sources(
+            SourceBulk(action=action, items=[{"id": source_id, "expected_version": 1}])
+        )
+        assert result["failed"] == 1
+    assert offline.get_source(source_id)["version"] == 1
+    assert offline.list_tasks()["items"][0]["payload"]["manual"] is False
+
+
+async def test_managed_attribution_stops_before_replay_or_url_reads(offline, monkeypatch):
+    """Neither an idempotency key nor a provider-origin hint lends collector authority."""
+    source_id = confirmed_board(offline, monkeypatch)
+    body = JobInput(source_id=source_id, url="https://example.org/care", idempotency_key="paste")
+    workspace = offline.workspace
+    monkeypatch.setattr(
+        workspace, "replayed_job", lambda *_: pytest.fail("Replayed before attribution")
+    )
+    monkeypatch.setattr("chai.jobs.fetching.complete_input", lambda *_: pytest.fail("Read URL"))
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        await jobs_create(workspace, body)
+    monkeypatch.setattr("chai.jobs.job_changes.replay", lambda *_: pytest.fail("Replayed"))
+    with pytest.raises(DomainError, match="Reviewed sources"):
+        workspace.ingest_job(body, metadata_origin="provider")
+
+
+def test_a_reused_release_destination_cannot_block_other_manual_work(offline, monkeypatch):
+    """A broken release withdraws the affected watch and leaves manual checks alone."""
+    source_id = confirmed_board(offline, monkeypatch)
+    manual = offline.create_source(SourceCreate(name="Manual", kind="arbeitnow", enabled=True))
+    release(monkeypatch, 3, employer() | {"key": "other"})
+    assert offline.claim_task("owner")["source_id"] == manual["id"]
+    assert not offline.get_source(source_id)["enabled"]
+    assert not offline.list_tasks(source_id=source_id, state="queued")["items"]
+    release(monkeypatch, 2, employer())
+    assert offline.claim_task("owner") is None
+    assert offline.source_selection()["waiting"] == 1
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("owner")["source_id"] == source_id
+
+
+@pytest.mark.parametrize("after_claim", [False, True])
+def test_ambiguous_watch_stops_even_after_claim(offline, monkeypatch, after_claim):
+    """Replacing a second binding keeps the counts equal but breaks uniqueness."""
+    second = employer() | {"key": "second-board", "config": {"board": "bakery"}}
+    release(monkeypatch, 2, employer(), second)
+    offline.providers.closed = False
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    first, other = offline.db.all("SELECT id FROM sources ORDER BY id")
+    offline.cancel_task(offline.list_tasks(source_id=other["id"])["items"][0]["id"])
+    if after_claim:
+        task = offline.claim_task("owner")
+        assert task["source_id"] == first["id"]
+    binding, replaced = offline.db.all(
+        "SELECT key,data FROM settings WHERE key GLOB 'source_watch:*' ORDER BY key"
+    )
+    assert binding["key"] == "source_watch:" + first["id"]
+    assert "id" not in json.loads(binding["data"])
+    alias = first["id"].rsplit("_", 1)[0] + "_" + other["id"].rsplit("_", 1)[1]
+    with offline.db.transaction() as conn:
+        conn.execute("DELETE FROM sources WHERE id=?", (other["id"],))
+        conn.execute(
+            "INSERT INTO sources(id,name,kind,config,enabled,schedule,created_at,updated_at) "
+            "SELECT ?,name,kind,config,enabled,schedule,created_at,updated_at FROM sources WHERE id=?",
+            (alias, first["id"]),
+        )
+        conn.execute(
+            "UPDATE settings SET key=?,data=? WHERE key=?",
+            ("source_watch:" + alias, binding["data"], replaced["key"]),
+        )
+    manual = offline.create_source(SourceCreate(name="Other", kind="arbeitnow", enabled=True))
+    mock_http(monkeypatch, lambda *_: pytest.fail("Sent a request for an ambiguous watch."))
+    if after_claim:
+        offline.run_task(task, "owner")
+    assert offline.claim_task("owner")["source_id"] == manual["id"]
+    # The personal source has the first turn. The invalid watch must fail on its own turn.
+    assert offline.claim_task("owner") is None
+    assert offline.providers.get("greenhouse")["runtime"]["total_requests"] == 0
+    assert (
+        offline.db.one("SELECT state FROM tasks WHERE source_id=?", (first["id"],))["state"]
+        == "cancelled"
+    )
+
+
+@pytest.mark.parametrize("history", ["bound", "new", "reused_key"])
+def test_manual_overlap_follows_the_destination_across_a_broken_release(
+    offline, monkeypatch, history
+):
+    """Keep earlier reservations and suppress new overlaps before the next release."""
+    changed = employer() | {"key": "substitute"}
+    if history == "bound":
+        confirmed_board(offline, monkeypatch)
+        release(monkeypatch, 3, changed)
+        offline.schedule_due()
+    else:
+        original = employer() | {"key": "bakery", "config": {"board": "bakery"}}
+        release(monkeypatch, 2, original)
+        confirm(offline, proposal(offline, kinds=["greenhouse"]))
+        overlap = employer() if history == "new" else employer() | {"key": "bakery"}
+        release(monkeypatch, 3, overlap)
+    manual = offline.create_source(
+        SourceCreate(name="Manual", kind="greenhouse", config={"board": "example-care"})
+    )
+    offline.delete_source(manual["id"], manual["version"])
+    release(monkeypatch, 4, employer() if history == "bound" else changed)
+    offline.providers.closed = False
+    assert offline.claim_task("owner") is None
+    if history == "new":
+        # A fresh overlap reserved its original key before the scheduler ran.
+        release(monkeypatch, 5, employer())
+        assert offline.claim_task("owner") is None
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("owner")["source_name"] == "Example Care"
+
+
+@pytest.mark.parametrize("removal", ["before", "after", "before_restore"])
+def test_an_unseen_destination_needs_its_own_fresh_review(offline, monkeypatch, removal, tmp_path):
+    """Confirming a release without a suppressed watch cannot reactivate it later."""
+    care = confirmed_board(offline, monkeypatch)
+    manual = offline.create_source(
+        SourceCreate(name="Manual", kind="greenhouse", config={"board": "example-care"})
+    )
+    bakery = employer() | {"name": "Bakery", "key": "bakery", "config": {"board": "bakery"}}
+    release(monkeypatch, 3, bakery)
+    offline.schedule_due()
+    if removal != "after":
+        offline.delete_source(manual["id"], manual["version"])
+    if removal == "before_restore":
+        backup = tmp_path / "earlier.sqlite"
+        offline.db.backup(backup)
+        restore_database(offline.workspace, backup)
+        offline.complete_recovery()
+    body = proposal(offline, kinds=["greenhouse"])
+    review = offline.review_source_confirmation(body)
+    assert [row["key"] for row in review["items"]] == ["bakery"]
+    confirm(offline, body, review)
+    if removal == "after":
+        offline.delete_source(manual["id"], manual["version"])
+    release(monkeypatch, 4, bakery, employer())
+    offline.schedule_due()
+    assert not offline.get_source(care)["enabled"]
+    assert offline.claim_task("worker")["source_name"] == "Bakery"
+    assert offline.claim_task("worker") is None
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("worker")["source_id"] == care
+
+
+@pytest.mark.parametrize("action", ["move", "delete"])
+def test_manual_watch_leaving_a_new_board_before_reconciliation(offline, monkeypatch, action):
+    """A manual edit can remove the only visible overlap before the next worker tick."""
+    confirmed_board(offline, monkeypatch)
+    manual = offline.create_source(
+        SourceCreate(name="Manual", kind="greenhouse", config={"board": "bakery"})
+    )
+    bakery = employer() | {"name": "Bakery", "key": "bakery", "config": {"board": "bakery"}}
+    release(monkeypatch, 3, employer(), bakery)
+    if action == "move":
+        offline.update_source(
+            manual["id"], SourcePatch(expected_version=manual["version"], config={"board": "other"})
+        )
+    else:
+        offline.delete_source(manual["id"], manual["version"])
+    offline.schedule_due()
+    assert not offline.db.one("SELECT 1 FROM sources WHERE name='Bakery' AND enabled=1")
+    assert offline.claim_task("owner")["source_name"] == "Example Care"
+    assert offline.claim_task("owner") is None
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("owner")["source_name"] == "Bakery"
+
+
+def test_another_manual_overlap_invalidates_a_pending_takeover(offline, monkeypatch):
+    """A review after one removal cannot authorize a later takeover of the same board."""
+    source = confirmed_board(offline, monkeypatch)
+    body = proposal(offline, kinds=["greenhouse"])
+    for _ in range(2):
+        before = offline.review_source_confirmation(body)
+        manual = offline.create_source(
+            SourceCreate(name="Care", kind="greenhouse", config={"board": "example-care"})
+        )
+        offline.delete_source(manual["id"], manual["version"])
+        with pytest.raises(DomainError, match="review"):
+            confirm(offline, body, before)
+    assert not offline.get_source(source)["enabled"]
+    confirm(offline, body)
+    assert offline.get_source(source)["enabled"]
+
+
+@pytest.mark.parametrize("phase", ["initial", "saved", "narrowed", "excluded"])
+def test_manual_cycles_without_current_authority_need_a_new_review(offline, phase):
+    """Neither an empty grant nor the absence of one can hide a transient manual watch."""
+    first = proposal(offline, kinds=["arbeitnow"])
+    if phase == "saved":
+        offline.save_source_selection(first)
+    elif phase == "narrowed":
+        confirm(offline, first)
+        offline.save_source_selection(proposal(offline))
+    elif phase == "excluded":
+        confirm(offline, proposal(offline, kinds=["arbeitnow"], excluded_keys=["arbeitnow-de"]))
+    saved = offline.source_selection()
+    authority = offline.db.one("SELECT * FROM settings WHERE key='source_confirmation'")
+    body = proposal(offline, kinds=["arbeitnow"])
+    for _ in range(2):
+        before = offline.review_source_confirmation(body)
+        paused = offline.create_source(SourceCreate(name="Manual", kind="arbeitnow"))
+        offline.delete_source(paused["id"], paused["version"])
+        with pytest.raises(DomainError, match="review"):
+            confirm(offline, body, before)
+        assert offline.source_selection() == saved
+        assert offline.db.one("SELECT * FROM settings WHERE key='source_confirmation'") == authority
+        assert not offline.db.one("SELECT 1 FROM sources WHERE enabled=1")
+        assert not offline.list_tasks(state="queued")["items"]
+    confirm(offline, body)
+    assert offline.list_tasks(state="queued")["total"] == 1
+
+
+@pytest.mark.parametrize("first_approval", [False, True])
+def test_manual_board_removed_before_first_release_needs_explicit_review(
+    offline, monkeypatch, first_approval
+):
+    """A later directory entry cannot silently take over a former manual destination."""
+    bakery = employer() | {"name": "Bakery", "key": "bakery", "config": {"board": "bakery"}}
+    release(monkeypatch, 2, bakery)
+    body = proposal(offline, kinds=["greenhouse"])
+    review = offline.review_source_confirmation(body)
+    if not first_approval:
+        confirm(offline, body, review)
+    manual = offline.create_source(
+        SourceCreate(name="Care", kind="greenhouse", config={"board": "Example-Care"})
+    )
+    offline.delete_source(manual["id"], manual["version"])
+    if first_approval:
+        # The unrelated Bakery review is still current.
+        confirm(offline, body, review)
+    release(monkeypatch, 3, bakery, employer())
+    offline.providers.closed = False
+    assert offline.claim_task("owner")["source_name"] == "Bakery"
+    assert offline.claim_task("owner") is None
+    confirm(offline, proposal(offline, kinds=["greenhouse"]))
+    assert offline.claim_task("owner")["source_name"] == "Example Care"
+
+
+@pytest.mark.parametrize("kind", ["dvinci", "successfactors"])
+def test_reviewed_feed_only_reads_its_rules_and_keeps_jobs_in_chosen_cities(
+    collection, monkeypatch, kind
+):
+    """Confirmation binds the host and portal. A town outside the city list stays out too."""
+    from jobs import test_dvinci_boards as dv, test_successfactors as sf
+
+    workspace, service = collection
+    home = dv.HOME + "portal/Care/" if kind == "dvinci" else sf.HOME
+    board = home.removeprefix("https://")
+    [entry] = read_boards(
+        json.dumps([LINE | {"kind": kind, "board": board, "cities": ["Bonn", "Berlin"]}])
+    )
+    release(monkeypatch, 4, entry)
+    open_gate(service, kind, "manual")
+    confirm(service, proposal(service, kinds=[kind], cities=["Bonn"]))
+    places = ["Berlin", "Bad Honnef, Germany", "Bonn"]
+    if kind == "dvinci":
+        listing = home + "jobPublication/list.json"
+        answer = httpx.Response(
+            200, json=[dv.job(i, p, home=home) for i, p in enumerate(places, 1)]
+        )
+    else:
+        listing = sf.FEED
+        answer = sf.feed(*(sf.item(i, p) for i, p in enumerate(places, 1)))
+    calls = []
+
+    def send(request):
+        """Refuse an unexpected page or detail request."""
+        calls.append(str(request.url))
+        return {
+            (dv.RULES if kind == "dvinci" else sf.RULES): httpx.Response(404),
+            listing: answer,
+        }[calls[-1]]
+
+    mock_http(monkeypatch, send)
+    service.run_task(service.claim_task("owner"), "owner")
+    assert len(calls) == 2 and calls[-1] == listing
+    assert [row["location"] for row in workspace.list_jobs()["items"]] == ["Bonn"]
+    source = entry.resolve(["Bonn"])
+    for url in (home + "apply", listing + "?page=2", "https://other.example.org/robots.txt"):
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(source, "GET", url)
+    with pytest.raises(DomainError, match="reviewed source"):
+        managed.require_destination(source, "POST", listing)
+    assert not matches_filters({"location": "Hamburg"}, entry.resolve(None)["config"]["filters"])
+
+
+def test_manual_portal_keeps_its_case_in_the_review(collection, monkeypatch):
+    """The owner can already have a paused watch for this specific d.vinci portal."""
+    _, service = collection
+    board = "care.example.org/portal/Care/"
+    [entry] = read_boards(json.dumps([LINE | {"kind": "dvinci", "board": board}]))
+    release(monkeypatch, 4, entry)
+    manual = service.create_source(
+        SourceCreate(name="Care", kind="dvinci", config={"board": board})
+    )
+    review = service.review_source_confirmation(proposal(service, kinds=["dvinci"]))
+    assert review["items"][0]["manual_sources"] == [{"id": manual["id"], "enabled": False}]
+
+
+def test_feed_keys_keep_the_whole_case_sensitive_destination():
+    """Two releases can reserve a new portal without disturbing the old one."""
+    portals = ["Care", "care", "C-are", "C_are", "c" * 120]
+    entries = [LINE | {"kind": "dvinci", "board": f"jobs.example.org/portal/{p}/"} for p in portals]
+    keys = [row.key for row in read_boards(json.dumps(entries))]
+    assert len(set(keys)) == len(entries) and max(map(len, keys)) <= 80
+    assert keys == [
+        row.key for row in read_boards(json.dumps([e | {"name": "Changed"} for e in entries]))
+    ]
+
+
+@pytest.mark.parametrize("kind", ["dvinci", "successfactors"])
+def test_reviewed_feed_limit_follows_city_filter_and_preserves_every_id(
+    collection, monkeypatch, kind
+):
+    """The last ad on a full list is still present even when it is beyond the cut."""
+    from chai.jobs.discovery.network import HTTP_BUDGET
+    from jobs import test_dvinci_boards as dv, test_successfactors as sf
+
+    _, service = collection
+    home = dv.HOME if kind == "dvinci" else sf.HOME
+    open_gate(service, kind, "manual")
+    [entry] = read_boards(
+        json.dumps([LINE | {"kind": kind, "board": home[8:], "cities": ["Bonn"], "max_results": 1}])
+    )
+    source = entry.resolve(["Bonn"]) | {"name": "Care"}
+    places = ["Berlin, DE", "Bonn, US · Berlin, DE", "Bonn"]
+
+    def send(request):
+        """Return the same offices in both formats."""
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if kind == "dvinci":
+            return httpx.Response(200, json=[dv.job(i, p) for i, p in enumerate(places, 1)])
+        return sf.feed(*(sf.item(i, p) for i, p in enumerate(places, 1)))
+
+    mock_http(monkeypatch, send)
+    with HTTP_BUDGET.set(service.http_budget(kind)):
+        kept = feeds.fetch_postings(source)
+    assert [row["location"] for row in kept] == ["Bonn, US · Berlin, DE"]
+    assert source["listed"] == 2 and source["result_capped"]
+    assert len(source["listed_keys"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("kind", "region"), [("lever", "eu"), ("lever", "global"), ("ashby", None)]
+)
+def test_inline_review_only_opens_the_reserved_board(collection, monkeypatch, kind, region):
+    """All IDs count before filtering, including a second match beyond the limit."""
+    from chai.jobs.discovery.feeds import inline_url
+    from chai.jobs.discovery.network import HTTP_BUDGET
+
+    _, service = collection
+    row = LINE | {
+        "kind": kind,
+        "board": "Example.org",
+        "max_results": 1,
+        "cities": ["Berlin", "Munich"],
+    }
+    if region:
+        row["region"] = region
+    [entry] = read_boards(json.dumps([row]))
+    release(monkeypatch, 5, entry)
+    open_gate(service, kind)
+    confirm(service, proposal(service, kinds=[kind], cities=["Berlin"]))
+    source = entry.resolve(["Berlin"]) | {"name": "Example"}
+    url = inline_url(kind, source["config"])
+    calls = []
+
+    def answer(request):
+        """Return three vacancies, two of which fit."""
+        calls.append(str(request.url))
+        places = ["Munich", "Berlin", "Berlin"]
+        if region:
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": str(i), "text": "Engineer", "categories": {"location": p}}
+                    for i, p in enumerate(places)
+                ],
+            )
+        return httpx.Response(
+            200,
+            json={
+                "jobs": [
+                    {"id": str(i), "title": "Engineer", "location": p} for i, p in enumerate(places)
+                ]
+            },
+        )
+
+    mock_http(monkeypatch, answer)
+    with HTTP_BUDGET.set(service.http_budget(kind)):
+        kept = feeds.fetch_postings(source)
+    assert [r["location"] for r in kept] == ["Berlin"]
+    assert len(source["listed_keys"]) == 3 and source["result_capped"]
+    service.run_task(service.claim_task("owner"), "owner")
+    assert calls == [url, url]
+    for denied in [
+        url + "x",
+        url.replace("Example.org", "Example"),
+        url.replace("api.eu.", "api.") if region == "eu" else url.replace("api.", "api.eu."),
+    ]:
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(source, "GET", denied)
+
+
+def test_lever_regions_have_distinct_permanent_keys_and_manual_holds(collection, monkeypatch):
+    """Saving a watch in Europe leaves a global watch for the same name available."""
+    _, service = collection
+    lines = [LINE | {"kind": "lever", "region": region} for region in ("eu", "global")]
+    entries = read_boards(json.dumps(lines))
+    assert entries[0].key != entries[1].key
+    release(monkeypatch, 5, *entries)
+    service.create_source(SourceCreate(name="Example", url="https://jobs.eu.lever.co/example-care"))
+    review = service.review_source_confirmation(proposal(service, kinds=["lever"]))
+    assert [row["status"] for row in review["items"]] == ["manual", "proposed"]
+
+
+def test_one_lever_region_cannot_close_a_posting_from_the_other(collection, monkeypatch):
+    """Two employers can share the same name on different Lever hosts."""
+    from provider_fixtures import TEXT
+
+    workspace, service = collection
+    entries = read_boards(
+        json.dumps([LINE | {"kind": "lever", "region": region} for region in ("eu", "global")])
+    )
+    release(monkeypatch, 5, *entries)
+    open_gate(service, "lever")
+    confirm(service, proposal(service, kinds=["lever"]))
+
+    def send(request):
+        """One distinct job per region."""
+        code = "eu" if request.url.host == "api.eu.lever.co" else "global"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "id": code,
+                    "text": code,
+                    "categories": {"location": "Bremen"},
+                    "descriptionPlain": TEXT,
+                    "hostedUrl": f"https://{request.url.host.replace('api.', 'jobs.')}/example-care/{code}",
+                }
+            ],
+        )
+
+    mock_http(monkeypatch, send)
+    for _ in entries:
+        service.run_task(service.claim_task("owner"), "owner")
+    assert workspace.list_jobs()["total"] == 2
+    assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
+
+
+@pytest.mark.parametrize("kind", ["ashby", "lever"])
+def test_reviewed_board_keeps_the_place_of_a_manual_watch(collection, monkeypatch, kind):
+    """Adding a country for filtering does not change an archived vacancy."""
+    from jobs.test_company_boards import run
+    from jobs.test_remote_countries import ashby, lever
+    from provider_fixtures import TEXT
+
+    workspace, service = collection
+    open_gate(service, kind)
+    line = LINE | {"kind": kind, "cities": ["Munich"]}
+    if kind == "lever":
+        line["region"] = "eu"
+    [entry] = read_boards(json.dumps([line]))
+    release(monkeypatch, 5, entry)
+
+    def send(request):
+        """The country is separate from the city in both formats."""
+        row = (lever if kind == "lever" else ashby)("2", "Munich", "Germany")
+        row["descriptionPlain"] = TEXT
+        return httpx.Response(200, json=[row] if kind == "lever" else {"jobs": [row]})
+
+    mock_http(monkeypatch, send)
+    manual = service.create_source(
+        SourceCreate(name=entry.name, kind=kind, config=entry.config.model_dump())
+    )
+    assert run(service, manual)["result"]["created"] == 1
+    [job] = workspace.list_jobs()["items"]
+    service.delete_source(manual["id"], manual["version"])
+    confirm(service, proposal(service, kinds=[kind], cities=["Munich"]))
+    task = service.claim_task("owner")
+    service.run_task(task, "owner")
+    assert service.get_task(task["id"])["result"]["received"] == 1
+    saved = workspace.get_job(job["id"])
+    assert saved["location"] == job["location"] == "Munich"
+    assert (
+        workspace.db.one("SELECT json_extract(payload,'$.board_location') AS place FROM postings")[
+            "place"
+        ]
+        == "Munich, Germany"
+    )
+    assert saved["content_version"] == job["content_version"]
+    assert workspace.list_jobs()["total"] == 1
+    assert not workspace.db.one("SELECT 1 FROM events WHERE kind='job_refreshed'")

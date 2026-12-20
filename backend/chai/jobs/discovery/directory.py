@@ -1,0 +1,304 @@
+"""Reviewed source options shipped with chai. Reading them never probes a site."""
+
+import hashlib
+import json
+import re
+from datetime import date
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from ..collectors.arbeitnow import ArbeitnowConfig
+from ..collectors.policy import PROVIDERS, TERMS, refuse_blocked_site
+from ..posting import CITIES
+from ..scheduling import IntervalSchedule
+from .models import Input, SiteTerms
+from .resolution import require_automatic_collection, resolve_source
+from .robots import LISTINGS
+
+DirectoryKey = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
+DirectoryKind = Literal[
+    "arbeitnow", "greenhouse", "personio", "dvinci", "successfactors", "lever", "ashby"
+]
+_LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+_SLUG = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}"
+BoardName = Annotated[
+    str,
+    Field(
+        max_length=250,
+        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/)?)$",
+    ),
+]
+# What a board calls a job that is open to all of Germany.
+_ANYWHERE = [
+    "Germany",
+    "Deutschland",
+    "DACH",
+    "Europe",
+    "EMEA",
+    "Worldwide",
+    "Global",
+    "Remote, EU",
+]
+
+
+def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | None]:
+    """Only Arbeitnow has a single feed independent of a board name."""
+    if (kind == "arbeitnow") != (board is None) or (board and board.startswith("xn--")):
+        raise ValueError("Missing or incompatible directory board.")
+    if kind in ("lever", "ashby"):
+        slug = board.removeprefix("eu:") if kind == "lever" else board
+        if not re.fullmatch(_SLUG, slug):
+            raise ValueError("Invalid board name.")
+    elif kind in ("personio", "greenhouse") and not re.fullmatch(_LABEL, board):
+        raise ValueError("Invalid tenant.")
+    if board and (
+        (kind in LISTINGS) != board.endswith("/")
+        or ".xn--" in board
+        or (kind != "dvinci" and "/portal/" in board)
+    ):
+        raise ValueError("Board does not match the provider.")
+    return kind, board
+
+
+def destination_board(kind, board, region=None):
+    """Distinguish Lever regions in reservations without changing the vendor's slug."""
+    return f"eu:{board}" if kind == "lever" and region == "eu" else board
+
+
+def site_terms() -> list[dict]:
+    """Expose the same public policy fields in the directory and source schemas."""
+    return [
+        {"site": site, "name": name, "status": status, "note": note, "url": url}
+        for site, name, status, note, url, _ in TERMS
+    ]
+
+
+class DirectoryBoard(Input):
+    """A reviewed company board and its limit after filtering."""
+
+    board: BoardName
+    max_results: int = Field(default=100, ge=1, le=2000)
+
+
+class LeverBoard(DirectoryBoard):
+    """The same slug may belong to a different employer in Europe."""
+
+    region: Literal["eu", "global"]
+
+
+class DirectoryEntry(Input):
+    """A suggested source. Coverage describes the board as a whole."""
+
+    key: DirectoryKey
+    name: str = Field(min_length=1, max_length=200)
+    kind: DirectoryKind
+    config: ArbeitnowConfig | LeverBoard | DirectoryBoard
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    cities: list[str] = Field(
+        default=[],
+        description="Where it hires. Empty for all over the country, also when chai does not know.",
+    )
+    abroad: bool = Field(default=False, description="It also lists jobs outside the country.")
+    also: list[str] = Field(default=[], description="Other words for a place that chai keeps.")
+    industries: list[str]
+    schedule: IntervalSchedule
+    reviewed_on: date
+    provenance: str = Field(min_length=1)
+    terms: SiteTerms
+    limitations: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_board(self):
+        """Refuse a mismatched destination or a full feed with no city to filter on."""
+        if self.kind in LISTINGS and not self.cities:
+            raise ValueError("Choose the cities to keep from the full feed.")
+        if (self.kind == "lever") != isinstance(self.config, LeverBoard):
+            raise ValueError("Only Lever needs a region.")
+        if isinstance(self.config, DirectoryBoard) and ":" in self.config.board:
+            raise ValueError("Use a plain board name.")
+        board_identity(*self.identity)
+        return self
+
+    def hires_in(self, cities: list[str] | None) -> bool:
+        """Whether it hires in one of the cities or all over the country. None is every city."""
+        return cities is None or not self.cities or not set(self.cities).isdisjoint(cities)
+
+    def resolve(self, cities: list[str] | None) -> dict:
+        """Resolve the same reviewed settings for validation, creation and later releases.
+
+        Full feeds need a listed city. Other employers with several cities or jobs abroad
+        also keep jobs without a city.
+        """
+        filters = {}
+        if self.kind in LISTINGS:
+            filters = {
+                "only_cities": [city for city in self.cities if cities is None or city in cities]
+            }
+        elif self.abroad:
+            filters = {"locations": [*_ANYWHERE, *self.also], "cities": cities}
+        elif self.kind in ("ashby", "lever") or (cities is not None and len(self.cities) > 1):
+            filters = {"cities": cities}
+        return resolve_source(
+            self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
+        )
+
+    @property
+    def identity(self) -> tuple[str, str | None]:
+        """Identify the destination independently of the release's label and defaults."""
+        board = self.config.board if isinstance(self.config, DirectoryBoard) else None
+        return self.kind, destination_board(self.kind, board, getattr(self.config, "region", None))
+
+
+class SourceDirectory(Input):
+    """Offline choices and their shared release revision."""
+
+    revision: int = Field(ge=1)
+    items: list[DirectoryEntry]
+
+    def cities(self) -> set[str]:
+        """The cities that can be chosen, also those where only national employers hire."""
+        return {*CITIES, *(city for item in self.items for city in item.cities)}
+
+
+def checked_directory(revision: int, items: list[dict | DirectoryEntry]) -> SourceDirectory:
+    """Check release identities and terms before using the explicit, offline adapter paths."""
+    directory = SourceDirectory(revision=revision, items=items)
+    keys, identities = set(), set()
+    for item in directory.items:
+        terms = item.terms
+        if (
+            terms.site != item.kind
+            or terms.status != "ok"
+            or terms.model_extra
+            or not re.fullmatch(
+                r"https://(?:[a-z0-9-]+\.)+[a-z]+/[a-zA-Z0-9./_-]+", terms.url or ""
+            )
+        ):
+            raise ValueError(f"Missing or incompatible terms for {item.key}.")
+        refuse_blocked_site(terms.url)
+        if item.kind == "arbeitnow" and item.country != "DE":
+            raise ValueError("Arbeitnow requires the Germany feed configuration.")
+        identity = item.identity
+        if item.key in keys or identity in identities:
+            raise ValueError(f"Duplicate directory key or board for {item.key}.")
+        keys.add(item.key)
+        identities.add(identity)
+        require_automatic_collection(item.kind)
+        item.resolve(None)
+    return directory
+
+
+# What all boards of a provider share. The boards themselves are in directory.json.
+_PROVIDERS = {
+    "greenhouse": {
+        "country": "DE",
+        "schedule": {"minutes": 30},
+        "terms": {
+            "site": "greenhouse",
+            "name": "Greenhouse Job Board API",
+            "status": "ok",
+            "note": "Published jobs and offices are available without signing in. Rate limits apply.",
+            "url": "https://docs.greenhouse.io/job-board.html",
+        },
+    },
+    "personio": {
+        "country": "DE",
+        "schedule": {"minutes": 30},
+        "terms": {
+            "site": "personio",
+            "name": "Personio XML feed",
+            "status": "ok",
+            "note": "If the employer enables the XML feed, reading jobs requires no sign-in.",
+            "url": "https://developer.personio.de/docs/retrieving-open-job-positions",
+        },
+    },
+}
+
+
+def _board(*, kind, board, reviewed_on, max_results=None, **shown):
+    """Join one line of directory.json with what the boards of its provider share."""
+    options = {} if max_results is None else {"max_results": max_results}
+    if kind == "lever":
+        config = LeverBoard(board=board, region=shown.pop("region"), **options)
+    else:
+        config = DirectoryBoard(board=board, **options)
+    key = f"{kind}-{board}"
+    if kind in ("lever", "ashby"):
+        destination = destination_board(kind, board, getattr(config, "region", None))
+        key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
+        provider = {
+            "country": "DE",
+            "schedule": {"minutes": 30},
+            "terms": {
+                "site": kind,
+                "name": PROVIDERS[kind][0],
+                "status": "ok",
+                "note": PROVIDERS[kind][2],
+                "url": "https://github.com/lever/postings-api"
+                if kind == "lever"
+                else "https://developers.ashbyhq.com/docs/public-job-posting-api",
+            },
+        }
+    elif kind in LISTINGS:
+        # A portal path is case-sensitive and may itself exceed the 80-character key limit.
+        key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
+        provider = {
+            "country": "DE",
+            "schedule": {"minutes": 30},
+            "terms": {
+                "site": kind,
+                "name": "d.vinci" if kind == "dvinci" else "SuccessFactors",
+                "status": "ok",
+                "note": "chai checks the site’s robots.txt before reading the public list of jobs.",
+                "url": f"https://{board.partition('/')[0]}/robots.txt",
+            },
+        }
+    else:
+        provider = _PROVIDERS[kind]
+    return DirectoryEntry(
+        key=key,
+        kind=kind,
+        config=config,
+        reviewed_on=date.fromisoformat(reviewed_on),
+        **provider,
+        **shown,
+    )
+
+
+def read_boards(text: str) -> list[DirectoryEntry]:
+    """Read the lines of directory.json. A wrong one is shown whole."""
+    boards = []
+    for line in json.loads(text):
+        try:
+            boards.append(_board(**line))
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError(f"Wrong line in directory.json: {line}") from error
+    return boards
+
+
+# Increment the revision whenever the options or their defaults change, here or in
+# directory.json. chai compares each running source with this list and stops one that differs.
+DIRECTORY = checked_directory(
+    revision=7,
+    items=[
+        {
+            "key": "arbeitnow-de",
+            "name": "Arbeitnow Germany",
+            "kind": "arbeitnow",
+            "config": {"max_pages": 2},
+            "country": "DE",
+            "industries": [],
+            "schedule": {"minutes": 60},
+            "reviewed_on": date(2026, 12, 21),
+            "provenance": "Offline review of chai's Arbeitnow collector and site policy.",
+            "terms": next(row for row in site_terms() if row["site"] == "arbeitnow"),
+            "limitations": (
+                "Only the newest two pages are checked. Older jobs can be missed. "
+                "Remote jobs and jobs with an unknown location may be outside Germany."
+            ),
+        },
+        *read_boards(Path(__file__).with_name("directory.json").read_text(encoding="utf-8")),
+    ],
+)

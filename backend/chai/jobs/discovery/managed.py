@@ -1,0 +1,661 @@
+"""Owner authority for watches drawn from the reviewed local directory."""
+
+import json
+import re
+
+from pydantic import Field
+
+from ...career.preferences import looking_for_lines
+from ...common import decode_record, encode, new_id, now
+from ...errors import DomainError, conflict
+from ...store import events
+from ...store.idempotency import fingerprint
+from ...store.operations import (
+    COLLECTING,
+    CONFIRMATION,
+    REVIEW_EPOCH,
+    SET_SETTING,
+    WATCH,
+    write_confirmation,
+)
+from ..collectors.arbeitnow import API
+from ..collectors.company import PERSONIO_ENGLISH_PATH
+from ..collectors.policy import ProviderDeferred
+from ..judging.close_titles import wished_places
+from ..posting import names_city
+from . import selection
+from .directory import BoardName, DirectoryKey, DirectoryKind, board_identity, destination_board
+from .feeds import inline_url
+from .models import Input
+from .robots import LISTINGS
+from .selection import MANAGED_PREFIX
+
+MANUAL_HOLD = "source_manual_hold:"
+
+
+class Destination(Input):
+    """A provider and its canonical tenant, independent of the current release key."""
+
+    kind: DirectoryKind
+    board: BoardName | None
+
+
+class ConfirmedScope(Input):
+    """The remaining grant, narrowed by later saves. Manual overlaps hold a board separately."""
+
+    revision: int = Field(ge=1)
+    selection_version: int = Field(ge=1)
+    kinds: list[DirectoryKind]
+    cities: list[str] | None = Field(
+        description="null covers every city, an empty list only sources for the whole country."
+    )
+    excluded_keys: list[DirectoryKey]
+
+    def covers(self, item):
+        """Check the released board's provider and geography."""
+        return item.country == "DE" and item.kind in self.kinds and item.hires_in(self.cities)
+
+
+class ConfirmedSelection(selection.SelectionState):
+    """The saved choice and the scope the owner has confirmed for scheduled checks."""
+
+    confirmed: ConfirmedScope | None = Field(
+        description="null before the first confirmation and after a restore."
+    )
+    confirmation_version: int
+    yours: list[str] | None = Field(
+        description="The cities to choose from that the owner names after 'Where:' in I look for, "
+        "null for none."
+    )
+    waiting: int = Field(
+        description="How many sources fit the confirmed scope and do not run. A later release "
+        "adds them, and they start when the owner confirms again."
+    )
+
+
+def is_managed(source_id):
+    """Reserve this namespace even when a private association has gone missing."""
+    return isinstance(source_id, str) and source_id.startswith(MANAGED_PREFIX)
+
+
+def require_manual(source_id):
+    """Reject explicit operations on directory-owned watches before any resolution."""
+    if is_managed(source_id):
+        raise DomainError(409, "managed_source", "Change this source in Reviewed sources.")
+
+
+def invalid_watch():
+    """Report a broken private association without disclosing any saved values."""
+    return DomainError(
+        409, "managed_history", "Chai cannot verify one of the reviewed sources. Check your backup."
+    )
+
+
+def confirmation(conn):
+    """Read the remaining authority and its independent optimistic version."""
+    row = conn.execute("SELECT data,version FROM settings WHERE key=?", (CONFIRMATION,)).fetchone()
+    if not row:
+        return None, 0
+    try:
+        data = json.loads(row["data"], object_pairs_hook=selection.unique_fields)
+        if data is None:
+            return None, row["version"]
+        return ConfirmedScope.model_validate(data), row["version"]
+    except ValueError, RecursionError:
+        raise invalid_watch() from None
+
+
+def state(conn, directory):
+    """Read the saved choice together with the authority that remains."""
+    scope, version = confirmation(conn)
+    wished = wished_places(looking_for_lines(conn))
+    yours = [city for city in directory.cities() if names_city(wished, city)]
+    running = {
+        row[0].removeprefix(MANAGED_PREFIX).partition("_")[0]
+        for row in conn.execute(
+            "SELECT id FROM sources WHERE id GLOB ? AND enabled=1", (MANAGED_PREFIX + "*",)
+        )
+    }
+    return selection.read(conn, directory) | {
+        "confirmed": scope.model_dump() if scope else None,
+        "confirmation_version": version,
+        "yours": sorted(yours) or None,
+        "waiting": len(_wanted(directory, scope, _held(conn)).keys() - running) if scope else 0,
+    }
+
+
+def _hold_key(identity):
+    """Key a manual hold by its canonical provider and board, independent of the release."""
+    kind, board = identity
+    return MANUAL_HOLD + kind + ":" + (board or "")
+
+
+def _hold_boards(conn, identities):
+    """Remember manual overlaps until the owner reviews each destination without one."""
+    stamp = now()
+    return conn.executemany(
+        "INSERT INTO settings(key,data,updated_at) VALUES(?,'true',?) ON CONFLICT(key) DO NOTHING",
+        ((_hold_key(identity), stamp) for identity in identities),
+    ).rowcount
+
+
+def bindings(conn, key=None):
+    """Check all bindings for a review, or only one directory key during collection.
+
+    The settings primary key owns the full source ID. Each directory key has a
+    disjoint ID prefix because the directory alphabet excludes underscores.
+    """
+    prefix = MANAGED_PREFIX + (key + "_" if key else "")
+    reservations, _ = selection.saved_destinations(conn, key)
+    rows = conn.execute(
+        "SELECT b.data,b.version AS bound,s.* FROM settings b "
+        "LEFT JOIN sources s ON s.id=substr(b.key,?) WHERE b.key GLOB ?",
+        (len(WATCH) + 1, WATCH + (prefix if key else "") + "*"),
+    )
+    watches = {}
+    try:
+        for row in rows:
+            source_id = row["id"]
+            if not is_managed(source_id):
+                raise invalid_watch()
+            name, _, suffix = source_id.removeprefix(MANAGED_PREFIX).partition("_")
+            binding = Destination.model_validate(
+                json.loads(row["data"], object_pairs_hook=selection.unique_fields)
+            )
+            config = json.loads(row["config"], object_pairs_hook=selection.unique_fields)
+            if (
+                name in watches
+                or not re.fullmatch("[0-9a-f]{32}", suffix)
+                or row["version"] != row["bound"]
+                or row["kind"] != binding.kind
+                or not isinstance(config, dict)
+                or destination_board(binding.kind, config.get("board"), config.get("region"))
+                != binding.board
+                or board_identity(binding.kind, binding.board) != reservations.get(name)
+            ):
+                raise invalid_watch()
+            watches[name] = row
+    except ValueError, RecursionError:
+        raise invalid_watch() from None
+    count = conn.execute(
+        "SELECT count(*) FROM sources WHERE id GLOB ?", (prefix + "*",)
+    ).fetchone()[0]
+    if count != len(watches):
+        raise invalid_watch()
+    return watches
+
+
+def _watch(row):
+    """Describe a directory watch as the owner sees it."""
+    return {"id": row["id"], "name": row["name"], "enabled": bool(row["enabled"])}
+
+
+def review(conn, directory, body):
+    """Decide each watch's effect and bind the review to every row it depends on."""
+    current, choice, items, versions, additions = selection.review(conn, directory, body)
+    if not set(choice["kinds"]) <= set(DirectoryKind.__args__):
+        raise DomainError(
+            409,
+            "directory_conflict",
+            "This release no longer supports a saved provider. Remove it and review again.",
+        )
+    watches = bindings(conn)
+    _, version = confirmation(conn)
+    statuses = {row["key"]: row["status"] for row in items}
+    targets = {
+        _hold_key(item.identity): statuses[item.key]
+        for item in directory.items
+        if item.key in statuses
+    }
+    scope = ConfirmedScope(
+        revision=directory.revision,
+        selection_version=current["version"] + (choice != current["selection"]),
+        kinds=choice["kinds"],
+        cities=choice["cities"],
+        excluded_keys=choice["excluded_keys"],
+    )
+    # Confirming releases proposed destinations from any hold and leaves all others off.
+    held = {target for target, status in targets.items() if status != "proposed"}
+    effects = _effects(directory, scope, held, watches)
+    for row in items:
+        watch = watches.get(row["key"])
+        row["effect"] = effects[row["key"]][0] if row["key"] in effects else "none"
+        row["watch"] = _watch(watch) if watch else None
+    stopping = [
+        _watch(watches[key])
+        for key, (effect, _) in effects.items()
+        if effect == "stop" and key not in statuses
+    ]
+    reviewed = current | {"selection": choice, "items": items, "stopping": stopping}
+    holds = conn.execute(
+        "SELECT key,version FROM settings WHERE key IN (SELECT value FROM json_each(?))",
+        (encode(list(targets)),),
+    )
+    epoch = conn.execute("SELECT data FROM settings WHERE key=?", (REVIEW_EPOCH,)).fetchone()
+    proof = {
+        "expected_confirmation_version": version,
+        "review_digest": fingerprint(
+            {
+                "review": reviewed,
+                "versions": versions,
+                "holds": dict(holds),
+                "confirmation": version,
+                "epoch": epoch[0] if epoch else None,
+            }
+        ),
+    }
+    return reviewed, proof, current, additions, watches, scope, effects
+
+
+def confirm(service, conn, directory, body, expected_confirmation_version, review_digest):
+    """Revalidate the reviewed choices and commit the first checks with the grant."""
+    recovery = conn.execute("SELECT data FROM settings WHERE key='recovery'").fetchone()
+    if recovery and json.loads(recovery[0])["cause"] not in COLLECTING:
+        raise DomainError(
+            409,
+            "recovery_required",
+            "The owner must check the data and choose to go on with it before confirming these sources.",
+        )
+    reviewed, proof, current, additions, watches, scope, effects = review(conn, directory, body)
+    if (
+        type(expected_confirmation_version) is not int
+        or expected_confirmation_version != proof["expected_confirmation_version"]
+        or review_digest != proof["review_digest"]
+    ):
+        conflict("The reviewed sources changed. Look over your choice again.")
+    selection.reserve(conn, additions)
+    selection.save(conn, current, reviewed["selection"])
+    previous, version = confirmation(conn)
+    _, entries = service._directory
+    manual, proposed = [], []
+    for row in reviewed["items"]:
+        identity = entries[row["key"]].identity
+        if row["manual_sources"]:
+            manual.append(identity)
+        elif row["status"] == "proposed":
+            proposed.append(_hold_key(identity))
+    held = _hold_boards(conn, manual)
+    # Omitted destinations keep their holds, including across a restore.
+    released = conn.execute(
+        "DELETE FROM settings WHERE key IN (SELECT value FROM json_each(?))",
+        (encode(proposed),),
+    ).rowcount
+    if previous != scope or held or released:
+        write_confirmation(conn, scope, version)
+    _apply(service, conn, effects, watches, scope)
+    return state(conn, directory)
+
+
+def _change(conn, row, **fields):
+    """Replace a watch's settings and cancel its superseded checks atomically."""
+    changed = [name for name, value in fields.items() if row[name] != value]
+    if not changed:
+        return False
+    source_id, stamp = row["id"], now()
+    conn.execute(
+        "UPDATE tasks SET state='cancelled',error=NULL,lease_owner=NULL,lease_until=NULL,"
+        "updated_at=? WHERE run_id IN (SELECT id FROM collection_runs WHERE source_id=?) "
+        "AND state IN ('queued','running')",
+        (stamp, source_id),
+    )
+    conn.execute(
+        "UPDATE sources SET "
+        + ",".join(name + "=?" for name in changed)
+        + ",version=version+1,updated_at=? WHERE id=?",
+        (*(fields[name] for name in changed), stamp, source_id),
+    )
+    conn.execute(
+        "UPDATE settings SET version=version+1,updated_at=? WHERE key=?", (stamp, WATCH + source_id)
+    )
+    events.record(
+        conn,
+        "source_updated",
+        ("source", source_id),
+        {"version": row["version"] + 1, "fields": changed},
+    )
+    return True
+
+
+def _held(conn):
+    """List the destinations that a manual watch still suppresses."""
+    rows = conn.execute("SELECT key FROM settings WHERE key GLOB ?", (MANUAL_HOLD + "*",))
+    return {row[0] for row in rows}
+
+
+def _settings(item, scope):
+    """Build the source columns that a confirmed watch takes from the release."""
+    resolved = item.resolve(scope.cities)
+    return {
+        "enabled": 1,
+        "name": item.name,
+        "config": encode(resolved["config"]),
+        "schedule": encode(item.schedule.model_dump()),
+    }
+
+
+def _wanted(directory, scope, held):
+    """The sources by key that the owner confirmed and does not follow by hand."""
+    excluded = set(scope.excluded_keys)
+    return {
+        item.key: item
+        for item in directory.items
+        if scope.covers(item) and item.key not in excluded and _hold_key(item.identity) not in held
+    }
+
+
+def _effects(directory, scope, held, watches):
+    """Map each directory key whose watch must change to its effect and new settings.
+
+    The review shows these effects and the confirmation carries out the same ones.
+    """
+    wanted = _wanted(directory, scope, held)
+    effects = {
+        key: ("stop", {"enabled": 0})
+        for key, row in watches.items()
+        if key not in wanted and row["enabled"]
+    }
+    for key, item in wanted.items():
+        row, settings = watches.get(key), _settings(item, scope)
+        if row is None or not row["enabled"]:
+            effects[key] = "start", settings
+        elif any(row[name] != value for name, value in settings.items()):
+            effects[key] = "change", settings
+    return effects
+
+
+def _apply(service, conn, effects, watches, scope):
+    """Carry out the decided effects, queueing a check for each watch that starts or changes."""
+    _, entries = service._directory
+    for key, (effect, settings) in effects.items():
+        row, stamp = watches.get(key), now()
+        if row is None:
+            item = entries[key]
+            resolved = item.resolve(scope.cities)
+            schedule = item.schedule.model_dump()
+            source_id = MANAGED_PREFIX + key + "_" + new_id()
+            service._insert_source(conn, source_id, item.name, resolved, True, schedule, stamp)
+            binding = Destination(kind=item.kind, board=item.identity[1])
+            conn.execute(
+                "INSERT INTO settings(key,data,updated_at) VALUES(?,?,?)",
+                (WATCH + source_id, binding.model_dump_json(), stamp),
+            )
+        else:
+            source_id = row["id"]
+            _change(conn, row, **settings)
+            if effect == "stop":
+                continue
+        source = conn.execute("SELECT * FROM sources WHERE id=?", (source_id,)).fetchone()
+        service._queue_run(conn, decode_record(source, ("config", "schedule")), {}, False, stamp)
+
+
+def _adjust(service, conn, directory, scope, watches):
+    """Change and stop what runs. Nothing starts before the owner confirms it."""
+    effects = _effects(directory, scope, _held(conn), watches)
+    running = {key: effect for key, effect in effects.items() if effect[0] != "start"}
+    _apply(service, conn, running, watches, scope)
+
+
+def narrow(service, conn, directory, saved):
+    """Intersect every saved edit with remaining authority, never undoing a withdrawal."""
+    scope, version = confirmation(conn)
+    if scope is None:
+        return
+    choice = saved["selection"]
+    scope.selection_version = saved["version"]
+    scope.kinds = sorted(set(scope.kinds).intersection(choice["kinds"]))
+    scope.excluded_keys = sorted(set(scope.excluded_keys).union(choice["excluded_keys"]))
+    if choice["cities"] is not None:
+        cities = set(choice["cities"])
+        scope.cities = sorted(cities if scope.cities is None else cities & set(scope.cities))
+    write_confirmation(conn, scope, version)
+    _adjust(service, conn, directory, scope, bindings(conn))
+
+
+def manual_overlap(conn, directory, kind, current=None, previous=None):
+    """Suppress both ends of a manual move, even before a new release's first tick."""
+    if kind not in DirectoryKind.__args__:
+        return
+
+    def identity(config):
+        """Match every filter on the same board, including case variants."""
+        if config is None:
+            return None
+        if kind == "arbeitnow":
+            return kind, None
+        board = config.get("board")
+        if not isinstance(board, str):
+            return None
+        try:
+            if kind in ("personio", "greenhouse", "successfactors"):
+                board = board.lower()
+            destination = Destination(
+                kind=kind, board=destination_board(kind, board, config.get("region"))
+            )
+            return board_identity(kind, destination.board)
+        except ValueError:
+            # Manual watches allow labels that cannot occur in a reviewed directory.
+            return None
+
+    old = identity(previous)
+    pending = {old, identity(current)} - {None}
+    if old and conn.execute("SELECT 1 FROM settings WHERE key=?", (_hold_key(old),)).fetchone():
+        pending.discard(old)
+    if not pending:
+        return
+    # Even before approval or release, a new manual watch invalidates earlier
+    # reviews of this destination. Its hold outlives removal and revocation.
+    stamp = now()
+    conn.executemany(SET_SETTING, ((_hold_key(item), "true", stamp) for item in pending))
+    scope, version = confirmation(conn)
+    if scope is None or kind not in scope.kinds:
+        return
+    by_key, destinations = selection.saved_destinations(conn)
+    entries = {
+        item.identity: item
+        for item in directory.items
+        if item.identity in pending and scope.covers(item)
+    }
+    additions = {}
+    disabled = False
+    for destination in pending:
+        key = destinations.get(destination)
+        if key is not None:
+            row = bindings(conn, key).get(key)
+            if row and _change(conn, row, enabled=0):
+                disabled = True
+            continue
+        # A reused key still belongs to the original board. Keep the new
+        # destination suppressed until it has a key that can be reserved.
+        item = entries.get(destination)
+        if item and item.key not in by_key:
+            additions[item.key] = selection.Reservation(
+                kind=kind, board=destination[1], revision=directory.revision
+            )
+    selection.reserve(conn, additions)
+    if disabled:
+        write_confirmation(conn, scope, version)
+
+
+def reconcile(service, conn, directory):
+    """Process a changed release before scheduling or claiming, even while paused."""
+    try:
+        scope, version = confirmation(conn)
+        if scope is None or scope.revision == directory.revision:
+            return
+        current = selection.read(conn, directory)
+        if scope.selection_version != current["version"]:
+            return
+        watches = bindings(conn)
+    except DomainError:
+        # Managed claims check their own evidence. Leave unrelated manual work available.
+        return
+    choice = current["selection"]
+    chosen = [item for item in directory.items if scope.covers(item)]
+    scope.revision = directory.revision
+    try:
+        additions = selection.new_reservations(conn, directory, choice, choice, chosen)
+    except DomainError:
+        # The release cannot be approved against the permanent history. Stop it as a unit.
+        for row in watches.values():
+            _change(conn, row, enabled=0)
+        write_confirmation(conn, scope, version)
+        return
+    overlaps = selection.manual_sources(conn, scope.kinds)
+    _hold_boards(conn, (item.identity for item in chosen if item.identity in overlaps))
+    selection.reserve(conn, additions)
+    write_confirmation(conn, scope, version)
+    _adjust(service, conn, directory, scope, watches)
+
+
+def authorized_source(service, conn, source_id):
+    """Match the current release, scope, reservation, binding and canonical source."""
+    directory, entries = service._directory
+    key = source_id.removeprefix(MANAGED_PREFIX).partition("_")[0]
+    item = entries.get(key)
+    scope, _ = confirmation(conn)
+    if (
+        item is None
+        or scope is None
+        or scope.revision != directory.revision
+        or not scope.covers(item)
+        or key in scope.excluded_keys
+        or not conn.execute(
+            "SELECT 1 FROM settings WHERE key=? AND version=? "
+            "AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?)",
+            (selection.KEY, scope.selection_version, _hold_key(item.identity)),
+        ).fetchone()
+    ):
+        raise invalid_watch()
+    row = bindings(conn, key).get(key)
+    if (
+        not row
+        or row["id"] != source_id
+        or row["kind"] != item.kind
+        or any(row[name] != value for name, value in _settings(item, scope).items())
+    ):
+        raise invalid_watch()
+    return row
+
+
+def verify_task(service, conn, task, lease=None):
+    """Verify the persisted task and frozen run at claim and each later boundary."""
+    from .tasks import live_lease
+
+    row = conn.execute(
+        "SELECT t.id,t.kind,t.source_id,t.job_id,t.payload,t.run_id,t.dedupe_key,"
+        "json_type(t.result) AS result_type,r.source_id AS run_source,"
+        "r.source_version,r.source_snapshot,json_extract(r.source_snapshot,'$.id') AS frozen_source,"
+        "r.overrides,r.planned_at,r.source_name FROM tasks t LEFT JOIN collection_runs r ON r.id=t.run_id "
+        "WHERE t.id=?",
+        (task["id"],),
+    ).fetchone()
+    if not row:
+        raise invalid_watch()
+    source_id = row["source_id"]
+    if lease is not None and (task["run_id"] != row["run_id"] or task["source_id"] != source_id):
+        raise invalid_watch()
+    if not (
+        is_managed(source_id)
+        or is_managed(row["run_source"])
+        or is_managed(row["frozen_source"])
+        or (row["dedupe_key"] or "").startswith("collect:" + MANAGED_PREFIX)
+    ):
+        return None
+    if not is_managed(source_id):
+        raise invalid_watch()
+    source = authorized_source(service, conn, source_id)
+    provider = source["kind"]
+    frozen = decode_record(source, ("config", "schedule"))
+    expected = service._run_snapshot(frozen)
+    latest = conn.execute(
+        "SELECT id FROM collection_runs WHERE source_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1",
+        (source_id,),
+    ).fetchone()
+    try:
+        payload = json.loads(row["payload"], object_pairs_hook=selection.unique_fields)
+    except ValueError, RecursionError:
+        raise invalid_watch() from None
+    required = {
+        "provider": provider,
+        "run_id": row["run_id"],
+        "manual": False,
+        "source_version": source["version"],
+    }
+    if (
+        row["kind"] != "collect"
+        or row["job_id"] is not None
+        or row["result_type"] != "object"
+        or row["run_source"] != source_id
+        or row["source_name"] != source["name"]
+        or row["source_version"] != source["version"]
+        or row["source_snapshot"] != encode(expected)
+        or row["overrides"] != "{}"
+        or not row["planned_at"]
+        or latest is None
+        or latest[0] != row["run_id"]
+        or row["dedupe_key"] != f"collect:{source_id}:{provider}:{row['id']}"
+        or not isinstance(payload, dict)
+        or not isinstance(payload.get("checkpoint", {}), dict)
+        or not isinstance(payload.get("observed_identities", []), list)
+        or any(not isinstance(value, str) for value in payload.get("observed_identities", []))
+        or set(payload) - required.keys() - {"checkpoint", "observed_identities"}
+        or encode({key: payload.get(key) for key in required}) != encode(required)
+    ):
+        raise invalid_watch()
+    if lease is not None and (
+        row["id"] != lease[0]
+        or not live_lease(conn, lease, source_id)
+        or task["kind"] != row["kind"]
+        or not isinstance(task["payload"], dict)
+        or encode({key: task["payload"].get(key) for key in required}) != encode(required)
+    ):
+        raise invalid_watch()
+    reason = service.providers.hold(collection=True, connection=conn)
+    if (
+        not reason
+        and conn.execute(
+            "SELECT 1 FROM settings WHERE key='collection' AND json_extract(data,'$.enabled')=0"
+        ).fetchone()
+    ):
+        reason = "collection_paused"
+    if (
+        not reason
+        and not conn.execute(
+            "SELECT 1 FROM providers WHERE id=? AND json_extract(policy,'$.enabled')=1", (provider,)
+        ).fetchone()
+    ):
+        reason = "provider_paused"
+    if reason:
+        raise ProviderDeferred(provider, reason)
+    return expected
+
+
+def require_destination(source, method, url):
+    """Allow only the GETs built by the released adapter for this exact tenant."""
+    kind, config = source["kind"], source["config"]
+    board = config.get("board")
+    if kind == "arbeitnow":
+        suffix = "&visa_sponsorship=true" if config["visa_sponsorship"] else ""
+        allowed = any(
+            url == f"{API}?page={page}{suffix}" for page in range(1, config["max_pages"] + 1)
+        )
+    elif kind in ("lever", "ashby"):
+        allowed = url == inline_url(kind, config)
+    elif kind in LISTINGS:
+        allowed = url in (
+            f"https://{board.partition('/')[0]}/robots.txt",
+            f"https://{board}{LISTINGS[kind]}",
+        )
+    elif kind == "personio":
+        base = f"https://{board}.jobs.personio.de"
+        allowed = url in (base + "/xml", base + "/robots.txt", base + PERSONIO_ENGLISH_PATH)
+    else:
+        base = f"https://boards-api.greenhouse.io/v1/boards/{board}/"
+        allowed = kind == "greenhouse" and (
+            url in (base + "jobs?content=true", base + "jobs", base + "offices")
+            or re.fullmatch(re.escape(base) + r"jobs/[0-9]+", url)
+        )
+    if method != "GET" or not allowed:
+        raise DomainError(
+            409, "managed_destination", "This request does not belong to the reviewed source."
+        )
