@@ -1,0 +1,275 @@
+"""No process of a CLI outlives its run, however either of them ends."""
+
+import fcntl
+import json
+import os
+import resource
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from chai.assistant import process
+
+# Starts one child per way to be missed, then ends or waits.
+CLI = """
+import json, os, signal, subprocess, sys, time
+sleep = [sys.executable, "-c", "import signal, time;"
+         "[signal.signal(n, signal.SIG_IGN) for n in (signal.SIGINT, signal.SIGTERM)];"
+         "print(flush=True); time.sleep(600)"]
+silent = {"stdin": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+plain = subprocess.Popen(sleep, stdout=subprocess.PIPE)
+closed = subprocess.Popen(sleep, stdout=subprocess.PIPE, **silent)
+own = subprocess.Popen(sleep, stdout=subprocess.PIPE, start_new_session=True, **silent)
+children = [plain, closed, own] if sys.platform == "linux" else [plain, closed]
+for child in children:
+    child.stdout.readline()
+folder, ending = sys.argv[1:]
+with open(folder + "/pids.part", "w") as pids:
+    json.dump([os.getpid(), *(child.pid for child in children)], pids)
+os.rename(folder + "/pids.part", folder + "/pids")
+if ending == "killed":
+    os.kill(os.getpid(), signal.SIGKILL)
+if ending == "waits":
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    time.sleep(600)
+print("done")
+"""
+
+
+def left(folder):
+    """The processes of the CLI in ``folder`` that still exist, ended but unreaped ones too."""
+    found = []
+    for pid in json.loads((folder / "pids").read_text()):
+        try:
+            os.kill(pid, 0)
+            found.append(pid)
+        except ProcessLookupError:
+            continue
+    return found
+
+
+@pytest.fixture
+def high(monkeypatch):
+    """Number new pipes as in a service with over a thousand open files."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    pipe = os.pipe
+
+    def numbered():
+        """A pipe whose ends are both above 1023."""
+        ends = pipe()
+        moved = tuple(fcntl.fcntl(end, fcntl.F_DUPFD_CLOEXEC, 1024) for end in ends)
+        for end in ends:
+            os.close(end)
+        return moved
+
+    resource.setrlimit(resource.RLIMIT_NOFILE, (2048, hard))
+    monkeypatch.setattr(os, "pipe", numbered)
+    yield
+    resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
+ENDINGS = pytest.mark.parametrize(
+    ("ending", "result"),
+    [("exits", (0, "done\n", "")), ("killed", (-9, "", "")), ("waits", None)],
+)
+
+
+@ENDINGS
+def test_nothing_is_left_when_execute_returns(tmp_path, ending, result):
+    """Children that ignore signals, closed their streams or left the group are ended too."""
+    argv = [sys.executable, "-c", CLI, str(tmp_path), ending]
+    timeout = 2 if ending == "waits" else 30
+    assert process.execute(argv, dict(os.environ), tmp_path, "", timeout, grace=0.1) == result
+    assert left(tmp_path) == []
+
+
+@ENDINGS
+def test_pipes_of_high_numbers_change_nothing(tmp_path, high, ending, result):
+    """The supervisor watches them like any other."""
+    test_nothing_is_left_when_execute_returns(tmp_path, ending, result)
+
+
+def test_an_error_of_the_supervisor_leaves_nothing(tmp_path, monkeypatch):
+    """It ends the CLI and its children before it gives up."""
+    broken = tmp_path / "process.py"
+    source = Path(process.__file__).read_text()
+    assert source.count("poll.poll(20)") == 1
+    failing = "Path(argv[-2], 'pids').exists() and 1 / 0"
+    broken.write_text(source.replace("poll.poll(20)", failing))
+    monkeypatch.setattr(process, "__file__", str(broken))
+    argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
+    with pytest.raises(OSError, match="no supervisor"):
+        process.execute(argv, dict(os.environ), tmp_path, "", 30)
+    assert left(tmp_path) == []
+
+
+def test_nothing_is_left_when_the_runner_is_killed(tmp_path):
+    """SIGKILL leaves the runner no time, and its CLI ignores every other signal."""
+    argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
+    code = (
+        "import os, sys; from chai.assistant import process\n"
+        "process.execute(sys.argv[1:], dict(os.environ), None, '', 60, grace=10)"
+    )
+    with subprocess.Popen([sys.executable, "-c", code, *argv]) as runner:
+        deadline = time.monotonic() + 30
+        while not (tmp_path / "pids").exists():
+            assert time.monotonic() < deadline, "the CLI did not start"
+            time.sleep(0.02)
+        assert len(left(tmp_path)) >= 3
+        runner.send_signal(signal.SIGKILL)
+    deadline = time.monotonic() + 5
+    while left(tmp_path):
+        assert time.monotonic() < deadline, "a process of the CLI is still there"
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize("missing", ["supervisor", "orphans"])
+def test_without_supervision_nothing_starts(tmp_path, monkeypatch, missing):
+    """The CLI never runs when its children could get away."""
+    argv = ["/bin/sh", "-c", "touch started"]
+    if missing == "supervisor":
+        monkeypatch.setattr(sys, "executable", "/nonexistent/python")
+    else:
+        broken = tmp_path / "process.py"
+        source = Path(process.__file__).read_text()
+        assert source.count("prctl(36, 1") == 1
+        broken.write_text(source.replace("prctl(36, 1", "prctl(-1, 1"))
+        monkeypatch.setattr(process, "__file__", str(broken))
+    if missing == "supervisor" or sys.platform == "linux":
+        with pytest.raises(OSError):
+            process.execute(argv, {}, tmp_path, "", 10)
+        assert not (tmp_path / "started").exists()
+
+
+def test_a_cli_that_cannot_start_is_an_error(tmp_path):
+    """The caller learns the reason as if it had started the CLI itself."""
+    with pytest.raises(FileNotFoundError):
+        process.execute(["/nonexistent/cli"], {}, tmp_path, "", 10)
+
+
+def test_replies_to_lines_in_one_write_arrive_in_order(tmp_path):
+    """The CLI waits for both replies before it writes anything else."""
+    program = """
+import os, sys
+assert input() == "start"
+os.write(1, b'first\\nsecond\\n')
+assert sys.stdin.readline() == "first!\\n"
+assert sys.stdin.readline() == "second!\\n"
+print("done", flush=True)
+assert not sys.stdin.read()
+"""
+
+    def reply(line):
+        """Close the pipe when the program has both replies."""
+        return "" if line == b"done" else line.decode() + "!\n"
+
+    assert process.execute(
+        [sys.executable, "-c", program], {}, tmp_path, "start\n", 2, limit=200, reply=reply
+    ) == (0, "first\nsecond\ndone\n", "")
+
+
+@pytest.mark.parametrize(
+    ("program", "reason"),
+    [
+        ("os.write(1, b'123456789'); time.sleep(20)", "line too large"),
+        ("os.write(1, b'123456789\\n')", "line too large"),
+        ("os.write(1, b'half')", "Incomplete CLI line"),
+        ("os.write(1, b'1234\\n'); os.write(2, b'x' * 12)", "output too large"),
+        ("os.write(1, b'\\xc3\\n')", "decode"),
+    ],
+)
+def test_broken_lines_and_excess_bytes_stop_the_program(tmp_path, monkeypatch, program, reason):
+    """Reject a bad line even if there is no newline yet, and count stderr too."""
+    monkeypatch.setattr(process, "LINE_BYTES", 8)
+    argv = [sys.executable, "-c", "import os, time; " + program]
+    with pytest.raises((OSError, UnicodeDecodeError), match=reason):
+        process.execute(argv, {}, tmp_path, "", 3, limit=16, observe=lambda line: line.decode())
+
+
+@pytest.mark.parametrize("silence", [True, False])
+@pytest.mark.parametrize("channel", ["observe", "reply"])
+def test_silence_and_total_time_are_independent(tmp_path, monkeypatch, silence, channel):
+    """Stderr and an unfinished line keep no answer alive. Complete lines cannot run forever."""
+    monkeypatch.setattr(process, "SILENCE", 1 if silence else 10)
+    program = """
+import os, time
+for _ in range(80):
+    os.write(2, b'.')
+    os.write(1, %r)
+    time.sleep(.03)
+""" % (b"." if silence else b".\n")
+    lines = []
+    result = process.execute(
+        [sys.executable, "-c", program],
+        {},
+        tmp_path,
+        "",
+        5 if silence else 1,
+        limit=1024,
+        **{channel: lines.append},
+    )
+    assert result is None and bool(lines) != silence
+
+
+def test_a_live_reader_can_discard_consumed_lines(tmp_path):
+    """Keep only the unfinished bytes between reads, including a split character."""
+    program = r"""
+import os, sys
+os.write(1, b'first\n\xc3')
+assert input() == 'more'
+os.write(1, b'\xbc\n')
+assert not sys.stdin.read()
+"""
+    lines = []
+
+    def reply(line):
+        """Continue once, then close the server's input."""
+        lines.append(line.decode())
+        return "more\n" if len(lines) == 1 else ""
+
+    result = process.execute(
+        [sys.executable, "-c", program],
+        {},
+        tmp_path,
+        "",
+        5,
+        limit=100,
+        reply=reply,
+        keep_stdout=False,
+    )
+    assert result == (0, "", "")
+    assert lines == ["first", "ü"]
+
+
+def test_a_partial_write_does_not_report_the_prompt_sent(tmp_path):
+    """The CLI quits after the first byte of a prompt larger than its pipe."""
+    sent = []
+    with pytest.raises(BrokenPipeError):
+        process.execute(
+            [sys.executable, "-c", "import os; os.read(0, 1)"],
+            {},
+            tmp_path,
+            "x" * (4 << 20),
+            5,
+            limit=100,
+            on_sent=lambda: sent.append(True),
+        )
+    assert not sent
+
+
+def test_audit_sees_the_last_line_without_live_answer_limits(tmp_path, monkeypatch):
+    """The audit reads the full bounded output, including a final line without a newline."""
+    monkeypatch.setattr(process, "LINE_BYTES", 2)
+    monkeypatch.setattr(process, "SILENCE", 0)
+    lines = []
+    argv = [sys.executable, "-c", "print('first\\nlast', end='')"]
+    result = process.execute(
+        argv, {}, tmp_path, "", 3, limit=16, observe=lines.append, live_lines=False
+    )
+    assert result == (0, "first\nlast", "")
+    assert lines == [b"first", b"last"]
