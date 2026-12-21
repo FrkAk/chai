@@ -1,0 +1,348 @@
+{
+  "type": "object",
+  "properties": {
+    "language": {
+      "type": "string",
+      "description": "The language tag of this CV, such as es or pt-BR."
+    },
+    "headline": {
+      "type": "object",
+      "description": "The line under the name: what the candidate is, as their own titles and headline carry it, closest to this job.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The numbers of the facts behind it, such as 1.2, 1.0 or S3."
+        }
+      },
+      "required": [
+        "text",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The numbers of the facts behind it, such as 1.2, 1.0 or S3."
+        }
+      },
+      "required": [
+        "text",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
+    "competencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The numbers of the facts behind it, such as 1.2, 1.0 or S3."
+          }
+        },
+        "required": [
+          "text",
+          "facts"
+        ],
+        "additionalProperties": false
+      },
+      "description": "6-8 keyword phrases."
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "The number of the job or volunteer role."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The numbers of the facts behind it, such as 1.2, 1.0 or S3."
+                },
+                "why": {
+                  "type": "string",
+                  "description": "What it shows this team, to the candidate, in a few words, in the language of the facts."
+                }
+              },
+              "required": [
+                "text",
+                "facts",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "entry",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "The number of an entry that is a project. Work done in a job stands under that job, never here."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The numbers of the facts behind it, such as 1.2, 1.0 or S3."
+                },
+                "why": {
+                  "type": "string",
+                  "description": "What it shows this team, to the candidate, in a few words, in the language of the facts."
+                }
+              },
+              "required": [
+                "text",
+                "facts",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "entry",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Numbers of skills and spoken languages, such as S3 or L1."
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Numbers of degrees, courses, awards, publications and other facts to print. Other facts, such as talks, print with their lines under Additional information."
+    },
+    "titles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "The number, such as 2, S3, L1 or 9.1."
+          },
+          "title": {
+            "type": "string",
+            "description": "The words for it, without employer or dates."
+          }
+        },
+        "required": [
+          "entry",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Titles, degrees, skills, spoken languages with their level, and lines of other facts on the page, where this CV words them differently. The rest prints as the candidate wrote it, which is right for names and for what is usual there as it is."
+    },
+    "words": {
+      "type": "object",
+      "description": "What is printed around your lines, as CVs in this language have it.",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "competencies": {
+          "type": "string"
+        },
+        "experience": {
+          "type": "string"
+        },
+        "projects": {
+          "type": "string"
+        },
+        "volunteering": {
+          "type": "string"
+        },
+        "education": {
+          "type": "string"
+        },
+        "certifications": {
+          "type": "string"
+        },
+        "awards": {
+          "type": "string"
+        },
+        "publications": {
+          "type": "string"
+        },
+        "skills": {
+          "type": "string"
+        },
+        "languages": {
+          "type": "string"
+        },
+        "skills_languages": {
+          "type": "string",
+          "description": "The heading when skills and spoken languages stand together."
+        },
+        "other": {
+          "type": "string",
+          "description": "The heading over other facts, such as talks."
+        },
+        "present": {
+          "type": "string",
+          "description": "Stands in place of the end date while a job goes on."
+        },
+        "months": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The twelve months, January first, each as it is printed with its year, YYYY for the year, such as March YYYY."
+        }
+      },
+      "required": [
+        "summary",
+        "competencies",
+        "experience",
+        "projects",
+        "volunteering",
+        "education",
+        "certifications",
+        "awards",
+        "publications",
+        "skills",
+        "languages",
+        "skills_languages",
+        "other",
+        "present",
+        "months"
+      ],
+      "additionalProperties": false
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Questions to the person, in the language of the facts, empty if there are none."
+    },
+    "left_out": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "The number of the entry or fact."
+          },
+          "why": {
+            "type": "string",
+            "description": "The reason, to the candidate, in the language of the facts."
+          }
+        },
+        "required": [
+          "what",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "to_send": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "letter",
+              "attachment",
+              "reference",
+              "format",
+              "language",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "quote",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What the ad asks applicants to send or tell besides the CV, in its own words."
+    }
+  },
+  "required": [
+    "language",
+    "headline",
+    "summary",
+    "competencies",
+    "jobs",
+    "projects",
+    "skills",
+    "education",
+    "titles",
+    "words",
+    "questions",
+    "left_out",
+    "to_send"
+  ],
+  "additionalProperties": false
+}

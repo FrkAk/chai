@@ -1,0 +1,57 @@
+@page { size: A4; margin: 16mm 18mm; }
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  /* Three faces of the same width: pages break alike on Linux, macOS and Windows. */
+  font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
+  font-size: 10pt;
+  line-height: 1.35;
+  color: #000;
+  background: #fff;
+  /* A PDF stores the fi ligature as one character, which a search for the word misses. */
+  font-variant-ligatures: none;
+  overflow-wrap: break-word;
+}
+
+h1 { font-size: 17pt; line-height: 1.2; text-wrap: balance; }
+.header-title { margin-top: 2pt; }
+.contact-row > * { display: inline-block; max-width: 100%; }
+.contact-row a { color: inherit; text-decoration: none; }
+.summary-text { margin-top: 7pt; }
+
+.section { margin-top: 13pt; }
+.section-title {
+  font-size: 11pt;
+  font-weight: 700;
+  line-height: 1.3;
+  border-bottom: 0.75pt solid #000;
+  padding-bottom: 2pt;
+  margin-bottom: 5pt;
+  break-after: avoid;
+}
+
+.job + .job, .project + .project { margin-top: 8pt; }
+.entry-line { font-weight: 700; break-after: avoid; }
+.period { white-space: nowrap; }
+
+ul { padding-left: 13pt; }
+li { margin-top: 1.5pt; break-inside: avoid; }
+li:last-child { break-before: avoid; }
+/* Chromium leaves its own marker out of the PDF's text. */
+li::marker { content: "•  "; }
+
+.contact-row > :not(:last-child)::after { content: ","; }
+.phrases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3pt 16pt; }
+.phrases > .competency-tag { padding-left: 10pt; text-indent: -10pt; }
+.phrases > .competency-tag::before {
+  content: ""; display: inline-block; vertical-align: middle;
+  width: 3pt; height: 3pt; margin-right: 7pt; background: #444; print-color-adjust: exact;
+}
+.section:has(.phrases) ~ .section:has(.project) { break-after: avoid; }
+.section:has(.phrases) ~ .section .project:last-child { break-inside: avoid; }
+
+.row + .row { margin-top: 1.5pt; }
+.row, .short { break-inside: avoid; }
+/* A new page starts with more than a last section of one line. */
+.short:last-child { break-before: avoid; }

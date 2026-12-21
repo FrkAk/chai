@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "sentences": {
+      "type": "array",
+      "description": "Only the sentences they would have to take back, each once. Empty if there are none.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "description": "The number of the sentence."
+          },
+          "why": {
+            "type": "string",
+            "description": "To the person, in one short sentence: what they would have to take back, and what they told us instead."
+          }
+        },
+        "required": ["number", "why"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["sentences"],
+  "additionalProperties": false
+}
