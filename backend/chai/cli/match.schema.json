@@ -1,0 +1,341 @@
+{
+  "type": "object",
+  "properties": {
+    "points": {
+      "type": "array",
+      "description": "What decides who gets this job, the weightiest first: the daily work, what it is done with, the level, and who may have it and where.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "type": "string",
+            "description": "The point in a few words."
+          },
+          "quote": {
+            "type": "string",
+            "description": "Exact words of the ad, from one line, as few as show it."
+          },
+          "meets": {
+            "type": "string",
+            "description": "no = their lines show they lack it. unknown = their lines leave it open.",
+            "enum": [
+              "yes",
+              "partly",
+              "no",
+              "unknown"
+            ]
+          },
+          "how": {
+            "type": "string",
+            "description": "What they have for it, or what is missing, to them as \"you\", in a few words."
+          },
+          "facts": {
+            "type": "array",
+            "description": "The numbers of their lines that show it.",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "asks",
+          "quote",
+          "meets",
+          "how",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rules_out": {
+      "type": "array",
+      "description": "Only where the ad says the very thing they rule out, or refuses what they firmly need. Usually empty.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "description": "The number of the line of theirs that the ad breaks."
+          },
+          "quote": {
+            "type": "string",
+            "description": "Exact words of the ad, from one line, as few as show it."
+          }
+        },
+        "required": [
+          "line",
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "highlights": {
+      "type": "array",
+      "description": "Other places they should see when they read the ad, such as pay, hours, travel or something odd.",
+      "items": {
+        "type": "string",
+        "description": "Exact words of the ad, from one line, as few as show it."
+      }
+    },
+    "check": {
+      "type": "array",
+      "description": "What to ask the employer or find out before applying.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ad": {
+      "type": "object",
+      "description": "What the ad itself states, not what is usual.",
+      "properties": {
+        "written_in": {
+          "type": "array",
+          "description": "Languages the ad is written in.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tag": {
+                "type": "string",
+                "description": "Its language tag, such as en or pt."
+              },
+              "quote": {
+                "type": "string",
+                "description": "A line of the ad in this language."
+              }
+            },
+            "required": [
+              "tag",
+              "quote"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "home_office": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string",
+              "enum": [
+                "no",
+                "some_days",
+                "full",
+                "not_said"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "description": "Exact words of the ad, from one line. Empty if it does not say."
+            }
+          },
+          "required": [
+            "value",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "contract": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string",
+              "enum": [
+                "permanent",
+                "fixed_term",
+                "freelance",
+                "internship",
+                "not_said"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "description": "Exact words of the ad, from one line. Empty if it does not say."
+            }
+          },
+          "required": [
+            "value",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "hours": {
+          "type": "object",
+          "description": "Whether the ad offers full time, part time, or either. Use the working hours given in the ad if it gives a schedule without naming its type.",
+          "properties": {
+            "value": {
+              "type": "string",
+              "enum": [
+                "full_time",
+                "part_time",
+                "full_or_part_time",
+                "not_said"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "description": "Exact words of the ad, from one line. Empty if it does not say."
+            }
+          },
+          "required": [
+            "value",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "agency": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no",
+                "not_said"
+              ]
+            },
+            "quote": {
+              "type": "string",
+              "description": "Exact words of the ad, from one line. Empty if it does not say."
+            }
+          },
+          "required": [
+            "value",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "pay": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "to": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "per": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "year",
+                "month",
+                "hour",
+                null
+              ]
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "As EUR."
+            },
+            "quote": {
+              "type": "string",
+              "description": "Exact words of the ad, from one line. Empty if it does not say."
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "per",
+            "currency",
+            "quote"
+          ],
+          "additionalProperties": false
+        },
+        "languages": {
+          "type": "array",
+          "description": "Languages the ad asks applicants to have. The language it is written in is none by itself.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "language": {
+                "type": "string"
+              },
+              "need": {
+                "type": "string",
+                "enum": [
+                  "required",
+                  "welcome"
+                ]
+              },
+              "level": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "description": "Exact words of the ad, from one line. Empty if it does not say."
+              },
+              "tag": {
+                "type": "string",
+                "description": "Its language tag, such as de."
+              },
+              "choice": {
+                "type": "integer",
+                "description": "Languages of which one is enough share a number. Any other has its own."
+              }
+            },
+            "required": [
+              "language",
+              "need",
+              "level",
+              "quote",
+              "tag",
+              "choice"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "written_in",
+        "home_office",
+        "contract",
+        "hours",
+        "agency",
+        "pay",
+        "languages"
+      ],
+      "additionalProperties": false
+    },
+    "score": {
+      "type": "integer",
+      "description": "0 to 100 in steps of 5, by the scale."
+    },
+    "verdict": {
+      "type": "string",
+      "description": "By the scale.",
+      "enum": [
+        "fits",
+        "maybe",
+        "no_fit"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "One or two sentences to the person as \"you\", in the language they write in: what decides it, and what they should know first. No score."
+    }
+  },
+  "required": [
+    "points",
+    "rules_out",
+    "highlights",
+    "check",
+    "ad",
+    "score",
+    "verdict",
+    "reason"
+  ],
+  "additionalProperties": false
+}
