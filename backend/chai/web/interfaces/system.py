@@ -1,0 +1,239 @@
+"""Owner-only operations of the installation (REST only): tokens, password, kept backups, the
+CLI that prepares documents, the backup and export grants, the automation pause and
+recovery. The streamed bytes are transport."""
+
+from typing import Literal
+
+from fastapi import Request, Response
+from pydantic import Field
+
+from ... import ai_runs
+from ...assistant import plan
+from ...common import now
+from ...desk import settings as preparation
+from ...models import Harness, Input
+from ...store import backups
+from ..responses import (
+    AIPrograms,
+    Automation,
+    BackupList,
+    Deleted,
+    OperationGrant,
+    PasswordChanged,
+    Preparation,
+    Token,
+    TokenList,
+)
+from .core import with_curl
+from .operation import OWNER, WS, operation
+
+DOWNLOADS = {"backup": "chai-backup.sqlite", "export": "chai-export.json"}
+
+
+class PasswordInput(Input):
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class SetupInput(PasswordInput):
+    setup_code: str | None = Field(
+        default=None,
+        max_length=50,
+        description="The one-time code the server prints to its log until an owner exists.",
+    )
+
+
+class PasswordChange(PasswordInput):
+    current_password: str = Field(min_length=1, max_length=1024)
+
+
+class AutomationInput(Input):
+    paused: bool = Field(
+        description="true stops every request to a job site, scheduled and manual; false resumes."
+    )
+
+
+class TokenInput(Input):
+    name: str = Field(min_length=1, max_length=100)
+    kind: Literal["owner", "agent"] = Field(
+        default="agent",
+        description="agent (the default) is scoped: it cannot change the owner password, manage tokens or restore a backup; owner has full access.",
+    )
+    scope: Literal["interactive", "discovery", "matching"] | None = Field(
+        default=None,
+        description="What an agent token is for: interactive (the default), discovery or matching. An owner token takes none.",
+    )
+    expires_in_days: int = Field(
+        default=30, ge=1, le=90, description="Days until the token expires, owner tokens too."
+    )
+    idempotency_key: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Retrying with the same key and request returns the token without its secret, which is shown only once.",
+    )
+
+
+@operation("POST /backup/grant", access=OWNER, tags=["owner"])
+def workspace_backup(ws: WS, kind: Literal["backup", "export"] = "backup") -> OperationGrant:
+    """Reserve a backup or export download.
+
+    backup: the SQLite file with files; export: the JSON records. A two-minute GET grant
+    (curl line given). Take a backup before any permanent bulk clean-up.
+    """
+    grant = {
+        "url": "/api/v1/" + kind,
+        "method": "GET",
+        "headers": {"X-Operational-Token": ws.auth.operation_ticket(kind)},
+        "expires_in": 120,
+    }
+    return with_curl(grant, DOWNLOADS[kind])
+
+
+@operation("POST /auth/password", access=OWNER, tags=["owner"])
+def owner_password_update(ws: WS, body: PasswordChange, response: Response) -> PasswordChanged:
+    """Change the owner password, giving the current one.
+
+    Signs out every browser session; API and MCP tokens stay valid.
+    """
+    result = ws.auth.change_password(body.current_password, body.password)
+    response.delete_cookie(ws.auth.cookie, path="/")
+    return result
+
+
+@operation("GET /tokens", access=OWNER, tags=["owner"])
+def tokens_list(ws: WS) -> TokenList:
+    """List API tokens.
+
+    Names, kinds, scopes, expiry, state and use; secrets are never returned.
+    """
+    return ws.auth.list_tokens()
+
+
+@operation("POST /tokens", access=OWNER, tags=["owner"])
+def tokens_create(ws: WS, body: TokenInput) -> Token:
+    """Create an API token.
+
+    A named agent (scoped, the default) or owner token that expires after expires_in_days.
+    Its secret is returned only once.
+    """
+    return ws.auth.create_token(
+        body.name,
+        body.kind,
+        scope=body.scope,
+        expires_in_days=body.expires_in_days,
+        idempotency_key=body.idempotency_key,
+    )
+
+
+@operation("DELETE /tokens/{token_id}", access=OWNER, tags=["owner"])
+def tokens_revoke(ws: WS, token_id: str) -> Deleted:
+    """Revoke an API token.
+
+    Including the token making the request; an unknown id is 404.
+    """
+    return ws.auth.revoke_token(token_id)
+
+
+@operation("GET /backups", access=OWNER, tags=["owner"])
+def backups_list(ws: WS) -> BackupList:
+    """List kept backups.
+
+    Scheduled backups and pre-upgrade copies, with the schedule and its last result.
+    """
+    status = backups.status(ws.db)
+    items = backups.listing(ws.db)
+    keys = ("enabled", "keep", "last_at", "age_hours", "ok", "last_attempt")
+    schedule = {key: status[key] for key in keys} | {"interval_hours": backups.INTERVAL_HOURS}
+    return {"items": items, "total": len(items), "schedule": schedule}
+
+
+@operation("DELETE /backups/{name}", access=OWNER, tags=["owner"])
+def backups_delete(ws: WS, name: str) -> Deleted:
+    """Delete a pre-upgrade copy.
+
+    Scheduled backups rotate by themselves.
+    """
+    return backups.delete_pre_upgrade(ws.db, name)
+
+
+def automation(ws):
+    """The automation pause (never paused until the owner first pauses) and recovery."""
+    return {
+        **ws.get_settings("automation", {"paused": False, "paused_at": None})["data"],
+        "recovery": ws.get_settings("recovery")["data"] or None,
+    }
+
+
+@operation("GET /automation", access=OWNER, tags=["owner"])
+def automation_get(ws: WS) -> Automation:
+    """Read the automation pause and recovery.
+
+    While paused, or in recovery after a restore or a replaced database, no job site is
+    contacted: scheduled checks, manual runs, previews and imports by link wait. In
+    recovery after an unproven stop, only an agent token's requests wait.
+    """
+    return automation(ws)
+
+
+@operation("PATCH /automation", access=OWNER, tags=["owner"])
+def automation_update(ws: WS, body: AutomationInput) -> Automation:
+    """Pause or resume automation.
+
+    A pause stops every request to a job site, a running check at its next request;
+    backups and retention keep running. Resuming continues the waiting checks.
+    """
+    ws.discovery.set_automation(body.paused)
+    return automation(ws)
+
+
+@operation("POST /recovery/complete", access=OWNER, tags=["owner"])
+def recovery_complete(ws: WS) -> Automation:
+    """Go on with this data after a restore or an uncertain start.
+
+    Lifts the recovery hold. The sources recovery turned off stay off until re-enabled
+    one by one.
+    """
+    ws.discovery.complete_recovery()
+    return automation(ws)
+
+
+@operation("GET /ai", access=OWNER, tags=["owner"], mcp=False)
+def ai_get(ws: WS, refresh: bool = False) -> AIPrograms:
+    """Check local harnesses and their subscription logins.
+
+    The owner can request a fresh check with refresh=true. Otherwise results are
+    reused for 30 seconds. No model is called.
+    """
+    return ws.ai.read(refresh, ws.demo)
+
+
+@operation("GET /ai/plan", access=OWNER, tags=["owner"])
+def ai_plan_get(ws: WS, program: Harness) -> plan.Plan:
+    """Read how much of the allowed harness's plan is used.
+
+    The harness is asked at most once in 15 minutes, even if it gives no answer.
+    """
+    return plan.read(ws, program)
+
+
+@operation("GET /ai/usage", access=OWNER, tags=["owner"])
+def ai_usage(ws: WS) -> ai_runs.AIUsage:
+    """What harnesses used for chai today and in the last seven days."""
+    with ws.db.connect() as conn:
+        return ai_runs.used(conn, now())
+
+
+@operation("GET /preparation", access=OWNER, tags=["owner"])
+def preparation_get(ws: WS, request: Request) -> Preparation:
+    """Read the selected harness and the models and efforts except for job checks and Codex web searches."""
+    return preparation.read(ws, request)
+
+
+@operation("PATCH /preparation", access=OWNER, tags=["owner"])
+def preparation_update(
+    ws: WS,
+    request: Request,
+    body: preparation.PreparationInput,
+) -> Preparation:
+    """Choose a harness, or the model and effort of one, without granting permission."""
+    return preparation.update(ws, body, request)
