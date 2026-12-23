@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111d30" />
+    <script src="/assets/look.js"></script>
+    <meta
+      name="description"
+      content="Personal, self-hosted job search. Chai collects new postings from the job sites you choose and gives you and your agents one workspace to track and prepare your applications. You apply."
+    />
+    <title>Chai</title>
+    <!-- The app icon, for a tab and for a home screen. -->
+    <link
+      rel="icon"
+      href="/assets/art/brand/app-icon-32.png"
+      type="image/png"
+      sizes="32x32"
+    />
+    <link rel="apple-touch-icon" href="/assets/art/brand/app-icon-192.png" />
+    <!-- What a browser needs to install chai as an app. -->
+    <link rel="manifest" href="/assets/chai.webmanifest" />
+    <!-- The three fonts of every page, before the stylesheet asks for them. -->
+    <link
+      rel="preload"
+      href="/src/ui/fonts/jersey-15-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/ui/fonts/schibsted-grotesk-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/ui/fonts/schibsted-grotesk-latin-700-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!-- The cascade layers in their order, before any stylesheet: the first
+         mention of a layer fixes its place, whatever order the build gives
+         the rules. -->
+    <style>
+      @layer tokens, ui, screens;
+    </style>
+  </head>
+  <body class="ch">
+    <div class="ch-app" id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

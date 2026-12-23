@@ -1,0 +1,45 @@
+/* The frame's own pages and sheets: More, the search and the keys. */
+@layer screens {
+  .more {
+    max-width: 560px;
+  }
+  .more > p {
+    margin: 6px 0 16px;
+  }
+  .more .ch-rows > a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .found:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .found .ch-rows > * {
+    cursor: pointer;
+  }
+  .found .ch-rows > .ch-link {
+    border: 0;
+  }
+  .found [aria-selected="true"],
+  .found .ch-rows > :hover,
+  .more .ch-rows > a:is(:hover, .needs) {
+    background: var(--note);
+    box-shadow:
+      -12px 0 0 var(--note),
+      12px 0 0 var(--note);
+  }
+  .cols.keys {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .keys section {
+    min-width: 0;
+  }
+  .keys kbd {
+    display: inline-block;
+    padding: 4px 8px;
+    border: var(--line-control);
+    font: 700 16px/1 var(--font-text);
+  }
+}

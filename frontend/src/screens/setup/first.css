@@ -1,0 +1,126 @@
+/* The first steps and the way in: a sheet over the snow below the street. */
+@layer screens {
+  .first .window {
+    position: relative;
+    margin-top: -60px;
+  }
+  /* In a low window the sheet stands higher up the street, so that its button
+     is in sight. The tea house and the mountains stay at its sides. */
+  @container app (min-width: 1100px) {
+    .first:not(.door) .window {
+      margin-top: clamp(-340px, 100vh - 1200px, -60px);
+    }
+  }
+  .first .ch-sheet > .in {
+    padding: 26px 32px;
+    gap: 22px;
+  }
+  .first.door .window {
+    max-width: 560px;
+  }
+  .first.door .ch-sheet > .in {
+    padding: 28px 32px;
+    gap: 18px;
+  }
+  .first h1.ch-sign {
+    font-size: 40px;
+    overflow-wrap: anywhere;
+  }
+  /* Without news it takes no room. */
+  .first .news:empty {
+    position: absolute;
+  }
+  .first .contents {
+    display: contents;
+  }
+  .first .review > section {
+    padding-top: var(--s1);
+  }
+  .first .review .ch-note {
+    margin-top: var(--s2);
+    padding: var(--s2) var(--s3) var(--s1);
+  }
+  .first .review + .foot {
+    column-gap: var(--s1);
+  }
+  .first .lead {
+    font-size: 18px;
+  }
+  .first .ch-note p {
+    margin: 4px 0 12px;
+  }
+  @container app (max-width: 699px) {
+    .first .ch-sheet > .in {
+      padding-inline: 18px;
+    }
+    /* Leave the sign of the tea house above the question. */
+    .first:not(.door) .window {
+      margin-top: -100px;
+    }
+    .first:not(.door) .window > .in {
+      padding-top: 12px;
+      gap: 14px;
+    }
+    .first .ch-steps {
+      margin-block: 0;
+    }
+    .first .ch-steps li:not(.now) {
+      font-size: 0;
+    }
+    .first .ch-steps .now {
+      flex: 1 0 auto;
+      white-space: nowrap;
+    }
+  }
+  /* The news of the CV stands beside the name of the sheet, off the step and
+     its buttons, and stays in sight. */
+  .first .bar:has(.news:not(:empty)) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  @container app (max-width: 699px) {
+    .first .bar:has(.news:not(:empty)) {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    /* As high as with its link, from the start. */
+    .first .news:not(:empty) {
+      order: 1;
+      flex-basis: 100%;
+      min-height: 44px;
+      align-content: center;
+    }
+  }
+  @container app (max-width: 379px) {
+    .first:not(.door) h1.ch-sign {
+      font-size: var(--size-panel);
+    }
+    .first:not(.door) .window > .in {
+      gap: var(--s1);
+    }
+    .first .ch-steps li {
+      padding-top: 4px;
+    }
+    .first .news:not(:empty) {
+      min-height: calc(1lh + 44px);
+    }
+  }
+  /* What has the focus stays between that and the dock. The browser counts only
+     the first line of a long field, so there is room for the rest. */
+  :root:has(.first .news:not(:empty)) {
+    scroll-padding-block: 116px 128px;
+  }
+  /* In the middle of the narrowest sheet, where it is wider than a line. */
+  @container app (max-width: 359px) {
+    .first .ch-walkers {
+      margin-left: -13px;
+    }
+  }
+  .str.quiet {
+    background-image: url("/assets/art/scene/background-day.png");
+  }
+  .str.quiet.dawn {
+    background-image: url("/assets/art/scene/background-dawn.png");
+  }
+}
