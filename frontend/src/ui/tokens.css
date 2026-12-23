@@ -1,0 +1,136 @@
+/* Colors, sizes and times. The fonts are in fonts.css. */
+@layer tokens {
+  :root {
+    color-scheme: light; /* also on a dark computer, when light is chosen */
+    /* layers, from back to front. Each one must be told apart from the one behind it */
+    --page: #f1f5f9; /* the page behind everything, on pages without a desk */
+    --paper: #ffffff; /* sheets and buttons */
+    --field: #ffffff; /* where you type */
+    --lift: #ffffff; /* what floats on top: menus, dialogs */
+    --step: 8px 8px 0 rgba(17, 29, 48, 0.28); /* the hard edge under what floats. Never soft */
+    --note: #fff0b8; /* needs you now, one per screen */
+    --sky: #c3d5e8; /* title bars, side panels */
+    --dusk: #2f587f; /* the desk under the papers */
+
+    /* wallpaper, drawn by scripts/art/pixelkit.py. One step from the wall color, never more */
+    --wall: url(/assets/art/wall/pattern-desk.png);
+    --city-desk: url(/assets/art/wall/city-desk.png);
+    --city-paper: url(/assets/art/wall/city-paper.png);
+    --desk:
+      var(--city-desk) repeat-x 0 100% / 960px 224px,
+      var(--wall) 0 0 / 64px 64px var(--dusk); /* the wall and what stands at its foot */
+    --snow-day: #e9f5fa url(/assets/art/wall/snow-day.png);
+    --snow-dawn: #b4c9de url(/assets/art/wall/snow-dawn.png);
+    --tick: #111d30; /* checkboxes and radio buttons */
+    --px: 4px; /* one art pixel on screen. 2px on a phone */
+
+    /* ink */
+    --ink: #111d30; /* on paper 16.9:1 */
+    --ink-soft: #4a5670; /* on paper 7.4:1, second-level text */
+    --ink-closed: #56626f; /* on paper 6.2:1, closed rows */
+    --rule: #b9c6d2; /* lines between rows, never text */
+
+    --bar: #111d30; /* header, slips. Stays dark in both themes */
+    --on-bar: #ffffff;
+    --dock-line: #111d30; /* line over the bar at the foot of a phone */
+    --on-lamp: #111d30; /* text on lamp and on stamp fills, both themes */
+
+    --dim: rgba(17, 29, 48, 0.72); /* over the page while a sheet asks */
+    --slip-hint: #c3d5e8; /* placeholder in a slip, both themes */
+    --night: #1d3a62; /* sky behind a street picture until it is here */
+
+    /* print on white: finished papers, name signs, ticks. The same in both themes */
+    --print: #ffffff;
+    --on-print: #111d30;
+    --print-note: #fff0b8;
+
+    /* signals */
+    --lamp: #ffd84d; /* selected, current place. Ink text on it 12.2:1 */
+    --focus: #111d30; /* the frame around what the keyboard is on */
+    --pen: #c2281f; /* red pen on job ads */
+    --match: #2e9c8f; /* covered skill underline, 3.4:1, never text */
+
+    /* status, on paper */
+    --st-applied: #1f5fbf;
+    --st-interview: #8a5200;
+    --st-offer: #17693f;
+    --st-closed: #b3261e;
+    /* status, as the fill of a pressed stamp button, with ink text */
+    --pad-applied: #7fb7e6;
+    --pad-interview: #ffd84d;
+    --pad-offer: #6cc792;
+    --pad-closed: #f0857c;
+    /* the two small pictures inside controls: a stamp and the red pen */
+    --stamp-wood: #c98149;
+    --pen-tip: #e4483b;
+    /* the sun at the end of the header, and its rays */
+    --sun: #ffd84d;
+    --sun-edge: #f08a4b;
+
+    /* type */
+    --font-sign: "Jersey 15", sans-serif;
+    --font-text: "Schibsted Grotesk", system-ui, sans-serif;
+    --size-body: 16px;
+    --size-lead: 19px;
+    --size-panel: 32px; /* Jersey 15 */
+    --size-page: 52px; /* Jersey 15 */
+    --size-ad: 40px; /* Schibsted Grotesk 800, -0.025em */
+
+    /* shape */
+    --radius: 0;
+    --line-panel: 3px solid var(--ink);
+    --line-control: 2px solid var(--ink);
+    --line-row: 1px solid var(--rule);
+    --target: 44px;
+    --s1: 8px;
+    --s2: 12px;
+    --s3: 16px;
+    --s4: 24px;
+    --s5: 32px;
+    --s6: 40px;
+    --wide: 1376px; /* the widest a page gets: a window of 1440 without its edges */
+
+    /* motion in answer to an action. For what moves by itself see .claude/rules/interface.md */
+    --press: 90ms;
+    --stamp: 140ms;
+  }
+  /* Paper from the printer is white. Printing is always light: look.js sees to it */
+  .pixel {
+    image-rendering: pixelated;
+  }
+
+  /* Dark. The papers go dark, the lamp stays the lamp. */
+  [data-theme="dark"] {
+    color-scheme: dark; /* fields, scroll bars and filled-in passwords follow */
+    --snow-day: #0f1b2e url(/assets/art/wall/snow-dark.png);
+    --snow-dawn: var(--snow-day);
+    --tick: #ffd84d;
+    --page: #131f33;
+    --paper: #203149;
+    --field: #0f1929;
+    --lift: #2b3f5d;
+    --step: 8px 8px 0 rgba(0, 0, 0, 0.55);
+    --dim: rgba(3, 7, 14, 0.78);
+    --note: #453b1b;
+    --sky: #324866;
+    --dusk: #0d1728;
+    --ink: #f1f5fa;
+    --ink-soft: #bbc8d8;
+    --ink-closed: #aab8c8;
+    --rule: #50678a;
+    --bar: #060b15;
+    --sun: #f6f1d2; /* the moon, and its shaded side */
+    --sun-edge: #c9d3dc;
+    --dock-line: #50678a;
+    --focus: #ffd84d;
+    --pen: #ff8a80;
+    --match: #4fc3b4;
+    --wall: url(/assets/art/wall/pattern-desk-dark.png);
+    --city-desk: url(/assets/art/wall/city-desk-dark.png);
+    --city-paper: url(/assets/art/wall/city-paper-dark.png);
+    --st-applied: #8fbef5;
+    --st-interview: #f5be55;
+    --st-offer: #7fd6a2;
+    --st-closed: #f49a92;
+  }
+}

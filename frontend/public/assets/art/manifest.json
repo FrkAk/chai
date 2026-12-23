@@ -1,0 +1,718 @@
+{
+  "displayScale": 4,
+  "slot": {
+    "w": 60,
+    "h": 104
+  },
+  "groundY": 86,
+  "types": [
+    "twintowers",
+    "townhall",
+    "bakery",
+    "citygate",
+    "stonetower",
+    "bayhouse",
+    "lighthouse",
+    "windworks",
+    "kiln",
+    "clocktower",
+    "gable",
+    "office",
+    "observatory"
+  ],
+  "sets": {
+    "munich": [
+      "twintowers",
+      "townhall",
+      "bakery",
+      "citygate"
+    ],
+    "istanbul": [
+      "stonetower",
+      "bayhouse"
+    ],
+    "anywhere": [
+      "lighthouse",
+      "windworks",
+      "kiln",
+      "clocktower",
+      "gable",
+      "office",
+      "observatory"
+    ]
+  },
+  "states": [
+    "draft",
+    "ready",
+    "applied",
+    "interview",
+    "offer",
+    "accepted",
+    "closed"
+  ],
+  "themes": [
+    "dawn",
+    "day"
+  ],
+  "building": "buildings/{type}-{state}-{theme}.png",
+  "home": "buildings/teahouse-open-{theme}.png",
+  "saved": "buildings/plot-saved-{theme}.png",
+  "background": {
+    "file": "scene/background-{theme}.png",
+    "tileWidth": 360
+  },
+  "scenery": {
+    "lamp": [
+      16,
+      104
+    ],
+    "tree": [
+      20,
+      104
+    ],
+    "cloud": [
+      32,
+      16
+    ],
+    "sun-moon": [
+      16,
+      16
+    ],
+    "person": [
+      16,
+      24
+    ],
+    "maypole": [
+      8,
+      104
+    ],
+    "cat": [
+      14,
+      12
+    ],
+    "gull": [
+      12,
+      6
+    ],
+    "simit-cart": [
+      30,
+      30
+    ],
+    "books": [
+      22,
+      15
+    ]
+  },
+  "motion": {
+    "file": "motion/{type}-{state}-{theme}.png",
+    "frames": 4,
+    "moves": [
+      "twintowers-offer",
+      "twintowers-accepted",
+      "townhall-offer",
+      "townhall-accepted",
+      "bakery-offer",
+      "bakery-accepted",
+      "citygate-offer",
+      "citygate-accepted",
+      "stonetower-offer",
+      "stonetower-accepted",
+      "bayhouse-offer",
+      "bayhouse-accepted",
+      "lighthouse-applied",
+      "lighthouse-interview",
+      "lighthouse-offer",
+      "lighthouse-accepted",
+      "windworks-applied",
+      "windworks-interview",
+      "windworks-offer",
+      "windworks-accepted",
+      "kiln-applied",
+      "kiln-interview",
+      "kiln-offer",
+      "kiln-accepted",
+      "clocktower-offer",
+      "clocktower-accepted",
+      "gable-offer",
+      "gable-accepted",
+      "office-offer",
+      "office-accepted",
+      "observatory-offer",
+      "observatory-accepted",
+      "teahouse-open"
+    ],
+    "things": {
+      "tea": [
+        12,
+        17
+      ],
+      "stir": [
+        16,
+        24
+      ],
+      "gull": [
+        12,
+        8
+      ],
+      "person": [
+        16,
+        24
+      ],
+      "tram-munich": [
+        56,
+        24
+      ],
+      "tram-istanbul": [
+        56,
+        24
+      ]
+    },
+    "snow": [
+      120,
+      104
+    ]
+  },
+  "cats": {
+    "file": "motion/cat-{coat}-{theme}.png",
+    "size": [
+      18,
+      14
+    ],
+    "frames": 4,
+    "coats": [
+      "orange",
+      "grey",
+      "white",
+      "dark"
+    ],
+    "poses": [
+      "sits",
+      "walks",
+      "lies",
+      "far"
+    ],
+    "spots": {
+      "twintowers": {
+        "window": [
+          [
+            10,
+            49
+          ],
+          [
+            40,
+            49
+          ],
+          [
+            10,
+            67
+          ],
+          [
+            40,
+            67
+          ]
+        ],
+        "roof": [
+          [
+            44,
+            21,
+            21,
+            21
+          ]
+        ],
+        "over": [
+          [
+            7,
+            66
+          ],
+          [
+            37,
+            66
+          ]
+        ]
+      },
+      "townhall": {
+        "window": [
+          [
+            10,
+            58
+          ],
+          [
+            40,
+            58
+          ],
+          [
+            10,
+            72
+          ],
+          [
+            40,
+            72
+          ]
+        ],
+        "roof": [
+          [
+            49,
+            4,
+            4,
+            4
+          ],
+          [
+            49,
+            37,
+            37,
+            37
+          ]
+        ]
+      },
+      "bakery": {
+        "window": [
+          [
+            13,
+            49
+          ],
+          [
+            34,
+            49
+          ]
+        ],
+        "roof": [
+          [
+            24,
+            20,
+            20,
+            20
+          ]
+        ],
+        "over": [
+          [
+            11,
+            64
+          ]
+        ]
+      },
+      "citygate": {
+        "window": [
+          [
+            9,
+            51
+          ],
+          [
+            41,
+            51
+          ],
+          [
+            9,
+            68
+          ],
+          [
+            41,
+            68
+          ]
+        ],
+        "roof": [
+          [
+            40,
+            3,
+            3,
+            3
+          ],
+          [
+            40,
+            38,
+            38,
+            38
+          ]
+        ],
+        "over": [
+          [
+            6,
+            67
+          ],
+          [
+            39,
+            67
+          ]
+        ]
+      },
+      "stonetower": {
+        "window": [
+          [
+            19,
+            48
+          ],
+          [
+            31,
+            48
+          ]
+        ]
+      },
+      "bayhouse": {
+        "window": [
+          [
+            20,
+            48
+          ],
+          [
+            30,
+            48
+          ],
+          [
+            14,
+            70
+          ]
+        ],
+        "roof": [
+          [
+            30,
+            5,
+            35,
+            25
+          ]
+        ],
+        "over": [
+          [
+            17,
+            42
+          ]
+        ]
+      },
+      "lighthouse": {
+        "window": [
+          [
+            10,
+            58
+          ],
+          [
+            24,
+            58
+          ]
+        ],
+        "roof": [
+          [
+            49,
+            2,
+            22,
+            12
+          ]
+        ]
+      },
+      "windworks": {
+        "window": [
+          [
+            14,
+            50
+          ],
+          [
+            25,
+            50
+          ],
+          [
+            37,
+            50
+          ],
+          [
+            14,
+            66
+          ],
+          [
+            39,
+            66
+          ]
+        ],
+        "roof": [
+          [
+            41,
+            4,
+            36,
+            14
+          ]
+        ]
+      },
+      "kiln": {
+        "window": [
+          [
+            10,
+            64
+          ],
+          [
+            40,
+            64
+          ]
+        ],
+        "roof": [
+          [
+            53,
+            20,
+            38,
+            37
+          ]
+        ]
+      },
+      "clocktower": {
+        "window": [
+          [
+            10,
+            49
+          ],
+          [
+            25,
+            49
+          ],
+          [
+            40,
+            49
+          ],
+          [
+            10,
+            66
+          ],
+          [
+            40,
+            66
+          ]
+        ],
+        "roof": [
+          [
+            25,
+            15,
+            25,
+            20
+          ],
+          [
+            39,
+            38,
+            38,
+            38
+          ]
+        ]
+      },
+      "gable": {
+        "window": [
+          [
+            13,
+            54
+          ],
+          [
+            37,
+            54
+          ]
+        ],
+        "roof": [
+          [
+            28,
+            20,
+            20,
+            20
+          ]
+        ]
+      },
+      "office": {
+        "window": [
+          [
+            11,
+            48
+          ],
+          [
+            25,
+            48
+          ],
+          [
+            39,
+            48
+          ],
+          [
+            11,
+            65
+          ],
+          [
+            39,
+            65
+          ]
+        ],
+        "roof": [
+          [
+            30,
+            8,
+            30,
+            20
+          ]
+        ],
+        "over": [
+          [
+            9,
+            47
+          ],
+          [
+            23,
+            47
+          ],
+          [
+            37,
+            47
+          ]
+        ]
+      },
+      "observatory": {
+        "window": [
+          [
+            12,
+            62
+          ],
+          [
+            38,
+            62
+          ]
+        ],
+        "roof": [
+          [
+            51,
+            3,
+            37,
+            37
+          ]
+        ]
+      },
+      "teahouse": {
+        "roof": [
+          [
+            43,
+            2,
+            38,
+            2
+          ],
+          [
+            43,
+            2,
+            38,
+            38
+          ]
+        ],
+        "over": [
+          [
+            39,
+            60
+          ]
+        ]
+      },
+      "plot": {
+        "roof": [
+          [
+            50,
+            16,
+            26,
+            20
+          ]
+        ]
+      }
+    },
+    "hills": [
+      [
+        51,
+        71
+      ],
+      [
+        111,
+        61
+      ],
+      [
+        171,
+        67
+      ],
+      [
+        231,
+        71
+      ],
+      [
+        291,
+        61
+      ],
+      [
+        351,
+        67
+      ],
+      [
+        50,
+        32
+      ],
+      [
+        170,
+        48
+      ]
+    ]
+  },
+  "people": {
+    "file": "motion/person-{name}-{theme}.png",
+    "size": [
+      16,
+      24
+    ],
+    "frames": 4,
+    "names": [
+      "bob",
+      "short",
+      "tail",
+      "beard",
+      "long",
+      "bald",
+      "wrapped",
+      "fringe",
+      "round",
+      "parted"
+    ],
+    "doors": {
+      "twintowers": 24,
+      "townhall": 24,
+      "bakery": 35,
+      "citygate": 24,
+      "stonetower": 24,
+      "bayhouse": 33,
+      "lighthouse": 16,
+      "windworks": 25,
+      "kiln": 25,
+      "clocktower": 24,
+      "gable": 33,
+      "office": 24,
+      "observatory": 24
+    }
+  },
+  "wall": {
+    "pattern": [
+      16,
+      16
+    ],
+    "city-desk": [
+      240,
+      56
+    ],
+    "city-paper": [
+      240,
+      32
+    ],
+    "snow": [
+      60,
+      60
+    ]
+  },
+  "pot": {
+    "file": "pot/work.png",
+    "size": [
+      17,
+      19
+    ],
+    "frames": 4,
+    "levels": [
+      "full",
+      "half",
+      "little",
+      "empty",
+      "closed"
+    ]
+  },
+  "teaGlass": {
+    "file": "brand/tea-glass-{0-5}.png",
+    "size": [
+      16,
+      24
+    ]
+  }
+}
