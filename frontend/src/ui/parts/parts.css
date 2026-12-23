@@ -1,0 +1,20 @@
+/* Only what the pages of parts need around the parts. */
+@layer screens {
+  .cols.reading {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 44px 48px;
+  }
+  .cols.doing {
+    margin-top: 40px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .cols.putting {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .cols > .stack {
+    min-width: 0;
+  }
+  .set {
+    position: relative;
+  }
+}

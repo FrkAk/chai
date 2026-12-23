@@ -1,0 +1,388 @@
+/* What is pressed, picked and typed in. */
+@layer ui {
+  /* buttons */
+  .ch-btn {
+    min-height: var(--target);
+    padding: 0 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: var(--line-control);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 16px/1.2 var(--font-text);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ch-btn:hover {
+    background: var(--note);
+  }
+  .ch-btn:active {
+    transform: translateY(2px);
+  }
+  .ch-btn.main {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .ch-btn.main:hover:not([disabled]) {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-btn[disabled] {
+    border-style: dashed;
+    background: none;
+    color: var(--ink-soft);
+    cursor: default;
+    transform: none;
+  }
+  /* while it works: a word for what happens in the place of the button's own */
+  :is(.ch-btn, .ch-link)[aria-busy] {
+    cursor: default;
+    transform: none;
+  }
+  .ch-btn[aria-busy]:not(.main):hover {
+    background: var(--paper);
+  }
+  .ch-btn.main[aria-busy]:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .busy {
+    display: inline-grid;
+    place-items: center;
+  }
+  .busy > * {
+    grid-area: 1 / 1;
+  }
+  .busy > :first-child {
+    visibility: hidden;
+  }
+  .ch-link {
+    min-height: var(--target);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 700 16px/1.2 var(--font-text);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  a.ch-link {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ch-link[disabled] {
+    color: var(--ink-soft);
+    text-decoration: none;
+    cursor: default;
+  }
+  .ch-link[aria-busy] {
+    text-decoration: none;
+  }
+  /* the cross that closes what it stands in, in the corner */
+  .ch-close {
+    flex: none;
+    width: var(--target);
+    height: var(--target);
+    margin-right: calc(-1 * var(--s3));
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 28px/1 var(--font-text);
+    cursor: pointer;
+  }
+  .ch .ch-close:focus-visible {
+    outline-offset: -6px;
+  }
+  /* forms */
+  .ch-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ch-field label,
+  .ch-field .label {
+    font-weight: 700;
+  }
+  .ch-in::placeholder {
+    color: var(--ink-soft);
+    opacity: 1;
+  }
+  .ch-in {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 12px;
+    border: var(--line-control);
+    border-radius: 0;
+    background: var(--field);
+    color: var(--ink);
+    font: 400 16px/1.4 var(--font-text);
+  }
+  textarea.ch-in {
+    padding: 10px 12px;
+  }
+  .ch-in[aria-invalid="true"] {
+    border-width: 4px;
+  }
+  .ch-in:disabled {
+    border-style: dashed;
+    background: none;
+    color: var(--ink-soft);
+    opacity: 1;
+    cursor: default;
+  }
+  .ch-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--target);
+  }
+  /* the tick of a row stands over its name */
+  .ch-check.tick {
+    min-height: 24px;
+  }
+  .ch-check input {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--tick);
+    flex: none;
+  }
+  .ch-pick {
+    display: inline-flex;
+    border: var(--line-control);
+  }
+  .ch-pick button {
+    min-height: var(--target);
+    padding: 0 16px;
+    border: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 16px/1 var(--font-text);
+    cursor: pointer;
+  }
+  .ch-pick button + button {
+    border-left: var(--line-control);
+  }
+  .ch-pick button[aria-pressed="true"] {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-btn {
+    text-align: center;
+  }
+  .in > .ch-pick,
+  .stack > .ch-pick,
+  .stack > .ch-switch,
+  .in > .ch-link,
+  .stack > .ch-link {
+    align-self: flex-start;
+  }
+  /* picker for short words */
+  .ch-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .ch-word {
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 0 4px 0 12px;
+    border: 2px solid var(--ink);
+  }
+  .ch-word.plain {
+    padding: 0 12px;
+    border-width: 1px;
+    min-height: 32px;
+  }
+  .ch-word button {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 700 20px/1 var(--font-text);
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+    padding: 0;
+  }
+  /* Large enough for a finger, and no larger to look at. */
+  .ch-word button::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+  .ch-word {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .ch-word button {
+    flex: none;
+  }
+  /* one of several, on or off */
+  .ch-choice {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    cursor: pointer;
+  }
+  .ch-choice + .ch-choice {
+    border-top: 0;
+  }
+  .ch-choice input {
+    width: 22px;
+    height: 22px;
+    margin: 1px 0 0;
+    accent-color: var(--tick);
+    flex: none;
+  }
+  .ch-choice:has(input:checked) {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-switch {
+    display: inline-flex;
+    border: 2px solid var(--ink);
+    flex: none;
+  }
+  .ch-switch span {
+    min-width: 50px;
+    padding: 9px 10px;
+    text-align: center;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .ch-switch .on {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  button.ch-switch {
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .ch-switch[disabled] {
+    border-style: dashed;
+    color: var(--ink-soft);
+    cursor: default;
+  }
+  .ch-switch[disabled] .on {
+    background: var(--rule);
+    color: var(--ink);
+  }
+  /* a password beside the button that shows it, which is as wide for Show as
+     for Hide: the field does not move */
+  .ch-secret {
+    display: flex;
+    gap: 12px;
+  }
+  .ch-secret .ch-link {
+    flex: 0 0 3em;
+    text-align: end;
+  }
+  /* dates */
+  .ch-date {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .ch-date .ch-in {
+    width: auto;
+  }
+  .ch-date .y {
+    width: 88px;
+  }
+  .ch-date :is(.day, .word) {
+    width: 190px;
+    max-width: 100%;
+  }
+  /* drop a file */
+  .ch-drop {
+    border: 3px dashed var(--ink);
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .ch-drop.over {
+    background: var(--lamp);
+    color: var(--on-lamp);
+    border-style: solid;
+  }
+  .ch-fill {
+    height: 18px;
+    border: 3px solid var(--ink);
+    width: 100%;
+  }
+  .ch-fill i {
+    display: block;
+    height: 100%;
+    background: var(--ink);
+  }
+  .any + .ch-fill {
+    margin-top: 6px;
+  }
+  /* ticks: the same in light and dark. Lamp yellow when on, white on a yellow row */
+  @scope (.ch) {
+    :scope input:is([type="checkbox"], [type="radio"]) {
+      appearance: none;
+      box-sizing: border-box;
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      flex: none;
+      display: inline-grid;
+      place-content: center;
+      border: 2px solid var(--ink);
+      border-radius: 0;
+      background: var(--field);
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    :scope input[type="radio"] {
+      border-radius: 50%;
+    }
+    :scope input:is([type="checkbox"], [type="radio"]):checked {
+      background: var(--lamp);
+    }
+    :scope input[type="checkbox"]:checked::before {
+      content: "";
+      width: 14px;
+      height: 12px;
+      background: var(--on-lamp);
+      clip-path: polygon(0 50%, 21% 33%, 38% 60%, 79% 0, 100% 17%, 40% 100%);
+    }
+    :scope input[type="radio"]:checked::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--on-lamp);
+    }
+    :scope input:is([type="checkbox"], [type="radio"]):disabled {
+      border-style: dashed;
+      cursor: default;
+    }
+  }
+  :is(.ch-choice, .ch-check):has(input:disabled) {
+    color: var(--ink-soft);
+    cursor: default;
+  }
+  @media (forced-colors: active) {
+    .ch input:is([type="checkbox"], [type="radio"]) {
+      appearance: auto;
+    }
+  }
+}

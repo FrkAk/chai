@@ -1,0 +1,120 @@
+/* The page of job ads. */
+@layer ui {
+  .pen[disabled] svg {
+    opacity: 0.5;
+  }
+  /* Only list rows use this preview. The job shows the whole reason. */
+  .ch-why {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  /* page of ads */
+  .ads {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ad {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--ink);
+    border-left: 1px solid var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .ad.edge {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .ad.lead {
+    grid-column: span 2;
+    background: var(--note);
+    padding-left: 16px;
+  }
+  .ad h2 {
+    font-size: 23px;
+    line-height: 1.14;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .ad.lead h2 {
+    font-size: 40px;
+    letter-spacing: -0.025em;
+    line-height: 1.04;
+  }
+  .ad .row {
+    margin-top: auto;
+    padding-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ad.new h2::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    background: var(--ink);
+    margin-right: 9px;
+    vertical-align: 3px;
+  }
+  .pen {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--ink);
+    font: 800 16px/1 var(--font-text);
+    cursor: pointer;
+  }
+  .pen[disabled] {
+    color: var(--ink-soft);
+    text-decoration: none;
+    cursor: default;
+  }
+  .pen svg {
+    flex: none;
+  }
+  .pen-red {
+    fill: var(--pen-tip);
+  }
+  .ring {
+    position: relative;
+    display: inline-block;
+  }
+  .ring > svg {
+    position: absolute;
+    left: -11px;
+    top: -6px;
+    width: calc(100% + 22px);
+    height: calc(100% + 12px);
+    overflow: visible;
+  }
+  .lines {
+    columns: 3;
+    column-gap: 40px;
+    column-rule: 1px solid var(--ink);
+  }
+  .lines > div {
+    break-inside: avoid;
+    padding: 9px 0;
+    border-bottom: var(--line-row);
+  }
+  .mast {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 7px double var(--ink);
+  }
+}

@@ -1,0 +1,709 @@
+/* Text, sheets of paper, marks, tables and columns. Load after fonts.css and
+   tokens.css. All of it is in one layer, with narrow.css last, so what a phone
+   changes always holds. Layout answers to the width of .ch-app, not of the
+   window. */
+@layer ui {
+  .ch {
+    font: 400 var(--size-body)/1.45 var(--font-text);
+    color: var(--ink);
+    background: var(--page);
+  }
+  /* what holds for every element */
+  @scope (.ch) {
+    :scope *,
+    :scope *::before {
+      box-sizing: border-box;
+    }
+    :scope h1,
+    :scope h2,
+    :scope h3,
+    :scope p,
+    :scope ul {
+      margin: 0;
+    }
+    :scope :focus-visible {
+      outline: 4px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+  /* The lamp of the dark cannot be seen on lamp yellow. */
+  :is(.sel, .ch-bar, .ch-choice:has(input:checked)) {
+    --focus: var(--on-lamp);
+  }
+  /* signs: headings that name a place or a sheet */
+  .ch-sign {
+    font: 400 var(--size-panel)/1.1 var(--font-sign);
+  }
+  .ch-sign-page {
+    font: 400 var(--size-page)/1 var(--font-sign);
+  }
+  .ch-lead {
+    font-size: var(--size-lead);
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  /* The words below the name of a page. */
+  .lede {
+    font-size: var(--size-lead);
+  }
+  .ch-soft {
+    color: var(--ink-soft);
+  }
+  /* What only some people need stays closed below its name. */
+  .tucked > summary {
+    font-weight: 700;
+    cursor: pointer;
+  }
+  @container app (max-width: 699px) {
+    summary:not(.fold) {
+      min-height: var(--target);
+      align-content: center;
+    }
+  }
+  .tucked > .stack {
+    margin-top: 12px;
+  }
+  .sources a.ch-link {
+    min-height: 24px;
+    max-width: 100%;
+    color: inherit;
+    font-weight: inherit;
+  }
+  .sources > span {
+    display: inline-flex;
+    align-items: baseline;
+    max-width: 100%;
+  }
+  .sources > span:not(:last-child)::after {
+    content: "·";
+    margin-inline: var(--s1);
+  }
+  .ch-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s3);
+  }
+  /* sheets of paper */
+  .ch-sheet {
+    border: var(--line-panel);
+    background: var(--paper);
+  }
+  .ch-sheet > .bar {
+    min-height: 44px;
+    padding: 0 var(--s3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    border-bottom: var(--line-panel);
+    background: var(--sky);
+  }
+  /* A name in two lines keeps off the edges; one line fits the height above. */
+  .ch-sheet > .bar > strong {
+    padding: 6px 0;
+  }
+  .ch-sheet > .in {
+    padding: var(--s4) 28px;
+  }
+  /* What stays in sight beside something longer, and scrolls by itself. */
+  @container app (min-width: 1100px) {
+    .stays {
+      position: sticky;
+      top: var(--s3);
+      max-height: calc(100dvh - 2 * var(--s3));
+      overflow: auto;
+    }
+    .stays > .bar {
+      position: sticky;
+      top: 0;
+    }
+  }
+  @media print {
+    .stays {
+      position: static;
+      max-height: none;
+    }
+  }
+  .ch-note {
+    border: 4px solid var(--ink);
+    background: var(--note);
+    padding: 18px 22px;
+  }
+  .ch-rows > * {
+    padding: var(--s2) 0;
+    border-top: var(--line-row);
+  }
+  .ch-rows > :first-child {
+    border-top: 3px solid var(--ink);
+  }
+  /* a line that can be moved, with its grip in the margin of the list */
+  .ch-rows > :has(> .ch-grip) {
+    position: relative;
+  }
+  .ch-rows > [data-dragged] {
+    background: var(--note);
+  }
+  .ch-grip {
+    position: absolute;
+    left: -22px;
+    top: 0;
+    bottom: 0;
+    width: 20px;
+    padding: 8px 2px;
+    background: radial-gradient(var(--ink) 2px, transparent 2.5px) center / 8px
+      8px content-box;
+    cursor: grab;
+    opacity: 0;
+    touch-action: none;
+  }
+  :is(:hover, [data-dragged]) > .ch-grip {
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    .ch-grip {
+      display: none;
+    }
+  }
+  .ch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+  .ch-row.wrap {
+    flex-wrap: wrap;
+  }
+  /* status marks */
+  .ch-mark {
+    display: inline-block;
+    border: 3px solid currentColor;
+    padding: 0 8px 1px;
+    font-weight: 800;
+    transform: rotate(-1.5deg);
+  }
+  .ch-mark.applied {
+    color: var(--st-applied);
+  }
+  .ch-mark.interview {
+    color: var(--st-interview);
+    transform: rotate(1.5deg);
+  }
+  .ch-mark.offer {
+    color: var(--st-offer);
+  }
+  .ch-mark.closed {
+    color: var(--st-closed);
+  }
+  /* table */
+  .ch-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+  }
+  .ch-table th,
+  .ch-table td {
+    padding: 11px 12px 11px 0;
+    border-bottom: var(--line-row);
+    vertical-align: middle;
+  }
+  .ch-table thead th {
+    border-bottom: 3px solid var(--ink);
+  }
+  /* steps, messages, glass, initials */
+  .ch-steps {
+    display: flex;
+    gap: var(--s4);
+    list-style: none;
+    padding: 0;
+  }
+  .ch-steps li {
+    padding-top: 10px;
+    border-top: 4px solid var(--rule);
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 200px;
+    color: var(--ink-soft);
+  }
+  .ch-steps li.done,
+  .ch-steps li.now {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .ch-steps li.now {
+    border-color: var(--lamp);
+    font-weight: 800;
+  }
+  .ch img[data-missing] {
+    visibility: hidden;
+  }
+  @scope (.ch) {
+    :scope p {
+      max-width: 70ch;
+    }
+  }
+  /* About 75 characters a line: the eye still finds the next one. The words of
+     a row end there too, and its button stays at the edge. */
+  @container app (min-width: 1100px) {
+    .ch
+      :is(
+        p,
+        dd,
+        ul:not([class]),
+        .ch-check > span,
+        .ch-field > span,
+        .ch-row > .grow:first-child:nth-last-child(-n + 2)
+      ) {
+      max-width: 58ch;
+      text-wrap: pretty;
+    }
+  }
+  /* a word longer than its line breaks instead of leaving the sheet */
+  .ch {
+    overflow-wrap: break-word;
+  }
+  .any,
+  .ch-sheet > .bar > strong,
+  .ch-check > span,
+  .ch-choice > span,
+  .ch-past li > div,
+  .ch-slip > span,
+  .ch-row > .grow,
+  .ch-table [scope="row"] {
+    overflow-wrap: anywhere;
+  }
+  @scope (.ch) {
+    :scope ul {
+      padding-left: 20px;
+    }
+    :scope h1,
+    :scope h2,
+    :scope h3 {
+      text-wrap: pretty;
+    }
+    :scope button,
+    :scope a {
+      text-align: left;
+    }
+    /* A link in a sentence: its line says that it is one. */
+    :scope a:not([class], [aria-current]) {
+      color: inherit;
+    }
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+  }
+  .stack.s {
+    gap: var(--s1);
+  }
+  .stack.l {
+    gap: var(--s4);
+  }
+  .stack.xl {
+    gap: var(--s5);
+  }
+  .cols {
+    --narrow: initial;
+    display: grid;
+    gap: var(--s4) var(--s6);
+    align-items: start;
+  }
+  /* the columns that come back: a list and its page of ads, sections and their
+     page, a job, the street */
+  .cols.find {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+  /* Two short fields beside each other. */
+  .cols.pair {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .cols.set {
+    grid-template-columns: 240px minmax(0, 760px);
+    gap: 56px;
+  }
+  .cols.job {
+    grid-template-columns: 270px minmax(0, 1fr) 380px;
+    gap: 32px;
+  }
+  .cols.street {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) minmax(0, 1fr);
+    gap: 40px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .gap {
+    font-size: 0;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  .cut {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @scope (.ch) {
+    :scope hr {
+      width: 100%;
+      margin: 0;
+      border: 0;
+      border-top: 2px solid var(--ink);
+    }
+  }
+  /* verdict. A word, then the reason. The shape differs as well as the word */
+  .ch-verdict {
+    display: block;
+  }
+  .ch-verdict b {
+    font-weight: 800;
+    white-space: nowrap;
+    margin-right: 6px;
+  }
+  .ch-verdict b::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 7px;
+    vertical-align: -1px;
+    border: 3px solid var(--ink);
+    background: none;
+  }
+  .ch-verdict.fits b::before {
+    background: var(--ink);
+  }
+  .ch-verdict.maybe b::before {
+    background: linear-gradient(90deg, var(--ink) 50%, transparent 50%);
+  }
+  .ch-verdict.no b::before {
+    background: linear-gradient(
+      transparent 38%,
+      var(--ink) 38% 62%,
+      transparent 62%
+    );
+  }
+  .ch-said {
+    border-left: 0;
+  }
+  .ch-said dt {
+    font-weight: 700;
+    margin-top: 12px;
+  }
+  .ch-said,
+  .ch-said dd,
+  .ch-said > dt:first-child {
+    margin: 0;
+  }
+  .ch q {
+    quotes: "\201C" "\201D";
+  }
+  /* the words of an ad, on every page that shows one */
+  .ad-text {
+    max-width: 58ch;
+    font-size: 17px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .ad-text > :is(h2, h3) {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  .ad-text > .ad-name {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+  .ch .ad-text > * + * {
+    margin-top: 18px;
+  }
+  .ch .ad-text > * + :is(h2, h3) {
+    margin-top: 30px;
+  }
+  .ch .ad-text > :is(h2, h3):not(.ad-name) + * {
+    margin-top: 10px;
+  }
+  .ch .ad-text > p + .close,
+  .ad-text li + li {
+    margin-top: 8px;
+  }
+  /* What the person has for a quote of the ad: a square as full as that, like the one of
+     a verdict, and a line. The lines differ in more than their color. */
+  .q,
+  .sq {
+    --of: var(--match);
+    --full: 12px 12px;
+    print-color-adjust: exact;
+  }
+  .no {
+    --of: var(--ink);
+    --full: 12px 3px;
+  }
+  .partly {
+    --full: 6px 12px;
+  }
+  .unknown,
+  .look {
+    --of: var(--ink-soft);
+    --full: 0 0;
+  }
+  .q {
+    border-bottom: 3px solid var(--of);
+    padding-bottom: calc(var(--lane, 0) * 6px);
+  }
+  .q.partly {
+    border-bottom-style: dashed;
+  }
+  .q.no {
+    border-bottom: 5px double var(--of);
+  }
+  .q.unknown {
+    border-bottom-style: dotted;
+  }
+  .q.look {
+    border-bottom-width: 1px;
+  }
+  /* Drawn as a background, the square never stands alone at the end of a line. */
+  .sq {
+    --ink-of: linear-gradient(var(--of), var(--of)) no-repeat;
+    padding-left: 18px;
+    background:
+      var(--ink-of) 0 calc(50% - 5px) / 12px 2px,
+      var(--ink-of) 0 calc(50% + 5px) / 12px 2px,
+      var(--ink-of) 0 50% / 2px 12px,
+      var(--ink-of) 10px 50% / 2px 12px,
+      var(--ink-of) 0 50% / var(--full);
+  }
+  /* Who copies from an ad gets its words alone. */
+  .q .unseen {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .q.at {
+    --of: var(--on-lamp);
+    background-color: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-sheet {
+    color: var(--ink);
+  }
+  .ch-sheet > .in {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .ch-sheet .foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px 20px;
+  }
+  .ch-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border-top: 3px solid var(--ink);
+  }
+  .ch-two > div {
+    padding: 14px 20px 0 0;
+  }
+  .ch-two > div + div {
+    border-left: 1px solid var(--ink);
+    padding-left: 20px;
+  }
+  .ch-stay li,
+  .ch-goes li {
+    margin: 5px 0;
+  }
+  .ch-trouble {
+    border-top: 3px solid var(--ink);
+    border-bottom: 3px solid var(--ink);
+    padding: 16px 0;
+  }
+  .ch-trouble:not(.stack) > .ch-lead + p {
+    margin: 4px 0 12px;
+  }
+  .ch-lost {
+    padding: 36px 0 24px;
+    border-bottom: 1px solid var(--ink);
+  }
+  .ch-table .sel .ch-mark {
+    background: var(--paper);
+  }
+  /* a paper that shows a finished file */
+  .ch-paper {
+    background: var(--print);
+    color: var(--on-print);
+    border: 1px solid var(--ink);
+    padding: 30px 32px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .ch-paper h3 {
+    font-size: 24px;
+    line-height: 1.1;
+  }
+  .ch-paper h4 {
+    margin: 16px 0 4px;
+    font-size: 17px;
+    border-bottom: 2px solid var(--on-print);
+    padding-bottom: 3px;
+  }
+  .ch-paper ul {
+    padding-left: 18px;
+    margin: 5px 0 0;
+  }
+  .ch-paper p {
+    margin: 6px 0;
+  }
+  /* history */
+  .ch-past {
+    list-style: none;
+    padding: 0 !important;
+  }
+  .ch-past li {
+    padding: 12px 0;
+    border-top: var(--line-row);
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 4px 16px;
+  }
+  .ch-past li:first-child {
+    border-top: 3px solid var(--ink);
+  }
+  /* check this: a corner fold and words, never red */
+  .ch-look {
+    background: linear-gradient(135deg, var(--ink) 9px, transparent 9px)
+      var(--note);
+    padding: 5px 10px 5px 16px;
+    display: block;
+  }
+  .ch-look small {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  /* state of a fact */
+  .ch-fact {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .ch-fact::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--ink);
+    margin-right: 7px;
+    vertical-align: -1px;
+  }
+  .ch-fact.ok::before {
+    background: var(--ink);
+  }
+  .ch-fact.ask::before {
+    background: var(--lamp);
+  }
+  .ch-fact.hid {
+    color: var(--ink-soft);
+  }
+  .ch-fact.hid::before {
+    border-style: dashed;
+  }
+  /* something to copy */
+  .ch-code {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .ch-code code {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 14px;
+    border: 2px solid var(--ink);
+    background: var(--sky);
+    font:
+      400 16px/1.4 ui-monospace,
+      Menlo,
+      Consolas,
+      monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* priority */
+  .ch-first {
+    font-weight: 800;
+    border-bottom: 3px solid var(--ink);
+  }
+  /* ready: the lamp over the door */
+  .ch-lamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .ch-lamp::before {
+    content: "";
+    width: 18px;
+    height: 12px;
+    background: var(--lamp);
+    border: 3px solid var(--on-lamp);
+    outline: 1px solid var(--ink);
+    box-shadow: none;
+  }
+  .ch-table .sel > * {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-table .grp th {
+    padding-top: 22px;
+    font: 400 26px/1.1 var(--font-sign);
+    border-bottom: 3px solid var(--ink);
+  }
+  .ch-table td.act {
+    text-align: right;
+    padding-right: 0;
+  }
+  /* a page that has nothing to show, and what to do then */
+  .nothing {
+    padding: 36px 0 24px;
+    border-bottom: 1px solid var(--ink);
+  }
+  /* A long name takes the lines, not the button beside it. */
+  .ch-note .ch-sign {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ch-note .ch-sign + .ch-link {
+    flex: none;
+  }
+  .ghost {
+    background: var(--rule);
+    height: 14px;
+  }
+  .ch-paper {
+    color-scheme: light;
+  }
+  .ch-paper .ch-look {
+    background: linear-gradient(135deg, var(--on-print) 9px, transparent 9px)
+      var(--print-note);
+    color: var(--on-print);
+  }
+  /* no second line right under a title bar, or right under another line */
+  .ch-sheet > .bar + .in > .ch-rows:first-child,
+  .ch-trouble + .ch-rows > :first-child {
+    border-top: 0;
+  }
+  .ch-sheet > .bar + .in > .ch-rows:first-child > :first-child,
+  .ch-sheet > .bar + .in > div:first-child > .ch-row:first-child {
+    border-top: 0 !important;
+    padding-top: 0 !important;
+  }
+}

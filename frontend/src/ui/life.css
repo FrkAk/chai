@@ -1,0 +1,249 @@
+/* What moves by itself. The rules are in .claude/rules/interface.md: the street
+   lives, the desk breathes, the paper stays still. */
+@layer ui {
+  /* a reel: a window onto a strip of 4 frames. Frame 1 is the still picture */
+  .reel {
+    position: absolute;
+    display: block;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .reel > img,
+  .lot .reel > img {
+    position: static;
+    display: block;
+    width: 400%;
+    height: 100%;
+    max-width: none;
+    image-rendering: pixelated;
+    animation: reel 2s steps(4) infinite;
+  }
+  .lot .reel {
+    inset: 0;
+  }
+  .lot:nth-of-type(even) .reel > img {
+    animation-delay: -0.7s;
+  }
+  @keyframes reel {
+    to {
+      transform: translateX(-100%);
+    }
+  }
+  /* a sign: longer words go there and back in it, all at one speed */
+  .slides {
+    width: 232px;
+    height: 45px;
+    text-overflow: clip;
+    /* Signs out of sight cost nothing. */
+    content-visibility: auto;
+  }
+  .slides > span {
+    display: inline-block;
+    min-width: 100%;
+    animation: slide calc(var(--long) * 0.2s)
+      calc(var(--long) * var(--start) * -0.4s) infinite alternate linear;
+  }
+  @keyframes slide {
+    0%,
+    15% {
+      transform: none;
+    }
+    85%,
+    100% {
+      transform: translateX(calc(206px - 100%));
+    }
+  }
+  .lot:is(:hover, :focus-visible) .slides > span {
+    animation-play-state: paused;
+  }
+  /* in the street: snow, a gull, two trams */
+  .air {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 344px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .air > i {
+    position: absolute;
+    inset: -416px 0 0;
+    background: url(/assets/art/motion/snow-dawn.png) 0 0 / 480px 416px;
+    image-rendering: pixelated;
+    animation: fall 42s steps(104) infinite;
+  }
+  .air.day > i {
+    background-image: url(/assets/art/motion/snow-day.png);
+  }
+  @keyframes fall {
+    to {
+      transform: translateY(416px);
+    }
+  }
+  .gull {
+    left: 0;
+    top: 56px;
+    width: 48px;
+    height: 32px;
+    transform: translateX(-60px);
+    animation: gull 70s infinite;
+  }
+  .gull > img {
+    animation-duration: 1.2s;
+  }
+  @keyframes gull {
+    0%,
+    12% {
+      transform: translateX(-60px);
+      animation-timing-function: steps(180);
+    }
+    40%,
+    100% {
+      transform: translate(100cqw, -40px);
+    }
+  }
+  .tram {
+    z-index: 2;
+    left: 0;
+    top: 304px;
+    width: 224px;
+    height: 96px;
+    transform: translateX(-240px);
+    animation: tram 60s infinite;
+  }
+  .tram > img {
+    animation-duration: 0.8s;
+  }
+  .tram.back {
+    transform: translateX(100cqw);
+    animation-name: tram-back;
+  }
+  @keyframes tram {
+    0%,
+    5% {
+      transform: translateX(-240px);
+      animation-timing-function: steps(240);
+    }
+    23%,
+    100% {
+      transform: translateX(100cqw);
+    }
+  }
+  @keyframes tram-back {
+    0%,
+    55% {
+      transform: translateX(100cqw);
+      animation-timing-function: steps(240);
+    }
+    73%,
+    100% {
+      transform: translateX(-240px);
+    }
+  }
+  /* on the desk: things that stand on top of the papers */
+  .sill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -14px;
+    height: 0;
+    pointer-events: none;
+  }
+  .sill > * {
+    position: absolute;
+    bottom: 0;
+    image-rendering: pixelated;
+  }
+  .r-tea {
+    width: 48px;
+    height: 68px;
+    left: 350px;
+  }
+  .r-books {
+    width: 88px;
+    height: 60px;
+    left: 410px;
+  }
+  .r-cat {
+    width: 72px;
+    height: 56px;
+    right: 520px;
+  }
+  .r-tea > img {
+    animation-duration: 3.2s;
+  }
+  /* its sheet has a row for each of four poses, and it sits in the first */
+  .r-cat > img {
+    height: 400%;
+    animation: cat 12s step-end infinite;
+  }
+  /* sits still, then tail, blink, tail */
+  @keyframes cat {
+    0% {
+      transform: none;
+    }
+    80% {
+      transform: translateX(-25%);
+    }
+    83% {
+      transform: none;
+    }
+    86% {
+      transform: translateX(-50%);
+    }
+    88% {
+      transform: none;
+    }
+    91% {
+      transform: translateX(-75%);
+    }
+    96%,
+    100% {
+      transform: none;
+    }
+  }
+  /* waiting: the spoon goes round */
+  .brew {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  .brew .reel {
+    position: relative;
+    flex: none;
+    width: 48px;
+    height: 72px;
+  }
+  .brew .reel > img {
+    animation-duration: 1.6s;
+  }
+  /* it all stops: while someone types, while a question is open, when asked, and with reduced motion */
+  .ch-app:has(
+      :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus
+    )
+    :is(.reel, .reel > img, .air > i, .slides > span),
+  .ch-app:has(> .ch-over) :is(.reel, .reel > img, .air > i, .slides > span) {
+    animation-play-state: paused;
+  }
+  .ch-app:has(.ai-sheet:popover-open)
+    :is(.reel, .reel > img, .air > i, .slides > span) {
+    animation-play-state: paused;
+  }
+  [data-motion="still"] :is(.reel, .reel > img, .air > i, .slides > span) {
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reel,
+    .reel > img,
+    .air > i,
+    .slides > span {
+      animation: none !important;
+    }
+  }
+  @keyframes fall-half {
+    to {
+      transform: translateY(208px);
+    }
+  }
+}

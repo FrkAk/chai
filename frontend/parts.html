@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Chai: the parts</title>
+    <meta name="theme-color" content="#111d30" />
+    <script src="/assets/look.js"></script>
+    <!-- The cascade layers in their order, before any stylesheet: the first
+         mention of a layer fixes its place, whatever order the build gives
+         the rules. -->
+    <style>
+      @layer tokens, ui, screens;
+    </style>
+  </head>
+  <body class="ch">
+    <div class="ch-app" id="root"></div>
+    <script type="module" src="/src/ui/parts/main.tsx"></script>
+  </body>
+</html>

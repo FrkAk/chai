@@ -1,0 +1,199 @@
+/* What lies on top: slips, menus, sheets that ask, the bar for several picked. */
+@layer ui {
+  .ch-slip {
+    min-height: 56px;
+    padding: 0 var(--s3) 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    background: var(--bar);
+    color: var(--on-bar);
+  }
+  .ch-slip .ch-link {
+    color: var(--lamp);
+  }
+  /* The element too, or the ring of every element (sheet.css) wins. */
+  div.ch-slip :focus-visible {
+    outline-color: var(--lamp);
+  }
+  /* slip with more to do */
+  .ch-slip {
+    position: relative;
+    flex-wrap: wrap;
+    padding: 6px 56px 6px 20px;
+    gap: 4px 20px;
+  }
+  .ch-slip .ch-close {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    margin: 0;
+  }
+  .ch-slip .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    align-items: center;
+  }
+  .ch-slip input {
+    min-height: 40px;
+    width: 260px;
+    border: 2px solid var(--on-bar);
+    background: none;
+    color: var(--on-bar);
+    padding: 0 10px;
+    font: 400 16px/1 var(--font-text);
+  }
+  .ch-slip.at {
+    /* a popover: these undo what the browser gives it */
+    border: 0;
+    margin: 0;
+    position: fixed;
+    inset: auto auto 24px 50%;
+    transform: translateX(-50%);
+    width: min(720px, calc(100% - 48px));
+    z-index: 3;
+  }
+  /* menu */
+  .ch-menu {
+    border: var(--line-panel);
+    background: var(--paper);
+    width: 300px;
+  }
+  .ch-menu :is(button, a) {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 16px;
+    border: 0;
+    border-bottom: var(--line-row);
+    background: none;
+    color: var(--ink);
+    font: 500 16px/1.25 var(--font-text);
+    cursor: pointer;
+    display: block;
+  }
+  .ch-menu :is(button, a):hover,
+  .ch-menu :is(button, a).on {
+    background: var(--note);
+  }
+  .ch-menu :is(button, a).last {
+    border-top: 3px solid var(--ink);
+    border-bottom: 0;
+    padding: 10px 16px;
+  }
+  .ch-menu small {
+    display: block;
+    font-size: 16px;
+    color: var(--ink-soft);
+  }
+  /* sheets that ask, over a dimmed screen */
+  .ch-over {
+    /* a <dialog>: these undo what the browser gives it */
+    position: fixed;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: var(--ink);
+    inset: 0;
+    background: var(--dim);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: safe center;
+    padding: var(--s4);
+    z-index: 4;
+    /* a sheet longer than the window scrolls, the page behind it does not */
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ch-over::backdrop {
+    background: none;
+  }
+  .ch-over > .ch-sheet {
+    width: 640px;
+    max-width: 100%;
+  }
+  .ch-over > .wide {
+    width: 960px;
+  }
+  .ch-over > .slim {
+    width: 520px;
+  }
+  .ch-over > .side {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 620px;
+    border-width: 0 0 0 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  /* A form around what is in the sheet takes no room of its own. */
+  .ch-over form {
+    display: contents;
+  }
+  /* several picked */
+  .ch-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    padding: 8px 16px;
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .ch-bar .ch-btn {
+    background: var(--print);
+    color: var(--on-print);
+    border-color: var(--on-print);
+  }
+  .ch-bar .ch-link {
+    color: inherit;
+  }
+  .ch-menu[popover] {
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    inset: auto;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ch-menu a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: 10px;
+    text-decoration: none;
+  }
+  .ch-menu [aria-disabled] {
+    color: var(--ink-soft);
+    cursor: default;
+  }
+  .ch-menu [aria-disabled]:hover {
+    background: none;
+  }
+  /* what floats has its own color and a hard step under it, so it never melts into the page */
+  .ch-menu,
+  .ch-over > .ch-sheet {
+    --paper: var(--lift);
+    box-shadow: var(--step);
+  }
+  .ch-slip.at {
+    box-shadow: var(--step);
+  }
+  [data-theme="dark"] .ch-slip {
+    --bar: var(--lift);
+    border: 2px solid var(--on-bar);
+  }
+  .ch
+    :is(.sel, .ch-bar, .ch-choice:has(input:checked))
+    input:is([type="checkbox"], [type="radio"]) {
+    background: var(--print);
+    border-color: var(--on-print);
+  }
+}

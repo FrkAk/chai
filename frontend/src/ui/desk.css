@@ -1,0 +1,142 @@
+/* The desk. */
+@layer ui {
+  .ch-desk {
+    background: var(--dusk);
+    padding: var(--s4) var(--s5);
+    display: grid;
+    align-items: start;
+    gap: var(--s4);
+  }
+  /* Its frame lies on the wall, where ink is hard to see. */
+  .ch-desk > .ch-sheet:focus-visible {
+    outline-color: var(--lamp);
+  }
+  /* the building, the papers, the ad beside them */
+  .ch-desk.desk-places {
+    padding: 0;
+    grid-template-columns: 294px minmax(0, 1fr) minmax(340px, 0.85fr);
+  }
+  /* building card on a desk */
+  .bcard {
+    display: flex;
+    flex-direction: column;
+  }
+  .bcard .pic {
+    /* How many pixels wide one of its own is. */
+    --x: 4;
+    --px: calc(1px * var(--x));
+    /* where the picture of the building begins, and how much is cut off above */
+    --from: calc(144px - 30px * var(--x));
+    --cut: 4;
+    position: relative;
+    height: calc(93px * var(--x));
+    overflow: hidden;
+    border-bottom: var(--line-panel);
+    background: var(--night) repeat-x calc(-60px * var(--x))
+      calc(-4px * var(--x)) / calc(360px * var(--x)) calc(104px * var(--x));
+    image-rendering: pixelated;
+    flex: none;
+  }
+  .bcard .pic img {
+    position: absolute;
+    left: var(--from);
+    top: calc(-4px * var(--x));
+    width: calc(60px * var(--x));
+    height: calc(104px * var(--x));
+    image-rendering: pixelated;
+  }
+  /* In a low window the next step and the way to the ad count more than the
+     picture. */
+  @container app (min-width: 1100px) {
+    @media (max-height: 980px) {
+      .bcard .pic {
+        --x: 3;
+      }
+    }
+    @media (max-height: 880px) {
+      .bcard .pic {
+        --x: 2;
+      }
+    }
+    @media (max-height: 780px) {
+      .bcard .pic {
+        display: none;
+      }
+    }
+  }
+  .stamps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.4em, 1fr));
+    gap: 8px;
+  }
+  .stamps button {
+    min-height: 48px;
+    padding: 0 6px;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 16px/1 var(--font-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .stamps button[disabled] {
+    border-style: dashed;
+    color: var(--ink-soft);
+  }
+  .stamp-wood {
+    fill: var(--stamp-wood);
+  }
+  .stamp-applied {
+    fill: var(--pad-applied);
+  }
+  .stamp-interview {
+    fill: var(--pad-interview);
+  }
+  .stamp-offer {
+    fill: var(--pad-offer);
+  }
+  .stamp-closed {
+    fill: var(--pad-closed);
+  }
+  .imprint {
+    display: inline-block;
+    border: 5px solid currentColor;
+    padding: 2px 16px 7px;
+    transform: rotate(-7deg);
+    text-align: center;
+    background: var(--paper);
+    font-weight: 700;
+  }
+  .imprint span {
+    display: block;
+    font: 400 46px/1.05 var(--font-sign);
+  }
+  .fold {
+    border-top: var(--line-row);
+    min-height: 46px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+  }
+  .fold::after {
+    content: "Open";
+    text-decoration: underline;
+  }
+  summary.fold {
+    cursor: pointer;
+    list-style: none;
+  }
+  details[open] > .fold::after {
+    content: "Close";
+  }
+  .ch-fold > .stack {
+    padding: 6px 0 18px;
+  }
+  .sillrow {
+    position: relative;
+  }
+}

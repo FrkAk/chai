@@ -1,0 +1,502 @@
+/* Narrower than a desk, and a phone. Load last. */
+@layer ui {
+  /* ---------- wider than a phone. There, a part for phones keeps its own display ---------- */
+  @container app (min-width: 700px) {
+    .ch .only-phone {
+      display: none !important;
+    }
+  }
+  /* ---------- narrower than 1100: the desk becomes two, side rails go on top ---------- */
+  @container app (max-width: 1099px) {
+    .sill {
+      display: none;
+    }
+    /* No room for a wall around it: the page itself is the window. */
+    .ch-main:not(.desk, .snow) > .window {
+      max-width: none;
+      border: 0;
+      background: none;
+    }
+    .ch-main:not(.desk, .snow) > .window > .in {
+      padding: 0;
+    }
+  }
+  @container app (max-width: 1099px) {
+    /* A page that keeps some columns here names them in --narrow. */
+    .cols,
+    .ch-desk {
+      grid-template-columns: var(--narrow, minmax(0, 1fr)) !important;
+    }
+    .ads {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  /* ---------- a small window: the header gives way, then its places go to the foot ---------- */
+  @container app (max-width: 1339px) {
+    /* So that the words of the AI fit, also with more room in the text. */
+    .ch-top,
+    .ch-top nav,
+    .ch-top .end {
+      gap: 16px;
+    }
+  }
+  @container app (max-width: 1439px) {
+    .ch-top .saved:has(+ .ai-now) {
+      display: none;
+    }
+  }
+  /* The pot alone. Its sentence is the tooltip, and the sheet has all of it. */
+  @container app (max-width: 1239px) {
+    .ai-now .say {
+      display: none;
+    }
+  }
+  @container app (max-width: 1099px) {
+    .ch-top .saved {
+      display: none;
+    }
+  }
+  @container app (max-width: 1019px) {
+    /* With more room in the text, 16px gaps need a window this wide. */
+    .ch-top,
+    .ch-top nav,
+    .ch-top .end {
+      gap: 10px;
+    }
+    /* "Add". A screen reader still says "Add a job". */
+    .ch-top .long {
+      position: absolute;
+      width: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container app (max-width: 899px) {
+    .ch-top {
+      padding: 0 16px;
+    }
+  }
+  /* No room for the sun or the moon: Settings and Search still switch. */
+  @container app (max-width: 869px) {
+    .ch-top .sky {
+      display: none;
+    }
+  }
+  @container app (max-width: 799px) {
+    .ch-top nav {
+      display: none;
+    }
+    .ch-slip.at {
+      bottom: 84px;
+    }
+    .ch-dock {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      margin-top: auto;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+      background: var(--bar);
+      color: var(--on-bar);
+      box-shadow: 0 -3px 0 var(--dock-line);
+    }
+    .ch-dock a {
+      position: relative;
+      height: 68px;
+      padding: 6px 0 0;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      color: inherit;
+      text-decoration: none;
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .ch-dock a[aria-current] {
+      color: var(--lamp);
+      font-weight: 700;
+    }
+    .ch-dock a[aria-current]::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12px;
+      right: 12px;
+      height: 4px;
+      background: var(--lamp);
+    }
+    .ch-dock .ic {
+      position: relative;
+      height: 24px;
+    }
+    .ch-dock svg {
+      display: block;
+    }
+    .ch-dock b {
+      position: absolute;
+      left: 21px;
+      top: -7px;
+      box-sizing: content-box;
+      min-width: 12px;
+      padding: 0 4px;
+      border: 2px solid var(--bar);
+      background: var(--lamp);
+      color: var(--on-lamp);
+      font: 800 16px/18px var(--font-text);
+      text-align: center;
+    }
+    .ch-dock a:focus-visible {
+      outline: 4px solid var(--lamp);
+      outline-offset: -4px;
+    }
+  }
+  /* The five words do not fit in equal fifths of a small phone. */
+  @container app (max-width: 379px) {
+    .ch-dock {
+      grid-template-columns: repeat(5, minmax(44px, auto));
+    }
+  }
+  /* ---------- phone ---------- */
+  @container app (max-width: 699px) {
+    .ch .no-phone {
+      display: none !important;
+    }
+    /* A finger needs the width as well, also for a short word. */
+    .ch-link,
+    [role="tab"] {
+      min-width: var(--target);
+      text-align: start;
+    }
+    .ch-top {
+      min-height: 60px;
+      padding: 0 16px;
+      gap: 14px;
+    }
+    .ch-top .end {
+      gap: 16px;
+    }
+    .ch-main,
+    .ch-main.desk {
+      padding: 20px 16px 88px;
+      background-size: 480px 64px;
+    }
+    .ch-main.desk {
+      padding-bottom: 128px;
+      background-size:
+        480px 112px,
+        32px 32px;
+    }
+    .str ~ .ch-main {
+      padding-bottom: 28px;
+    }
+    .ch-main:has(.thumb),
+    .ch-main.desk:has(.thumb) {
+      padding-bottom: 28px;
+    }
+    .ch-main.desk:has(.thumb) {
+      background-image: none, var(--wall);
+    }
+    .ch-main.snow {
+      background-size: 120px 120px;
+    }
+    .air {
+      height: 172px;
+    }
+    .air > i {
+      top: -208px;
+      background-size: 240px 208px;
+      animation-name: fall-half;
+    }
+    .gull {
+      width: 24px;
+      height: 16px;
+      top: 28px;
+    }
+    .tram {
+      top: 152px;
+      width: 112px;
+      height: 48px;
+    }
+    .ch-line {
+      padding: 10px 16px;
+    }
+    /* The answers about the AI plan. */
+    .ch-line > [role] ~ .ch-link {
+      min-height: var(--target);
+    }
+    .ch-sign-page {
+      font-size: 44px;
+    }
+    .cols {
+      gap: 24px !important;
+    }
+    .ch-groups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 4px;
+      padding: 4px 0;
+    }
+    /* The same size when chosen, so that no other one moves. */
+    .ch-groups button[aria-selected] {
+      min-height: 44px;
+      margin: 0;
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+    .ch-groups b {
+      margin-right: 6px;
+    }
+    .ch-row:has(> .grow + * + *) {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+    }
+    .ch-row:has(> .grow + * + *) > .grow {
+      flex: 1 1 100%;
+    }
+    .toolrow {
+      justify-content: space-between;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .toolrow .ch-btn {
+      padding: 0 14px;
+    }
+    .ads {
+      display: block;
+    }
+    .ad,
+    .ad.edge,
+    .ad.lead {
+      border-left: 0;
+      padding: 18px 0 10px;
+    }
+    .ad.lead {
+      margin: 0 -16px;
+      padding: 18px 16px 10px;
+    }
+    .ad.lead h2 {
+      font-size: 32px;
+    }
+    .ad h2 {
+      font-size: 24px;
+    }
+    .lines {
+      columns: 1;
+    }
+    .ch-over {
+      padding: 0;
+    }
+    .ch-over > .ch-sheet {
+      width: 100%;
+      /* As high as what is in it: a stretched one ends with the window. */
+      height: max-content;
+      min-height: 100%;
+      border: 0;
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
+    }
+    .ch-over > .ch-sheet > .bar {
+      flex: none;
+    }
+    .ch-over > .ch-sheet > .in {
+      flex: 1;
+      padding: 20px 16px;
+    }
+    .ch-over .foot {
+      margin-top: auto;
+      position: sticky;
+      bottom: 0;
+      background: var(--paper);
+      padding: 12px 0;
+      border-top: 3px solid var(--ink);
+    }
+    .ch-over .foot .main {
+      flex: 1;
+    }
+    .ch-over > .side {
+      position: static;
+    }
+    .ch-sheet > .in {
+      padding: 18px 16px;
+    }
+    .ch-two {
+      grid-template-columns: 1fr;
+    }
+    .ch-two > div + div {
+      border-left: 0;
+      border-top: 1px solid var(--ink);
+      padding: 14px 0 0;
+      margin-top: 14px;
+    }
+    .ch-table,
+    .ch-table tbody,
+    .ch-table tr,
+    .ch-table th,
+    .ch-table td {
+      display: block;
+      width: auto !important;
+    }
+    .ch-table thead {
+      display: none;
+    }
+    .ch-table tr {
+      padding: 12px 0;
+      border-bottom: var(--line-row);
+      position: relative;
+    }
+    .ch-table th,
+    .ch-table td {
+      border: 0;
+      padding: 1px 0;
+    }
+    .ch-table .grp th {
+      padding: 12px 0 4px;
+    }
+    .ch-table tr.grp {
+      padding: 0;
+    }
+    .ch-table td.act {
+      text-align: left;
+    }
+    .ch-table .sel {
+      background: var(--lamp);
+      margin: 0 -16px;
+      padding: 12px 16px;
+    }
+    .walkway {
+      background-size: 720px 208px;
+    }
+    .str {
+      height: 208px;
+      background-size: 720px 208px;
+    }
+    .lot {
+      --px: 2px;
+      width: 120px;
+      height: 208px;
+    }
+    .ch-walkers {
+      --px: 3px;
+      --tile: 48px;
+    }
+    .lot img {
+      width: 120px;
+      height: 208px;
+    }
+    .name {
+      display: none;
+    }
+    .str .you {
+      left: 104px;
+      top: 136px;
+      width: 32px;
+      height: 48px;
+    }
+    .bcard .pic {
+      display: none;
+    }
+    .ch-past li {
+      grid-template-columns: 1fr;
+    }
+    .ch-slip.at {
+      width: calc(100% - 24px);
+    }
+    .ch-slip input {
+      width: 100%;
+    }
+    .ch-steps {
+      gap: 8px;
+    }
+    .ch-steps li {
+      min-width: 0;
+      flex: 1;
+      line-height: 1.2;
+    }
+    .ch-code {
+      flex-direction: column;
+    }
+    .ch-menu {
+      width: 100%;
+    }
+    .ch-menu[popover] {
+      width: calc(100% - 32px);
+    }
+    .thumb {
+      position: sticky;
+      bottom: 71px;
+      margin: 0 -16px -28px;
+      padding: 10px 16px;
+      background: var(--paper);
+      border-top: 3px solid var(--ink);
+      display: flex;
+      gap: 10px;
+      z-index: 2;
+    }
+    .thumb > * {
+      flex: 1;
+    }
+    /* What was done is said above the next decision, not over it. */
+    .ch-app:has(.thumb) .ch-slip.at {
+      bottom: 152px;
+    }
+    .ch-paper {
+      padding: 18px 16px;
+    }
+    .imprint span {
+      font-size: 38px;
+    }
+    .cols > div:has(> .no-phone:only-child) {
+      display: none;
+    }
+    .ch-row.wrap > .grow {
+      flex: 1 1 230px;
+    }
+    .ch-table td.act {
+      position: absolute;
+      right: 0;
+      top: 10px;
+    }
+    .ch-table .sel td.act {
+      right: 16px;
+    }
+    .ch-table tr:has(.act) th {
+      padding-right: 96px;
+    }
+    .ch-table td:empty,
+    .ch-table td:has(> br:only-child) {
+      display: none;
+    }
+  }
+  @container app (max-width: 359px) {
+    /* Five names have no room beside each other: only the step of now has one. */
+    .ch-steps:has(> :nth-child(5)) li:not(.now) {
+      font-size: 0;
+    }
+    .ch-steps:has(> :nth-child(5)) .now {
+      flex: 1 0 auto;
+      white-space: nowrap;
+    }
+    .ch-top,
+    .ch-top .end {
+      gap: 10px;
+    }
+    .ch-top button:not(.bare) {
+      padding: 0 10px;
+    }
+    /* A smaller pot in a target as wide as before. */
+    .ch-top .ai-now {
+      margin-inline: -5px;
+    }
+    .ai-now .pot {
+      --px: 2px;
+    }
+  }
+}

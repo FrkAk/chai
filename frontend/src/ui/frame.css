@@ -1,0 +1,403 @@
+/* Around every screen: header, dock, the line under the header, tabs, groups. */
+@layer ui {
+  /* header */
+  .ch-top {
+    min-height: 64px;
+    display: flex;
+    /* Larger letters, or more room between them, can need a second row. */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 26px;
+    background: var(--bar);
+    color: var(--on-bar);
+  }
+  .ch-top a {
+    color: inherit;
+    text-decoration: none;
+    padding: 12px 0;
+  }
+  .ch-top .home {
+    padding: 5px 0;
+  }
+  .wordmark {
+    display: block;
+    margin-top: -4px;
+    image-rendering: pixelated;
+  }
+  .ch-top :is(a, button) {
+    white-space: nowrap;
+  }
+  /* its longer words take two lines rather than the room of a button */
+  .ch-top .saved {
+    text-align: end;
+    line-height: 1.2;
+  }
+  /* Beside the AI it has two lines too, so that each reads for itself. */
+  .ch-top .saved:has(+ .ai-now) {
+    max-width: 110px;
+    text-wrap: balance;
+  }
+  /* What the AI does now: the pot and two lines. */
+  .ch-top .ai-now > button.bare {
+    display: block;
+    min-width: var(--target);
+    min-height: 60px;
+    text-decoration: none;
+    white-space: normal;
+  }
+  .ai-now .now {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    font: 400 16px/1.2 var(--font-text);
+    text-align: start;
+  }
+  .ai-now small {
+    display: block;
+    font-size: inherit;
+    color: var(--slip-hint);
+  }
+  .ai-now > button:hover .say > span,
+  .ai-now .needs .say > span {
+    text-decoration: underline;
+  }
+  .ai-now .needs .say > span {
+    font-weight: 700;
+  }
+  /* The words are for fun. Beside a question, which can be about a no, they are away. */
+  .ch-app:has(> .ch-over) .ai-now .tea {
+    visibility: hidden;
+  }
+  /* 17 by 19 art pixels. What is left lies behind the open insides of both pots. */
+  .ai-now .pot {
+    --px: 3px;
+    position: relative;
+    flex: none;
+    width: calc(17 * var(--px));
+    height: calc(19 * var(--px));
+  }
+  .ai-now .pot > img {
+    position: relative;
+    animation-duration: 4s;
+  }
+  .ai-now .rest > img {
+    width: 100%;
+    animation: none;
+  }
+  .ai-now .rest > :not(.note) {
+    opacity: 0.8;
+  }
+  .ai-now .pot > .note {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: calc(5 * var(--px));
+    height: auto;
+  }
+  .ai-now .pot > i {
+    position: absolute;
+    top: calc(4 * var(--px));
+    left: calc(5 * var(--px));
+    width: calc(6 * var(--px));
+    height: calc(5 * var(--px));
+    background: url(/assets/art/pot/levels.png) 0 0 / calc(40 * var(--px));
+    image-rendering: pixelated;
+  }
+  .ai-now .pot > i + i {
+    top: calc(11 * var(--px));
+    left: calc(4 * var(--px));
+    width: calc(8 * var(--px));
+    background-position-y: calc(-5 * var(--px));
+  }
+  /* Below the pot, inside the window. It goes with the page. */
+  .ch-menu.ai-sheet {
+    --wide: min(380px, 100% - 32px);
+    position: absolute;
+    top: calc(var(--top) + 4px);
+    left: clamp(16px, var(--right) - var(--wide), 100% - var(--wide) - 16px);
+    width: var(--wide);
+    box-sizing: border-box;
+    color: var(--ink);
+  }
+  /* It takes the focus as it opens, so it needs no ring to be found. */
+  header.ch-top .ai-sheet:focus-visible {
+    outline: none;
+  }
+  .ai-sheet > :is(strong, p) {
+    display: block;
+    margin: 0;
+    padding: 0 16px;
+  }
+  .ai-sheet > strong {
+    padding-top: 14px;
+    font-size: 19px;
+  }
+  .ai-sheet > .used {
+    margin-top: 10px;
+  }
+  .ch-top .ai-sheet > :is(a, button) {
+    padding: 0 16px;
+    border: 0;
+    border-top: var(--line-row);
+    color: var(--ink);
+    text-align: start;
+    text-decoration: none;
+    white-space: normal;
+  }
+  .ch-top .ai-sheet > [disabled] {
+    color: var(--ink-soft);
+  }
+  .ai-sheet > p + :is(a, button) {
+    margin-top: 14px;
+  }
+  header.ch-top .ai-sheet > :is(a, button):focus-visible {
+    outline-color: var(--focus);
+    outline-offset: -4px;
+  }
+  .ch-top a[aria-current] {
+    color: var(--lamp);
+    font-weight: 700;
+  }
+  /* The element too, or the ring of every element (sheet.css) wins. */
+  header.ch-top :focus-visible {
+    outline-color: var(--lamp);
+  }
+  .ch-top .end {
+    margin-left: auto;
+  }
+  /* choices */
+  .ch-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 3px solid var(--ink);
+  }
+  .ch-tabs button {
+    min-height: var(--target);
+    padding: 0 18px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 700 16px/1 var(--font-text);
+    cursor: pointer;
+  }
+  .ch-tabs button[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .ch-app {
+    container: app / inline-size;
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--page);
+  }
+  /* A short page is as wide as a long one, so nothing jumps sideways between
+     them. */
+  html {
+    overflow-y: scroll;
+  }
+  body {
+    margin: 0;
+  }
+  /* The focus comes here with a new page; the page itself shows it. */
+  .ch-app .ch-main:focus {
+    outline: none;
+  }
+  /* The first stop of the Tab key: past the header, to the page. */
+  .skip:not(:focus),
+  /* Words for a screen reader only, where a picture says it to the eye. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* In a wide window what stands in them stays together in the middle. Their
+     backgrounds, the street and the city go on to its edges. */
+  .ch-top,
+  .ch-line,
+  .ch-main {
+    padding-inline: max(var(--s5), (100% - var(--wide)) / 2);
+  }
+  .ch-main {
+    flex: 1;
+    padding-block: 26px 40px;
+  }
+  /* Its papers lie side by side and are read there. */
+  .ch-main.desk {
+    --wide: 1680px;
+    background: var(--dusk);
+    padding-block: var(--s4);
+  }
+  /* The desk goes on behind the dock and past the end of the page. */
+  :is(.ch, .ch-app):has(.ch-main.desk) {
+    background: var(--dusk);
+  }
+  /* header, five places, and the dock on a phone */
+  .ch-top {
+    flex: none;
+    position: relative;
+  }
+  [data-theme="dark"] .ch-top {
+    box-shadow: 0 3px 0 var(--rule);
+    z-index: 1;
+  }
+  .ch-top nav {
+    display: flex;
+    gap: 26px;
+  }
+  .ch-top b {
+    font-weight: 800;
+    margin-left: 5px;
+  }
+  .ch-top .end {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+  }
+  .ch-top button {
+    min-height: 44px;
+    border: 2px solid var(--on-bar);
+    background: none;
+    color: var(--on-bar);
+    padding: 0 14px;
+    font: 700 16px/1 var(--font-text);
+    cursor: pointer;
+  }
+  .ch-top button.bare {
+    border: 0;
+    padding: 0;
+    text-decoration: underline;
+  }
+  /* The one picture without a word: 36px, in a target of 44 around it. */
+  .ch-top .sky {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    margin-inline: -4px;
+  }
+  .sky path {
+    fill: var(--sun-edge);
+  }
+  .sky .disc {
+    fill: var(--sun);
+  }
+  .ch-dock {
+    display: none;
+  }
+  /* one line under the header */
+  .ch-line {
+    padding-block: 10px;
+    border-bottom: var(--line-panel);
+    background: var(--sky);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    align-items: center;
+    /* An address in it is longer than a phone is wide. */
+    overflow-wrap: anywhere;
+  }
+  .ch-line .ch-link {
+    min-height: 28px;
+  }
+  /* groups with counts */
+  .ch-groups {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 3px solid var(--ink);
+  }
+  .ch-groups button {
+    min-height: 52px;
+    padding: 6px 20px 8px 0;
+    margin-right: 18px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 500 16px/1.2 var(--font-text);
+    cursor: pointer;
+  }
+  .ch-groups b {
+    font-size: 22px;
+    font-weight: 800;
+    margin-right: 6px;
+  }
+  .ch-groups button[aria-selected="true"] {
+    background: var(--lamp);
+    color: var(--on-lamp);
+    padding-left: 14px;
+    font-weight: 700;
+  }
+  .ch-main {
+    padding-bottom: 176px;
+    background: var(--city-paper) repeat-x 0 100% / 960px 128px;
+    image-rendering: pixelated;
+  }
+  .ch-main.desk {
+    padding-bottom: 256px;
+    background: var(--desk);
+  }
+  /* A window: one sheet in the middle of the blue wall, for a page that asks one
+     thing or leads through a few steps. */
+  .window {
+    max-width: 720px;
+    margin-inline: auto;
+  }
+  .window.wide {
+    max-width: 960px;
+  }
+  .window > .in {
+    gap: var(--s4);
+  }
+  @container app (min-width: 1100px) {
+    /* On a high screen it does not hang under the header. Its height has no part
+       in this, so the heading stays in place from step to step. */
+    .ch-main:not(.snow):has(> .window) {
+      padding-block: max(var(--s4), (100vh - 900px) / 4) 256px;
+      background: var(--desk);
+    }
+    .window .ch-steps li {
+      max-width: none;
+    }
+    /* A sheet of its own on a phone is a part of the window here, and its bar
+       reaches from edge to edge. */
+    .window .ch-sheet {
+      border: 0;
+      background: none;
+    }
+    .window .ch-sheet > .bar {
+      margin: 0 -28px var(--s4);
+      border-top: var(--line-panel);
+    }
+    .window .ch-sheet > .in {
+      padding: 0;
+    }
+  }
+  .str ~ .ch-main {
+    padding-bottom: 40px;
+    background-image: none;
+  }
+  /* the street is right above: no second city */
+  .ch-main.snow {
+    background: var(--snow-dawn) 0 0 / 240px 240px;
+  }
+  .ch-main.snow.day {
+    background: var(--snow-day) 0 0 / 240px 240px;
+  }
+  /* on paper there is nothing to press and no wallpaper */
+  @media print {
+    .ch-top,
+    .ch-line,
+    .ch-slip.at,
+    .ch-dock {
+      display: none !important;
+    }
+    .ch-main,
+    .ch-main.desk {
+      padding: 0;
+      background: none;
+    }
+  }
+}
