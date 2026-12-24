@@ -1,0 +1,808 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePreferences } from "../../query/preferences";
+import { useLastMatching } from "../../query/shell";
+import { BEGINS, sectionOf } from "../setup/model";
+import { Main } from "../../shell/Main";
+import { OldData } from "../../shell/OldData";
+import { href, navigate, useRoute } from "../../shell/router";
+import { Button, TextButton } from "../../ui/Button";
+import { Check, Field, Input } from "../../ui/Field";
+import { useOffline } from "../../ui/Frame";
+import { capital, formatDay, named, plural } from "../../ui/format";
+import { Over } from "../../ui/Over";
+import { useSlip } from "../../ui/Slip";
+import { Table } from "../../ui/Table";
+import { Trouble } from "../../ui/Trouble";
+import {
+  MOST_CITIES,
+  fieldFirst,
+  begins,
+  checksLine,
+  cityChoices,
+  countryName,
+  effectLine,
+  reach,
+  reviewLines,
+  scopeLine,
+  type Choice,
+  type Review,
+} from "./directory";
+import { Recovery } from "../settings/Recovery";
+import { Terms } from "./Details";
+import type { SourceView } from "./model";
+import { inRecovery, waitingReason, type Gate } from "./waiting";
+import { scheduleWords, standing } from "./words";
+import {
+  useCollectionSwitch,
+  useGate,
+  useKindLabels,
+  useSources,
+} from "./queries";
+import type { useDirectory } from "./reviewed";
+import { useDirectoryForm, type Form } from "./useDirectoryForm";
+import "./sources.css";
+
+/** How many sources the list shows, and how many more each time. */
+const PAGE = 20;
+const COLUMNS = [
+  { label: "Source", width: "50%" },
+  { label: "Offered by", width: "15%" },
+  { label: "Where", width: "20%" },
+  { label: "", width: "15%" },
+];
+
+type Entry = NonNullable<
+  ReturnType<typeof useDirectory>["data"]
+>["items"][number];
+
+/** Full feeds keep only ads that name one of the reviewed cities. */
+const needsCity = (entry: Entry) =>
+  entry.kind === "successfactors" || entry.kind === "dvinci";
+
+/** The list with an item put in or taken out. */
+const toggled = (items: string[], item: string, on: boolean) =>
+  on ? [...items, item] : items.filter((other) => other !== item);
+
+/** What chai read about the rules of a site. */
+function TermsOf({ entry, onClose }: { entry: Entry; onClose: () => void }) {
+  return (
+    <Over title="Their terms" size="slim" onClose={onClose}>
+      <h2 className="ch-sign">{entry.terms.name}</h2>
+      <p>{entry.terms.note}</p>
+      <p>We last read them on {formatDay(entry.reviewed_on)}.</p>
+      {entry.terms.url && (
+        <div>
+          <Terms site={entry.terms} />
+        </div>
+      )}
+    </Over>
+  );
+}
+
+/** One source of the list: take it or leave it, and what it reads. */
+function Row({
+  entry,
+  labels,
+  country,
+  cities,
+  checked,
+  effect,
+  onChange,
+  onTerms,
+}: {
+  entry: Entry;
+  labels: Record<string, string>;
+  country: string;
+  /** Those that are chosen, null for every city. */
+  cities: string[] | null;
+  checked: boolean;
+  /** What confirming does to it, when that is not simply its start. */
+  effect: string;
+  onChange: (on: boolean) => void;
+  onTerms: () => void;
+}) {
+  const all = `all of ${country}`;
+  const there = cities?.length ? `in ${named(cities)} or ` : "";
+  return (
+    <tr>
+      <th scope="row">
+        <Check
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        >
+          {entry.name}
+        </Check>
+        <span className="thin">
+          {[
+            `${capital(scheduleWords(entry))}.`,
+            entry.limitations,
+            entry.industries.length > 0 && `${entry.industries.join(", ")}.`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          {needsCity(entry) ? (
+            <>
+              <br />
+              Only jobs that name a city you chose from this list, or a town
+              around a large one.
+            </>
+          ) : (
+            (entry.abroad || (cities && entry.cities.length > 1)) && (
+              <>
+                <br />
+                Only jobs {cities ? `${there}for ${all}` : `in ${country}`}.
+              </>
+            )
+          )}
+          {entry.terms.status !== "ok" && (
+            <>
+              <br />
+              {entry.terms.note}
+            </>
+          )}
+          {effect && (
+            <>
+              <br />
+              <strong>{effect}</strong>
+            </>
+          )}
+        </span>
+      </th>
+      <td>{labels[entry.kind] ?? capital(entry.kind)}</td>
+      <td>{entry.cities.join(", ") || capital(all)}</td>
+      <td>
+        <TextButton aria-label={`Their terms: ${entry.name}`} onClick={onTerms}>
+          Their terms
+        </TextButton>
+      </td>
+    </tr>
+  );
+}
+
+/** How many cities stand there before the others are asked for. */
+const FIRST = 8;
+
+/** The cities to take jobs from. The sources for the whole country always stay. */
+function Cities({
+  form: { draft, read, locked, change },
+  country,
+}: {
+  form: Form & { draft: Choice };
+  country: string;
+}) {
+  const { items } = read!.directory;
+  const { yours, selection } = read!.state;
+  const ticked = draft.cities ?? [];
+  // What was ticked when this opened stays above the others. No tick changes the order.
+  const [begun] = useState(ticked);
+  const first = [
+    ...new Set([...(yours ?? []), ...(selection?.cities ?? []), ...begun]),
+  ];
+  const choices = cityChoices(items, first);
+  const [all, setAll] = useState(false);
+  const short = Math.max(FIRST, first.length);
+  const { there } = reach(items, ticked);
+  const { everywhere } = reach(
+    items.filter(({ kind }) => draft.kinds.includes(kind)),
+    [],
+  );
+  if (!choices.length && !draft.cities) return null;
+  const proposed = !selection && yours?.every((city) => ticked.includes(city));
+  return (
+    <div className="stack s" role="group" aria-label="Cities">
+      <strong>Cities</strong>
+      {proposed && (
+        <p>Chai ticked {named(yours!)}, because you look for work there.</p>
+      )}
+      {!selection && !yours && !draft.cities && (
+        <p>
+          Chai found no city it knows in{" "}
+          <a href={href("preferences")}>What I look for</a>. It cannot say which
+          of these sources are near you, so it ticked all of {country}.
+        </p>
+      )}
+      <div className="cities">
+        <Check
+          checked={!draft.cities}
+          disabled={locked}
+          onChange={({ target }) =>
+            change({ cities: target.checked ? null : [] })
+          }
+        >
+          All of {country} <span className="ch-soft">{items.length}</span>
+        </Check>
+        {(all ? choices : choices.slice(0, short)).map(
+          ({ name, sources }, index) => {
+            const on = ticked.includes(name);
+            return (
+              <Check
+                key={name}
+                autoFocus={all && index === short}
+                checked={on}
+                disabled={locked || (!on && ticked.length >= MOST_CITIES)}
+                onChange={() => change({ cities: toggled(ticked, name, !on) })}
+              >
+                {name} <span className="ch-soft">{sources}</span>
+              </Check>
+            );
+          },
+        )}
+      </div>
+      {!all && choices.length > short && (
+        <div>
+          <TextButton onClick={() => setAll(true)}>
+            Show {plural(choices.length - short, "more city", "more cities")}
+          </TextButton>
+        </div>
+      )}
+      <p>Munich and 11 more large cities come with the towns around them.</p>
+      {ticked.length >= MOST_CITIES && (
+        <p>One choice can have {MOST_CITIES} cities.</p>
+      )}
+      {draft.cities && (
+        <p>
+          {ticked.length > 0 &&
+            !there &&
+            `No source on this list is in ${named(ticked)}. `}
+          {plural(everywhere, "source")} for all of {country}{" "}
+          {everywhere === 1 ? "stays" : "stay"} in the list.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The cities, who offers it, and a name to find. */
+function Choices({
+  form,
+  labels,
+  country,
+  find,
+  onFind,
+}: {
+  form: Form;
+  labels: Record<string, string>;
+  country: string;
+  find: string;
+  onFind: (name: string) => void;
+}) {
+  const { draft, offer } = form;
+  if (!draft || !offer) return null;
+  const kinds = offer.kinds
+    .map((kind) => [kind, labels[kind] ?? capital(kind)])
+    .sort(([, a], [, b]) => a.localeCompare(b));
+  return (
+    <aside className="stack" aria-label="Which sources">
+      <Cities form={{ ...form, draft }} country={country} />
+      <div className="stack s" role="group" aria-label="Offered by">
+        <strong>Offered by</strong>
+        {kinds.map(([kind, label]) => (
+          <Check
+            key={kind}
+            checked={draft.kinds.includes(kind)}
+            disabled={form.locked}
+            onChange={(event) =>
+              form.change({
+                kinds: toggled(draft.kinds, kind, event.target.checked),
+              })
+            }
+          >
+            {label}
+          </Check>
+        ))}
+      </div>
+      <Field label="Find one">
+        <Input
+          type="search"
+          placeholder="Name or industry"
+          value={find}
+          onChange={(event) => onFind(event.target.value)}
+        />
+      </Field>
+    </aside>
+  );
+}
+
+/** Why checks of the chosen sources wait, with the one thing to do about it. */
+function Waits({ reasons }: { reasons: string[] }) {
+  const { say } = useSlip();
+  const { on, toggle } = useCollectionSwitch((text, refused) =>
+    say({ text, stays: refused ? "refused" : undefined }),
+  );
+  return (
+    <p>
+      The checks wait: {reasons.join(", and ")}.{" "}
+      {on === false && (
+        <TextButton onClick={toggle}>Let all checks go on</TextButton>
+      )}
+    </p>
+  );
+}
+
+/** What the box at the end says and offers. */
+function useVerdict({
+  form,
+  recovery,
+  running,
+  scope,
+}: {
+  form: Form;
+  recovery: boolean;
+  /**
+   * The sources of this list that run, undefined where one is not loaded; none
+   * until the list of sources is read.
+   */
+  running: (SourceView | undefined)[];
+  scope: (choice: Parameters<typeof scopeLine>[0]) => string;
+}): { lead: string; more?: ReactNode; action: "confirm" | "again" | "none" } {
+  const { outcome, refusal, now, changes, review, error } = form;
+  const offline = useOffline();
+  const again = "again" as const;
+  const none = "none" as const;
+  if (outcome === "sending")
+    return { lead: "Confirming your choice.", action: none };
+  if (recovery)
+    return {
+      lead: "First look at your data",
+      more: "Chai asks you about it at the top of this page. Until you go on, it opens no job site.",
+      action: none,
+    };
+  if (outcome === "changed")
+    return {
+      lead: refusal
+        ? "Not confirmed: this list changed since you read it"
+        : "This list changed since you read it",
+      more: `${changes.slice(0, 5).join(" ")}${
+        changes.length > 5 ? ` And ${changes.length - 5} more.` : ""
+      } Your ticks are still here.`,
+      action: again,
+    };
+  if (outcome === "refused")
+    return {
+      lead: "Not confirmed",
+      more:
+        refusal!.code === "recovery_required"
+          ? "Your data was put back while you read this list."
+          : refusal!.message,
+      action: again,
+    };
+  if (outcome === "lost")
+    return {
+      lead: "Chai did not answer",
+      more: `${
+        now
+          ? `Confirmed now: ${now.confirmed ? scope(now.confirmed) : "nothing"}.`
+          : "It may have worked."
+      } Your choice is not sent again by itself.`,
+      action: again,
+    };
+  if (form.reviewing || (!review && !error && outcome !== "confirmed"))
+    return { lead: "Looking at what starts.", action: none };
+  if (error)
+    return {
+      lead: "Chai could not look at what starts",
+      more: error.message,
+      action: again,
+    };
+  if (outcome === "confirmed")
+    return {
+      lead: "This choice is confirmed",
+      more: running.length > 0 && `${checksLine(running)}.`,
+      action: none,
+    };
+  if (offline)
+    return {
+      lead: "You are offline",
+      more: "Confirm when you are back online. Your ticks are still here.",
+      action: none,
+    };
+  return { lead: "", action: "confirm" };
+}
+
+/** What starts, changes and stops, and the one confirmation for all of it. */
+function Confirm({
+  form,
+  gate,
+  running,
+  waiting,
+  own,
+  country,
+  labels,
+}: {
+  form: Form;
+  gate: Gate;
+  running: (SourceView | undefined)[];
+  waiting: string[];
+  /** The names of the person's own sources, by id. */
+  own: Map<string, string>;
+  country: string;
+  labels: Record<string, string>;
+}) {
+  const { review, offer, outcome, read } = form;
+  const scope = (choice: Parameters<typeof scopeLine>[0]) =>
+    scopeLine(choice, country, labels, read?.directory.items ?? []);
+  const recovery = inRecovery(gate);
+  const { lead, more, action } = useVerdict({
+    form,
+    recovery,
+    running,
+    scope,
+  });
+  // What a person must read next takes the focus that the button loses.
+  const news = useRef<HTMLDivElement>(null);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current && outcome !== "sending") news.current?.focus();
+    sent.current = outcome === "sending";
+  }, [outcome]);
+
+  const held = !!useLastMatching()?.before_start;
+  const lines =
+    action === "confirm" ? reviewLines(review!, form.name, own, held) : [];
+  const starts = !!review?.items.some(begins);
+  const confirmed = read?.state.confirmed;
+  return (
+    <>
+      <div
+        ref={news}
+        tabIndex={-1}
+        className="ch-note ch-row wrap"
+        role="group"
+        aria-label="What happens when you confirm"
+      >
+        <div className="grow">
+          <strong className="lede" role="status">
+            {lead || lines[0]}
+          </strong>
+          {more && (
+            <>
+              <br />
+              {more}
+            </>
+          )}
+          {action === "confirm" && (
+            <>
+              {starts && !waiting.length && (
+                <>
+                  <br />
+                  {held
+                    ? "Choose Start in First steps when you are ready."
+                    : "The first jobs arrive in a few minutes."}
+                </>
+              )}
+              {lines.slice(1).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              {confirmed && (
+                <p>
+                  Until then your earlier choice counts: {scope(confirmed)}.
+                </p>
+              )}
+            </>
+          )}
+          {form.refreshError && action !== "again" && (
+            <p>
+              Chai could not read this list again. This is how it was before.
+            </p>
+          )}
+          {waiting.length > 0 && !form.locked && !recovery && (
+            <Waits reasons={waiting} />
+          )}
+        </div>
+        {action === "confirm" && (
+          <Button main onClick={form.send}>
+            {starts && !held ? "Confirm and start" : "Confirm"}
+          </Button>
+        )}
+        {action === "again" && (
+          <Button
+            main
+            busy={form.reviewing && "Looking"}
+            onClick={() => {
+              form.again();
+              news.current?.focus();
+            }}
+          >
+            Look again
+          </Button>
+        )}
+      </div>
+      <p className="ch-soft later">
+        If this list changes while you read it, chai asks you to look again
+        before anything starts.
+      </p>
+      {!!offer?.selection.kinds.length && (
+        <p className="later">
+          When we add sources that fit your choice, chai tells you. None starts
+          by itself.
+        </p>
+      )}
+      {offer?.sources.some(
+        ({ cities, abroad }) => !cities.length && !abroad,
+      ) && (
+        <p className="later">
+          Sources for all of {country} can also bring remote jobs from other
+          countries.
+        </p>
+      )}
+      {offer?.sources.some((entry) => entry.abroad && !needsCity(entry)) && (
+        <p className="later">
+          On Ashby, Lever, Personio and Greenhouse boards with jobs abroad, chai
+          skips jobs that only say “Remote” or “Anywhere”. It keeps jobs without
+          a place and those open to all of Europe or the world.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The list with its choices, and the confirmation at its end. */
+function List({
+  form,
+  sources,
+  gate,
+  country,
+}: {
+  form: Form & {
+    draft: Choice;
+    offer: NonNullable<Form["offer"]>;
+  };
+  sources: ReturnType<typeof useSources>;
+  gate: Gate;
+  country: string;
+}) {
+  const { draft, offer, review } = form;
+  const labels = useKindLabels();
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [terms, setTerms] = useState<Entry>();
+
+  const loaded = new Map(
+    (sources.data?.items ?? []).map((source) => [source.id, source]),
+  );
+  const items = new Map(review?.items.map((item) => [item.key, item]));
+  const wishes = usePreferences().data;
+  const lines = wishes && sectionOf(wishes, "looking_for")?.items;
+  const roles =
+    lines
+      ?.map(({ text }) => String(text ?? ""))
+      .filter((line) => line.startsWith(BEGINS.work))
+      .map((line) => line.slice(BEGINS.work.length))
+      .join(" ") ?? "";
+  const rows = fieldFirst(
+    offer.sources,
+    roles,
+    draft.cities ?? form.read?.state.yours,
+  ).map((entry) => {
+    const item = items.get(entry.key);
+    const watch = item?.watch?.enabled ? item.watch : null;
+    return { entry, item, on: !!watch, source: watch && loaded.get(watch.id) };
+  });
+  const waiting = new Set(
+    rows
+      .filter(
+        ({ item, source }) =>
+          (item && begins(item)) || source?.last_run?.state === "queued",
+      )
+      .map(({ entry }) => waitingReason(entry.kind, gate))
+      .filter(Boolean),
+  );
+  const wanted = find.trim().toLowerCase();
+  const found = rows.filter(({ entry }) =>
+    [entry.name, ...entry.industries].some((words) =>
+      words.toLowerCase().includes(wanted),
+    ),
+  );
+  /** What confirming does to a source, where the box does not say it all. */
+  function effect({ item, on, source }: (typeof rows)[number]) {
+    const off = item?.status === "excluded" && item.effect === "none";
+    if (
+      !item ||
+      item.effect === "start" ||
+      (off && !item.manual_sources.length)
+    )
+      return "";
+    return effectLine(
+      item,
+      source
+        ? standing(source, gate).line
+        : on && !sources.isPending
+          ? "It is on. How its check stands is not loaded"
+          : "",
+    );
+  }
+  const tick = (key: string) => ({
+    checked: !draft.excluded_keys.includes(key),
+    onChange: (on: boolean) =>
+      form.change({ excluded_keys: toggled(draft.excluded_keys, key, !on) }),
+  });
+
+  return (
+    <div className="cols reviewed">
+      <Choices
+        form={form}
+        labels={labels}
+        country={country}
+        find={find}
+        onFind={(name) => {
+          setFind(name);
+          setShown(PAGE);
+        }}
+      />
+      <div>
+        {form.locked && form.outcome !== "sending" && (
+          <p>
+            <strong>Your ticks wait until you look at this list again.</strong>{" "}
+            <TextButton disabled={form.reviewing} onClick={form.again}>
+              Look again
+            </TextButton>
+          </p>
+        )}
+        {form.edited && !form.locked && (
+          <p className="unconfirmed">
+            You changed this list and did not confirm it yet.{" "}
+            <TextButton onClick={form.undo}>Undo my changes</TextButton>
+          </p>
+        )}
+        {rows.some(({ entry }, i) => entry !== offer.sources[i]) && (
+          <p className="later">
+            Employers in fields you named in What I look for come first.
+          </p>
+        )}
+        <fieldset disabled={form.locked} className="bare">
+          <Table label="Reviewed sources" columns={COLUMNS}>
+            {found.slice(0, shown).map((row) => (
+              <Row
+                key={row.entry.key}
+                entry={row.entry}
+                labels={labels}
+                country={country}
+                cities={draft.cities}
+                effect={effect(row)}
+                onTerms={() => setTerms(row.entry)}
+                {...tick(row.entry.key)}
+              />
+            ))}
+            {!wanted &&
+              offer.unlisted.map((key) => {
+                const { checked, onChange } = tick(key);
+                return (
+                  <tr key={key}>
+                    <th scope="row">
+                      <Check
+                        checked={checked}
+                        onChange={(event) => onChange(event.target.checked)}
+                      >
+                        {key}
+                      </Check>
+                      <span className="thin">
+                        No longer on this list. Off, it stays off if it comes
+                        back.
+                      </span>
+                    </th>
+                    <td />
+                    <td />
+                    <td />
+                  </tr>
+                );
+              })}
+          </Table>
+        </fieldset>
+        {!found.length && (
+          <p className="tail">
+            {wanted
+              ? "No source has this name."
+              : "Nothing fits. Tick at least one name under “Offered by”."}
+          </p>
+        )}
+        {found.length > shown && (
+          <div className="ch-row tail">
+            <span>
+              1 to {shown} of {found.length}
+            </span>
+            <Button onClick={() => setShown(shown + PAGE)}>
+              Show {Math.min(PAGE, found.length - shown)} more
+            </Button>
+          </div>
+        )}
+        <Confirm
+          form={form}
+          gate={gate}
+          running={rows
+            .filter(({ on }) => on && !sources.isPending)
+            .map((row) => row.source || undefined)}
+          waiting={[...waiting]}
+          own={new Map([...loaded].map(([id, { name }]) => [id, name]))}
+          country={country}
+          labels={labels}
+        />
+      </div>
+      {terms && <TermsOf entry={terms} onClose={() => setTerms(undefined)} />}
+    </div>
+  );
+}
+
+/** The sources that chai read and checked, taken with one confirmation. */
+export default function Reviewed() {
+  const { query } = useRoute();
+  const { say } = useSlip();
+  /** The first steps send a person here and want them back. */
+  const setup = query.get("from") === "setup";
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const held = !!useLastMatching()?.before_start;
+  const form = useDirectoryForm((review: Review) => {
+    const starting = review.items.filter(begins).length;
+    say({
+      text:
+        starting && !held
+          ? `${plural(starting, "source")} ${starting === 1 ? "starts" : "start"} now. The first jobs arrive in a few minutes.`
+          : "Your choice is confirmed.",
+    });
+    if (here.current)
+      navigate(setup ? href("setup", {}, { step: "done" }) : href("sources"));
+  });
+  const { draft, offer } = form;
+  const sources = useSources();
+  const gate = useGate(true);
+  return (
+    <>
+      {offer && <OldData reads={[form.live, sources, ...gate.reads]} />}
+      <Main>
+        <div className="stack l">
+          <div>
+            <a
+              className="ch-link"
+              href={
+                setup ? href("setup", {}, { step: "jobs" }) : href("sources")
+              }
+            >
+              {setup ? "Back to the first steps" : "Back to the sources"}
+            </a>
+          </div>
+          <h1 className="ch-sign-page">Reviewed sources</h1>
+          <Recovery on="reviewed" />
+          {draft && offer ? (
+            <>
+              <p className="lede">
+                We read the rules of each site before it came on this list. Take
+                off what you do not want, then confirm once.
+              </p>
+              <List
+                form={{ ...form, draft, offer }}
+                sources={sources}
+                gate={gate}
+                country={countryName(draft.country)}
+              />
+            </>
+          ) : form.read ? (
+            <p className="lede">
+              This version of chai has no reviewed sources. You can{" "}
+              <a className="ch-link" href={href("source")}>
+                add your own
+              </a>
+              .
+            </p>
+          ) : form.error ? (
+            <Trouble
+              title="Could not load the reviewed sources"
+              onRetry={form.again}
+              trying={form.reviewing}
+            >
+              Chai did not answer. Your own sources are not affected.
+            </Trouble>
+          ) : (
+            <p className="lede" role="status">
+              Loading the reviewed sources.
+            </p>
+          )}
+        </div>
+      </Main>
+    </>
+  );
+}

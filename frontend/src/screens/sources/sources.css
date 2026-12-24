@@ -1,0 +1,224 @@
+/* Where jobs come from: what only this page has. */
+@layer screens {
+  .band {
+    display: block;
+    font-size: var(--size-lead);
+  }
+  /* The line of the schedule, before it is known. */
+  .soon {
+    min-height: 46px;
+  }
+  .thin {
+    font-weight: 400;
+  }
+  .thin a {
+    color: inherit;
+  }
+  .looks {
+    grid-template-rows: auto 1fr;
+  }
+  @container app (max-width: 699px) {
+    .looks td[data-name]::before {
+      content: attr(data-name);
+      display: inline-block;
+      width: 96px;
+      font-weight: 700;
+    }
+  }
+  .looks.open {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+  .looks .ghost {
+    display: block;
+    margin: 6px 0;
+    max-width: 260px;
+  }
+  .looks .ghost + .ghost {
+    max-width: 180px;
+  }
+  .chosen {
+    scroll-margin: 16px;
+  }
+  .chosen strong {
+    overflow-wrap: anywhere;
+  }
+  /* The name of a source whose button is taken by something else. */
+  .name-only {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  /* Places to tick: read down, in as many columns as there is room for. */
+  .where-ticks {
+    columns: 240px 2;
+    column-gap: 20px;
+  }
+  .where-ticks > .ch-check {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+  }
+  .where-rest {
+    border-top: var(--line-row);
+    padding-top: var(--s2);
+  }
+  .where-add {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+  }
+  .where-add > .ch-field {
+    flex: 1;
+  }
+  /* Below a long list the buttons stay in sight, as they do on a phone. */
+  .ch-over:has(.foot.edge) {
+    scroll-padding-bottom: 100px;
+  }
+  @container app (min-width: 700px) {
+    .ch-over .foot.edge {
+      position: sticky;
+      bottom: calc(-1 * var(--s4));
+      margin: 0 -28px calc(-1 * var(--s4));
+      padding: 12px 28px;
+      border-top: var(--line-panel);
+      background: var(--paper);
+    }
+  }
+  .ch-rows > .found {
+    overflow-wrap: anywhere;
+  }
+  .bare {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  :is(.reviewed, .names) .thin {
+    display: block;
+    padding-left: 32px;
+  }
+  /* Keep the tap area without making the line taller; it ends before the next box. */
+  .names .thin .ch-link {
+    line-height: inherit;
+    margin-block: calc((1lh - var(--target)) / 2);
+  }
+  .names [role="group"] .thin {
+    margin-bottom: 4px;
+  }
+  .names .thin + .thin {
+    margin-top: 8px;
+  }
+  .reviewed .tail {
+    padding: 14px 0;
+  }
+  .cities {
+    columns: 140px 2;
+    column-gap: 20px;
+  }
+  .cities > .ch-check {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+  }
+  .reviewed .later {
+    margin-top: 12px;
+  }
+  /* Names of your work. */
+  .names:focus {
+    outline: none;
+  }
+  .names > :not(p) {
+    max-width: 960px;
+  }
+  .names > form {
+    max-width: 760px;
+  }
+  .sent {
+    max-height: 260px;
+    margin-top: 12px;
+    padding: 12px;
+    overflow: auto;
+    border: var(--line-row);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .rows > li {
+    list-style: none;
+    padding: 14px 0;
+    border-top: 3px solid var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .rows > .one {
+    display: grid;
+    gap: 6px 12px;
+    align-items: start;
+    grid-template-columns: 24px minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+  }
+  .rows p {
+    grid-column: 2 / -1;
+  }
+  .rows .home {
+    padding: 11px 0;
+  }
+  /* The names above the first row speak for all rows below it. */
+  .rows > .one:first-child > .ch-check {
+    margin-top: 28px;
+  }
+  .rows > .one ~ .one .ch-field > :is(label, .label) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  @container app (max-width: 699px) {
+    /* The foot has its own padding, whether the page above it scrolls or not. */
+    .ch-over .in:has(> .source-editor) {
+      padding-bottom: 0;
+    }
+    .source-editor {
+      flex: 1;
+    }
+  }
+  @container app (max-width: 700px) {
+    .where-rest > .where-ticks {
+      columns: 140px 2;
+    }
+    .rows > .one {
+      grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .rows > .one > .ch-check {
+      margin-top: 28px;
+    }
+    .rows > .one > .ch-check + .ch-field {
+      grid-column: 2 / -1;
+    }
+    .rows > .one > .ch-check + .ch-field + .ch-field {
+      grid-column-start: 2;
+    }
+    .rows > .one ~ .one .ch-field > :is(label, .label) {
+      position: static;
+      clip-path: none;
+    }
+  }
+  @container app (min-width: 700px) and (max-width: 1099px) {
+    /* The choices stand in one row above the list. */
+    .reviewed > aside {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      align-items: start;
+      gap: 24px;
+    }
+  }
+  @container app (min-width: 1100px) {
+    .reviewed {
+      grid-template-columns: 250px minmax(0, 1fr);
+    }
+    .chosen {
+      grid-area: 1 / 2 / span 2;
+    }
+    /* The line of the page is in sight beside it and says the same. */
+    .old + main .chosen .old {
+      display: none;
+    }
+  }
+}

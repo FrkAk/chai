@@ -1,0 +1,1124 @@
+import type { Schema } from "../src/api/client";
+import { goTimed, hold } from "./ads";
+import { fakeDirectory, inRecovery, MANY } from "./directory";
+import { test, expect, type Page } from "./fixtures";
+import { startServer, type Server } from "./server";
+import {
+  answerAt,
+  answersAgain,
+  call,
+  findings,
+  fitsViewport,
+  go,
+  isPhone,
+  oldLine,
+  settled,
+  stopAnswering,
+  tabKey,
+  themes,
+  useTheme,
+} from "./session";
+
+// The page of the reviewed sources: what chai proposes, one confirmation, and
+// the sources it runs. The synthetic server serves a fixed Arbeitnow directory
+// unless a test intercepts the requests. Checks use a fake provider.
+
+const PASSWORD = "synthetic-browser-password";
+const NAME = "Arbeitnow Germany";
+const CONFIRM = "**/api/v1/sources/directory/confirm";
+
+const list = (page: Page) => page.getByRole("main");
+const box = (page: Page) =>
+  page.getByRole("group", { name: "What happens when you confirm" });
+const tick = (page: Page, name = NAME) =>
+  page.getByRole("checkbox", { name, exact: true });
+const confirmButton = (page: Page) =>
+  list(page).getByRole("button", { name: /^Confirm/ });
+const slip = (page: Page) => page.locator(".ch-slip").last();
+const sources = (page: Page) =>
+  page.getByRole("table", { name: "Your sources" });
+const row = (page: Page, name: string) =>
+  sources(page).getByRole("row").filter({ hasText: name });
+
+/**
+ * Open the page and wait until it says what a confirmation would do, at
+ * `origin` as from another computer.
+ */
+async function openDirectory(page: Page, origin = "") {
+  await go(page, "sources/reviewed");
+  if (origin) {
+    await answerAt(page, origin);
+    await page.goto(`${origin}/#sources/reviewed`);
+  }
+  await expect(
+    page.getByRole("heading", { name: "Reviewed sources" }),
+  ).toBeVisible();
+  await expect(box(page)).not.toContainText("Looking at what starts");
+  await expect(box(page).getByRole("status")).not.toBeEmpty();
+}
+/** Confirm what is on screen; the list of sources follows. */
+async function confirm(page: Page) {
+  await confirmButton(page).click();
+  await expect(sources(page)).toBeVisible();
+  await expect(page).toHaveURL(/#sources$/);
+}
+
+/** Come back to the tab, which reads what is on screen again. */
+const refocus = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+const reviewAgain = (page: Page) =>
+  box(page).getByRole("button", { name: "Look again" }).click();
+
+/** Every confirmation the page sends. */
+function confirmations(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/directory/confirm")
+    )
+      sent.push(request.url());
+  });
+  return sent;
+}
+
+/** Confirm the whole release over REST, as the test's own setup. */
+async function confirmAll(page: Page) {
+  await go(page, "today");
+  const state = await call(page, "/sources/directory/selection");
+  const body = {
+    expected_version: state.version,
+    expected_generation: state.generation,
+    expected_directory_revision: state.directory_revision,
+    selection: {
+      country: "DE",
+      cities: null,
+      kinds: ["arbeitnow"],
+      excluded_keys: [],
+    },
+  };
+  const review = await call(page, "/sources/directory/review", "POST", body);
+  await call(page, "/sources/directory/confirm", "POST", {
+    ...body,
+    expected_confirmation_version: review.expected_confirmation_version,
+    review_digest: review.review_digest,
+  });
+}
+
+/** A source of the person's own for the board the directory proposes. */
+const addOwn = (page: Page, enabled = true) =>
+  call(page, "/sources", "POST", {
+    name: "My German board",
+    kind: "arbeitnow",
+    config: {},
+    enabled,
+  });
+
+test.describe("a new workspace", () => {
+  // Its own first-run server: only the password is set, nothing else.
+  test.use({ signedIn: false });
+  let server: Server;
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    server = await startServer({ empty: true, timeout: 110_000 });
+  });
+  test.afterAll(async () => server?.stop());
+
+  test("a confirmed source waits for Start even outside First steps", async ({
+    page,
+  }) => {
+    const sent = confirmations(page);
+    await page.goto(server.url + "/");
+    await page.locator("input[name=password]").fill(PASSWORD);
+    await page
+      .getByRole("button", { name: "Open the door", exact: true })
+      .click();
+    await page.goto(server.url + "/#sources");
+    await page.getByRole("link", { name: "See the reviewed sources" }).click();
+    await expect(list(page)).toContainText(
+      "We read the rules of each site before it came on this list.",
+    );
+    await expect(tick(page)).toBeChecked();
+    const line = page.getByRole("row").filter({ hasText: NAME });
+    await expect(line).toContainText("Every hour.");
+    await expect(line).toContainText("All of Germany");
+    await expect(line).toContainText("Only the newest two pages are checked.");
+    await line.getByRole("button", { name: /^Their terms/ }).click();
+    const terms = page.getByRole("dialog", { name: "Their terms" });
+    await expect(
+      terms.getByRole("link", { name: /^Their terms/ }),
+    ).toHaveAttribute("href", "https://www.arbeitnow.com/terms");
+    await terms.getByRole("button", { name: "Close" }).click();
+    await expect(box(page)).toContainText("1 source to save.");
+    await expect(list(page)).toContainText(
+      "When we add sources that fit your choice, chai tells you. None starts by itself.",
+    );
+    expect(sent).toEqual([]);
+
+    await confirmButton(page).click();
+    await expect(slip(page)).toContainText("Your choice is confirmed.");
+    expect(sent).toHaveLength(1);
+    expect((await call(page, "/collection/runs")).total).toBe(0);
+    await page.goto(server.url + "/#setup?step=done");
+    await page.getByRole("button", { name: "Start looking" }).click();
+    await expect(page).toHaveURL(/#today$/);
+    await page.goto(server.url + "/#sources");
+    await expect(row(page, NAME)).toContainText("Waiting for its turn");
+    // The list sets its own schedule, so there is none to change here.
+    await expect(page.getByLabel("How often")).toBeHidden();
+
+    // The fake provider answers the check with one synthetic job.
+    const collected = await fetch(server.url + "/__e2e__/collect", {
+      method: "POST",
+    });
+    expect(collected.status).toBe(204);
+    await page.reload();
+    await expect(row(page, NAME)).toContainText("1 new");
+    await page.goto(server.url + "/#sources/reviewed");
+    await expect(box(page)).toContainText("This choice is confirmed");
+    await expect(box(page)).toContainText("1 read, 1 new job.");
+    await page.goto(server.url + "/#jobs");
+    await expect(page.locator("#content")).toContainText(
+      "Synthetic platform engineer",
+    );
+  });
+});
+
+test("an edit is reviewed before it can be confirmed", async ({ page }) => {
+  await confirmAll(page);
+  const sent = confirmations(page);
+  await openDirectory(page);
+  await expect(box(page)).toContainText("This choice is confirmed");
+  await expect(confirmButton(page)).toHaveCount(0);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    "**/directory/review",
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await tick(page).uncheck();
+  await expect(box(page)).toContainText("Looking at what starts.");
+  await expect(confirmButton(page)).toHaveCount(0);
+  release();
+  await expect(box(page)).toContainText(
+    `${NAME} stops. The jobs you already have stay.`,
+  );
+  await expect(box(page)).toContainText(
+    "Until then your earlier choice counts: Arbeitnow, all of Germany.",
+  );
+  await expect(confirmButton(page)).toHaveText("Confirm");
+  // What is not confirmed is still here after leaving, and says so.
+  await go(page, "sources");
+  await page.getByRole("link", { name: "Reviewed sources" }).click();
+  await expect(list(page)).toContainText(
+    "You changed this list and did not confirm it yet.",
+  );
+  await expect(tick(page)).not.toBeChecked();
+  await page.getByRole("button", { name: "Undo my changes" }).click();
+  await expect(tick(page)).toBeChecked();
+  await expect(box(page)).toContainText("This choice is confirmed");
+  expect(sent).toEqual([]);
+  await tick(page).uncheck();
+  // The browser hands out what a request carries only while it is held.
+  await page.route(CONFIRM, (route) => {
+    const { selection } = route.request().postDataJSON();
+    expect(selection.excluded_keys).toEqual(["arbeitnow-de"]);
+    return route.continue();
+  });
+  await confirm(page);
+  await expect(slip(page)).toContainText("Your choice is confirmed.");
+  expect(sent).toHaveLength(1);
+  await expect(row(page, NAME)).toContainText("Turned off");
+  expect(
+    (await call(page, "/sources/directory/selection")).confirmed.excluded_keys,
+  ).toEqual(["arbeitnow-de"]);
+});
+
+test("a refused confirmation takes a new review, not a second click", async ({
+  page,
+}) => {
+  const sent = confirmations(page);
+  let reviews = 0;
+  page.on("requestfinished", (request) => {
+    if (request.url().endsWith("/directory/review")) reviews++;
+  });
+  await openDirectory(page);
+  // Opening reviews twice, and the second must not see the change below.
+  await expect.poll(() => reviews).toBe(2);
+  await addOwn(page, false);
+  await confirmButton(page).dblclick();
+  await expect(box(page)).toContainText(
+    "Not confirmed: this list changed since you read it",
+  );
+  await expect(confirmButton(page)).toHaveCount(0);
+  await expect(box(page)).toContainText(
+    `${NAME}: Your own source for it is paused. Before: Starts when you confirm.`,
+  );
+  await reviewAgain(page);
+  await expect(box(page)).toContainText(
+    `You already follow ${NAME} with “My German board” (paused), so chai does not add it twice.`,
+  );
+  await expect(tick(page)).toBeChecked();
+  expect(sent).toHaveLength(1);
+  expect(
+    (await call(page, "/sources/directory/selection")).confirmed,
+  ).toBeNull();
+  await confirm(page);
+  await expect(row(page, NAME)).toHaveCount(0);
+});
+
+test("a change behind the review locks it instead of replacing it", async ({
+  page,
+}) => {
+  // The person's own paused source holds the board back.
+  await go(page, "today");
+  const own = await addOwn(page, false);
+  await openDirectory(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  await call(page, `/sources/${own.id}?expected_version=1`, "DELETE");
+  await refocus(page);
+  const changed = "This list changed since you read it";
+  await expect(box(page)).toContainText(changed);
+  await expect(box(page)).toContainText(
+    `${NAME}: Starts when you confirm. Before: Your own source for it is paused.`,
+  );
+  await expect(confirmButton(page)).toHaveCount(0);
+  await expect(tick(page)).toBeDisabled();
+  // The way out is also at the top, before 40 sources that do not answer.
+  await expect(list(page)).toContainText(
+    "Your ticks wait until you look at this list again.",
+  );
+
+  // Another look cannot release the lock, even if it never gets an answer.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const selection = "**/directory/selection";
+  await page.route(selection, async (route) => {
+    await held;
+    await route.abort();
+  });
+  const reading = page.waitForRequest(selection);
+  await refocus(page);
+  await reading;
+  await expect(box(page)).toContainText(changed);
+  await expect(tick(page)).toBeDisabled();
+  release();
+  await settled(page);
+  await expect(box(page)).toContainText(changed);
+  await expect(confirmButton(page)).toHaveCount(0);
+  await expect(tick(page)).toBeDisabled();
+  await page.unroute(selection);
+  // Keep the comparison through a failed explicit retry as well.
+  let fail = () => {};
+  const retry = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(
+    selection,
+    async (route) => {
+      await retry;
+      await route.fulfill({ status: 403, json: {} });
+    },
+    { times: 1 },
+  );
+  await reviewAgain(page);
+  await expect(box(page)).toContainText("Looking");
+  fail();
+  await expect(
+    box(page).getByRole("button", { name: "Look again" }),
+  ).toBeEnabled();
+  await expect(box(page)).toContainText(
+    `${NAME}: Starts when you confirm. Before: Your own source for it is paused.`,
+  );
+  await reviewAgain(page);
+  await expect(box(page)).toContainText("1 source starts");
+  await expect(confirmButton(page)).toBeEnabled();
+});
+
+test("a confirmed choice that another tab narrows is not called confirmed", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  await openDirectory(page);
+  await expect(box(page)).toContainText("This choice is confirmed");
+  const state = await call(page, "/sources/directory/selection");
+  await call(page, "/sources/directory/selection", "PUT", {
+    expected_version: state.version,
+    expected_generation: state.generation,
+    expected_directory_revision: state.directory_revision,
+    selection: { ...state.selection, excluded_keys: ["arbeitnow-de"] },
+  });
+  await refocus(page);
+  await expect(box(page)).not.toContainText("This choice is confirmed");
+  await expect(box(page)).toContainText("This list changed since you read it");
+  await expect(confirmButton(page)).toHaveCount(0);
+  // The choice of this tab stays, and would start the source again.
+  await reviewAgain(page);
+  await expect(box(page)).toContainText("1 source starts");
+  await expect(box(page)).toContainText(
+    "Until then your earlier choice counts",
+  );
+});
+
+test("a failed read afterwards cannot undo a successful confirmation", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  await openDirectory(page);
+  await tick(page).uncheck();
+  await expect(box(page)).toContainText(`${NAME} stops.`);
+  await page.route("**/directory/selection", (route) => route.abort());
+  await confirm(page);
+  await expect(slip(page)).toContainText("Your choice is confirmed.");
+  // Without an answer the page does not guess what holds.
+  await page.getByRole("link", { name: "Reviewed sources" }).click();
+  await expect(
+    page.getByText("Could not load the reviewed sources"),
+  ).toBeVisible({ timeout: 15_000 });
+  await page.unroute("**/directory/selection");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(box(page)).toContainText("This choice is confirmed");
+  await expect(tick(page)).not.toBeChecked();
+});
+
+test("leaving during a second look keeps an unanswered confirmation", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  const sent = confirmations(page);
+  await openDirectory(page);
+  await tick(page).uncheck();
+  await expect(box(page)).toContainText(`${NAME} stops.`);
+  await page.route(CONFIRM, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  const selection = "**/directory/selection";
+  // A refused lookup is not retried, so the next read is the person's.
+  await page.route(
+    selection,
+    (route) => route.fulfill({ status: 403, json: {} }),
+    { times: 1 },
+  );
+  const failed = page.waitForResponse(selection);
+  await confirmButton(page).click();
+  await failed;
+  await expect(box(page)).toContainText("It may have worked.", {
+    timeout: 15_000,
+  });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(selection, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reading = page.waitForRequest(selection);
+  await reviewAgain(page);
+  await reading;
+  await go(page, "sources");
+  await page.getByRole("link", { name: "Reviewed sources" }).click();
+  await expect(box(page)).toContainText("It may have worked.");
+  release();
+  await expect(box(page)).toContainText("This choice is confirmed");
+  await expect(tick(page)).not.toBeChecked();
+  expect(sent).toHaveLength(1);
+});
+
+test("a lost answer says what is confirmed now and is never sent again", async ({
+  page,
+}) => {
+  const sent = confirmations(page);
+  await openDirectory(page);
+  // The confirmation never arrives.
+  await page.route(CONFIRM, (route) => route.abort(), { times: 1 });
+  await confirmButton(page).click();
+  await expect(box(page)).toContainText("Chai did not answer");
+  await expect(box(page)).toContainText("Confirmed now: nothing.");
+  await expect(confirmButton(page)).toHaveCount(0);
+  await reviewAgain(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  expect(sent).toHaveLength(1);
+  // It arrives, but its answer and the first looks are lost.
+  let lost = true;
+  await page.route("**/directory/selection", (route) =>
+    lost ? route.abort() : route.continue(),
+  );
+  await page.route(
+    CONFIRM,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await confirmButton(page).click();
+  await expect(box(page)).toContainText("It may have worked.");
+  await expect(tick(page)).toBeDisabled();
+  lost = false;
+  await reviewAgain(page);
+  await expect(box(page)).toContainText("This choice is confirmed");
+  expect(sent).toHaveLength(2);
+  await go(page, "sources");
+  await expect(row(page, NAME)).toHaveCount(1);
+});
+
+test("leaving the page keeps a confirmation without a result", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  const sent = confirmations(page);
+  await openDirectory(page);
+  await tick(page).uncheck();
+  await expect(box(page)).toContainText(`${NAME} stops.`);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(
+    CONFIRM,
+    async (route) => {
+      await held;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await confirmButton(page).click();
+  await expect(box(page)).toContainText("Confirming your choice.");
+  await page.getByRole("link", { name: "Back to the sources" }).click();
+  await expect(sources(page)).toBeVisible();
+  answer();
+  await settled(page);
+  await page.getByRole("link", { name: "Reviewed sources" }).click();
+  await expect(box(page)).toContainText("Chai did not answer");
+  await expect(box(page)).toContainText(
+    "Confirmed now: Arbeitnow, all of Germany.",
+  );
+  await expect(tick(page)).not.toBeChecked();
+  await expect(confirmButton(page)).toHaveCount(0);
+  await go(page, "sources");
+  await page.getByRole("link", { name: "Reviewed sources" }).click();
+  await reviewAgain(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  expect(sent).toHaveLength(1);
+});
+
+test("a refused review can be asked for again", async ({ page }) => {
+  let refused = true;
+  await page.route("**/directory/review", (route) =>
+    refused
+      ? route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "directory_conflict",
+              status: 409,
+              message: "This release reuses a saved board.",
+            },
+          },
+        })
+      : route.continue(),
+  );
+  await go(page, "sources/reviewed");
+  await expect(box(page)).toContainText("Chai could not look at what starts");
+  await expect(box(page)).toContainText("This release reuses a saved board.");
+  // The choices are still there, because changing them can be the way out.
+  await expect(tick(page)).toBeEnabled();
+  refused = false;
+  await reviewAgain(page);
+  await expect(box(page)).toContainText("1 source starts");
+  await expect(confirmButton(page)).toBeEnabled();
+});
+
+test("offline nothing is confirmed, then or on reconnect", async ({
+  page,
+  context,
+}) => {
+  const sent = confirmations(page);
+  await openDirectory(page, "http://chai.example.test");
+  await expect(confirmButton(page)).toBeEnabled();
+  await context.setOffline(true);
+  await expect(box(page)).toContainText("You are offline");
+  await expect(confirmButton(page)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(confirmButton(page)).toBeEnabled();
+  await settled(page);
+  expect(sent).toEqual([]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("on the computer that runs chai a choice is confirmed without a network", async ({
+  page,
+  context,
+}) => {
+  await openDirectory(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  await answerAt(page, new URL(page.url()).origin);
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await expect(confirmButton(page)).toBeEnabled();
+  const sent = confirmations(page);
+  await confirmButton(page).click();
+  await expect(sources(page)).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await context.setOffline(false);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a double click confirms once", async ({ page }) => {
+  const sent = confirmations(page);
+  await openDirectory(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  await confirmButton(page).dblclick();
+  await expect(sources(page)).toBeVisible();
+  await settled(page);
+  expect(sent).toHaveLength(1);
+});
+
+/** The cities to take jobs from. */
+const cities = (page: Page) =>
+  list(page).getByRole("group", { name: "Cities" });
+const city = (page: Page, name: string) =>
+  cities(page).getByRole("checkbox", { name });
+
+test("cities, kinds and one source off are sent as they were reviewed", async ({
+  page,
+}) => {
+  const confirmed = await fakeDirectory(page, {
+    stopping: true,
+    yours: ["Munich"],
+  });
+  await openDirectory(page);
+  // What the person looks for is ticked, and the page says so.
+  await expect(city(page, "Munich 1")).toBeChecked();
+  await expect(cities(page)).toContainText(
+    "Chai ticked Munich, because you look for work there.",
+  );
+  await expect(cities(page)).toContainText(
+    "1 source for all of Germany stays in the list.",
+  );
+  await expect(tick(page, "Example Bakeries")).toHaveCount(0);
+  await expect(box(page)).toContainText("2 sources start when you confirm.");
+  await expect(list(page)).not.toContainText("You changed this list");
+  await expect(box(page)).toContainText("Example Depot stops.");
+  await expect(list(page)).toContainText(
+    "Only jobs in Munich or for all of Germany.",
+  );
+
+  await city(page, "All of Germany 3").check();
+  await expect(city(page, "Munich 1")).not.toBeChecked();
+  await expect(cities(page)).not.toContainText("Chai ticked");
+  await expect(box(page)).toContainText("3 sources start when you confirm.");
+  await city(page, "Munich 1").check();
+  await expect(city(page, "All of Germany 3")).not.toBeChecked();
+  await city(page, "Leipzig 1").check();
+  await expect(list(page)).toContainText(
+    "Only jobs in Munich and Leipzig or for all of Germany.",
+  );
+  await tick(page, "Example Board Germany").uncheck();
+  await expect(box(page)).toContainText("2 sources start when you confirm.");
+  // What was ticked is still there after another page.
+  await go(page, "today");
+  await openDirectory(page);
+  await expect(city(page, "Leipzig 1")).toBeChecked();
+  await expect(list(page)).toContainText("You changed this list");
+  await city(page, "Leipzig 1").uncheck();
+  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  await fitsViewport(page);
+  await confirmButton(page).click();
+  await expect(sources(page)).toBeVisible();
+  expect(confirmed).toHaveLength(1);
+  expect(confirmed[0].selection).toEqual({
+    country: "DE",
+    cities: ["Munich"],
+    kinds: ["arbeitnow", "personio"],
+    excluded_keys: ["example-board"],
+  });
+  expect(confirmed[0].review_digest).toBe(
+    JSON.stringify([0, confirmed[0].selection]),
+  );
+  // What is confirmed was ticked by the person.
+  await openDirectory(page);
+  await expect(city(page, "Munich 1")).toBeChecked();
+  await expect(cities(page)).not.toContainText("Chai ticked");
+});
+
+test("a city without a source on the list is said", async ({ page }) => {
+  await fakeDirectory(page, { yours: ["Passau"] });
+  await openDirectory(page);
+  await expect(city(page, "Passau 0")).toBeChecked();
+  await expect(cities(page)).toContainText(
+    "No source on this list is in Passau. 1 source for all of Germany stays in the list.",
+  );
+  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  // Without any city the same source is left, and the last tick can come back.
+  await city(page, "Passau 0").uncheck();
+  await expect(
+    cities(page).getByRole("checkbox", { checked: true }),
+  ).toHaveCount(0);
+  await expect(cities(page)).not.toContainText("No source on this list");
+  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  await page.getByRole("button", { name: "Undo my changes" }).click();
+  await expect(city(page, "Passau 0")).toBeChecked();
+});
+
+test("a town that chai does not know is said, and all of Germany is ticked", async ({
+  page,
+}) => {
+  await fakeDirectory(page);
+  await openDirectory(page);
+  const said = cities(page).getByText(
+    "Chai found no city it knows in What I look for. It cannot say which of these sources are near you, so it ticked all of Germany.",
+  );
+  await expect(said).toBeVisible();
+  await expect(
+    cities(page).getByRole("link", { name: "What I look for" }),
+  ).toHaveAttribute("href", "#preferences");
+  await expect(city(page, "All of Germany 3")).toBeChecked();
+  await expect(box(page)).toContainText("3 sources start when you confirm.");
+  await city(page, "Munich 1").check();
+  await expect(said).toHaveCount(0);
+  await expect(box(page)).toContainText("2 sources start when you confirm.");
+});
+
+test("many cities: yours first, then the most, and the others on request", async ({
+  page,
+}) => {
+  await fakeDirectory(page, { entries: MANY, yours: ["Kiel"] });
+  await openDirectory(page);
+  const ticks = cities(page).locator(".ch-check");
+  await expect(ticks).toHaveText([
+    "All of Germany 40",
+    "Kiel 3",
+    "Munich 11",
+    "Berlin 4",
+    "Kassel 4",
+    "Leipzig 4",
+    "Bremen 3",
+    "Cologne 3",
+    "Dresden 3",
+  ]);
+  const more = cities(page).getByRole("button", { name: "Show 2 more cities" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(ticks).toHaveCount(11);
+  await expect(city(page, "Hamburg 3")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(city(page, "Hamburg 3")).toBeChecked();
+  // No tick changes the order. An employer in two cities starts once.
+  await city(page, "Munich 11").check();
+  await expect(ticks.nth(1)).toHaveText("Kiel 3");
+  await expect(box(page)).toContainText("16 sources start when you confirm.");
+  // A row stays short, however many cities are ticked.
+  await city(page, "Berlin 4").check();
+  await expect(list(page)).toContainText(
+    "Only jobs in Kiel, Hamburg and 2 more or for all of Germany.",
+  );
+  // The sources of a site that is taken off do not stay. A city keeps its number.
+  await expect(cities(page)).toContainText(
+    "2 sources for all of Germany stay in the list.",
+  );
+  await list(page).getByRole("checkbox", { name: "Greenhouse" }).uncheck();
+  await expect(cities(page)).toContainText(
+    "1 source for all of Germany stays in the list.",
+  );
+  await expect(city(page, "Munich 11")).toBeChecked();
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+});
+
+test("new sources of the list are told and start after one more confirmation", async ({
+  page,
+}) => {
+  await fakeDirectory(page, { waiting: 2 });
+  await go(page, "sources");
+  const told = list(page).getByText(
+    "The reviewed list has 2 new sources for you.",
+  );
+  await expect(told).toBeVisible();
+  await page.getByRole("link", { name: "Look at them" }).click();
+  await expect(box(page)).toContainText("3 sources start when you confirm.");
+  await confirm(page);
+  await expect(told).toHaveCount(0);
+});
+
+test("a source of the person's own keeps its board", async ({ page }) => {
+  await go(page, "today");
+  await addOwn(page);
+  await openDirectory(page);
+  await expect(list(page)).toContainText(
+    "You follow it with a source of your own",
+  );
+  await expect(box(page)).toContainText(
+    `You already follow ${NAME} with “My German board”, so chai does not add it twice.`,
+  );
+  await expect(box(page)).toContainText("Nothing starts and nothing stops.");
+  // Off on this list, the site is still checked.
+  await tick(page).uncheck();
+  await expect(list(page)).toContainText(
+    "Off here. You follow it with a source of your own",
+  );
+  await expect(box(page)).toContainText(
+    `${NAME} is off on this list only. You follow it with “My German board”, which stays as it is.`,
+  );
+});
+
+/** The reviewed source is beyond the list that is read, once `held` is over. */
+const beyond = (page: Page, held?: Promise<void>) =>
+  page.route(/\/api\/v1\/sources\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await held;
+    return route.fulfill({
+      response,
+      json: {
+        ...body,
+        items: body.items.filter((item: { managed: boolean }) => !item.managed),
+        total: 501,
+      },
+    });
+  });
+
+test("a source beyond the loaded list is not passed over", async ({ page }) => {
+  await confirmAll(page);
+  await beyond(page);
+  await openDirectory(page);
+  await expect(list(page)).toContainText("1 not loaded here.");
+  await expect(list(page)).toContainText(
+    "It is on. How its check stands is not loaded",
+  );
+});
+
+test("while the list of sources is read, nothing is said about the checks", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  const answer = hold();
+  await beyond(page, answer.held);
+  const asked = page.waitForRequest(/\/api\/v1\/sources\?/);
+  await openDirectory(page);
+  await asked;
+  await expect(box(page)).toContainText("This choice is confirmed");
+  await expect(tick(page)).toBeChecked();
+  await expect(list(page)).not.toContainText("not loaded");
+  answer.release();
+  await expect(box(page)).toContainText("1 not loaded here.");
+  await expect(list(page)).toContainText(
+    "It is on. How its check stands is not loaded",
+  );
+});
+
+test("a list of sources that cannot be read is called not loaded", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  await page.route(/\/api\/v1\/sources\?/, (route) =>
+    route.fulfill({ status: 500, json: {} }),
+  );
+  await openDirectory(page);
+  await expect(box(page)).toContainText("1 not loaded here.", {
+    timeout: 15_000,
+  });
+  await expect(list(page)).toContainText(
+    "It is on. How its check stands is not loaded",
+  );
+});
+
+test("when chai stops, the checks of the reviewed sources say from when they are", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  await goTimed(page, "sources/reviewed");
+  await expect(box(page)).toContainText("1 waiting for their first look");
+  // The page reads its list once more, 300 ms after it took what is chosen now.
+  await page.clock.fastForward(300);
+  await settled(page);
+  await expect(oldLine(page)).toHaveCount(0);
+  await stopAnswering(page);
+  await expect(oldLine(page)).toBeVisible();
+  await expect(box(page)).toContainText("1 waiting for their first look");
+  // The line is enough.
+  await expect(box(page)).not.toContainText("could not read this list again");
+  await answersAgain(page);
+
+  // Only the choice itself could not be read again.
+  await page.route("**/sources/directory/**", (route) =>
+    route.fulfill({ status: 403, json: {} }),
+  );
+  await page.evaluate(() => dispatchEvent(new Event("visibilitychange")));
+  await expect(oldLine(page)).toContainText(
+    "This page could not be read again.",
+  );
+  await page.unroute("**/sources/directory/**");
+  await answersAgain(page);
+});
+
+test("the places a source keeps are visible before confirming and later", async ({
+  page,
+}) => {
+  await fakeDirectory(page, { entries: MANY });
+  await openDirectory(page);
+  const source = page
+    .getByRole("row")
+    .filter({ has: tick(page, "Example Employer 1") });
+  const rule =
+    "On Ashby, Lever, Personio and Greenhouse boards with jobs abroad, chai skips jobs that only say “Remote” or “Anywhere”. It keeps jobs without a place and those open to all of Europe or the world.";
+  await expect(source).toContainText("Only jobs in Germany.");
+  await expect(list(page)).toContainText(rule);
+  await fitsViewport(page);
+  await confirmButton(page).click();
+  await expect(sources(page)).toBeVisible();
+  await openDirectory(page);
+  await expect(box(page)).toContainText("This choice is confirmed");
+  await expect(source).toContainText("Only jobs in Germany.");
+  await expect(list(page)).toContainText(rule);
+});
+
+test("a list of 40 sources comes 20 at a time and finds one by its name", async ({
+  page,
+}) => {
+  await fakeDirectory(page, { entries: MANY });
+  await openDirectory(page);
+  await expect(box(page)).toContainText("40 sources start when you confirm.");
+  await expect(list(page)).toContainText("1 to 20 of 40");
+  const last = tick(page, "Example Employer 39");
+  await expect(last).toHaveCount(0);
+  await page.getByRole("button", { name: "Show 20 more" }).click();
+  await expect(last).toBeVisible();
+  await list(page).getByLabel("Find one").fill("employer 39");
+  await expect(page.getByRole("row").filter({ has: last })).toHaveCount(1);
+  await expect(tick(page, "Example Employer 2")).toHaveCount(0);
+  await last.uncheck();
+  // The one that is found goes; the ones out of sight stay in.
+  await expect(box(page)).toContainText("39 sources start when you confirm.");
+  await list(page).getByLabel("Find one").fill("nobody");
+  await expect(list(page)).toContainText("No source has this name.");
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+});
+
+test("a reviewed source leads to its list and refuses the letters", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && !request.url().endsWith("/review"))
+      writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  await go(page, "sources");
+  const line = row(page, NAME);
+  await expect(line).toContainText("Reviewed:");
+  await expect(line).toContainText("Waiting for its turn");
+  await line.getByRole("button", { name: `More about ${NAME}` }).click();
+  const sheet = page.getByRole("region", { name: new RegExp(NAME) });
+  await expect(sheet.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  if (!isPhone(page)) {
+    await sheet.focus();
+    for (const key of ["e", "c", "p"]) await page.keyboard.press(key);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+  expect(writes).toEqual([]);
+
+  // Check all now leaves the reviewed source out: it has its own schedule.
+  const bulk: { items: { id: string }[] }[] = [];
+  await page.route("**/api/v1/sources/bulk", (route, request) => {
+    bulk.push(request.postDataJSON());
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "Check all now" }).click();
+  await expect.poll(() => bulk.length).toBe(1);
+  expect(bulk[0].items.filter(({ id }) => id.startsWith("managed_"))).toEqual(
+    [],
+  );
+  await page.unroute("**/api/v1/sources/bulk");
+
+  // A check that waits can still be stopped.
+  await sheet.getByRole("button", { name: /^Stop/ }).first().click();
+  await expect(slip(page)).toContainText("Stopped checking");
+  await expect(line).toContainText("Stopped");
+});
+
+test("a failed check of a reviewed source offers no retry", async ({
+  page,
+}) => {
+  await confirmAll(page);
+  const failed = { state: "failed", error: "Blocked by the site." };
+  await page.route(/\/api\/v1\/(sources|collection\/runs)\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const item of body.items) {
+      if (!item.managed) continue;
+      const run = item.last_run ?? item;
+      Object.assign(run, { state: "failed" });
+      Object.assign(run.tasks[0], failed);
+      if (item.last_run)
+        Object.assign(item, {
+          last_outcome: "failed",
+          last_error: failed.error,
+        });
+    }
+    return route.fulfill({ response, json: body });
+  });
+  await go(page, "sources");
+  await expect(row(page, NAME)).toContainText("Blocked by the site");
+  const sheet = page.getByRole("region", { name: new RegExp(NAME) });
+  await expect(sheet).toContainText("The site blocked the last check");
+  await expect(
+    sheet.getByRole("button", { name: /^(Try now|Again)/ }),
+  ).toHaveCount(0);
+  await expect(
+    sheet.getByRole("link", { name: /reviewed sources/i }),
+  ).toHaveAttribute("href", "#sources/reviewed");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a check that waits says why, and automatic checks can resume", async ({
+  page,
+}) => {
+  await go(page, "sources");
+  await call(page, "/collection", "PATCH", {
+    enabled: false,
+    expected_version: (await call(page, "/collection")).version,
+  });
+  await page.reload();
+  await openDirectory(page);
+  await expect(box(page)).toContainText(
+    "The checks wait: all checks are paused.",
+  );
+  await expect(box(page)).not.toContainText("in a few minutes");
+  await confirm(page);
+  await expect(row(page, NAME)).toContainText("Waiting: all checks are paused");
+  await openDirectory(page);
+  await box(page).getByRole("button", { name: "Let all checks go on" }).click();
+  await expect(box(page)).not.toContainText("The checks wait");
+  expect((await call(page, "/collection")).enabled).toBe(true);
+});
+
+test("a provider that starts to cool down is noticed while the page is open", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openDirectory(page);
+  await expect(box(page)).not.toContainText("The checks wait");
+  await page.route("**/api/v1/providers", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const item of body.items)
+      if (item.id === "arbeitnow")
+        item.runtime.cooldown_until = new Date(
+          Date.now() + 3_600_000,
+        ).toISOString();
+    return route.fulfill({ response, json: body });
+  });
+  await expect(async () => {
+    await page.clock.runFor(31_000);
+    await expect(box(page)).toContainText(
+      "Arbeitnow asked chai to wait until",
+      { timeout: 1000 },
+    );
+  }).toPass();
+});
+
+test("recovery comes before any confirmation", async ({ page }) => {
+  // The service refuses it even when the read came too early to know.
+  await page.route(CONFIRM, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "recovery_required",
+          status: 409,
+          message:
+            "The owner must check the data and choose to go on with it before confirming these sources.",
+        },
+      },
+    }),
+  );
+  await openDirectory(page);
+  await confirmButton(page).click();
+  await expect(box(page)).toContainText("Your data was put back");
+  await expect(confirmButton(page)).toHaveCount(0);
+  await inRecovery(page);
+  await page.reload();
+  await openDirectory(page);
+  await expect(box(page)).toContainText("First look at your data");
+  await expect(confirmButton(page)).toHaveCount(0);
+  // It is finished on this page, and then the list can be confirmed.
+  await page.route("**/api/v1/recovery/complete", async (route) => {
+    await page.unroute("**/api/v1/automation");
+    await route.fulfill({ json: { paused: false, recovery: null } });
+  });
+  await list(page)
+    .getByRole("button", { name: "Go on with this data" })
+    .click();
+  const next = list(page).getByText("Chai goes on with this data");
+  await expect(next).toBeVisible();
+  await expect(next.locator("..")).toBeFocused();
+  await expect(confirmButton(page)).toBeEnabled();
+});
+
+test("the keyboard chooses and confirms", async ({ page }) => {
+  test.skip(isPhone(page), "The phone has no keyboard.");
+  const tab = tabKey(page);
+  await openDirectory(page);
+  await expect(confirmButton(page)).toBeEnabled();
+  const kind = tick(page, "Arbeitnow");
+  await kind.focus();
+  await page.keyboard.press("Space");
+  await expect(list(page)).toContainText("Tick at least one name");
+  await page.keyboard.press("Space");
+  await expect(confirmButton(page)).toBeEnabled();
+  for (const next of [
+    list(page).getByLabel("Find one"),
+    tick(page),
+    list(page).getByRole("button", { name: /^Their terms/ }),
+    confirmButton(page),
+  ]) {
+    await page.keyboard.press(tab);
+    await expect(next).toBeFocused();
+  }
+  // What a person must read next takes the focus of the button.
+  await page.route(CONFIRM, (route) => route.abort(), { times: 1 });
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toContainText("Chai did not answer");
+  await expect(box(page)).toBeFocused();
+});
+
+test("the reviewed sources have no serious accessibility finding", async ({
+  page,
+}) => {
+  // Axe runs on every state of each theme, which outlasts the default timeout.
+  test.setTimeout(90000);
+  await fakeDirectory(page, { stopping: true });
+  for (const theme of themes()) {
+    await useTheme(page, theme);
+    await page.goto("about:blank");
+    await openDirectory(page);
+    expect(await findings(page)).toEqual([]);
+    await page.route(CONFIRM, (route) => route.abort(), { times: 1 });
+    await confirmButton(page).click();
+    await expect(list(page)).toContainText("Chai did not answer");
+    await fitsViewport(page);
+    expect(await findings(page)).toEqual([]);
+  }
+});
+
+test("a directory of 135 sources fits after every row is shown", async ({
+  page,
+}) => {
+  const entries = Array.from({ length: 135 }, (_, i) => ({
+    ...MANY[2 + (i % 38)],
+    key: `example-${i}`,
+    name: `Example Robotics and Industrial Automation ${i}`,
+  }));
+  await fakeDirectory(page, { entries });
+  await openDirectory(page);
+  await expect(list(page)).toContainText("1 to 20 of 135");
+  await fitsViewport(page);
+  for (let count = 20; count < 135; count += 20) {
+    await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
+  }
+  await expect(tick(page, entries[134].name)).toBeVisible();
+  await fitsViewport(page);
+});

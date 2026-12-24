@@ -1,0 +1,204 @@
+// Intercept directory requests with invented employers to exercise cities and
+// multiple providers. The synthetic server serves only Arbeitnow.
+import type { Schema } from "../src/api/client";
+import type { Page } from "./fixtures";
+
+type Entry = Schema<"DirectoryEntry">;
+type Selection = Schema<"SourceSelection">;
+
+const terms = (site: string, name: string): Schema<"SiteTerms"> => ({
+  site,
+  name,
+  status: "ok",
+  note: `${name} lists public jobs for reading.`,
+  url: `https://example.org/${site}/terms`,
+});
+const entry = (
+  key: string,
+  name: string,
+  kind: Entry["kind"],
+  cities: string[],
+  industries: string[],
+  abroad = false,
+): Entry => ({
+  key,
+  name,
+  kind,
+  cities,
+  abroad,
+  also: [],
+  industries,
+  config: { board: key },
+  country: "DE",
+  schedule: { kind: "interval", minutes: kind === "arbeitnow" ? 60 : 360 },
+  reviewed_on: "2026-12-21",
+  provenance: "Invented for the tests.",
+  terms: terms(kind, kind[0].toUpperCase() + kind.slice(1)),
+  limitations:
+    kind === "arbeitnow"
+      ? "Only the newest two pages are checked. Older jobs can be missed."
+      : "Only the jobs this employer publishes itself.",
+});
+
+export const ENTRIES = [
+  entry("example-board", "Example Board Germany", "arbeitnow", [], []),
+  entry(
+    "klinikum-example",
+    "Klinikum Example",
+    "personio",
+    ["Munich"],
+    ["Health care"],
+    true,
+  ),
+  entry(
+    "example-bakeries",
+    "Example Bakeries",
+    "greenhouse",
+    ["Leipzig"],
+    ["Food production"],
+  ),
+];
+
+/** Ten cities, Munich with the most employers. The one in Kiel also hires in Munich. */
+const IN = [
+  ["Munich"],
+  ["Berlin"],
+  ["Munich"],
+  ...[
+    "Leipzig",
+    "Kassel",
+    "Ulm",
+    "Bremen",
+    "Dresden",
+    "Cologne",
+    "Hamburg",
+  ].map((city) => [city]),
+  ["Kiel", "Munich"],
+];
+
+/** A release of 40 sources. The first employer also has jobs in other countries. */
+export const MANY = [
+  entry(
+    "example-employer-1",
+    "Example Employer 1",
+    "greenhouse",
+    [],
+    ["Health care"],
+    true,
+  ),
+  ENTRIES[0],
+  ...Array.from({ length: 38 }, (_, index) =>
+    entry(
+      `example-employer-${index + 2}`,
+      `Example Employer ${index + 2}`,
+      index % 2 ? "personio" : "greenhouse",
+      IN[index % IN.length],
+      [["Health care"], ["Food production"], ["Logistics"]][index % 3],
+    ),
+  ),
+];
+
+/** Serve the entries as the directory; returns the confirmations it received. */
+export async function fakeDirectory(
+  page: Page,
+  {
+    stopping = false,
+    entries = ENTRIES,
+    /** A choice that was saved but not confirmed. */
+    saved = null as Selection | null,
+    /** The cities of What I look for. */
+    yours = null as string[] | null,
+    /** How many sources the release added to what is confirmed. */
+    waiting = 0,
+  } = {},
+) {
+  const confirmed: Schema<"SelectionConfirm">[] = [];
+  const state: Schema<"ConfirmedSelection"> = {
+    version: 0,
+    generation: 0,
+    directory_revision: 7,
+    selection: saved,
+    confirmed: null,
+    confirmation_version: 0,
+    yours,
+    waiting,
+  };
+  const running = new Set<string>();
+  const review = (selection: Selection): Schema<"SelectionReview"> => ({
+    version: state.version,
+    generation: state.generation,
+    directory_revision: state.directory_revision,
+    selection,
+    items: entries
+      .filter(
+        (item) =>
+          selection.kinds.includes(item.kind) &&
+          (!selection.cities ||
+            !item.cities.length ||
+            item.cities.some((city) => selection.cities!.includes(city))),
+      )
+      .map((item) => {
+        const excluded = selection.excluded_keys.includes(item.key);
+        const on = running.has(item.key);
+        return {
+          key: item.key,
+          status: excluded ? "excluded" : "proposed",
+          manual_sources: [],
+          effect: excluded === on ? (on ? "stop" : "start") : "none",
+          watch: on
+            ? { id: `managed_${item.key}`, name: item.name, enabled: true }
+            : null,
+        };
+      }),
+    stopping:
+      stopping && !state.version
+        ? [{ id: "managed_depot", name: "Example Depot", enabled: true }]
+        : [],
+    expected_confirmation_version: state.confirmation_version,
+    review_digest: JSON.stringify([state.version, selection]),
+  });
+  await page.route("**/api/v1/sources/directory", (route) =>
+    route.fulfill({
+      json: { revision: state.directory_revision, items: entries },
+    }),
+  );
+  await page.route("**/api/v1/sources/directory/*", (route, request) => {
+    if (request.method() === "GET") return route.fulfill({ json: state });
+    const body = request.postDataJSON() as Schema<"SelectionConfirm">;
+    if (request.url().endsWith("/review"))
+      return route.fulfill({ json: review(body.selection) });
+    confirmed.push(body);
+    running.clear();
+    for (const item of review(body.selection).items)
+      if (item.status === "proposed") running.add(item.key);
+    state.version += 1;
+    state.confirmation_version += 1;
+    state.waiting = 0;
+    state.selection = body.selection;
+    state.confirmed = {
+      revision: state.directory_revision,
+      selection_version: state.version,
+      kinds: body.selection.kinds as Entry["kind"][],
+      cities: body.selection.cities,
+      excluded_keys: body.selection.excluded_keys,
+    };
+    return route.fulfill({ json: state });
+  });
+  return confirmed;
+}
+
+/** Answer the automation read as after a restored backup. */
+export const inRecovery = (page: Page) =>
+  page.route("**/api/v1/automation", (route) =>
+    route.fulfill({
+      json: {
+        paused: false,
+        recovery: {
+          cause: "restore",
+          detected_at: "2026-12-21T08:00:00+00:00",
+          generation: 1,
+          sources: [],
+        },
+      },
+    }),
+  );
