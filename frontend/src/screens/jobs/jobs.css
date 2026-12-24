@@ -1,0 +1,355 @@
+/* Jobs: what only this page has. */
+@layer screens {
+  .cols.find > *,
+  .cols.job > * {
+    min-width: 0;
+  }
+  .source-mark {
+    position: relative;
+  }
+  /* Out of the line, so that its size does not stretch it. */
+  .source-mark > .ch-link {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    text-align: center;
+  }
+  @container app (min-width: 700px) {
+    .source-mark > .ch-link {
+      min-width: 24px;
+      min-height: 24px;
+    }
+  }
+  .web-check {
+    letter-spacing: -0.03em;
+  }
+  .groups {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px 20px;
+    margin-top: 10px;
+  }
+  /* As high as the groups beside it, and off the ads below it. */
+  .groups > .order {
+    margin-bottom: 7px;
+  }
+  .aside-groups {
+    margin-top: 12px;
+  }
+  [data-ad] h2 a,
+  .lines a,
+  [data-ad] th a,
+  .beside a {
+    text-decoration: none;
+  }
+  .lines a:hover,
+  [data-ad] th a:hover,
+  .beside a:hover {
+    text-decoration: underline;
+  }
+  [data-ad] .place {
+    font-weight: 400;
+  }
+  /* What is looked for can be a page of its own: here it is a reminder. */
+  .looking {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 9;
+    overflow: hidden;
+  }
+  .filters > .in {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+  .tip {
+    margin-top: 14px;
+  }
+  .only {
+    margin: 14px 0 4px;
+  }
+  .failed {
+    margin-top: 24px;
+  }
+  .find .byline,
+  .beside .byline {
+    padding: 4px 0;
+  }
+  .intro {
+    padding: 12px 0;
+  }
+  .loading {
+    padding: 16px 0;
+  }
+  .ad > .ghost {
+    width: 95%;
+  }
+  .ad > .ghost:first-child {
+    width: 85%;
+    height: 24px;
+  }
+  .ad > .ghost:nth-child(2) {
+    width: 60%;
+  }
+  .ad > .ghost:last-child {
+    width: 70%;
+    margin-bottom: 52px;
+  }
+  .ad > .ch-check {
+    min-height: 30px;
+  }
+  .after {
+    padding: 14px 0;
+  }
+  .after + .after {
+    border-top: var(--line-row);
+  }
+  .pages {
+    padding-top: 16px;
+  }
+  .turns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .other {
+    padding-top: 16px;
+  }
+  .why {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding-bottom: 4px;
+  }
+  .why label {
+    grid-column: 1 / -1;
+  }
+  .why input {
+    width: 100%;
+  }
+  /* Its words stand right over the answer. The room a finger needs is above them, the same
+     for one line and for two. */
+  .to-ad {
+    display: inline-flex;
+    align-items: flex-end;
+    margin-top: -10px;
+    padding-top: 24px;
+    vertical-align: bottom;
+    font-weight: 400;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .mark-key .q {
+    display: inline-block;
+    margin-right: 12px;
+  }
+  .ch-verdict + details {
+    margin-top: 12px;
+  }
+  .point + .point {
+    margin-top: 10px;
+  }
+
+  /* A swipe: the ad follows the finger, and beside it stands what it will do. */
+  [data-ad] {
+    touch-action: pan-y;
+  }
+  .ch-main:has([data-pull]) {
+    overflow-x: clip;
+  }
+  [data-pull]:not(tr) {
+    position: relative;
+  }
+  [data-pull]:not(tr)::after {
+    content: attr(data-pull);
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 0 16px;
+    display: grid;
+    place-items: center;
+    background: var(--lamp);
+    color: var(--on-lamp);
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  [data-pull][data-side="right"]::after {
+    right: 100%;
+  }
+  [data-pull][data-side="left"]::after {
+    left: 100%;
+  }
+  /* Picking starts at the ad the pointer or the focus is on. */
+  .pick {
+    opacity: 0;
+  }
+  .lines > div,
+  [data-ad] th {
+    position: relative;
+  }
+  :is(.lines, tr) .pick {
+    position: absolute;
+  }
+  .lines .pick {
+    right: 0;
+    bottom: 9px;
+  }
+  tr .pick {
+    right: 12px;
+    bottom: 10px;
+    padding-left: 8px;
+    background: var(--page);
+  }
+  [data-ad]:hover .pick,
+  [data-ad]:has(:focus-visible) .pick {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    [data-ad]:hover .pick {
+      opacity: 0;
+    }
+  }
+
+  /* One job */
+  .way {
+    margin-bottom: 14px;
+  }
+  .beside > .ch-row {
+    padding-bottom: 6px;
+    border-bottom: 3px solid var(--ink);
+  }
+  .beside > a {
+    display: block;
+    padding: 10px 12px;
+    border-bottom: var(--line-row);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .beside > a[aria-current] {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+  .job-title {
+    font-size: clamp(28px, 3vw, 42px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .job-title:focus-visible,
+  .gone h1:focus-visible {
+    outline: 0;
+  }
+  .job-place {
+    margin-top: 8px;
+    font-size: 18px;
+  }
+  .cols.job .ch-note .ch-lead {
+    font-size: 22px;
+  }
+  .checked {
+    color: inherit;
+  }
+  .facts {
+    border-top: 3px solid var(--ink);
+  }
+  .facts > .ch-row {
+    padding: 9px 0;
+    border-bottom: var(--line-row);
+    align-items: baseline;
+  }
+  .facts dt {
+    margin: 0;
+    flex: none;
+  }
+  .facts dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .inside {
+    padding: 4px 0 20px;
+  }
+  .note {
+    white-space: pre-line;
+  }
+  .last-row {
+    border-top: var(--line-row);
+    padding-top: 8px;
+  }
+  .last-row > button {
+    margin-left: auto;
+  }
+  .gone {
+    max-width: 680px;
+  }
+  /* One line below a refusal, and room for the text pasted instead. */
+  .grows[aria-invalid] {
+    field-sizing: content;
+    max-height: 40vh;
+    padding-block: 7px;
+  }
+  /* A long text is compared by its beginning. */
+  .short {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    overflow: hidden;
+  }
+
+  @container app (max-width: 699px) {
+    /* Keep the order beside Filter at 360px, above the line naming who checked the ads. */
+    .near .ch-pick button {
+      padding-inline: 12px;
+    }
+    /* A row is a card: its words end before "See your application". */
+    [data-ad]:has(.act a) th {
+      padding-right: 168px;
+    }
+    [data-ad] th {
+      position: static;
+    }
+    tr .pick {
+      right: 0;
+      bottom: 12px;
+    }
+  }
+
+  /* Without a side column the ads come first, below one row of its places. */
+  .near,
+  .in-short {
+    display: none;
+  }
+  @container app (max-width: 1099px) {
+    .cols.find > aside,
+    .beside {
+      display: none;
+    }
+    .near {
+      display: flex;
+      flex-wrap: wrap;
+      margin: 12px 0;
+    }
+    .in-short {
+      display: inline;
+    }
+  }
+  /* Two columns: every other ad begins a row, after the one to read first. */
+  @container app (min-width: 700px) and (max-width: 1099px) {
+    /* The decision stays beside the ad. */
+    .cols.job {
+      --narrow: minmax(0, 1fr) 290px;
+      gap: 24px;
+    }
+    .ad.edge:not(.lead) {
+      padding-left: 20px;
+      border-left: 1px solid var(--ink);
+    }
+    .ads:not(:has(> .lead)) > .ad:nth-child(odd),
+    .ads:has(> .lead) > .ad:nth-child(even) {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+}
