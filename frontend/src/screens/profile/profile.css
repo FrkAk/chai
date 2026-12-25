@@ -1,0 +1,327 @@
+/* Profile: what is on its pages besides the shared parts. */
+@layer screens {
+  .cols.cv {
+    grid-template-columns: 200px minmax(0, 1fr) 340px;
+  }
+  .cv-text {
+    min-width: 0;
+  }
+  .cv-stale {
+    margin-bottom: var(--s4);
+  }
+  /* It comes into view above the slip that names the file, and the dock. */
+  .cv-written {
+    scroll-margin-bottom: 168px;
+  }
+  .cv-lead {
+    font-size: 19px;
+  }
+  .cv-parts {
+    position: sticky;
+    top: 26px;
+  }
+  .cv-parts > .stack {
+    margin-top: 28px;
+  }
+  .cv-jump {
+    display: none;
+  }
+  .cv-jump .ch-acts {
+    margin: 12px 0;
+  }
+  .cv-top {
+    align-items: flex-start;
+  }
+  .cv-top .cv-lead {
+    margin-top: 6px;
+  }
+  /* A number or an address stays in one piece where it fits into a line. */
+  .cv-reach span {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .cv-summary {
+    margin-top: 14px;
+    font-size: 18px;
+  }
+  .cv-summary p + p,
+  .cv-said p + p {
+    margin-top: 10px;
+  }
+  .cv-summary p,
+  .cv-said p {
+    white-space: pre-line;
+  }
+  .cv-said:empty {
+    display: none;
+  }
+  .cv-part {
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .cv :is([id="cv-me"], .ch-sign):focus {
+    outline: none;
+  }
+  .cv-entry {
+    border-top: 3px solid var(--ink);
+    padding-top: 12px;
+  }
+  .cv-entry h3 {
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .cv-entry ul {
+    max-width: none;
+    list-style: none;
+    padding: 0;
+  }
+  .cv-entry li {
+    padding: 7px 0;
+    border-top: var(--line-row);
+  }
+  /* In a very narrow window the state of a fact goes below its words. */
+  .cv-entry li,
+  .cv-short {
+    flex-wrap: wrap;
+  }
+  :is(.cv-entry li, .cv-short) > .grow {
+    flex-basis: 160px;
+  }
+  /* Without lines or skills between them, the text and its buttons stand apart. */
+  .cv-said + .ch-acts {
+    margin-top: 8px;
+  }
+  /* Languages and lists of skills stand together, as the rows of one list. */
+  .cv-short {
+    border-top: 3px solid var(--ink);
+    padding: 4px 0;
+  }
+  .cv-short + .cv-short {
+    margin-top: calc(-1 * var(--s4));
+    border-top: var(--line-row);
+  }
+  /* What job checks cannot use yet stands below the row. */
+  .cv-short > .stack {
+    flex-basis: 100%;
+  }
+  .cv-short h3 {
+    display: inline;
+    font-size: inherit;
+    font-weight: 700;
+  }
+  .cv aside h2:not([class]) {
+    font-size: inherit;
+    font-weight: 700;
+  }
+  /* Is this true? */
+  .cv-ask {
+    max-width: 760px;
+  }
+  .cv-fact {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .cv-ask h2:focus {
+    outline: none;
+  }
+  .cv-about {
+    white-space: pre-line;
+  }
+  /* Bring in an old CV. */
+  .cv-step:focus {
+    outline: none;
+  }
+  .cv-share button {
+    display: block;
+    width: 100%;
+    min-height: 24px;
+    background: none;
+    color: inherit;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .cv-share strong {
+    white-space: nowrap;
+  }
+  .cv-share button:is(:hover, :focus-visible) {
+    background: var(--sky);
+  }
+  .cv-share s {
+    color: var(--ink-soft);
+  }
+  .cv-add {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
+    padding-block: 8px;
+    border-bottom: 3px solid var(--ink);
+  }
+  .cv-add ~ * :is(input, button) {
+    scroll-margin-top: 160px;
+  }
+  /* The unchecked lines already stand above the question on Profile. */
+  .cv-entry .cv-listed {
+    display: none;
+  }
+  @container app (max-width: 1099px) {
+    .cv-add {
+      background: var(--page);
+    }
+  }
+  .cv-founds {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .cv-found {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    border-top: 3px solid var(--ink);
+    padding: 14px 0;
+  }
+  .cv-found:first-child {
+    border-top: 0;
+  }
+  .cv-comparisons {
+    grid-column: 1 / -1;
+  }
+  @container app (min-width: 1100px) {
+    .cv-comparison {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 28px;
+    }
+  }
+  .cv-name {
+    font-size: 19px;
+  }
+  .cv-in {
+    padding-left: 32px;
+  }
+  .cv-old {
+    display: block;
+    border-left: 4px solid var(--rule);
+    padding-left: 14px;
+    margin-top: 4px;
+    white-space: pre-line;
+  }
+  /* The forms. A form and what it locks take no room of their own. */
+  .cv-form {
+    display: contents;
+  }
+  .cv-pair {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s3) 20px;
+  }
+  .cv-form .word {
+    width: 220px;
+  }
+  :is(.cv-form, .cv-ask) summary {
+    font-weight: 700;
+  }
+  :is(.cv-form, .cv-ask) summary + * {
+    margin-top: 10px;
+  }
+  .cv-form .foot > .cv-end {
+    margin-left: auto;
+  }
+  .cv-link > :first-child {
+    flex: 0 1 220px;
+  }
+  /* A line is one line, and as high as its words. */
+  .cv-line textarea {
+    display: block;
+    field-sizing: content;
+    padding-block: 9.8px;
+    resize: none;
+  }
+  /* What is wrong with a line stands below it. */
+  .cv-line .ch-row:has(> [role="alert"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cv-line [role="alert"] {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  @container app (max-width: 1099px) {
+    .cv-parts {
+      display: none;
+    }
+    .cv-jump {
+      display: block;
+    }
+  }
+  @container app (max-width: 699px) {
+    .cv-jump .ch-acts {
+      gap: 8px;
+    }
+    .cv-jump [aria-expanded="false"] ~ a {
+      display: none;
+    }
+    .cv-entry li.ch-row {
+      justify-content: flex-start;
+      gap: 4px 12px;
+    }
+    .cv-entry li > .grow,
+    .cv-form .foot > .cv-end {
+      display: contents;
+    }
+    .cv-entry li .grow > span {
+      width: 100%;
+    }
+    .cv-entry li .ch-fact.ok {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    /* Keep consent below the full copy until the person reaches it. */
+    .cv-consent:has(.main):not(.cv-after-copy) {
+      position: sticky;
+      bottom: 71px;
+      z-index: 2;
+    }
+    .cv-consent:has(.main) {
+      background: var(--paper);
+      border-top: 3px solid var(--ink);
+      padding-block: 10px;
+      gap: 8px;
+    }
+    .cv-consent > button {
+      text-wrap: balance;
+    }
+    .cv-consent > .main {
+      text-align: center;
+      flex: 1.4;
+      padding-inline: 6px;
+    }
+    .cv-ask:has(.cv-consent) :is(input, button, summary) {
+      scroll-margin-bottom: 150px;
+    }
+  }
+  @container app (max-width: 700px) {
+    .cv-share button {
+      min-height: var(--target);
+    }
+    .cv-link {
+      flex-wrap: wrap;
+    }
+    .cv-link > :first-child {
+      flex-basis: 100%;
+    }
+    .cv-link > :nth-child(2) {
+      flex: 1;
+    }
+  }
+}

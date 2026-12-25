@@ -1,0 +1,24 @@
+/* What I look for, and How to write for me. */
+@layer screens {
+  .pr-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pr-pair .word {
+    width: 230px;
+  }
+  .pr-rows {
+    list-style: none;
+    padding: 0;
+  }
+  .pr-text {
+    font-size: 18px;
+  }
+  .pr-examples {
+    color: var(--ink-soft);
+  }
+  .pr-edit textarea {
+    field-sizing: content;
+    font-size: 18px;
+    resize: none;
+  }
+}

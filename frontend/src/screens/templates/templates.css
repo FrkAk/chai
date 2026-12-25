@@ -1,0 +1,44 @@
+/* How my papers look. */
+@layer screens {
+  /* A page, cut after its first part. */
+  .tp-paper {
+    height: 294px;
+    overflow: hidden;
+  }
+  .tp-paper:has(iframe) {
+    padding: 0;
+  }
+  .tp-paper iframe,
+  .tp-large {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  /* The browser shows a page on a dark ground, which stays outside. */
+  .tp-paper iframe {
+    width: calc(100% + 24px);
+    height: calc(100% + 6px);
+    margin: -3px -12px;
+  }
+  .tp-large {
+    height: 70vh;
+  }
+  .tp-experts {
+    border-top: 3px solid var(--ink);
+    padding-top: 16px;
+  }
+  .tp-code {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .tp-limits {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .tp-guide {
+    white-space: pre-line;
+  }
+  .tp-code .ch-rows a {
+    color: inherit;
+  }
+}
