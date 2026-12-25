@@ -1,0 +1,74 @@
+/* The list of all applications: what is on it besides the shared parts. */
+@layer screens {
+  [data-id] .where {
+    font-weight: 400;
+  }
+  .tools {
+    align-items: flex-end;
+  }
+  .tools > .search {
+    width: min(420px, 100%);
+  }
+  /* Keep the field names and the details of each row for screen readers. */
+  @container app (max-width: 699px) {
+    .list-status label,
+    .tools .search label,
+    .ch-table .list-detail {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+  .ch-sheet > .in:has(> .cols.narrow) {
+    padding: 14px 16px;
+  }
+  .cols.narrow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .going {
+    border-top: 3px solid var(--ink);
+    padding-top: 18px;
+    margin-top: 18px;
+  }
+  .going .told {
+    font-size: 19px;
+    line-height: 1.6;
+    margin-top: 12px;
+  }
+  .going .ch-soft {
+    margin-top: 8px;
+  }
+  /* What can be done with the picked rows stays in sight while more are picked. */
+  .held {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  /* A row under a finger moves with it, and what the swipe does stands beside it. */
+  .ch-main:has(.listing) {
+    overflow-x: clip;
+  }
+  [data-id] {
+    touch-action: pan-y;
+    translate: var(--swiped, 0);
+  }
+  [data-swipe]::before {
+    content: attr(data-swipe);
+    position: absolute;
+    inset: 0 100% 0 auto;
+    width: 200px;
+    display: grid;
+    place-content: center end;
+    padding: 0 16px;
+    background: var(--rule);
+    font-weight: 800;
+  }
+  [data-swipe][data-to="left"]::before {
+    inset: 0 auto 0 100%;
+    place-content: center start;
+  }
+  [data-swipe][data-side]::before {
+    background: var(--lamp);
+    color: var(--on-lamp);
+  }
+}

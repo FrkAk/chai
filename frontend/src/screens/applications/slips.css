@@ -1,0 +1,15 @@
+/* The slips that ask something about an application. */
+@layer screens {
+  .asks .when {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .asks .time {
+    width: 92px;
+  }
+  /* An interview is hardly ever agreed for the same day. */
+  .asks .when .ch-link {
+    display: none;
+  }
+}
