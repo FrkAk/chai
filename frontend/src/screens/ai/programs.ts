@@ -1,0 +1,192 @@
+// The two AI programs chai can ask: who makes them, who is signed in, and why
+// one cannot be asked now. Pure: tests/profile-display.test.mjs, tests/desk.test.mjs and
+// tests/settings.test.mjs.
+import type { Schema } from "../../api/client.ts";
+import { thisComputer } from "../../ui/computer.ts";
+import { capital } from "../../ui/format.ts";
+import { capMarks } from "../jobs/summary.ts";
+import { PROGRAMS } from "./programNames.ts";
+
+export { PROGRAMS };
+
+/** What went wrong, and what helps. */
+export interface Failure {
+  what: string;
+  help: string;
+}
+
+/** chai stopped the run before it could use an answer. */
+export const CODEX_WARNING: Failure = {
+  what: "Chai stopped because Codex reported a warning.",
+  help: "Check your Codex settings before trying again.",
+};
+
+/** The program refused the model for this account. */
+export const NO_MODEL: Failure = {
+  what: "Your account does not have this model.",
+  help: "Choose another in Settings.",
+};
+
+/** The server starts nothing with a model or an effort the person did not see. */
+export const CHOICE_CHANGED: Failure = {
+  what: "The model or the effort has changed meanwhile.",
+  help: "Nothing was sent. Look at it, then allow it again.",
+};
+
+export type Provider = keyof Schema<"AIPrograms">;
+type State = Schema<"AIProgram">["state"];
+
+export const PROVIDERS = Object.keys(PROGRAMS) as Provider[];
+
+/** The models a program is offered with: the name it takes, and the short one. */
+export const MODELS: Record<Provider, Map<string, string>> = {
+  claude: new Map([
+    ["haiku", "Haiku"],
+    ["sonnet", "Sonnet"],
+    ["opus", "Opus"],
+    ["fable", "Fable"],
+  ]),
+  codex: new Map([
+    ["gpt-6-luna", "Luna"],
+    ["gpt-6.1-terra", "Terra"],
+    ["gpt-6.2-sol", "Sol"],
+    ["gpt-6.3-astra", "Astra"],
+  ]),
+};
+/** A saved choice can leave either value open. */
+export interface Uses {
+  model: string | null;
+  effort: Schema<"AIEfforts">[Provider];
+}
+
+/** Fill each open choice with the default for this work. */
+export function withDefaults(
+  id: Provider,
+  { model, effort }: Uses,
+  defaults: Schema<"RunDefaults">,
+) {
+  return {
+    model: model ?? defaults.models[id],
+    effort: effort ?? defaults.effort,
+  };
+}
+
+/** What the permission names and the run sends. */
+export const usesOf = (
+  {
+    models,
+    efforts,
+    defaults,
+  }: Pick<Schema<"Preparation">, "models" | "efforts" | "defaults">,
+  id: Provider,
+) => withDefaults(id, { model: models[id], effort: efforts[id] }, defaults);
+
+/** A model as the lists call it, or the name that was typed. */
+export const modelName = (id: Provider, model: string) =>
+  MODELS[id].get(model) ?? model;
+
+/** The same in words: "Opus with high effort". */
+export function usesWords(id: Provider, { model, effort }: Uses) {
+  if (!model) return "an unknown model";
+  const name = modelName(id, model);
+  return effort ? `${name} with ${effort} effort` : name;
+}
+
+/** The programs that can be asked. */
+export const readyOf = (programs: Schema<"AIPrograms">) =>
+  PROVIDERS.filter((one) => programs[one].state === "signed_in");
+
+/** A local choice or the permission comes before the one that is signed in. */
+export function chooseAi(
+  programs: Schema<"AIPrograms"> | undefined,
+  saved: Provider | null,
+) {
+  const inState = (state: State) =>
+    PROVIDERS.filter((id) => programs?.[id].state === state);
+  const signedIn = inState("signed_in");
+  const elsewhere = inState("not_installed").length === PROVIDERS.length;
+  const chosen = saved ?? (signedIn.length === 1 ? signedIn[0] : null);
+  return {
+    chosen,
+    ready: !!chosen && (signedIn.includes(chosen) || (elsewhere && !!saved)),
+    elsewhere,
+  };
+}
+
+/**
+ * An account or plan in the program's own words, without the control, format
+ * and line characters that could reorder or break the text around it.
+ */
+export const reported = (text: string | null) =>
+  capMarks((text ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")).trim();
+
+/** The plan as a person calls it: "Max plan". */
+export function planWords(plan: string | null) {
+  const name = capital(reported(plan));
+  return name && !/\bplan$/i.test(name) ? `${name} plan` : name;
+}
+
+/** Why a program cannot be asked now, in the words below its name. */
+export const HINT = {
+  get not_installed() {
+    return `Not on ${thisComputer()}`;
+  },
+  signed_out: "Found, but signed out",
+  unsupported_login: "Found, but signed in without your plan",
+  timeout: "Found, but it did not answer",
+  failed: "Found, but it did not say who is signed in",
+  update_required: "Found, but it needs an update",
+  demo: "Not used in a demo",
+} satisfies Record<Exclude<State, "signed_in">, string>;
+
+/** What is wrong with a program, and what the person can do about it. */
+export function problemOf(id: Provider, state: keyof typeof HINT) {
+  const { name } = PROGRAMS[id];
+  switch (state) {
+    case "not_installed":
+      return {
+        title: `${name} is not installed`,
+        text: `If you want to use it, install it on ${thisComputer()}, then look again.`,
+      };
+    case "signed_out":
+      return {
+        title: `${name} is signed out`,
+        text: "Sign in, then look again.",
+      };
+    case "unsupported_login":
+      return {
+        title: `${name} is signed in without your plan`,
+        text: "Chai only uses your own plan. Sign in with it, then look again.",
+      };
+    case "failed":
+      return {
+        title: `${name} did not say who is signed in`,
+        text: "Open it once yourself, then look again.",
+      };
+    case "update_required":
+      return {
+        title: `${name} needs an update`,
+        text: "Chai needs a newer version. Update it, then look again.",
+      };
+    case "demo":
+      return {
+        title: "This is a demo",
+        text: `Chai asks no ${name} here. With your own data it can.`,
+      };
+    default:
+      return {
+        title: `${name} did not answer`,
+        text: "It may be busy. Look again in a moment.",
+      };
+  }
+}
+
+/** The same as two sentences, or null when the program can be asked. */
+export function notReady(
+  { state }: Pick<Schema<"AIProgram">, "state">,
+  provider: Provider,
+): Failure | null {
+  if (state === "signed_in") return null;
+  const { title, text } = problemOf(provider, state);
+  return { what: `${title}.`, help: text };
+}

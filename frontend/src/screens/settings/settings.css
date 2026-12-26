@@ -1,0 +1,75 @@
+/* The settings: what only these pages have. */
+@layer screens {
+  .section {
+    color: inherit;
+  }
+  /* One state in a list of them, with what helps. */
+  .state {
+    padding: 14px 0;
+  }
+  .state > strong {
+    font-size: 18px;
+  }
+  .set input[type="number"] {
+    appearance: textfield;
+  }
+  .set input[type="number"]::-webkit-inner-spin-button {
+    display: none;
+  }
+  .set .last {
+    border-top: var(--line-row);
+    padding-top: 12px;
+  }
+  /* A table for each AI, with its columns in one line down the page. */
+  .ai-use {
+    table-layout: fixed;
+  }
+  .ai-use thead th:not(:first-child) {
+    width: 31%;
+  }
+  .ai-use tbody :is(th, td) {
+    vertical-align: baseline;
+  }
+  .ai-use td:last-child {
+    padding-right: 0;
+  }
+  .ai-use tbody th > .ch-soft {
+    font-weight: 400;
+  }
+  .ai-use .ch-in + .ch-in {
+    margin-top: 8px;
+  }
+  @container app (max-width: 699px) {
+    /* The name of the program stays: there may be two of these tables. */
+    .ai-use thead,
+    .ai-use thead tr {
+      display: block;
+      padding: 0;
+    }
+    .ai-use thead th {
+      padding-bottom: 8px;
+      border-bottom: 3px solid var(--ink);
+    }
+    .ai-use thead th:not(:first-child) {
+      display: none;
+    }
+    .ai-use td {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      align-items: baseline;
+      padding: 4px 0;
+    }
+    .ai-use td::before {
+      content: attr(data-name);
+    }
+    .ai-use td > :nth-child(n + 2) {
+      grid-column: 2;
+    }
+  }
+  .rules {
+    font-weight: 400;
+  }
+  .set .any {
+    overflow-wrap: anywhere;
+  }
+}

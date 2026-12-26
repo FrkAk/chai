@@ -1,0 +1,333 @@
+// Which model a program takes for chai, and how much effort it makes.
+import { useRef, type Dispatch, type SetStateAction } from "react";
+import type { Schema } from "../../api/client";
+import { usePreparation, useUpdatePreparation } from "../../query/ai";
+import { isConflict } from "../../query/mutation";
+import { Button, TextButton } from "../../ui/Button";
+import { Input, Select } from "../../ui/Field";
+import { Fields } from "../../ui/Fields";
+import { capital, plural } from "../../ui/format";
+import { useSlip } from "../../ui/Slip";
+import { Trouble } from "../../ui/Trouble";
+import { firstAi } from "../ai/firstAi";
+import {
+  MODELS,
+  modelName,
+  PROGRAMS,
+  PROVIDERS,
+  withDefaults,
+  usesOf,
+  usesWords,
+  type Provider,
+  type Uses,
+} from "../ai/programs";
+import type { Checks, Saving } from "./useYourAi";
+
+/** What a program is asked for: the checks that go on alone, and all the rest. */
+type Work = "checks" | "rest";
+const OTHER = "other";
+const EFFORTS = ["low", "medium", "high"] as const;
+
+/** What stands in a row. `other` is a model by a name that is typed. */
+type Shown = Uses & { other: boolean };
+/** What is another now and not saved yet, by row. */
+export type Typed = Record<string, Partial<Shown>>;
+interface Row {
+  key: string;
+  id: Provider;
+  work: Work;
+  defaults: Schema<"RunDefaults">;
+  kept: Uses;
+  now: Shown;
+}
+
+/** Only a model that is typed can still be without a name. */
+const isChanged = ({ kept, now }: Row) =>
+  now.model !== kept.model ||
+  now.effort !== kept.effort ||
+  (now.other && !now.model);
+
+/** One kind of work: its name, its model and its effort. */
+function Choices({
+  row: { id, work, now, defaults },
+  onChange,
+}: {
+  row: Row;
+  onChange: (change: Partial<Shown>) => void;
+}) {
+  const checks = work === "checks";
+  const name = checks ? "Checking new jobs" : "Everything else";
+  const model = defaults.models[id];
+  return (
+    <tr>
+      <th scope="row">
+        {name}
+        {!checks && (
+          <div className="ch-soft">
+            {id === "codex"
+              ? "CVs, skills, chat and search suggestions. Codex uses Luna for company searches and web searches in chat."
+              : "CVs, skills, chat, company searches and search suggestions"}
+          </div>
+        )}
+      </th>
+      <td data-name="Model">
+        <Select
+          aria-label={`Model for ${name}, ${PROGRAMS[id].name}`}
+          value={now.other ? OTHER : (now.model ?? "")}
+          onChange={({ target: { value } }) =>
+            onChange({
+              model: value === OTHER ? null : value || null,
+              other: value === OTHER,
+            })
+          }
+        >
+          <option value="">{modelName(id, model)}, chai’s choice</option>
+          {[...MODELS[id]].map(([model, short]) => (
+            <option key={model} value={model}>
+              {short}
+            </option>
+          ))}
+          <option value={OTHER}>Another one…</option>
+        </Select>
+        {now.other && (
+          <Input
+            aria-label="Name of the model"
+            placeholder="Name of the model"
+            required
+            maxLength={60}
+            pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,59}"
+            title={`A name such as ${model}, without spaces`}
+            value={now.model ?? ""}
+            onChange={({ target }) => onChange({ model: target.value || null })}
+          />
+        )}
+      </td>
+      <td data-name="Effort">
+        <Select
+          aria-label={`Effort for ${name}, ${PROGRAMS[id].name}`}
+          value={now.effort ?? ""}
+          onChange={({ target }) =>
+            onChange({
+              effort: EFFORTS.find((one) => one === target.value) ?? null,
+            })
+          }
+        >
+          <option value="">{capital(defaults.effort)}, chai’s choice</option>
+          {EFFORTS.map((effort) => (
+            <option key={effort} value={effort}>
+              {capital(effort)}
+            </option>
+          ))}
+        </Select>
+      </td>
+    </tr>
+  );
+}
+
+/** A table for each program, and Save as soon as something is another. */
+export default function Model({
+  data,
+  programs,
+  saving: { save, saveChoice, saving },
+  typed,
+  setTyped,
+}: {
+  data: Checks;
+  /** How they stand on this computer, once that is known. */
+  programs?: Schema<"AIPrograms">;
+  saving: Saving;
+  /** Kept by the page: this part moves on it when something else is pressed. */
+  typed: Typed;
+  setTyped: Dispatch<SetStateAction<Typed>>;
+}) {
+  const { say } = useSlip();
+  const rest = usePreparation();
+  const update = useUpdatePreparation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const busy = update.isPending || !!saving;
+  const here = PROVIDERS.filter((id) => programs?.[id].state === "signed_in");
+
+  /** The row of a program, with what is chosen in it now. */
+  function rowOf(
+    id: Provider,
+    work: Work,
+    { models, efforts, defaults }: Schema<"Preparation"> | Checks,
+  ) {
+    const key = `${id} ${work}`;
+    const kept = { model: models[id], effort: efforts[id] };
+    const other = !!kept.model && !MODELS[id].has(kept.model);
+    return {
+      key,
+      id,
+      work,
+      defaults,
+      kept,
+      now: { ...kept, other, ...typed[key] },
+    };
+  }
+  const checking = data.before_start ? firstAi()?.provider : data.harness;
+  const rows: Row[] = PROVIDERS.flatMap((id) => [
+    ...(id === checking || (!data.harness && here.includes(id))
+      ? [rowOf(id, "checks", data)]
+      : []),
+    ...(rest.data && here.includes(id) ? [rowOf(id, "rest", rest.data)] : []),
+  ]);
+  const changed = rows.filter(isChanged);
+
+  /** What a row changes, and nothing else. An empty name is the default. */
+  const changeOf = ({ id, kept, now }: Row) => ({
+    provider: id,
+    ...(now.model !== kept.model && { model: now.model ?? "" }),
+    ...(now.effort !== kept.effort && { effort: now.effort ?? ("" as const) }),
+  });
+  /** A row is as it is kept again. */
+  const settle = ({ key }: Row) =>
+    setTyped(({ [key]: _, ...others }) => others);
+
+  /** Each harness choice advances the version for the next one. */
+  async function saveAll() {
+    if (busy) return;
+    let kept = "";
+    let said = "Kept.";
+    let checksVersion = data.version;
+    let version = rest.data?.version;
+    try {
+      for (const row of changed)
+        if (row.work === "checks") {
+          const change = { ...changeOf(row), expected_version: checksVersion };
+          ({ version: checksVersion } = await saveChoice(change));
+          settle(row);
+          kept = data.harness ? "Kept for new jobs. " : "Kept in part. ";
+          if (row.id === data.harness)
+            said = `Kept. The next check uses ${usesWords(row.id, withDefaults(row.id, row.now, row.defaults))}.`;
+        }
+      for (const row of changed)
+        if (row.work === "rest") {
+          const change = { ...changeOf(row), expected_version: version };
+          ({ version } = await update.mutateAsync(change));
+          settle(row);
+          kept = "Kept in part. ";
+        }
+      say({ text: said });
+    } catch (error) {
+      say({
+        text: !isConflict(error)
+          ? `${kept}Chai did not answer${kept && " for the rest"}. Look how it stands before you press again.`
+          : kept
+            ? `${kept}The rest is not kept: it changed in another window. Look at it and try again.`
+            : "This changed in another window, so your change was not kept. Look at it and try again.",
+        stays: "refused",
+      });
+    }
+  }
+  const { harness, recheck } = data;
+  const unread = here.length > 0 && !rest.data && rest.isError;
+  if (!rows.length && !unread) return null;
+  return (
+    <section aria-labelledby="model">
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveAll();
+        }}
+      >
+        <h2 className="ch-sign" id="model" ref={heading} tabIndex={-1}>
+          Model and effort
+        </h2>
+        <p>
+          A stronger model or a higher effort takes longer and uses more of your
+          plan.
+        </p>
+        <Fields busy={busy}>
+          {PROVIDERS.map((id) => {
+            const own = rows.filter((row) => row.id === id);
+            return (
+              own.length > 0 && (
+                <table key={id} className="ch-table ai-use">
+                  <thead>
+                    <tr>
+                      <th scope="col">{PROGRAMS[id].name}</th>
+                      <th scope="col">Model</th>
+                      <th scope="col">Effort</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {own.map((row) => (
+                      <Choices
+                        key={row.key}
+                        row={row}
+                        onChange={(change) =>
+                          setTyped({
+                            ...typed,
+                            [row.key]: { ...typed[row.key], ...change },
+                          })
+                        }
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              )
+            );
+          })}
+        </Fields>
+        {harness && recheck && !changed.length && (
+          <>
+            <p>
+              <strong>
+                Check {plural(recheck.jobs, "job")} again with{" "}
+                {modelName(harness, usesOf(data, harness).model)}?
+              </strong>{" "}
+              New ads come first. These checks count toward your daily limit.
+              {recheck.later && " Some checks will have to wait."} Ads older
+              than 14 days drop out of the queue.
+            </p>
+            {data.enabled ? (
+              <div className="ch-acts">
+                <Button
+                  busy={busy && "Saving"}
+                  onClick={() =>
+                    save({ recheck: recheck.version }, () => {
+                      say({
+                        text: `Added ${plural(recheck.jobs, "job")} to check again.`,
+                      });
+                      heading.current?.focus({ preventScroll: true });
+                    })
+                  }
+                >
+                  Check again
+                </Button>
+              </div>
+            ) : (
+              <p>Turn on job checks first.</p>
+            )}
+          </>
+        )}
+        {unread && (
+          <Trouble
+            title="Could not load what you chose"
+            onRetry={() => void rest.refetch()}
+            trying={rest.isFetching}
+          >
+            Chai did not answer. It stays as you left it.
+          </Trouble>
+        )}
+        {changed.length > 0 && (
+          <div className="ch-acts">
+            <Button type="submit" busy={busy && "Saving"}>
+              Save
+            </Button>
+            <TextButton
+              onClick={() => {
+                setTyped({});
+                heading.current?.focus();
+              }}
+            >
+              Leave it as it was
+            </TextButton>
+          </div>
+        )}
+      </form>
+    </section>
+  );
+}
