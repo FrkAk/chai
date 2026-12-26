@@ -1,0 +1,559 @@
+/* The desk: one application on one table. */
+@layer screens {
+  .sillrow {
+    margin-bottom: 14px;
+    color: var(--on-bar);
+  }
+  .sillrow .next {
+    /* Text in a flex box is cut without the three dots. */
+    display: block;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sillrow > .ch-acts > .ch-link {
+    color: inherit;
+  }
+  .sillrow > .ch-acts > :focus-visible {
+    outline-color: var(--lamp);
+  }
+  @container app (max-width: 699px) {
+    /* The application count can arrive while a finger is down on the sheet below. */
+    .sillrow > strong {
+      min-width: 11em;
+      min-height: 1lh;
+    }
+    /* No room for three in a row: the rare one stands beside the place. */
+    .sillrow:has(.next) {
+      justify-content: start;
+    }
+    .sillrow:has(.next) > .ch-acts {
+      display: contents;
+    }
+    .sillrow:has(.next) > strong {
+      flex: 1 1 calc(100% - 64px);
+    }
+    .sillrow .next,
+    .sillrow .next ~ .ch-btn {
+      order: 1;
+      padding-inline: 8px;
+    }
+    .sillrow .next {
+      flex: 1 1 0;
+    }
+  }
+  .desk-tabs .ch-tabs {
+    margin-bottom: 16px;
+    background: var(--paper);
+  }
+  .desk-tabs #desk-prepare-tab-chat {
+    margin-left: auto;
+  }
+  /* The ring of the chosen tab lies on the wall, not on paper. */
+  .desk-tabs [aria-selected="true"]:focus-visible {
+    outline-color: var(--lamp);
+  }
+  /* The work stays mounted when the phone shows another tab. */
+  .desk-places[hidden],
+  .desk-beside[hidden],
+  .desk-visited[hidden],
+  .desk-work[hidden] {
+    display: none;
+  }
+  .desk-visited {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .desk-work {
+    display: contents;
+  }
+  .desk-task .ch-pick {
+    max-width: 100%;
+  }
+  .desk-task .ch-pick button {
+    min-width: var(--target);
+    padding-inline: clamp(4px, 1.25cqi, 12px);
+  }
+  .desk-task .ch-pick button:not(:last-child) {
+    flex-shrink: 0;
+  }
+  .desk-task .ch-pick button:last-child {
+    overflow-wrap: anywhere;
+  }
+  .desk-task:focus-visible {
+    outline-color: var(--lamp);
+  }
+  .desk-work p {
+    max-width: 54ch;
+  }
+  .desk-beside {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .desk-beside .ch-tabs {
+    margin: 0;
+    border: var(--line-panel);
+    border-bottom: 0;
+    background: var(--sky);
+  }
+  .desk-beside .ch-tabs button,
+  .desk-tabs:has(+ .desk-places) button {
+    padding-inline: 12px;
+  }
+  /* Leave room for the count and the other paper on a narrow desk. */
+  .desk-tabs.with-count button {
+    padding-inline: 8px;
+  }
+  @container app (max-width: 424px) {
+    .desk-tabs .ch-tabs:has(> :nth-child(6)) button {
+      flex-grow: 1;
+      padding-inline: 0;
+      text-align: center;
+    }
+  }
+  .desk-board {
+    /* Unseen words scroll with their sheet and do not make the page longer. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  /* The tabs stay above the ad. Its own scroll stop is still on the sheet. */
+  .desk-beside .stays {
+    position: static;
+    max-height: none;
+  }
+  .desk-beside .stays:focus-visible {
+    outline-offset: -5px;
+  }
+  .desk-beside .ch-sheet:not(.stays) {
+    flex-shrink: 0;
+  }
+  .desk-work .ch-steps {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .desk-work .ch-steps li {
+    flex: 1 1 5em;
+    min-width: min-content;
+  }
+  @container app (700px <= width < 1100px) {
+    .desk-places .bcard .pic {
+      --x: 2;
+    }
+  }
+
+  /* Only the gap between the name and the buttons is free for the sill. */
+  @container app (min-width: 1100px) {
+    .sillrow:has(~ .desk-places) > strong {
+      order: -1;
+    }
+    .sillrow:has(~ .desk-places) {
+      .sill {
+        position: relative;
+        flex: 1;
+        align-self: end;
+        container: sill / inline-size;
+      }
+      .r-tea {
+        left: 0;
+      }
+      .r-books {
+        left: 60px;
+      }
+      .r-cat {
+        right: 0;
+      }
+      @container sill (width < 240px) {
+        .r-books {
+          display: none;
+        }
+      }
+      @container sill (width < 130px) {
+        .r-cat {
+          display: none;
+        }
+      }
+      @container sill (width < 48px) {
+        .r-tea {
+          display: none;
+        }
+      }
+    }
+  }
+
+  /* the building and its stamps */
+  .bcard > .in {
+    gap: 12px;
+    padding: 16px 18px;
+  }
+  .bcard .ch-sign {
+    font-size: 30px;
+  }
+  /* On a wide desk its links need less room than its stamps. */
+  @container app (min-width: 1100px) {
+    .bcard .ch-link {
+      min-height: 28px;
+    }
+  }
+  .desk-stamps {
+    padding-top: 12px;
+    border-top: var(--line-control);
+  }
+  .desk-stamps > strong {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .stamps [aria-pressed="true"] {
+    color: var(--on-lamp);
+  }
+  .stamps .applied[aria-pressed="true"] {
+    background: var(--pad-applied);
+  }
+  .stamps .interview[aria-pressed="true"] {
+    background: var(--pad-interview);
+  }
+  .stamps .offer[aria-pressed="true"] {
+    background: var(--pad-offer);
+  }
+  .stamps .closed[aria-pressed="true"] {
+    background: var(--pad-closed);
+  }
+
+  /* the three steps */
+  .desk-steps > .in {
+    padding-block: 18px;
+  }
+  /* Keep the stamp in reach when the list comes before the steps. */
+  @container app (min-width: 1100px) {
+    .desk-steps > .in:has(.desk-asked) {
+      gap: var(--s2);
+    }
+  }
+  .desk-steps > .in > * + * {
+    padding-top: 16px;
+    border-top: var(--line-row);
+  }
+  .desk-steps .ch-row.wrap > .grow {
+    flex-basis: 14em;
+  }
+  /* A replacement PDF can take a moment. Its button keeps the focus. */
+  .desk-steps .ch-btn[aria-disabled="true"]:not([aria-busy]) {
+    color: var(--ink-soft);
+    cursor: default;
+    background: none;
+    border-style: dashed;
+  }
+  .desk-steps .ch-row.wrap strong {
+    display: inline-block;
+    max-width: 100%;
+  }
+  .desk-answers .ch-row.wrap {
+    justify-content: flex-start;
+  }
+  .desk-answers .ch-row.wrap > .grow {
+    flex-basis: 100%;
+  }
+  /* It is opened from the top of the page: its buttons come into sight too. */
+  .desk-one-more input {
+    scroll-margin-bottom: 240px;
+  }
+  .desk-asked,
+  .desk-answers,
+  .desk-changed,
+  .desk-hints,
+  .desk-lines {
+    list-style: none;
+  }
+  .ch-app
+    :is(.desk-asked, .desk-answers, .desk-changed, .desk-hints, .desk-lines) {
+    padding: 0;
+  }
+
+  /* the papers, one under the other */
+  .desk-row:not(.ch-row) > * + * {
+    margin-bottom: 14px;
+  }
+  .ch-row.desk-row,
+  .desk-row > .ch-row:first-child {
+    padding: 14px 0;
+    border-top: var(--line-row);
+  }
+  /* three buttons go under the name before they squeeze it */
+  .desk-row > .ch-row.wrap > .grow {
+    flex-basis: 230px;
+  }
+  :not(.in) > .desk-row:first-child > .ch-row:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .desk-paper {
+    font-size: 18px;
+  }
+
+  /* what they said, and what was written down */
+  .desk-said {
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
+  .desk-words,
+  .desk-sent,
+  .desk-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .desk-long summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .desk-long u {
+    font-weight: 700;
+  }
+  .desk-long[open] summary {
+    display: none;
+  }
+  .desk-to {
+    color: inherit;
+    font-weight: 700;
+  }
+  .desk-sent {
+    max-height: 320px;
+    overflow: auto;
+    padding: 12px 14px;
+    border: var(--line-control);
+  }
+  .desk-brief h2 {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  .desk-lines li {
+    padding: 10px 0;
+    border-top: var(--line-row);
+  }
+  .desk-changed li {
+    margin: 0 0 8px;
+    padding-left: 14px;
+    border-left: 6px solid var(--rule);
+  }
+  .desk-changed.added li {
+    border-color: var(--match);
+  }
+
+  /* Editable sections of the draft CV. */
+  .desk-marked > section {
+    padding: 10px 0 14px;
+    border-top: 3px solid var(--ink);
+  }
+  .desk-marked h3 {
+    font-size: 16px;
+  }
+  .desk-marked summary.fold > .grow {
+    font-weight: 400;
+    padding-block: 8px;
+  }
+  .desk-marked .ch-fold {
+    margin-top: 10px;
+  }
+  .desk-marked .ch-fold .ch-acts {
+    row-gap: 0;
+  }
+  .desk-line-edit {
+    field-sizing: content;
+    min-height: calc(3lh + 24px);
+  }
+  /* What to do with it stays in sight below a list longer than the window. */
+  .desk-foot {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: nowrap;
+    column-gap: 12px;
+    margin: 0 -28px calc(-1 * var(--s4));
+    padding: 12px 28px;
+    border-top: var(--line-panel);
+    background: var(--paper);
+  }
+  .desk-work:has(.desk-foot) :is(a, button, input, summary, textarea) {
+    scroll-margin-bottom: 90px;
+  }
+
+  /* the ad and the papers */
+  /* The selected tab already says how many lines are open. */
+  .desk-look > .bar {
+    display: none;
+  }
+  .desk-hints li {
+    padding: 14px 0;
+    border-top: var(--line-row);
+  }
+  /* The page of a PDF up to the edge of the paper, with the shape of A4. The
+     browser's viewer draws a dark edge around it, which stays outside. */
+  .desk-file {
+    padding: 0;
+  }
+  .desk-small {
+    position: relative;
+  }
+  .desk-page {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 210 / 297;
+  }
+  /* Its edge is a part of the width, and with more than one page 7px more for
+     the scrollbar. An object has a size of its own, so an inset is not enough. */
+  .desk-page object {
+    position: absolute;
+    top: calc(-1px - 0.35%);
+    left: calc(-8px - 0.75%);
+    width: calc(101.5% + 16px);
+    height: 102.5%;
+  }
+  /* White paper until the page is drawn. After 3 seconds it shows anyway. */
+  .desk-page object.desk-opening {
+    animation: desk-opening 3s;
+  }
+  @keyframes desk-opening {
+    from,
+    to {
+      opacity: 0;
+    }
+  }
+  /* The viewer aligns the last page to the bottom, leaving a gap above it. */
+  .desk-page object.desk-last {
+    top: -1.5%;
+  }
+  /* Keep the page controls above the press area of Show it large. */
+  .desk-small .ch-link {
+    z-index: 1;
+  }
+  .desk-small .ch-link[aria-disabled="true"] {
+    color: var(--ink-soft);
+    text-decoration: none;
+    cursor: default;
+  }
+  /* Neither its place nor a transform while it is pressed may tie the press
+     area below to the button. */
+  .desk-large,
+  .desk-large:active {
+    position: static;
+    transform: none;
+  }
+  /* A press anywhere on the page is a press on the button below it. */
+  .desk-large::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  /* after the last one */
+  .desk-done {
+    position: relative;
+    max-width: 900px;
+    margin: 66px auto 30px;
+  }
+  .desk-done > .in {
+    gap: 22px;
+    padding: 40px;
+  }
+  .desk-done .sill {
+    top: -3px;
+    bottom: auto;
+  }
+  .desk-done .r-tea {
+    left: 560px;
+  }
+  .desk-done .r-cat {
+    right: 120px;
+  }
+  .desk-done p {
+    font-size: 19px;
+  }
+  .desk-done .imprint {
+    color: var(--st-applied);
+  }
+
+  @container app (max-width: 799px) {
+    /* Above the row of places, also on a small tablet. */
+    .ch-main.desk {
+      --desk-dock: calc(71px + env(safe-area-inset-bottom, 0px));
+    }
+    .desk-foot,
+    .desk-places + .thumb,
+    .desk-task .thumb {
+      bottom: var(--desk-dock);
+    }
+    .ch-main.desk:has(.desk-foot, .thumb) {
+      /* With larger letters the two actions can take three lines. */
+      --desk-clearance: calc(
+        max(160px, 10em) + env(safe-area-inset-bottom, 0px)
+      );
+    }
+    .ch-main.desk :is(a, button, input, select, summary, textarea, [tabindex]) {
+      scroll-margin-bottom: var(--desk-clearance, var(--desk-dock));
+    }
+  }
+  @container app (max-width: 699px) {
+    .ch-main.desk .thumb {
+      margin-top: 16px;
+    }
+    .sillrow:has(~ .desk-places:not([hidden])) .ch-acts:has(> a.ch-btn) {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .sillrow:has(~ .desk-places:not([hidden]))
+      .ch-acts:has(> a.ch-btn)
+      .ch-btn {
+      padding-inline: 8px;
+      text-align: center;
+    }
+  }
+  /* Leave room for the field, and keep a retry beside the actions it unlocks. */
+  .desk-task:has(textarea:focus, .ch-trouble + .desk-foot)
+    :is(.thumb, .desk-foot) {
+    position: static;
+  }
+  @media (max-height: 600px) {
+    .desk-task .thumb,
+    .desk-foot {
+      position: static;
+    }
+  }
+
+  /* Only the brief goes on paper, even if a phone is showing the ad. */
+  @media print {
+    /* The brief opened from Notes is in a dialog outside the desk. */
+    .ch-app:has(.ch-over .desk-brief) .ch-main,
+    .ch-over:has(.desk-brief) .bar {
+      display: none;
+    }
+    .ch-over:has(.desk-brief) {
+      display: block;
+      position: absolute;
+      height: auto;
+      overflow: visible;
+      padding: 0;
+      background: none;
+    }
+    .ch-over:has(.desk-brief) > .ch-sheet {
+      width: auto;
+      border: 0;
+      box-shadow: none;
+    }
+    .ch-app:has(.desk-prints) :is(.sillrow, .desk-tabs, .bcard, .desk-beside),
+    .stack:has(> .desk-prints) > :not(.desk-prints),
+    .desk-prints > .bar span {
+      display: none;
+    }
+    .desk-places:has(.desk-prints),
+    .desk-work:has(.desk-prints) {
+      display: block;
+    }
+    .desk-prints {
+      border: 0;
+    }
+  }
+}

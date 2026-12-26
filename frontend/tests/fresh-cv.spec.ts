@@ -1,0 +1,1151 @@
+import { test, expect, type Page } from "./fixtures";
+import { hold } from "./ads";
+import { first } from "./areas/screen";
+import { program, showAi } from "./matching";
+import { more, PREVIEW, proposal, run, showWriting } from "./desk";
+import { call, go, fitsViewport, findings, isPhone, settled } from "./session";
+
+/** A proposed PDF on the Desk, without starting a writer. */
+async function setup(page: Page) {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const draft = await proposal(page, id);
+  await showWriting(page, id, draft);
+  await go(page, `applications/${id}?look=writing`);
+  await expect(
+    page.getByText(/wrote this draft from your facts/),
+  ).toBeVisible();
+  return { draft, line: draft.page.jobs[0].lines[0], id };
+}
+
+test("the new CV names its headline and summary before their lines", async ({
+  page,
+}) => {
+  await setup(page);
+  await expect(
+    page.locator(".desk-marked").getByRole("heading").first(),
+  ).toHaveText("What I am");
+  await expect(
+    page.getByRole("heading", { name: "Who I am, in a few words" }),
+  ).toBeVisible();
+});
+
+test("the new CV has one download without a PDF viewer and leads to Changes on a phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "pdfViewerEnabled", { value: false }),
+  );
+  await setup(page);
+  const cv = page.getByRole("tab", { name: "CV", exact: true });
+  if (isPhone(page)) await cv.click();
+  const preview = page.getByRole("region", { name: "As it will look" });
+  await expect(preview.getByRole("button", { name: /^Download/ })).toHaveCount(
+    1,
+  );
+  if (!isPhone(page)) return;
+  await preview.getByRole("button", { name: "Go to Changes" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Changes" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+});
+
+test("edit a fresh line, reopen the saved PDF, put it back and use the CV", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const use = page.getByRole("button", { name: "Use this CV" });
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const edit = "Planned deliveries around the city.";
+  const from = page.getByText(draft.cited["1.1"]);
+  await expect(from).toHaveCount(0);
+  await expect(field).toHaveCount(0);
+  await page.getByText(line.words, { exact: true }).click();
+  await expect(from).toBeVisible();
+  await expect(page.getByText(/They need help with last-mile/)).toBeVisible();
+  await expect(field).toHaveValue(line.text);
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  const writes: unknown[] = [];
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    draft.draft_version++;
+    line.edited = body.words !== null;
+    line.words = body.words ?? line.text;
+    return route.fulfill({ json: draft });
+  });
+  await field.fill(edit);
+  await expect(use).toBeDisabled();
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(
+    page.locator("summary").getByText(edit, { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByText(edit, { exact: true }).click();
+  await expect(field).toHaveValue(edit);
+  await page.getByRole("button", { name: "Put it back" }).click();
+  await expect(
+    page.locator("summary").getByText(line.text, { exact: true }),
+  ).toBeVisible();
+  expect(writes).toEqual(
+    [edit, null].map((words, i) => ({
+      run_id: draft.id,
+      action: "edit",
+      line_id: line.id,
+      words,
+      expected_version: i + 1,
+    })),
+  );
+  await page.getByText("What was left out").click();
+  await expect(
+    page.getByText("Tutor, Northridge College", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Add facts in Profile" }),
+  ).toBeVisible();
+  await expect(page.getByText(/a cover letter/).first()).toBeVisible();
+  await page.route("**/documents/*/use", (route) =>
+    route.fulfill({ json: { id: draft.document_id } }),
+  );
+  await use.click();
+  await expect(page).toHaveURL(new RegExp(`#applications/${id}$`));
+});
+
+for (const language of ["en", "de"] as const) {
+  test(`volunteering follows projects in the ${language} draft`, async ({
+    page,
+  }, testInfo) => {
+    const width = testInfo.project.name.endsWith("mobile") ? 360 : 1280;
+    await page.setViewportSize({ width, height: width === 360 ? 844 : 1000 });
+    await page.goto("/");
+    const id = await first(page, "/applications?stage=ready&limit=1");
+    const draft = await proposal(page, id);
+    const job = draft.page.jobs[0];
+    const heading = language === "en" ? "Volunteering" : "Ehrenamt";
+    const role = language === "en" ? "Repair Helper" : "Reparaturhelferin";
+    const words =
+      language === "en" ? "Fixed six lamps." : "Sechs Lampen repariert.";
+    draft.language = language;
+    draft.page.jobs.unshift({
+      entry: "3",
+      lines: [
+        { ...job.lines[0], id: "line:" + "5".repeat(32), words, text: words },
+      ],
+    });
+    draft.page.projects = [{ entry: "4", lines: [] }];
+    draft.cited = {
+      ...draft.cited,
+      "3": `${role}, Wrenwheel Repair Club, 2024`,
+      "4": "Timetable Checker",
+      "5": "Tool selection, Thistlebit Meetup, September 2025",
+    };
+    const de = language === "de";
+    await showWriting(page, id, {
+      ...draft,
+      competencies_heading: de ? "Kernkompetenzen" : "Core competencies",
+      skills_heading: de ? "Kenntnisse" : "Skills",
+      sections: [
+        { heading: de ? "Berufserfahrung" : "Work experience", entries: ["1"] },
+        { heading: de ? "Projekte" : "Projects", entries: ["4"] },
+        { heading, entries: ["3"] },
+        {
+          heading: de ? "Weitere Angaben" : "Additional information",
+          entries: ["5"],
+          lines: { "5": ["Tested A < B."] },
+        },
+      ],
+    });
+    await go(page, `applications/${id}?look=writing`);
+
+    await expect(page.locator(".desk-marked h2")).toHaveText([
+      "What I am",
+      "Who I am, in a few words",
+      de ? "Kernkompetenzen" : "Core competencies",
+      de ? "Berufserfahrung" : "Work experience",
+      de ? "Projekte" : "Projects",
+      heading,
+      de ? "Weitere Angaben" : "Additional information",
+      de ? "Kenntnisse" : "Skills",
+    ]);
+    await expect(
+      page.getByRole("heading", { name: draft.cited["3"], level: 3 }),
+    ).toBeVisible();
+    await expect(page.getByText(words, { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Tested A < B.", { exact: true }),
+    ).toBeVisible();
+    await fitsViewport(page);
+    for (const look of ["light", "dark"]) {
+      await page.evaluate(
+        (value) => localStorage.setItem("chai-look", value),
+        look,
+      );
+      await page.reload();
+      const section = page.getByRole("heading", { name: heading });
+      await expect(section).toBeVisible();
+      await section.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: testInfo.outputPath(`desk-${language}-${width}-${look}.png`),
+        animations: "disabled",
+      });
+    }
+  });
+}
+
+test("the line under the name stands first and can be changed", async ({
+  page,
+}) => {
+  const { draft, id } = await setup(page);
+  const headline = draft.page.headline!;
+  const lines = page.locator(".desk-marked summary");
+  await expect(lines.first()).toHaveText(headline.words);
+  await lines.first().click();
+  await expect(page.getByText(draft.cited["1"]).first()).toBeVisible();
+  const words = "Route planner";
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      line_id: headline.id,
+      words,
+    });
+    draft.draft_version++;
+    headline.words = words;
+    headline.edited = true;
+    return route.fulfill({ json: draft });
+  });
+  await page.getByRole("textbox", { name: "Change this line" }).fill(words);
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(lines.first()).toHaveText(words);
+  await page.reload();
+  await expect(lines.first()).toHaveText(words);
+});
+
+test("a double press saves or puts back a CV line only once", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const words = "Planned deliveries around the city.";
+  const writes: unknown[] = [];
+  for (const [action, saved] of [
+    ["Save line", words],
+    ["Put it back", null],
+  ] as const) {
+    const begun = hold();
+    const finish = hold();
+    let writing = false;
+    await page.route(`**/applications/${id}/cv/line`, async (route) => {
+      const body = route.request().postDataJSON();
+      writes.push(body);
+      if (writing)
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: { code: "busy", message: "Save this line when it is done." },
+          },
+        });
+      writing = true;
+      begun.release();
+      await finish.held;
+      draft.draft_version++;
+      line.edited = saved !== null;
+      line.words = saved ?? line.text;
+      return route.fulfill({ json: draft });
+    });
+    try {
+      if (saved !== null) {
+        await page
+          .locator("summary")
+          .getByText(line.words, { exact: true })
+          .click();
+        await field.fill(saved);
+      }
+      await page.getByRole("button", { name: action }).dblclick();
+      await begun.held;
+      await expect(field).toBeDisabled();
+    } finally {
+      finish.release();
+    }
+    await expect(field).toBeEnabled();
+    await expect(field).toHaveValue(saved ?? line.text);
+  }
+  expect(writes).toEqual(
+    [words, null].map((words, i) => ({
+      run_id: draft.id,
+      action: "edit",
+      line_id: line.id,
+      words,
+      expected_version: i + 1,
+    })),
+  );
+});
+
+test("the fold opens when a line restore finishes during a press", async ({
+  page,
+}) => {
+  test.skip(
+    isPhone(page),
+    "The desktop pointer stays down across the refresh.",
+  );
+  const { draft, line, id } = await setup(page);
+  const summary = page.locator("summary");
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const putBack = page.getByRole("button", { name: "Put it back" });
+  const use = page.getByRole("button", { name: "Use this CV" });
+  const fold = summary.getByText("What was left out", { exact: true });
+  const refreshing = hold();
+  const finish = hold();
+  await page.route(`**/applications/${id}/cv/line`, async (route) => {
+    const { words } = route.request().postDataJSON();
+    line.edited = words !== null;
+    line.words = words ?? line.text;
+    draft.draft_version++;
+    if (words === null) {
+      await page.route(`**/api/v1/applications/${id}`, async (read) => {
+        refreshing.release();
+        await finish.held;
+        return read.continue();
+      });
+    }
+    return route.fulfill({ json: draft });
+  });
+  await summary.getByText(line.words, { exact: true }).click();
+  await field.fill("Planned deliveries around the city.");
+  await page.getByRole("button", { name: "Save line", exact: true }).click();
+  await putBack.click();
+  try {
+    await refreshing.held;
+    await expect(summary.getByText(line.text, { exact: true })).toBeVisible();
+    await expect(use).toBeDisabled();
+    await fold.evaluate((part) => part.scrollIntoView({ block: "center" }));
+    const box = (await fold.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    finish.release();
+    await expect(use).toBeEnabled();
+  } finally {
+    finish.release();
+    await page.mouse.up();
+  }
+  await expect(fold.locator("..")).toHaveAttribute("open", "");
+});
+
+test("returning to the Desk shows the line save still in progress", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const summary = page.locator("summary");
+  const firstLine = summary.getByText(line.words, { exact: true });
+  const otherLine = summary.getByText(draft.page.summary.words, {
+    exact: true,
+  });
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const save = page.getByRole("button", { name: "Save line", exact: true });
+  const putBack = page.getByRole("button", { name: "Put it back" });
+  const saving = page.getByRole("button", { name: "Saving", exact: true });
+  const begun = hold();
+  const finish = hold();
+  const words = "I planned the drivers’ routes.";
+  await page.route(`**/applications/${id}/cv/line`, async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.words === null) {
+      begun.release();
+      await finish.held;
+    }
+    const target = body.line_id === line.id ? line : draft.page.summary;
+    target.words = body.words ?? target.text;
+    target.edited = body.words !== null;
+    draft.draft_version++;
+    return route.fulfill({ json: draft });
+  });
+  const firstWords = "Planned deliveries around the city.";
+  await firstLine.click();
+  await field.fill(firstWords);
+  await save.click();
+  await putBack.click();
+  await begun.held;
+  try {
+    await go(page, "jobs");
+    await expect(field).toHaveCount(0);
+    await go(page, `applications/${id}?look=writing`);
+    await summary.getByText(firstWords, { exact: true }).click();
+    await expect(saving).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Take out this line" }),
+    ).toBeDisabled();
+    await otherLine.click();
+    await field.fill(words);
+    await expect(saving).toBeDisabled();
+  } finally {
+    finish.release();
+  }
+  await expect(save).toBeEnabled();
+  await expect(field).toHaveValue(words);
+  await save.click();
+  await expect(summary.getByText(words, { exact: true })).toBeVisible();
+});
+
+test("a saved line shows its new words until a newer edit is read", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const [saved, newer] = await Promise.all(
+    ["saved", "newer"].map((revision) => proposal(page, id, revision)),
+  );
+  const words = "Planned deliveries around the city.";
+  const elsewhere = "Planned routes for five drivers.";
+  const summary = page.locator("summary");
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const asked = hold();
+  const refresh = hold();
+  await page.route(`**/applications/${id}/cv/line`, async (route) => {
+    line.edited = true;
+    line.words = words;
+    draft.draft_version++;
+    draft.document_id = saved.document_id;
+    await page.route(`**/applications/${id}/cv`, async (read) => {
+      asked.release();
+      await refresh.held;
+      return read.fulfill({ json: draft });
+    });
+    return route.fulfill({ json: draft });
+  });
+  await summary.getByText(line.words, { exact: true }).click();
+  await field.fill(words);
+  try {
+    await page.getByRole("button", { name: "Save line" }).click();
+    await asked.held;
+    await expect(field).toBeDisabled();
+    await expect(field).toHaveValue(words);
+    await expect(summary.getByText(words, { exact: true })).toBeVisible();
+    line.words = elsewhere;
+    draft.draft_version++;
+    draft.document_id = newer.document_id;
+  } finally {
+    refresh.release();
+  }
+  await expect(field).toBeEnabled();
+  await expect(field).toHaveValue(elsewhere);
+  await expect(summary.getByText(elsewhere, { exact: true })).toBeVisible();
+});
+
+test("reloading keeps an edit in sight and a save on another line does not block it", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const use = page.getByRole("button", { name: "Use this CV" });
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  // The starting words may themselves be a saved edit.
+  line.words = "Planned routes for five drivers.";
+  line.edited = true;
+  draft.draft_version++;
+  await page.reload();
+  const summary = page.locator("summary").getByText(line.words);
+  const words = "I planned the drivers’ routes.";
+  await summary.click();
+  await field.fill(words);
+  draft.page.summary.words = "Worked in logistics.";
+  draft.page.summary.edited = true;
+  draft.draft_version++;
+  await page.reload();
+  await expect(field).toHaveValue(words);
+  await summary.click();
+  await expect(field).toBeVisible();
+  await expect(use).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Throw it away" }),
+  ).toBeDisabled();
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      run_id: draft.id,
+      action: "edit",
+      line_id: line.id,
+      expected_version: 3,
+      words,
+    });
+    draft.draft_version++;
+    line.words = words;
+    line.edited = true;
+    return route.fulfill({ json: draft });
+  });
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(page.locator("summary").getByText(words)).toBeVisible();
+  await expect(use).toBeEnabled();
+  await field.fill("Other words.");
+  await field.fill(words);
+  await expect(use).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save line" })).toHaveCount(0);
+});
+
+test("a kept edit already saved elsewhere counts as saved", async ({
+  page,
+}) => {
+  const { draft, line } = await setup(page);
+  await page.getByText(line.words, { exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  await field.fill("Changed in both windows.");
+  draft.draft_version++;
+  line.words = "Changed in both windows.";
+  line.edited = true;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+  await expect(field).toHaveCount(0);
+  await page.getByText(line.words, { exact: true }).click();
+  await expect(field).toHaveValue(line.words);
+  await expect(page.getByRole("button", { name: "Save line" })).toHaveCount(0);
+});
+
+test("Use opens the line that lost a fact and a stale save keeps what was typed", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const message =
+    "Fact 1.1 is no longer shared. Check Profile and start again.";
+  await page.route("**/documents/*/use", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "facts_changed",
+          message,
+          details: { fact: "1.1", line_id: line.id },
+        },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Use this CV" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: draft.cited["1.1"] });
+  await expect(alert).toContainText("Throw it away");
+  await expect(alert).not.toContainText(/Fact 1.1|start again/i);
+  await expect(
+    page.getByText(draft.cited["1.1"], { exact: true }),
+  ).toBeVisible();
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  await field.fill("My unsaved work.");
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    draft.draft_version++;
+    line.words = "Saved in another window.";
+    return route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "conflict",
+          message: "This record changed.",
+          details: { current_version: 2 },
+        },
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(
+    page.getByText(
+      "This line changed since you typed this. Copy your words first.",
+    ),
+  ).toBeVisible();
+  await expect(field).toHaveValue("My unsaved work.");
+  await expect(page.getByRole("button", { name: "Save line" })).toBeDisabled();
+  await page.getByRole("button", { name: "Discard edit" }).click();
+  await expect(field).toHaveValue(line.words);
+  await expect(page.getByText("This record changed.")).toHaveCount(0);
+});
+
+test("a refused save leads to another line without hiding the edit", async ({
+  page,
+}) => {
+  const { draft, line, id } = await setup(page);
+  await page.getByText(line.words, { exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  await field.fill("My unsaved work.");
+  const other = draft.page.competencies[0];
+  await page.route(`**/applications/${id}/cv/line`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "facts_changed",
+          message: "Fact 1.1 changed. Check Profile and start again.",
+          details: { fact: "1.1", line_id: other.id },
+        },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Save line" }).click();
+  const target = page.locator("summary").filter({ hasText: other.words });
+  await expect(target).toBeFocused();
+  const alert = page.getByRole("alert").filter({ hasText: draft.cited["1.1"] });
+  await expect(alert).toBeVisible();
+  await expect(field).toHaveValue("My unsaved work.");
+  await page.getByRole("button", { name: "Discard edit" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+});
+
+test("one yes, one question, and the draft waits to be read and used", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const draft = await proposal(page, id);
+  const shown = await showWriting(page, id);
+  const login_version = "a".repeat(64);
+  await showAi(page, { claude: program("signed_in", { login_version }) });
+  await go(page, `applications/${id}`);
+  await more(page, "Let chai put a CV together");
+  const may = page.locator("dialog[open]");
+  await may.getByRole("button", { name: "English", exact: true }).click();
+  await expect(may).toContainText("gets one question and writes the whole CV");
+  await expect(may.locator(".ch-goes")).toContainText("Your Writing rules");
+  await expect(may.locator(".ch-goes")).toContainText("“What I am”");
+  await expect(may.getByLabel("The first lines of your CV")).toHaveCount(0);
+  await fitsViewport(page);
+  await may.getByRole("button", { name: "Allow and make it" }).click();
+  await expect(page.locator(".ch-steps li")).toHaveText([
+    "Checking the sign-in",
+    "Writing the CV",
+    "Making the PDF",
+  ]);
+  await expect(page.locator("[aria-current=step]")).toHaveText(
+    "Writing the CV",
+  );
+  expect(shown.started?.login_version).toBe(login_version);
+  await fitsViewport(page);
+  shown.now = draft;
+  await expect(
+    page.getByText(/wrote this draft from your facts/),
+  ).toBeVisible();
+  await page.route("**/documents/*/use", (route) =>
+    route.fulfill({ json: { id: draft.document_id } }),
+  );
+  await page.getByRole("button", { name: "Use this CV" }).click();
+  await expect(page).toHaveURL(new RegExp(`#applications/${id}$`));
+});
+
+test("the German CV can use English facts and the person can switch to English", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const shown = await showWriting(page, id);
+  await showAi(page, { codex: program("signed_in") });
+  const englishPreview = hold();
+  await page.route(`**/applications/${id}/cv/preview*`, async (route) => {
+    const language = route.request().postDataJSON().language;
+    if (language === "English") await englishPreview.held;
+    return route.fulfill({
+      json: {
+        ...PREVIEW,
+        ask: [],
+        language,
+        sent: "Language of the CV: " + language,
+      },
+    });
+  });
+  await go(page, `applications/${id}`);
+  await more(page, "Let chai put a CV together");
+  const may = page.getByRole("dialog");
+  const allow = may.getByRole("button", { name: "Allow and make it" });
+  await may.getByRole("button", { name: "German", exact: true }).click();
+  await expect(may).not.toContainText("Your checked facts in German");
+  await expect(allow).toBeEnabled();
+  await may.getByText("Show the text chai sends").click();
+  const sent = may.getByRole("group", { name: "The text chai sends" });
+  await expect(sent).toHaveText("Language of the CV: German");
+  await may.getByRole("button", { name: "English" }).click();
+  await expect(
+    may.getByRole("button", { name: "Getting it ready" }),
+  ).toBeDisabled();
+  await expect(sent).toHaveText("Getting it ready");
+  englishPreview.release();
+  await expect(sent).toHaveText("Language of the CV: English");
+  await expect(may).not.toContainText("Some facts are in English.");
+  await allow.click();
+  await expect(page).toHaveURL(/look=writing$/);
+  expect(shown.started?.language).toBe("English");
+});
+
+for (const choice of ["Ask first", "Profile"] as const) {
+  test(`a CV with no job, project or degree can recover through ${choice}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const id = await first(page, "/applications?stage=ready&limit=1");
+    const shown = await showWriting(page, id);
+    await showAi(page, { claude: program("signed_in") });
+    await page.route(`**/applications/${id}/cv/preview*`, (route) => {
+      const { language, ask } = route.request().postDataJSON();
+      const ready = ask.includes("ask-1");
+      return route.fulfill({
+        json: {
+          ...PREVIEW,
+          language,
+          ask: choice === "Ask first" ? PREVIEW.ask : [],
+          blocked:
+            choice === "Profile"
+              ? "no_facts"
+              : ready
+                ? null
+                : "no_selected_heading",
+        },
+      });
+    });
+    await go(page, `applications/${id}`);
+    await more(page, "Let chai put a CV together");
+    const may = page.getByRole("dialog");
+    const allow = may.getByRole("button", { name: "Allow and make it" });
+    const profile = may.getByRole("link", { name: "Open Profile" });
+    await may.getByRole("button", { name: "English", exact: true }).click();
+    await expect(may).toContainText(
+      "The CV needs a checked job, project or degree.",
+    );
+    await fitsViewport(page);
+    if (choice === "Profile") {
+      await expect(profile).toBeVisible();
+      await expect(allow).toHaveCount(0);
+    } else {
+      await expect(profile).toHaveCount(0);
+      await expect(allow).toBeDisabled();
+      await expect(
+        may.getByRole("button", { name: "English" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      const job = may.getByRole("checkbox", { name: /Platform engineer/ });
+      await job.check();
+      await expect(allow).toBeEnabled();
+      await job.uncheck();
+      await expect(allow).toBeDisabled();
+    }
+    expect(shown.started).toBeNull();
+  });
+}
+
+test("the same address in a different workspace needs another choice", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const shown = await showWriting(page, id);
+  const ai = await showAi(page, {
+    codex: program("signed_in", { login_version: "a".repeat(64) }),
+  });
+  await page.reload();
+  await go(page, `applications/${id}`);
+  await more(page, "Let chai put a CV together");
+  const may = page.locator("dialog[open]");
+  await may.getByRole("button", { name: "English", exact: true }).click();
+  const allow = may.getByRole("button", { name: "Allow and make it" });
+  await expect(may).toContainText("May chai send this to OpenAI?");
+  await page.route(/\/api\/v1\/ai\?refresh=true$/, (route) => {
+    ai.codex.login_version = "b".repeat(64);
+    return route.fallback();
+  });
+  await page.route(`**/applications/${id}/cv`, (route) => {
+    if (
+      route.request().method() !== "POST" ||
+      ai.codex.login_version === "b".repeat(64)
+    )
+      return route.fallback();
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "account_changed", message: "" } },
+    });
+  });
+  await allow.click();
+  await expect(may).toContainText("Pick it again");
+  await expect(allow).toHaveCount(0);
+  expect(shown.started).toBeNull();
+  await may.getByRole("radio", { name: /^Codex/ }).click();
+  await allow.click();
+  await expect.poll(() => shown.started?.login_version).toBe("b".repeat(64));
+});
+
+test("a CV that is too long says so, and one without its PDF is printed again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const draft = await proposal(page, id);
+  const failed = { state: "failed", step: null, page: draft.page } as const;
+  const shown = await showWriting(
+    page,
+    id,
+    run(id, { ...draft, ...failed, document_id: null, code: "too_long" }),
+  );
+  await go(page, `applications/${id}?look=writing`);
+  await expect(
+    page.getByText("The CV is longer than two pages."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start again" })).toBeVisible();
+  const print = page.getByRole("button", { name: "Make the PDF again" });
+  await expect(print).toHaveCount(0);
+  await expect(page.getByText("Next: take out some lines")).toBeVisible();
+  const cut = draft.page.jobs[0].lines[0];
+  const use = page.getByRole("button", { name: "Use this CV" });
+  await expect(use).toHaveCount(0);
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      action: "remove",
+      line_id: cut.id,
+    });
+    cut.out = true;
+    draft.draft_version++;
+    shown.now = draft;
+    return route.fulfill({ json: draft });
+  });
+  await page.getByText(cut.words).click();
+  await page.getByRole("button", { name: "Take out this line" }).click();
+  await expect(use).toBeEnabled();
+  await expect(page.getByText("Taken out:")).toBeVisible();
+  shown.now = run(id, { ...failed, code: "no_heading" });
+  await page.reload();
+  await expect(page.getByText(/no job, project or degree/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start again" })).toBeVisible();
+  await expect(print).toHaveCount(0);
+  shown.now = run(id, { ...failed, code: "pdf_failed", can_make_pdf: true });
+  await page.reload();
+  await expect(page.getByText("The text is kept.")).toBeVisible();
+  const sent = page.waitForRequest(/\/cv\/change$/);
+  await page.route(`**/applications/${id}/cv/change`, (route) =>
+    route.fulfill({ json: run(id, { step: "making_pdf", uses_ai: false }) }),
+  );
+  await print.click();
+  expect((await sent).postDataJSON()).toMatchObject({ run_id: "run-1" });
+});
+
+/** Show a stored CV with the page needed to edit it. */
+async function editableCV(page: Page) {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const draft = await proposal(page, id);
+  const { items } = await call(
+    page,
+    `/documents?application_id=${id}&kind=cv&current=true`,
+  );
+  const paper = await call(page, `/documents/${items[0].id}`);
+  await page.route(`**/api/v1/documents/${paper.id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...paper,
+        written_by: "claude",
+        editable_cv: true,
+        copy_text: "Mara Grünwald\n\nProjekte\n• Fahrplan-Prüfer",
+      },
+    }),
+  );
+  return { id, draft, paper };
+}
+
+test("Copy as text takes the finished CV without the PDF line breaks", async ({
+  page,
+}) => {
+  const { id } = await editableCV(page);
+  await go(page, `applications/${id}?look=cv`);
+  const copy = page.getByRole("button", { name: "Copy as text" });
+  await expect(copy).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          document.body.dataset.copied = value;
+        },
+      },
+    });
+  });
+  await copy.click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => document.body.dataset.copied)).toBe(
+    "Mara Grünwald\n\nProjekte\n• Fahrplan-Prüfer",
+  );
+});
+
+test("only an unfinished draft takes the place of Edit this CV", async ({
+  page,
+}) => {
+  const { id, draft } = await editableCV(page);
+  const app = await call(page, `/applications/${id}`);
+  await showWriting(page, id, {
+    ...draft,
+    state: "failed",
+    code: "too_long",
+    document_id: null,
+  });
+  app.cv_writing = "failed";
+  await page.route(`**/api/v1/applications/${id}`, (route) =>
+    route.fulfill({ json: app }),
+  );
+  await go(page, `applications/${id}?look=cv`);
+  await expect(
+    page.getByRole("button", { name: "Open the draft" }),
+  ).toBeVisible();
+  app.cv_writing = null;
+  await page.reload();
+  await settled(page);
+  await expect(
+    page.getByRole("button", { name: "Edit this CV" }),
+  ).toBeVisible();
+});
+
+for (const look of ["light", "dark"]) {
+  test(`a used CV opens as a draft for cuts and new lines in ${look}`, async ({
+    page,
+  }, testInfo) => {
+    const width = isPhone(page) ? 390 : 1280;
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await page.addInitScript(
+      (value) => localStorage.setItem("chai-look", value),
+      look,
+    );
+    /** Keep each state beside the other Desk pictures. */
+    async function picture(name: string) {
+      await settled(page);
+      await fitsViewport(page);
+      await page.screenshot({
+        path: testInfo.outputPath(`${name}-${width}-${look}.png`),
+        animations: "disabled",
+      });
+    }
+    const { id, draft, paper } = await editableCV(page);
+    const read = page.waitForResponse(`**/api/v1/applications/${id}/cv`);
+    const shown = await showWriting(page, id, {
+      ...draft,
+      state: "used",
+      document_id: paper.id,
+    });
+    await go(page, `applications/${id}?look=cv`);
+    await read;
+    const views = page.getByRole("group", { name: "Show the CV as" });
+    await expect(views.getByRole("button", { name: "Text" })).toBeVisible();
+    await expect(
+      views.getByRole("button", { name: "What changed" }),
+    ).toHaveCount(0);
+
+    await page.route(`**/applications/${id}/cv/reopen`, (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        document_id: paper.id,
+        expected_version: paper.version,
+      });
+      draft.uses_ai = false;
+      draft.reopened = true;
+      shown.now = draft;
+      return route.fulfill({ json: draft });
+    });
+    await page.getByRole("button", { name: "Edit this CV" }).click();
+    const use = page.getByRole("button", { name: "Use this CV" });
+    await expect(use).toBeEnabled();
+    await expect(page.getByText(/Version .* is kept/).first()).toBeVisible();
+    if (!isPhone(page)) await page.getByRole("tab", { name: "Job ad" }).click();
+    await expect(page.getByText(/a copy of the CV you kept/)).toBeVisible();
+    await expect(page.getByText(/wrote this draft/)).toHaveCount(0);
+    await picture("reopened");
+    const lines = draft.page.jobs[0].lines;
+    const firstLine = lines[0];
+    const own = "I planned an extra route for market days.";
+    const actions: string[] = [];
+    await page.route(`**/applications/${id}/cv/line`, (route) => {
+      const { action, line_id, words, expected_version } = route
+        .request()
+        .postDataJSON();
+      expect(expected_version).toBe(draft.draft_version++);
+      actions.push(action);
+      if (action === "add") {
+        expect(line_id).toBe("1");
+        expect(words).toBe(own);
+        lines.push({
+          ...firstLine,
+          id: "line:" + "6".repeat(32),
+          own: true,
+          words,
+          text: words,
+          facts: [],
+          why: "",
+        });
+      } else {
+        expect(line_id).toBe(firstLine.id);
+        firstLine.out = action === "remove";
+      }
+      return route.fulfill({ json: draft });
+    });
+    await page.getByText(firstLine.words, { exact: true }).click();
+    const take = page.getByRole("button", { name: "Take out this line" });
+    await expect(take).toBeEnabled();
+    await page
+      .getByRole("textbox", { name: "Change this line" })
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await picture("open");
+    await take.click();
+    const back = page.getByRole("button", { name: "Put it back" });
+    await expect(back).toBeEnabled();
+    await expect(page.getByText("Taken out:")).toBeVisible();
+    await back.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await picture("out");
+    await back.click();
+    await expect(take).toBeEnabled();
+    await page.getByText("Add a line", { exact: true }).click();
+    const field = page.getByRole("textbox", { name: "Your own words" });
+    await field.fill(own);
+    await expect(use).toBeDisabled();
+    await page.reload();
+    await expect(field).toHaveValue(own);
+    await page.getByRole("button", { name: "Save line" }).click();
+    await expect(use).toBeEnabled();
+    await page.getByText(own, { exact: true }).click();
+    const attribution = page.getByText("You wrote this line.");
+    await expect(attribution).toBeVisible();
+    await attribution.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    if (!isPhone(page)) await page.getByRole("tab", { name: "Job ad" }).click();
+    await picture("added");
+    await expect(page.getByText("From your profile")).toHaveCount(0);
+    expect(actions).toEqual(["remove", "restore", "add"]);
+  });
+}
+
+test("typing after a refused save keeps the cursor in the field", async ({
+  page,
+}) => {
+  const { line, id } = await setup(page);
+  const refuse = (url: string) =>
+    page.route(url, (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: "facts_changed",
+            message: "Fact 1.1 changed.",
+            details: { fact: "1.1", line_id: line.id },
+          },
+        },
+      }),
+    );
+  await refuse("**/documents/*/use");
+  await refuse(`**/applications/${id}/cv/line`);
+  const summary = page.locator("summary").filter({ hasText: line.words });
+  await page.getByRole("button", { name: "Use this CV" }).click();
+  await expect(summary).toBeFocused();
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  await field.fill("My unsaved work.");
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(summary).toBeFocused();
+  await expect(field).toBeEnabled();
+  await field.press("x");
+  await expect(field).toBeFocused();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Check Profile" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Discard edit" }).click();
+  await expect(field).toHaveValue(line.words);
+  await expect(summary).not.toBeFocused();
+});
+
+test("an edit saved here is done although another window still keeps one", async ({
+  page,
+  context,
+}) => {
+  const { draft, line, id } = await setup(page);
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  await page.getByText(line.words, { exact: true }).click();
+  await expect(field).toBeVisible();
+  const other = await context.newPage();
+  await showWriting(other, id, draft);
+  await go(other, `applications/${id}?look=writing`);
+  await other.getByText(line.words, { exact: true }).click();
+  await other
+    .getByRole("textbox", { name: "Change this line" })
+    .fill("Words of the second window.");
+  const words = "Words of the first window.";
+  await page.route(`**/applications/${id}/cv/line`, (route) => {
+    draft.draft_version++;
+    line.words = words;
+    line.edited = true;
+    return route.fulfill({ json: draft });
+  });
+  await field.fill(words);
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(page.locator("summary").getByText(words)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Throw it away" }),
+  ).toBeEnabled();
+});
+
+test("the sheet starts empty and follows Profile when it opens again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const shown = await showWriting(page, id);
+  await showAi(page, { codex: program("signed_in") });
+  const items: { id: string; title: string; narrative: string }[] = [];
+  await page.route("**/api/v1/career/entries?*kind=language*", (route) =>
+    route.fulfill({ json: { items, total: items.length } }),
+  );
+  await go(page, "applications/" + id);
+  await more(page, "Let chai put a CV together");
+  const may = page.getByRole("dialog");
+  const input = may.getByRole("textbox", { name: "Language of the CV" });
+  await expect(input).toHaveValue("");
+  await expect(
+    may.getByText("You can add languages in Profile."),
+  ).toBeVisible();
+  await input.fill("   ");
+  const allow = may.getByRole("button", { name: "Allow and make it" });
+  await expect(allow).toBeDisabled();
+  await may.getByText("Not now").click();
+  items.push(
+    { id: "a", title: "Türkçe", narrative: "A1" },
+    { id: "b", title: "español", narrative: "" },
+  );
+  await more(page, "Let chai put a CV together");
+  const options = may.locator("button[aria-pressed]");
+  await expect(options).toHaveText(["Türkçe", "Español", "Another language"]);
+  await expect(allow).toBeDisabled();
+  const selected = page.waitForRequest(
+    (request) =>
+      request.url().includes("/cv/preview") &&
+      request.postDataJSON().language === "español",
+  );
+  await may.getByText("Español").click();
+  await selected;
+  await expect(allow).toBeEnabled();
+  await may.getByText("Another language").click();
+  await expect(allow).toBeDisabled();
+  await input.fill("Brazilian Portuguese");
+  await allow.click();
+  await expect.poll(() => shown.started?.language).toBe("Brazilian Portuguese");
+});
+
+test("a new title and its source stay together while the notes keep their own language", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const heading = "Geliştirici, Windmill Freight, Mart 2021 – bugün";
+  const draft = {
+    ...(await proposal(page, id)),
+    entry_headings: { "1": heading },
+  };
+  const title = {
+    ...draft.page.summary,
+    id: "line:" + "6".repeat(32),
+    words: "Geliştirici",
+    text: "Geliştirici",
+  };
+  draft.page.titles = { "1": title };
+  draft.page.labels = {
+    language: {
+      ...title,
+      id: "line:" + "7".repeat(32),
+      words: "tr",
+      facts: [],
+    },
+  };
+  draft.language = "Türkçe";
+  await showWriting(page, id, draft);
+  await go(page, "applications/" + id + "?look=writing");
+  const changed = page.getByText(heading, { exact: true });
+  await expect(changed).toHaveAttribute("lang", "tr");
+  await expect(page.getByText(draft.cited["1"], { exact: true })).toBeVisible();
+  await changed.click();
+  await expect(
+    page.getByRole("textbox", { name: "Change this line" }),
+  ).toHaveValue(title.words);
+  const note = page.getByText(draft.page.questions[0]);
+  await expect(note).toHaveAttribute("dir", "auto");
+  await expect(note).toHaveAttribute("lang", "");
+});

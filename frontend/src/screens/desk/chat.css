@@ -1,0 +1,200 @@
+@layer screens {
+  .chat {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* The tabs take their own height out of the sticky desk column. */
+  .desk-board .desk-visited > .chat.ch-sheet {
+    flex-shrink: 1;
+  }
+  .desk-visited > .chat:not(.chat-sent) {
+    height: 100dvh;
+  }
+  @container app (700px <= width < 1100px) {
+    .desk-beside:has(.desk-visited:not([hidden]) > .chat) {
+      max-height: calc(100dvh - 2 * var(--s3) - var(--desk-dock, 0px));
+      scroll-margin-bottom: var(--desk-dock, 0px);
+    }
+  }
+  .chat > .in {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .chat .talk {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 20px 24px;
+    gap: 20px;
+    outline-offset: -5px;
+  }
+  .chat-history:not([hidden]) {
+    display: contents;
+  }
+  .talk > *,
+  .chat-history > * {
+    flex: none;
+  }
+  .talk ol {
+    margin: 0;
+    padding-left: 24px;
+  }
+  .chat-me {
+    align-self: flex-end;
+    max-width: 86%;
+    padding: 10px 14px;
+    border: var(--line-control);
+    background: var(--page);
+  }
+  .chat-write {
+    border-top: var(--line-panel);
+    padding: 12px 24px;
+    overflow: auto;
+  }
+  .chat-reminder {
+    margin-top: auto;
+  }
+  .chat-input {
+    position: relative;
+  }
+  .chat-input textarea {
+    display: block;
+    padding-right: 50px;
+  }
+  .chat-search {
+    position: absolute;
+    bottom: 1px;
+    right: 2px;
+    width: var(--target);
+    height: var(--target);
+    border: 0;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .chat-search[aria-pressed="false"] {
+    color: var(--ink-soft);
+  }
+  .chat-search:focus-visible {
+    outline-offset: -5px;
+  }
+  .chat-write textarea {
+    /* With content sizing the browser ignores rows. Include padding and borders. */
+    min-height: calc(2lh + 24px);
+    max-height: min(6lh + 24px, 24dvh);
+    resize: none;
+    field-sizing: content;
+  }
+  .chat-write .ch-btn:last-child {
+    margin-left: auto;
+    min-width: 92px;
+  }
+  .chat-phone {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    overscroll-behavior: contain;
+  }
+  .chat-phone .chat {
+    height: 100%;
+    border: 0;
+  }
+  .chat-phone .chat > .bar {
+    gap: 8px;
+    padding-right: 4px;
+  }
+  .chat-phone .ch-acts {
+    gap: 8px;
+  }
+  .chat-phone .bar .ch-acts {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .chat-phone .ch-close {
+    margin: 0;
+  }
+  .chat-phone .talk {
+    padding: 12px 16px;
+  }
+  .chat-phone .chat-write {
+    flex-flow: row wrap;
+    align-items: end;
+    gap: 8px;
+    padding: 8px 16px;
+  }
+  .chat-phone .chat-write > :not(.ch-field, .ch-btn) {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .chat-phone .ch-field {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+  .chat-phone .ch-field label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .chat-phone textarea {
+    min-height: calc(1lh + 24px);
+  }
+  .chat-question.ch-acts {
+    flex-wrap: nowrap;
+  }
+  .chat-question summary {
+    cursor: pointer;
+    font-weight: bold;
+    max-height: 24dvh;
+    overflow: auto;
+  }
+  .chat-question :not([open]) > summary {
+    overflow: hidden;
+    white-space: nowrap;
+    line-height: var(--target);
+    text-overflow: ellipsis;
+  }
+  .chat-phone .chat-draft {
+    margin-inline: -16px;
+    border-inline: 0;
+  }
+  .chat-phone .chat-draft > .in,
+  .chat-phone .chat-draft > .bar {
+    padding-inline: 16px;
+  }
+  @container app (min-width: 700px) {
+    .chat-sent > .in,
+    .chat-sent .talk {
+      flex-basis: auto;
+    }
+  }
+  .chat-question {
+    padding-left: 12px;
+    border-left: 6px solid var(--ink);
+  }
+  .chat-draft > .in {
+    padding: 14px;
+    display: grid;
+    gap: 12px;
+  }
+  .chat-draft .byline {
+    padding: 4px 0;
+  }
+  .chat-kept {
+    padding: 8px 14px;
+    flex-wrap: wrap;
+  }
+  .chat-draft .bar {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+}
