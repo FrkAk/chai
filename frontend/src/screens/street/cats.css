@@ -1,0 +1,110 @@
+/* The cats of the street. In the layer of life.css, whose rules stop them. */
+@layer ui {
+  /* As long as the street, so that a cat at its end makes it no longer. Before
+     the lots in the page, so a cat on a roof or in a gap stands behind them. */
+  .cats {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: max(100%, var(--lots) * 60 * var(--px));
+    height: 100%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  @container app (max-width: 699px) {
+    .cats {
+      --px: 2px;
+    }
+  }
+  .puss {
+    /* how far it climbs, and what of its picture is never seen */
+    --up: 13;
+    --low: 0;
+    --side: 0;
+    --back: 0;
+    left: calc(var(--x) * var(--px));
+    top: calc(var(--y) * var(--px));
+    width: calc(18 * var(--px));
+    height: calc(14 * var(--px));
+    animation: rests 1s both;
+  }
+  .puss > img {
+    height: 400%;
+    margin-top: calc(var(--row) * -14 * var(--px));
+    animation: none;
+  }
+  .puss.right {
+    scale: -1 1;
+  }
+  .puss:is(.over, .window, .street) {
+    z-index: 1;
+  }
+  /* The tail hangs down before the window. */
+  .puss.over {
+    --up: 9;
+    --low: 5;
+  }
+  .puss.far {
+    --up: 8;
+  }
+  /* Only its head, over the lower edge of the pane. */
+  .puss.window {
+    --up: 7;
+    --low: 6;
+    --side: 1;
+    --back: 9;
+    clip-path: inset(
+      calc(var(--side) * var(--px)) calc(var(--back) * var(--px))
+        calc(var(--low) * var(--px)) calc(var(--side) * var(--px))
+    );
+  }
+  .puss:where(.sits) > img {
+    animation: cat 8s step-end infinite;
+  }
+  .puss:where(.lies) > img {
+    animation: reel 6s steps(4) infinite;
+  }
+  .puss:where(.goes) > img {
+    animation: reel 0.5s steps(4) infinite;
+  }
+  .puss.goes {
+    animation-name: goes;
+  }
+  .puss:is(.comes, .leaves) {
+    animation: comes 1s steps(var(--up)) both;
+  }
+  .puss.leaves {
+    animation-direction: reverse;
+  }
+  .puss.away {
+    visibility: hidden;
+  }
+  /* The end of any act is the start of the next one. */
+  @keyframes rests {
+    to {
+      order: 0;
+    }
+  }
+  @keyframes goes {
+    to {
+      transform: translateX(calc(var(--go) * -1 * var(--px)));
+    }
+  }
+  /* Up from behind a roof, a hill or a sill: it is never seen below it. */
+  @keyframes comes {
+    from {
+      transform: translateY(calc(var(--up) * var(--px)));
+      clip-path: inset(
+        calc(var(--side) * var(--px)) calc(var(--back) * var(--px))
+          calc((var(--low) + var(--up)) * var(--px))
+          calc(var(--side) * var(--px))
+      );
+    }
+    to {
+      clip-path: inset(
+        calc(var(--side) * var(--px)) calc(var(--back) * var(--px))
+          calc(var(--low) * var(--px)) calc(var(--side) * var(--px))
+      );
+    }
+  }
+}

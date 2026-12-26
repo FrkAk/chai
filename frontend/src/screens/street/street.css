@@ -1,0 +1,61 @@
+/* Street: what is on the page besides the shared parts. */
+@layer screens {
+  /* The person stands before the lot they went to, 3.75 of their widths apart. */
+  .walkway .you {
+    transform: translateX(calc(var(--lot) * 375%));
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .you .reel {
+    inset: 0;
+  }
+  .you .reel > img {
+    animation-duration: 0.5s;
+  }
+  .you:not(.walks) .reel > img {
+    animation: none;
+  }
+  .you.left .reel {
+    scale: -1 1;
+  }
+  .walkway {
+    scrollbar-width: none;
+  }
+  .walkway.dawn {
+    background-image: url(/assets/art/scene/background-dawn.png);
+  }
+  .walkway.day {
+    background-image: url(/assets/art/scene/background-day.png);
+  }
+  .walkway .lot:focus-visible {
+    outline: 4px solid var(--lamp);
+    outline-offset: -4px;
+  }
+  .things strong,
+  .paper-ads a {
+    font-size: 18px;
+  }
+  .paper-ads a {
+    color: inherit;
+    font-weight: 800;
+  }
+  .standing a:not(.ch-link, :hover) {
+    text-decoration: none;
+  }
+  .standing a {
+    color: inherit;
+  }
+  /* Too narrow for words beside the button: it goes below them. */
+  .things > .ch-row {
+    flex-wrap: wrap;
+  }
+  .things .grow {
+    flex: 1 1 100px;
+  }
+  .stands > :not(strong) {
+    flex: none;
+  }
+  .stands {
+    justify-content: flex-start;
+  }
+}
