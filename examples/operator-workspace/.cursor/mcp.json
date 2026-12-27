@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "chai-mcp": {
+      "url": "http://127.0.0.1:24240/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${env:CHAI_TOKEN}"
+      }
+    }
+  }
+}

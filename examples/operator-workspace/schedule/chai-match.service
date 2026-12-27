@@ -1,0 +1,25 @@
+# systemd user service that checks new jobs as chai finds them and shows a desktop
+# notification when some fit. Copy it to ~/.config/systemd/user/, set WorkingDirectory
+# to your chai checkout, put CHAI_TOKEN=<the key of your start command> in
+# ~/.config/chai/match.env (chmod 600), then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now chai-match.service
+#   journalctl --user -u chai-match.service -f    # what it checked, or why it waits
+[Unit]
+Description=chai: check new jobs against what I look for
+
+[Service]
+WorkingDirectory=%h/chai
+EnvironmentFile=%h/.config/chai/match.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env uv run chai match --watch --notify
+Restart=on-failure
+RestartSec=60
+# A wrong setting or a refused key needs you, not another try.
+RestartPreventExitStatus=2 4
+# Only chai match gets the stop signal; it stops the CLI itself and then exits with 130.
+KillMode=mixed
+SuccessExitStatus=130
+
+[Install]
+WantedBy=default.target

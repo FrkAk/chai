@@ -1,0 +1,12 @@
+# Starts chai-job-search.service at 08:00, to read what the sources have collected
+# by then. A run still working is never started twice; Persistent runs a missed
+# one at boot.
+[Unit]
+Description=chai: run my job search every morning
+
+[Timer]
+OnCalendar=*-*-* 08:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

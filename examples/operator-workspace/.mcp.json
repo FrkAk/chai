@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "chai-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:24240/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${CHAI_TOKEN}"
+      }
+    }
+  }
+}

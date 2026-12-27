@@ -1,0 +1,15 @@
+# systemd user service, started by chai-job-search.timer. Copy both files to
+# ~/.config/systemd/user/, put CHAI_TOKEN=<one key that may Help me, made
+# for this schedule> in ~/.config/chai/schedule.env (chmod 600), then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now chai-job-search.timer
+#   loginctl enable-linger "$USER"    # optional: also run while you are logged out
+[Unit]
+Description=chai: run my job search
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/job-search
+EnvironmentFile=%h/.config/chai/schedule.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/job-search/schedule/run-job-search.sh

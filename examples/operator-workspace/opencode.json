@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "chai-mcp": {
+      "type": "remote",
+      "url": "http://127.0.0.1:24240/mcp/",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer {env:CHAI_TOKEN}"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "mcp__chai-mcp__*",
+      "Bash(chai-files)",
+      "Edit(/.local/**)"
+    ],
+    "deny": [
+      "Edit(/.local/**/.*)",
+      "Edit(/.local/**/[Cc][Ll][Aa][Uu][Dd][Ee]*.[Mm][Dd])",
+      "Edit(/.local/**/[Aa][Gg][Ee][Nn][Tt][Ssſ]*.[Mm][Dd])"
+    ],
+    "defaultMode": "default"
+  }
+}

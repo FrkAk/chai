@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Move files between .local/ and chai, and make PDFs there. It touches nothing else.
+
+A TeX file can read every file its engine can open and set it in the PDF. So tectonic runs
+in bubblewrap (bwrap) and finds there only the folder of the TeX file, its own cache and
+the system's programs, fonts and certificates. Without bwrap no PDF is made.
+
+What comes from chai can be written by a stranger. Under some names a harness would
+take it for orders or settings, so no step works on hidden names, CLAUDE.md or AGENTS.md.
+
+It takes no arguments, so a client can allow exactly this command. The steps stand in
+.local/files.json and run in order; names are relative to .local/:
+
+  [{"pdf": "clinic/cv.tex"},
+   {"put": "clinic/cv.pdf", "token": "<X-Transfer-Token of the upload>"},
+   {"get": "clinic/cv.cls", "token": "<X-Transfer-Token of the download>"}]
+
+It prints name, size and sha256 of each file, and stops at the first step that fails.
+"""
+from pathlib import Path
+import hashlib
+import json
+import os
+import re
+import shutil
+import ssl
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
+
+root = Path(__file__).resolve().parents[2]
+folder = (root / '.local').resolve()
+server = json.loads((root / '.agents/mcp.json').read_text())['mcpServers']['chai-mcp']['url']
+TRANSFERS = server[:-len('/mcp/')] + '/api/v1/transfers'
+# The names harnesses load by themselves, also CLAUDE.local.md and AGENTS.override.md. A
+# Mac finds a file in any case of letters.
+ORDERS = re.compile(r'\.|(claude|agents).*\.md$', re.IGNORECASE)
+# What tectonic may read of the system, where it exists.
+SYSTEM = ('/usr /bin /sbin /lib /lib64 /etc/alternatives /etc/fonts /etc/ssl /etc/pki '
+          '/etc/ca-certificates /etc/resolv.conf /etc/hosts /etc/nsswitch.conf').split()
+NO_WALL = ('bwrap (bubblewrap) is missing or cannot start here, so chai-files makes no PDF: '
+           'run tectonic yourself, which needs a yes from the owner.')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A file goes to chai or nowhere."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+def inside(name):
+    """The path of a file in .local/; a link or .. that leads out, or to orders, is refused."""
+    path = (folder / name).resolve()
+    if folder not in path.parents:
+        raise SystemExit(f'{name} is not in .local/')
+    for part in (*Path(name).parts, *path.relative_to(folder).parts):
+        if ORDERS.match(part) or not part.isprintable():
+            raise SystemExit(f'{name}: chai-files works on no hidden names, CLAUDE.md or AGENTS.md')
+    if path == folder / 'files.json':
+        raise SystemExit('files.json holds the steps and is no file to work on')
+    return path
+
+
+def walled(bwrap, source, tectonic, output):
+    """The bwrap command that shows tectonic nothing but what it needs."""
+    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'chai-files'
+    cache.mkdir(parents=True, exist_ok=True)
+    command = [bwrap, '--unshare-all', '--share-net', '--die-with-parent', '--new-session',
+               '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp']
+    for path in SYSTEM:
+        command += ['--ro-bind-try', path, path]
+    return command + ['--ro-bind', os.path.realpath(tectonic), '/tectonic',
+                      '--bind', str(cache), '/cache',
+                      '--bind', str(output), '/output',
+                      '--ro-bind', str(source.parent), '/work', '--chdir', '/work']
+
+
+def make_pdf(source):
+    """Compile a TeX file that stands with its own files in a folder below .local/."""
+    if source.parent == folder:
+        raise SystemExit(f'Put {source.name} into a folder of its own in .local/')
+    tectonic = shutil.which('tectonic')
+    if not tectonic:
+        raise SystemExit('tectonic is not installed')
+    bwrap = shutil.which('bwrap')
+    if not bwrap:
+        raise SystemExit(NO_WALL)
+    target = inside(source.relative_to(folder).with_suffix('.pdf'))
+    # A TeX file can write files of any name, so only the PDF comes out of this folder.
+    with tempfile.TemporaryDirectory() as output:
+        wall = walled(bwrap, source, tectonic, output)
+        # The key to chai is not in here.
+        environment = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp', 'XDG_CACHE_HOME': '/cache'}
+        if subprocess.run([*wall, '/usr/bin/true'], env=environment, timeout=30).returncode:
+            raise SystemExit(NO_WALL)
+        try:
+            done = subprocess.run([*wall, '/tectonic', '--untrusted', '--outdir', '/output',
+                                   f'./{source.name}'], env=environment, timeout=300)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f'{source.name} took longer than 5 minutes')
+        made = Path(output, target.name)
+        if done.returncode or made.is_symlink() or not made.is_file():
+            raise SystemExit(f'tectonic could not compile {source.name}')
+        target.write_bytes(made.read_bytes())
+    return target
+
+
+def transfer(token, data=None):
+    """Send data to chai, or fetch a file; each token works for one file, once."""
+    request = urllib.request.Request(
+        TRANSFERS, data, {'X-Transfer-Token': token}, method='GET' if data is None else 'PUT')
+    context = ssl.create_default_context(cafile=os.environ.get('CHAI_CA_FILE') or None)
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=context))
+    try:
+        with opener.open(request, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        raise SystemExit(f'chai answered {error.code}: {error.read(2000).decode(errors="replace")}')
+    except OSError as error:
+        raise SystemExit(f'chai is unreachable ({error})')
+
+
+def run(step):
+    """Do one step and return the files to report."""
+    if 'pdf' in step:
+        source = inside(step['pdf'])
+        return source, make_pdf(source)
+    if 'put' in step:
+        path = inside(step['put'])
+        transfer(step['token'], path.read_bytes())
+        return (path,)
+    path = inside(step['get'])
+    data = transfer(step['token'])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return (path,)
+
+
+steps = folder / 'files.json'
+if steps.is_symlink():
+    raise SystemExit('files.json is a link; write the steps into a file')
+try:
+    for step in json.loads(steps.read_text()):
+        for path in run(step):
+            data = path.read_bytes()
+            print(f'{path.relative_to(folder)}  {len(data)} bytes  sha256 {hashlib.sha256(data).hexdigest()}')
+except json.JSONDecodeError as error:
+    raise SystemExit(f'files.json is no valid JSON: {error}')
+except (KeyError, TypeError):
+    raise SystemExit('files.json is a list of steps: {"pdf": name}, or {"put": name} or {"get": name} with "token"')
+except OSError as error:
+    raise SystemExit(f'{error.filename}: {error.strerror}')

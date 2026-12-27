@@ -1,0 +1,15 @@
+{
+  "context": {
+    "fileName": [
+      "AGENTS.md"
+    ]
+  },
+  "mcpServers": {
+    "chai-mcp": {
+      "httpUrl": "http://127.0.0.1:24240/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${CHAI_TOKEN}"
+      }
+    }
+  }
+}

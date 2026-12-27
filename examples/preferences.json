@@ -1,0 +1,54 @@
+{
+  "format": "chai-preferences-example-v1",
+  "note": "Invented lines for What I look for and How to write for me. Each section's items are the body of PUT /api/v1/preferences/{section} (with expected_version); settings is the body of PATCH /api/v1/settings (with expected_version).",
+  "sections": {
+    "looking_for": [
+      {
+        "text": "Data, backend and platform engineering roles at mid to senior level."
+      },
+      {
+        "text": "Hybrid in Amsterdam, Berlin, Lisbon, Dublin or Barcelona, or remote within Europe."
+      }
+    ],
+    "ruled_out": [
+      { "text": "Roles that need me on site five days a week." },
+      { "text": "Pure frontend roles and agencies that hire for clients." }
+    ],
+    "facts": [
+      {
+        "text": "Work authorization: EU citizen living in the Netherlands; needs visa sponsorship for the UK and Canada."
+      },
+      { "text": "Available from February 2027." },
+      { "text": "Notice period: one month to the end of a month." },
+      { "text": "Expected salary: EUR 80,000 a year, or the local equivalent in GBP or CAD." }
+    ],
+    "writing": [
+      {
+        "text": "Use only the supplied career evidence. Never invent qualifications, dates or metrics.",
+        "scope": "all"
+      },
+      { "text": "Never volunteer weaknesses or missing skills.", "scope": "all" },
+      {
+        "text": "Three paragraphs, under 200 words. One concrete result per paragraph.",
+        "scope": "letter"
+      },
+      {
+        "text": "The CV fits one page. Drop the oldest experience first.",
+        "scope": "cv"
+      },
+      {
+        "text": "British spelling. Plain words; no \"passionate\", no \"leverage\".",
+        "scope": "all"
+      }
+    ],
+    "working_with_me": [
+      {
+        "text": "Ask before dismissing more than 50 jobs at once; show me a sample first."
+      },
+      { "text": "Never submit an application or contact an employer for me." },
+      { "text": "Close applications with no reply after 45 days as no reply." },
+      { "text": "Prepare up to 10 applications per run, highest priority first." }
+    ]
+  },
+  "settings": { "no_reply_days": 45, "spoken_languages": ["en", "it"] }
+}

@@ -1,0 +1,28 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{iftex}
+\ifpdftex % pdfTeX only: searchable ligatures; Tectonic and XeTeX skip it
+  \input{glyphtounicode}
+  \pdfgentounicode=1
+\fi
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\begin{document}
+{\LARGE Alex Example}\\[3pt]
+Your job \hfill alex@example.test\\
+\href{https://example.test}{example.test}
+\section*{Profile}
+Write here in two sentences who you are and what you are good at.
+\section*{Experience}
+\textbf{Your job --- Where you work} \hfill 2021--present
+\begin{itemize}
+  \item Write what you do there, one thing on each line.
+  \item Say what came of it, with a number if you have one.
+\end{itemize}
+\section*{Education}
+\textbf{What you learned --- Where you learned it} \hfill 2018--2021
+\section*{Skills}
+Write here what you can do and which languages you speak.
+\end{document}
