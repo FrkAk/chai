@@ -1,0 +1,44 @@
+# Security
+
+## Report a problem
+
+Report it in private through
+[GitHub's security advisories](https://github.com/FrkAk/chai/security/advisories/new), with the
+version, what you did and what happened. Do not open an issue for it, and never attach a real
+database, key or CV.
+
+Only the newest version gets repairs.
+
+## What chai protects
+
+- **Your data.** It is in one file on your computer, with backups beside it. Chai gives parts of
+  it to a harness, such as Claude Code or Codex, only after you agree. The server listens on
+  that computer only, unless you change it.
+- **Sign-in.** Everything personal needs your password or a key. Passwords and keys are
+  stored as hashes, keys expire, and repeated wrong passwords are slowed down.
+- **Other websites.** Chai answers only at its own address and refuses writes that come from
+  another site's page. The dashboard runs only its own scripts.
+- **Keys.** A key does only what its kind allows. A **Help me** key cannot make a backup,
+  mark an application as sent or delete jobs, CV entries or papers for good. It can remove a recorded
+  reply and replace your lines in **What I look for**, **How to write for me** and **Facts about me**.
+  Chai keeps your old list until you decide.
+  Each change shows who made it. An **Everything** key shows as the owner.
+  A key with **Everything** can do what you can: use it only for your own scripts.
+- **Your Claude or ChatGPT account.** Claude Code and Codex keep their own sign-in. Chai never
+  reads or stores it.
+- **Addresses.** Chai opens public addresses only, and checks each redirect again. It opens no
+  address that an agent or script with a **Help me** key names, until you have looked at it and started it.
+- **Rules for agents.** A rule that an agent writes counts only after you accept it.
+- **Employers.** Chai cannot apply for a job or write to anybody.
+
+## What chai cannot protect
+
+- **The file itself.** The database and the backups are not encrypted. Whoever can read your
+  files can read them.
+- **A harness or script outside chai.** Chai limits what its key can do in your workspace, not on your
+  computer. Your harness may send what the agent reads to its AI provider.
+- **Orders in an ad.** Chai marks what strangers wrote as data and leaves out hidden text. An agent
+  can still be fooled, so check what it wrote. A connected agent can also still search the job
+  sites chai knows and follow companies there. The sites see the search words and the
+  company's name, and an agent that is fooled chooses these.
+- **An open port.** Before you open chai to other devices, put it behind HTTPS.

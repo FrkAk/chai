@@ -1,0 +1,127 @@
+name: CI
+
+# Ready pull requests, main and manual runs check the same code paths,
+# including Chrome and the browser tests. Drafts wait.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    timeout-minutes: 60
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check backend scripts
+      - run: uv run ruff format --check backend scripts
+      - run: python3 scripts/bump_version.py --check
+      # The default selection skips `performance` (pyproject.toml); `-m performance` runs it.
+      - run: uv run pytest -q -n auto backend
+      # A practical complete workflow: an agent over real MCP and HTTP (synthetic PDF;
+      # pass --tectonic to compile the CV locally).
+      - name: Agent round trip
+        run: uv run python backend/tests/agent_roundtrip.py
+      - name: Smoke installed wheel and packaged resources
+        run: |
+          uv build --wheel --out-dir /tmp/chai-wheel
+          uv run python scripts/check_package.py /tmp/chai-wheel/chai-*.whl
+      - name: Print CVs with Chrome
+        run: uv run pytest -q -n auto -m renderer backend
+
+  frontend:
+    timeout-minutes: 20
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/tools/openapi/package-lock.json
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: npm --prefix frontend ci
+      # The generated API types match the backend's OpenAPI document.
+      - run: npm --prefix frontend run api:check
+      # `build` typechecks (tsc --noEmit) before bundling.
+      - run: npm --prefix frontend run build
+      - run: npm --prefix frontend run budget
+      - run: npm --prefix frontend run format:check
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend test
+
+  e2e:
+    timeout-minutes: 75
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    # The official Playwright image ships the browsers and their system
+    # dependencies, so the job downloads none. Its tag must equal the
+    # @playwright/test version in frontend/package-lock.json (checked below);
+    # bump both together and refresh the digest.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The image matches the locked Playwright version
+        env:
+          IMAGE_PLAYWRIGHT: '1.65.0'
+        run: |
+          locked="$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")"
+          if [ "$locked" != "$IMAGE_PLAYWRIGHT" ]; then
+            echo "::error::@playwright/test is $locked but the e2e image is v$IMAGE_PLAYWRIGHT; update the image in ci.yml."
+            exit 1
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+      # Each worker serves its own copy of the seeded workspace (tests/fixtures.ts);
+      # playwright.config.ts sets 4 workers, one retry and fails on a flaky test.
+      # `test:e2e` runs the chromium and chromium-mobile projects.
+      - run: npm --prefix frontend run test:e2e
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

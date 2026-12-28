@@ -1,0 +1,112 @@
+---
+paths:
+  - "backend/chai/**/*.py"
+  - "backend/tests/web/**"
+---
+
+# The server
+
+## One operation, two ways in
+
+Business rules live in the services. The dashboard, scripts and agents reach them
+through the same function, so no way in can do what another one refuses.
+
+- To add an operation, write a function in `web/interfaces/` with typed arguments and mark it
+  `@operation`. chai makes the REST route, its schema and the MCP tool from it, all with the
+  function's name and docstring. Names are like `jobs_update`: what, then the verb.
+  `web/interfaces/preferences.py` is a short example.
+- Whatever the dashboard does is a REST operation. Every read and write is also an MCP
+  tool, or names the tool that does the work (`mcp="jobs_triage"`). REST only are
+  `OWNER` and `DESTRUCTIVE` operations, and the routes for chai's own programs
+  (`mcp=False`).
+- Routes for bytes, sign-in and the like are written by hand in `transport.py` and listed in
+  `TRANSPORT_ONLY` with the reason.
+- An operation that an agent may use is listed in `web/interfaces/scopes.py`. What is not
+  listed is refused.
+- Every agent session pays for the tool list before its first call, so its length is limited
+  (`test_mcp_budget.py`). Extend a tool before you add one, and keep its description within
+  250 characters.
+
+Checked by `test_parity.py`, `test_openapi.py`, `test_token_scopes.py` and `test_access.py`
+in `backend/tests/web/`. The types of the dashboard, `frontend/src/api/schema.d.ts`, are made
+from the same functions: `npm --prefix frontend run api:gen` writes them, and CI refuses old ones.
+
+## Changes to data
+
+- An update or delete of a record names the `expected_version` it read. An old one is
+  refused with 409 and `details.current_version`, so nobody overwrites a change they have not
+  seen.
+- A create takes an `idempotency_key`, so a repeated request makes one record.
+- A call for several records takes `items` and answers with a `BatchResult`. A bad item fails
+  alone and does not stop the others.
+- A change and its entry in the change log (`store/events.py`) go into one transaction. The
+  entry has who did it and which fields, never the content.
+- A PDF revision of a CV or letter is final once its file is stored. A change is a new
+  revision: a person must be able to see what they sent.
+- A file belongs to exactly one record.
+- Putting a job aside can be taken back. Deleting for good is a separate operation, only for
+  the owner.
+- A line that an agent writes under Rules for agents counts only after the owner accepts it
+  (`test_program_limits.py`).
+- Some decisions are the owner's alone, and an agent is refused: approving a fact or
+  withdrawing the approval, changing what an approved one says, merging jobs, and making or
+  restoring a backup (`test_owner_fields.py`, `test_parity.py`).
+- A refusal is a `DomainError` with a code and a sentence that says what to do next.
+
+## Applications
+
+- Circling a job and starting its application are one step, whichever of the two is called
+  (`test_shortlist.py`).
+- To apply again for the same job, the earlier application has to be closed first. The service
+  says so, and a unique index stops what gets past it.
+- Only the owner records that an application was sent (`test_owner_fields.py`). Nothing
+  closes by itself (`test_outcomes.py`).
+- Whether an application is ready to send is worked out in `store/readiness.py`, from its papers
+  and open requirements. Nobody sets it (`test_readiness.py`).
+
+## What an agent says about an ad
+
+- An answer is `fits`, `maybe` or `no_fit`. Only quotes found in the ad can be marked. A
+  `no_fit` needs at least one such quote. An incomplete ad cannot be `fits`. Keep references
+  only to lines the check received. Only `rules_out` names the words that break a line in
+  the current form (`test_verdicts.py`).
+- An answer sorts new jobs and does nothing else. The person can overrule it.
+- The person allows automatic checks for one harness and one account. Both, and the daily limit,
+  are checked again before each ad is handed over (`test_matching_queue.py`).
+- Automatic checks leave most of the plan to the person: `judging/reserve.py` has the limits.
+  What the person starts is never held, and a plan that cannot be read stops nothing
+  (`test_plan_reserve.py`).
+- A job the owner asked to check (`judging/wishes.py`) passes the limits that chai sets itself and
+  the off switch, never the permission, the account, a pause or a limit of the harness. One
+  press gives at most one run that reads the ad (`test_asked_jobs.py`).
+
+## The harness and the `chai` command
+
+- The service runs no model, browser or TeX and no code that an agent wrote. It starts chai's
+  own command, which starts Claude Code or Codex as a separate process
+  (`assistant/helper.py`, `test_architecture.py`). The service itself calls a harness
+  only for its version, its sign-in and how much of the plan is used (`assistant/plan.py`).
+  It sends no prompt in any of these.
+- A run gets an empty folder outside Git and no password or token from chai. It saves no
+  session. For a separate public question, allow web search only. Local tools must not
+  read or write files, start programs or reach the network. chai gives that run no personal
+  data or connection to chai. Codex may add its own global instructions only after the owner
+  sees that in the permission. Request cached search and reject the run if Codex warns
+  that it changed the settings. Check answers before storage
+  (`test_preparation_harness.py`, `test_web_run.py`, `test_verdicts.py`).
+- chai counts what each agent run used (`ai_runs.py`): a run the person allowed once begins and
+  ends through `helper.begin` and `helper.end`, and a job check is counted by its
+  `matching/report` (`test_ai_runs.py`).
+- Start a harness, or the browser that prints a CV, with `execute` in
+  `assistant/process.py`. It ends the program and what that started (`test_process.py`).
+- `chai` runs from the checkout as `uv run chai` and uses the REST API. Only `start`, `stop`
+  and `status` also use a private local socket.
+- `uv run chai`, `chai dashboard` and the demo first install and build what is missing or old
+  (`web/build.py`). `python -m chai` alone does not, and with `CHAI_FRONTEND` set none does.
+  No start replaces a dashboard that a running chai serves.
+- The MCP server is called `chai-mcp` in every client's configuration.
+
+## Style
+
+Ruff formats and checks the code. Public functions and anything that is not obvious have a
+docstring. Comments name a constraint or a trap. Every call that can hang has a timeout.

@@ -1,0 +1,27 @@
+name: Suggest a change
+description: Tell us what you wish you could do in Chai.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do not post real CVs, letters, databases or personal data, including in screenshots or logs.
+        Keep setup codes, sign-in links and tokens private. [Report security problems privately](https://github.com/FrkAk/chai/security/advisories/new).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: When would this help?
+      description: Give an example with invented data.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help with this change
+      options:
+        - label: I would like to help make this change.

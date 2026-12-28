@@ -1,0 +1,28 @@
+name: Report a problem
+description: Something in Chai did not work as expected.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do not post real CVs, letters, databases or personal data, including in screenshots or logs.
+        Keep setup codes, sign-in links and tokens private. [Report security problems privately](https://github.com/FrkAk/chai/security/advisories/new).
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, and what happened?
+      description: Give the steps someone else can try with invented data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Chai version, operating system and browser
+      description: Run `uv run chai --version` in the Chai folder.
+    validations:
+      required: true
