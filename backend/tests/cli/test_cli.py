@@ -22,6 +22,7 @@ import uvicorn
 
 from chai import __version__, local_address
 from chai.assistant import detection
+from chai.assistant.adapters.codex import CODEX_UNTRACKED
 from chai.cli import client, main, status
 from chai.cli.client import UNAUTHORIZED, Client, Failure
 from chai.desk import settings
@@ -802,7 +803,7 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
                 "plugins",
                 "-c",
                 "plugins._default.enabled=false",
-                *(arg for setting in detection.CODEX_UNTRACKED for arg in ("-c", setting)),
+                *(arg for setting in CODEX_UNTRACKED for arg in ("-c", setting)),
                 "-c",
                 'cli_auth_credentials_store="keyring"',
             ],

@@ -12,6 +12,9 @@ from ..ai_runs import AiRun, held
 from ..common import new_id, unique_keys
 from ..errors import DomainError
 from ..home import chai_home, run_folder
+from ..jobs.judging import login_id
+from . import detection
+from .adapters import SERVICES, service
 from .cv_run import TIMEOUT, exchange, known_code, require_local
 from .helper import run_child
 
@@ -29,18 +32,14 @@ MESSAGES = {
     "unusable_answer": "The agent returned no usable answer. Try again.",
     "automation_paused": "Resume automation before asking again.",
 }
-CODEX_MESSAGES = MESSAGES | {
-    "update_required": "Your Codex is too old for this. Update it, then try again.",
-    "isolation_failed": "Chai could not make sure that Codex works closed off here. Check your Codex settings and try again.",
-    "login_check_failed": "Chai could not check the Codex account and workspace. Check your connection and sign-in, then try again.",
-    "account_changed": "The Codex account or workspace changed. Check both before allowing another answer.",
-    "signed_out": "Sign in to Codex with ChatGPT, then try again.",
-}
+
+
+ANSWER_CODES = MESSAGES.keys() | {code for item in SERVICES.values() for code in item.MESSAGES}
 
 
 def failure(program, code):
     """The same safe explanation for a live or stored answer."""
-    messages = CODEX_MESSAGES if program == "codex" else MESSAGES
+    messages = MESSAGES | service(program).MESSAGES if program else MESSAGES
     return messages.get(code, "Check your sign-in and what you allowed before asking again.")
 
 
@@ -78,6 +77,33 @@ def local(request):
         raise DomainError(409, "unavailable", MESSAGES["unavailable"]) from None
 
 
+async def preview(ws, request, program):
+    """Show the account that will be bound to this chat permission."""
+    if service(program).EXACT_WORKSPACE:
+        return await codex_account(ws, request)
+    await asyncio.to_thread(_allowed, ws, request)
+    login = await asyncio.to_thread(detection.probe, program, details=True)
+    if login["state"] == "signed_in" and login.get("account"):
+        return login["account"]
+    code = known_code(login["state"])
+    if code == "unusable_answer":
+        code = "login_check_failed"
+    raise DomainError(409, code, failure(program, code))
+
+
+async def check_workspace(ws, request, program, account):
+    """Recheck the workspace just before releasing a public question."""
+    if service(program).EXACT_WORKSPACE and await codex_account(ws, request) != account:
+        raise DomainError(409, "account_changed", "Check the account and try again.")
+
+
+def web_login(program, account):
+    """Bind web searches to the same identity as the chat preview."""
+    if service(program).EXACT_WORKSPACE:
+        return login_id(account["email"], account["workspace_digest"])
+    return account
+
+
 async def codex_account(ws, request):
     """Get the owner's display names and ID digests for consent, without a thread or turn."""
     local(request)
@@ -99,7 +125,7 @@ async def codex_account(ws, request):
         code = "timeout"
     except OSError, ValueError, KeyError:
         code = "login_check_failed"
-    raise DomainError(409, code, CODEX_MESSAGES[code])
+    raise DomainError(409, code, failure("codex", code))
 
 
 class Answer:
@@ -231,10 +257,10 @@ class Answer:
                     raise InterruptedError
                 if "code" in reply:
                     code = reply["code"]
-                    self._publish("failed", code if code in CODEX_MESSAGES else known_code(code))
+                    self._publish("failed", code if code in ANSWER_CODES else known_code(code))
                 elif checking:
                     proposal = reply["proposal"]
-                    if run.program == "codex":
+                    if service(run.program).EXACT_WORKSPACE:
                         proposal = json.loads(proposal["text"], object_pairs_hook=unique_keys)
                     self._publish("complete")
                     return proposal

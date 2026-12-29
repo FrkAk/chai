@@ -28,6 +28,9 @@ CHECK_DEFAULTS = RunDefaults(models={"claude": "sonnet", "codex": "gpt-6.1-terra
 OTHER_DEFAULTS = RunDefaults(models={"claude": "opus", "codex": "gpt-6.2-sol"}, effort="medium")
 
 
+WEB_OVERRIDES = {"codex": ("gpt-6-luna", None)}
+
+
 class AiRun(BaseModel):
     """A harness at work now. Its account is left out: only the owner reads that.
 
@@ -101,8 +104,8 @@ def choice(conn, purpose: Purpose, program: Harness | None) -> tuple[str | None,
     if program is None:
         return None, None
     # Codex supplies its own web tool. The writing model may reject that tool's schema.
-    if purpose == "web_search" and program == "codex":
-        return "gpt-6-luna", None
+    if purpose == "web_search" and program in WEB_OVERRIDES:
+        return WEB_OVERRIDES[program]
     checks = purpose == "check_job"
     defaults = CHECK_DEFAULTS if checks else OTHER_DEFAULTS
     key = "matching" if checks else "preparation"

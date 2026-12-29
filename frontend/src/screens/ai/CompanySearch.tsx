@@ -6,7 +6,7 @@ import { Fold } from "../../ui/Fold";
 import { inert } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { Trouble } from "../../ui/Trouble";
-import { PROGRAMS, usesWords, type Provider } from "./programs";
+import { DETAILS, PROGRAMS, usesWords, type Provider } from "./programs";
 
 const UNAVAILABLE =
   "Chai couldn’t start the company search. Check that chai is running and try again.";
@@ -127,10 +127,7 @@ export function PreviewText({
       "Chai stopped the last company search because the harness reported an unexpected action or warning. Check the harness before trying again.",
     unusable_answer:
       "Chai couldn’t use all the results of a company search. Try again later.",
-    model_unavailable:
-      provider === "claude"
-        ? "The harness couldn’t search the web with this model. In Settings, choose another Claude Code model under Everything else."
-        : "The harness couldn’t search the web with this model. In Settings, stop company searches and choose another harness.",
+    model_unavailable: `The harness couldn’t search the web with this model. In Settings, ${provider ? DETAILS[provider].searchHelp : "stop company searches and choose another harness."}`,
     failed:
       "The harness couldn’t finish the company search. Check the harness in Settings and try again.",
     interrupted:
@@ -158,17 +155,12 @@ export function PreviewText({
       {provider && (
         <p>
           {PROGRAMS[provider].name} · {usesWords(provider, data)}
-          {provider === "codex" && ". Chai asks Codex to use saved pages only."}
+          {DETAILS[provider].companySearch}
         </p>
       )}
       <p>This uses your plan. Other sites may see search words.</p>
       {job && data.allowed && <p>This search is outside the daily limit.</p>}
-      {provider === "codex" && (
-        <p>
-          If Codex tries to open Kununu, Glassdoor or LinkedIn, chai stops the
-          search and tries once more within the daily limit.
-        </p>
-      )}
+      {provider && DETAILS[provider].retry && <p>{DETAILS[provider].retry}</p>}
     </>
   );
   const clues = (

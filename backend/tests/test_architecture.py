@@ -28,7 +28,16 @@ SPAWNS = {"system", "popen", "execv", "execvp", "execl", "spawnv", "spawnl", "st
 # The modules that run outside the service, a path ending in "/" naming a package: the
 # local preparation runner, which starts its tools as separate
 # processes, and the chai CLI. The service can probe versions, sign-ins and plan limits.
-RUNNER = {"desk/render.py", "assistant/harness.py", "cli/"}
+RUNNER = {
+    "desk/render.py",
+    "assistant/harness.py",
+    "assistant/execution.py",
+    "cli/",
+    *(
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.glob("assistant/adapters/*/runner.py")
+    ),
+}
 # The one service module that starts a process: chai's own command, which runs outside.
 HELPER = "assistant/helper.py"
 PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}

@@ -2,6 +2,7 @@
 
 import json
 
+from ..assistant.adapters import service
 from ..assistant.cv_run import TIMEOUT
 from ..home import chai_home
 from . import codex_answer
@@ -23,7 +24,7 @@ def main():
 
         schema = SCHEMA
     folder = chai_home() / "runs" / "answer"
-    if body["provider"] == "codex":
+    if service(body["provider"]).EXACT_WORKSPACE:
         if schema:
             body["schema"] = json.loads(schema.read_text())
         result = codex_answer.ask(body, ready, folder, send)

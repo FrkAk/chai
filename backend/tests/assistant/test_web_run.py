@@ -11,6 +11,8 @@ import pytest
 from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN
 from assistant.test_preparation_harness import check_prompt_input, cli, items, places, stream  # noqa: F401
 from chai.assistant import detection, harness, web_run
+from chai.assistant.adapters import codex
+from chai.assistant.adapters.codex import runner as codex_runner
 from chai.assistant.helper import Helper
 from chai.cli import web
 from chai.jobs.judging import account_digest
@@ -415,9 +417,9 @@ def test_codex_advertises_no_nested_tools_in_web_scripts(places, model):  # noqa
     executable = shutil.which("codex")
     if executable is None:
         pytest.skip("Codex is not installed")
-    detection.codex_folder().mkdir()
-    args = harness._codex_arguments(
-        executable, places["schema_path"], None, None, None, detection.codex_store(), web=True
+    codex.codex_folder().mkdir()
+    args = codex_runner._codex_arguments(
+        executable, places["schema_path"], None, None, None, codex.codex_store(), web=True
     )
     result = subprocess.run(
         [
@@ -453,7 +455,7 @@ def test_codex_advertises_no_nested_tools_in_web_scripts(places, model):  # noqa
 
 def test_unknown_web_actions_count_pages_and_only_results_supply_addresses():
     """Reference-only opens and future actions can contain several results."""
-    audit = web_run.WebEvents("codex")
+    audit = web_run.WebEvents(codex_runner)
     excerpt = "https://www.glassdoor.com/a"
     for line in items(
         action("search", query="River") | {"results": [{"url": excerpt}]},
@@ -507,7 +509,7 @@ def test_a_search_can_report_an_open_review_page_as_well_as_excerpts(host):
     """A view marker in a mixed response counts as an open, unlike a search excerpt."""
     url = f"https://{host}/a"
     search = action("search", query="River")
-    audit = web_run.WebEvents("codex")
+    audit = web_run.WebEvents(codex_runner)
     excerpt = {"url": url, "ref_id": "turn1search0"}
     for line in items(search | {"results": [excerpt, {"url": URL, "ref_id": "turn12view3"}]}):
         audit.observe(line)

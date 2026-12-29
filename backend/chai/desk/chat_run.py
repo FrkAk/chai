@@ -7,8 +7,7 @@ from datetime import datetime
 
 from .. import ai_runs
 from ..access import GENERATION
-from ..assistant import answer, detection
-from ..assistant.cv_run import known_code
+from ..assistant import answer
 from ..career.outgoing import one_line, private_words, without
 from ..common import check_version, encode, new_id, now
 from ..dates import day_zone
@@ -138,9 +137,9 @@ def _prepare(ws, conn, key, request, body, account, code=None):
     talk = replace(talk, search=setting["on"] and not draft)
     search_text = "" if draft else chat_web.question(talk)
     notice = None
-    if not draft and body.provider == "codex" and not ws.demo:
+    if not draft and not ws.demo:
         try:
-            notice = ws.ai.web_notice("codex")
+            notice = ws.ai.web_notice(body.provider)
         except OSError:
             if talk.search:
                 code = code or "unavailable"
@@ -208,17 +207,7 @@ async def preview(ws, key, body, request):
     answer.local(request)
     account = code = None
     try:
-        if body.provider == "codex":
-            account = await answer.codex_account(ws, request)
-        else:
-            await asyncio.to_thread(answer._allowed, ws, request)
-            login = await asyncio.to_thread(detection.probe, "claude", details=True)
-            if login["state"] == "signed_in" and login.get("account"):
-                account = login["account"]
-            else:
-                code = known_code(login["state"])
-                if code == "unusable_answer":
-                    code = "login_check_failed"
+        account = await answer.preview(ws, request, body.provider)
     except DomainError as error:
         if error.status != 409:
             raise

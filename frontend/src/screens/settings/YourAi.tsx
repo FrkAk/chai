@@ -4,6 +4,7 @@ import { onceGone } from "../../shell/Main";
 import { part } from "../../shell/part";
 import { href, useRoute } from "../../shell/router";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { isDemo } from "../ai/programs";
 import { Ask } from "./Ask";
 import { Running } from "./Checks";
 import { useAutomation } from "./gate";
@@ -150,7 +151,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           {used}
         </>
       )}
-      {ai.programs.isFetched && ai.programs.data?.claude.state !== "demo" && (
+      {ai.programs.isFetched && !isDemo(ai.programs.data) && (
         <Companies ai={ai} />
       )}
     </div>

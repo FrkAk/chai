@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from ..assistant import answer, web_run
 from ..common import encode, new_id, visible_text
 from ..errors import DomainError
-from ..jobs.judging import account_digest, login_id
+from ..jobs.judging import account_digest
 from ..web_lines import WebLine, checked_line
 from . import chat
 
@@ -63,20 +63,14 @@ async def search(ws, request, run, shown, check, private):
 
     async def allowed(ready):
         """Check the active turn on each poll and the Codex workspace before disclosure."""
-        if (
-            ready
-            and run.program == "codex"
-            and await answer.codex_account(ws, request) != shown["account"]
-        ):
-            raise DomainError(409, "account_changed", "Check the account and try again.")
+        if ready:
+            await answer.check_workspace(ws, request, run.program, shown["account"])
         await asyncio.to_thread(answer._allowed, ws, request, check, ready)
 
     try:
         async with asyncio.timeout(120):
             await allowed(False)
-            account = shown["account"]
-            if run.program == "codex":
-                account = login_id(account["email"], account["workspace_digest"])
+            account = answer.web_login(run.program, shown["account"])
             permission = new_id()
             grant = {
                 "provider": run.program,

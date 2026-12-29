@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Button } from "../../ui/Button";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
-import { problemOf, PROGRAMS, type Provider } from "../ai/programs";
+import { DETAILS, problemOf, PROGRAMS, type Provider } from "../ai/programs";
 import { addsInstructions, needsSignIn } from "./ai";
 import type { Chosen } from "./useYourAi";
 
@@ -123,8 +123,8 @@ export function Sharing({ id, ai }: { id: Provider; ai: Chosen }) {
         "What you look for and rule out, as you wrote it, and the languages you speak",
         "What you have done, from your profile: your jobs, projects, skills, studies and languages",
         "Up to 8 of your earlier decisions, with your reasons",
-        ...(id === "codex" && addsInstructions(ai.programs.data?.codex)
-          ? ["Your own instructions for Codex (AGENTS.md), if you have any"]
+        ...(DETAILS[id].instructions && addsInstructions(ai.programs.data?.[id])
+          ? [DETAILS[id].instructions]
           : []),
       ]}
       stays={[

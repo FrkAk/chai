@@ -12,7 +12,7 @@ from assistant.test_helper import until
 from assistant.test_preparation_harness import result, stream, tool_call
 from chai.actors import OWNER, acting_as
 from chai.ai_runs import AiRun
-from chai.assistant import detection, harness
+from chai.assistant import detection, execution, harness
 from chai.assistant.answer import Answer, codex_account
 from chai.assistant.helper import Helper
 from chai.errors import DomainError
@@ -288,7 +288,7 @@ def test_a_partial_character_or_oversized_text_is_not_an_answer(tmp_path, clis, 
     part = delta(half if where == "delta" else "Fine")
     end = final(half if where == "final" else TEXT)
     if where == "size":
-        part = delta("ü" * (harness.ANSWER_BYTES // 2 + 1))
+        part = delta("ü" * (execution.ANSWER_BYTES // 2 + 1))
     clis("claude", {"stdout": [json.dumps(part), json.dumps(end)]}, login=LOGIN)
     work = tmp_path / "empty"
     work.mkdir()
