@@ -91,7 +91,11 @@ def test_only_changes_are_saved_and_recorded(owner):
         "version": 1,
     }
     changed = patch(owner, 1, provider="codex", model="a" * 60, daily_limit=1)
-    assert changed["models"] == {"claude": saved["models"]["claude"], "codex": "a" * 60}
+    assert changed["models"] == {
+        "claude": saved["models"]["claude"],
+        "codex": "a" * 60,
+        "antigravity": None,
+    }
     assert changed["harness"] == "claude"
     assert patch(owner, 2, provider="claude", model="")["models"]["claude"] is None
     assert patch(owner, 3, provider="claude", effort="low")["efforts"]["claude"] == "low"

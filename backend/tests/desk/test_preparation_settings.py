@@ -3,8 +3,11 @@
 import pytest
 
 PATH = "/api/v1/preparation"
-NONE = {"claude": None, "codex": None}
-DEFAULTS = {"models": {"claude": "opus", "codex": "gpt-6.2-sol"}, "effort": "medium"}
+NONE = {"claude": None, "codex": None, "antigravity": None}
+DEFAULTS = {
+    "models": {"claude": "opus", "codex": "gpt-6.2-sol", "antigravity": "gemini-helium-medium"},
+    "effort": "medium",
+}
 
 
 def test_the_owner_chooses_the_cli_with_its_version(app, client):
@@ -71,6 +74,7 @@ def test_the_owner_chooses_a_model_and_an_effort_for_one_program(app, client):
     [
         {"model": "opus"},
         {"effort": "low"},
+        {"provider": "antigravity", "effort": "high"},
         {"provider": "claude"},
         {"provider": "claude", "model": None},
         {"provider": "claude", "effort": None},

@@ -1388,8 +1388,16 @@ class Automation(Out):
     )
 
 
+class AIStartup(BaseModel):
+    """Names of components that may start with a run."""
+
+    hooks: list[str]
+    servers: list[str]
+    plugins: list[str]
+
+
 class AIProgram(BaseModel):
-    """Only fields the local CLI reported, plus the presence of global instructions."""
+    """What the owner can see about a local harness."""
 
     version: str | None
     state: Literal[
@@ -1413,34 +1421,47 @@ class AIProgram(BaseModel):
     )
     plan: str | None
     adds_global_instructions: bool
+    models: dict[str, str] | None = Field(
+        description="Model names and their labels, or null if the harness supplied no list."
+    )
+    startup: AIStartup | None = Field(
+        description="For Antigravity, null means chai could not check. Empty lists mean none found. Other harnesses return null."
+    )
+    cleanup_warning: bool = Field(
+        description="Chai could not confirm that it removed local run history."
+    )
 
 
 class AIPrograms(BaseModel):
     claude: AIProgram
     codex: AIProgram
+    antigravity: AIProgram
 
 
 class AIModels(BaseModel):
     claude: str | None
     codex: str | None
+    antigravity: str | None
 
 
 class AIEfforts(BaseModel):
     claude: Effort | None
     codex: Effort | None
+    antigravity: None
 
 
 class Preparation(Out):
     harness: Harness | None = Field(
-        description="The CLI that prepares documents: claude (Claude Code), codex (Codex), "
-        "or null until the owner chooses one."
+        description="The harness that prepares documents, or null until the owner chooses one."
     )
     version: int
     defaults: RunDefaults
     models: AIModels = Field(
         description="Except job checks and Codex web searches. Null uses defaults.models."
     )
-    efforts: AIEfforts = Field(description="Null uses defaults.effort.")
+    efforts: AIEfforts = Field(
+        description="Null uses defaults.effort except for Antigravity, which takes no separate effort."
+    )
 
 
 MatchingWait = Literal[
@@ -1501,7 +1522,9 @@ class Matching(BaseModel):
     daily_limit: int
     defaults: RunDefaults
     models: AIModels = Field(description="For job checks. Null uses defaults.models.")
-    efforts: AIEfforts = Field(description="Null uses defaults.effort.")
+    efforts: AIEfforts = Field(
+        description="Null uses defaults.effort except for Antigravity, which takes no separate effort."
+    )
     account: str | None = Field(description="The account allowed to check jobs, or null if none.")
     background: bool = Field(
         description="Whether the owner read their background and lets this account receive it."

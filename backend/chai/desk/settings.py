@@ -23,8 +23,7 @@ class PreparationInput(Choice):
     )
     harness: Harness | None = Field(
         default=None,
-        description="Choose claude (Claude Code), codex (Codex) or null to clear the choice. "
-        "Omit to keep it.",
+        description="Choose a harness or null to clear the choice. Omit to keep it.",
     )
 
     @model_validator(mode="after")

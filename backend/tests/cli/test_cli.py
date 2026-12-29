@@ -775,6 +775,9 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             "account_unanswered": False,
             "plan": "max",
             "adds_global_instructions": False,
+            "models": None,
+            "startup": None,
+            "cleanup_warning": False,
         }
         assert found["codex"] == {
             "version": "0.179.0",
@@ -785,6 +788,9 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             "account_unanswered": False,
             "plan": None,
             "adds_global_instructions": True,
+            "models": None,
+            "startup": None,
+            "cleanup_warning": False,
         }
         assert "Private synthetic" not in response.text
         clis("codex", {"login status": {"stderr": "API key configured - sk-synthetic"}})

@@ -6,6 +6,7 @@ import shutil
 import time
 from pathlib import Path
 from threading import Lock
+from typing import get_args
 
 from ..actors import require_owner
 from ..errors import DomainError
@@ -126,6 +127,9 @@ def _empty(state):
         "account_unanswered": False,
         "plan": None,
         "adds_global_instructions": False,
+        "models": None,
+        "startup": None,
+        "cleanup_warning": False,
     }
 
 
@@ -229,11 +233,14 @@ class Detection:
         """Coalesce concurrent requests, including simultaneous refreshes."""
         require_owner("check local harnesses")
         if demo:
-            return {name: _empty("demo") for name in NAMES}
+            return {name: _empty("demo") for name in get_args(Harness)}
         requested = time.monotonic()
         with self.lock:
             if self.checked is None or requested >= self.checked + (0 if refresh else 30):
-                programs = {name: probe(name, details=True) for name in NAMES}
+                programs = {
+                    name: probe(name, details=True) if name in SERVICES else _empty("not_installed")
+                    for name in get_args(Harness)
+                }
                 for name, program in programs.items():
                     if version := login_version(name, program):
                         program["login_version"] = version

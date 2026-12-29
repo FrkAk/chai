@@ -48,6 +48,12 @@ def test_defaults_for_job_checks_and_writing(workspace, program, checks, other):
         assert choice(workspace, purpose, program) == (other, "medium")
 
 
+def test_antigravity_uses_the_model_alone_for_every_purpose(workspace):
+    """The effort is part of the model name."""
+    for purpose in ("check_job", "read_cv", "propose_searches", "make_cv", "chat", "web_search"):
+        assert choice(workspace, purpose, "antigravity") == ("gemini-helium-medium", None)
+
+
 def test_each_model_and_effort_can_be_chosen_independently(workspace):
     """Choosing a model alone keeps the default effort and vice versa."""
     workspace.set_settings(
