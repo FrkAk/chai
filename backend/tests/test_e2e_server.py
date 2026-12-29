@@ -12,12 +12,22 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from chai.assistant.harness import inside_git
 from chai.errors import DomainError
+from chai.home import chai_home
 from chai.store.operations import lock_workspace
 from chai.web.app import create_app
 from dashboard_server import RESET_PATH, resettable, seed, seed_other
 
 PASSWORD = "synthetic-password"  # the owner of the `owned_database` fixture
+
+
+def test_default_test_state_has_its_own_home_outside_git(tmp_path, monkeypatch):
+    """The default test state stays away from the person's Chai and Git trees."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    home = chai_home(create=False)
+    assert home != tmp_path / ".chai"
+    assert not inside_git(home)
 
 
 def test_stopping_the_browser_server_removes_its_workspace(tmp_path, owned_database):

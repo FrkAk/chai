@@ -36,7 +36,6 @@ import shutil
 import signal
 import socket
 import sqlite3
-import tempfile
 from contextlib import closing, suppress
 from datetime import date
 from pathlib import Path
@@ -57,6 +56,7 @@ from chai.store import backups, events
 from chai.store.db import LOCK_NAME
 from chai.web.app import create_app
 from chai.workspace import Workspace
+from isolated_folders import temporary_directory
 from jobs_fixtures import seed_jobs
 from large_fixtures import seed_large
 from street_fixtures import seed_street
@@ -484,16 +484,16 @@ def main():
 
         detection.probe = probe
 
-    if args.seed:
-        print(json.dumps({"session": build(args.seed.resolve())}), flush=True)
-        return
-    # Uvicorn raises the worker's SIGTERM again after shutdown. Unwind the workspace
-    # like Ctrl+C instead of letting the default handler end Python immediately.
+    # Uvicorn raises SIGTERM again after shutdown. Unwind the workspace like Ctrl+C.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     with (
         suppress(KeyboardInterrupt),
-        tempfile.TemporaryDirectory(prefix="chai-dashboard-") as directory,
+        temporary_directory("chai-dashboard-") as directory,
+        patch.dict(os.environ, CHAI_HOME=str(Path(directory) / "chai")),
     ):
+        if args.seed:
+            print(json.dumps({"session": build(args.seed.resolve())}), flush=True)
+            return
         snapshot = args.snapshot and args.snapshot.resolve()
         if snapshot is None:
             snapshot = Path(directory) / "seed" / "snapshot.sqlite"
