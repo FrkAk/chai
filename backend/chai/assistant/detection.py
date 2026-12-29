@@ -145,13 +145,15 @@ def probe(
         folder = chai_home() / "runs"
         folder.mkdir(mode=0o700, exist_ok=True)
         env = environment(name)
+        limits = {"limit": 65536} if name == "antigravity" else {}
         if details:
             info["adds_global_instructions"] = bool(adapter.web_notice())
-            version = execute([executable, "--version"], env, folder, "", 3)
+            version = execute([executable, "--version"], env, folder, "", 3, **limits)
             if version and not version[0]:
                 info["version"] = adapter.version(version[1])
         args, store = adapter.auth()
-        limits = {"limit": 65536} if account is not None or timeout is not None else {}
+        if account is not None or timeout is not None:
+            limits["limit"] = 65536
         seconds = timeout if timeout is not None else (5 if details else 30)
         end = time.monotonic() + seconds
         status = execute([executable, *args], env, folder, "", seconds, **limits)

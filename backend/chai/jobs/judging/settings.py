@@ -204,6 +204,8 @@ def plan_grant(workspace, conn, program, permission):
         return None
     history = runtime(conn, now())
     if history is not None and history["changed_permission"] != grant["id"]:
+        if program == "antigravity":
+            return grant | {"model": choice(conn, "check_job", program)[0]}
         return grant
     return None
 
@@ -305,6 +307,7 @@ class PlanReading(NamedTuple):
     long: DatedWindow | None
     has_short: bool
     has_long: bool
+    group: str | None = None
 
 
 def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
@@ -318,7 +321,7 @@ def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
     stamp = datetime.fromisoformat(now())
     try:
         entry = json.loads(row[0])[program]
-        if entry["grant"] != grant["id"]:
+        if entry["grant"] != grant["id"] or entry.get("model") != grant.get("model"):
             return None
         last = Plan.model_validate(entry["last"]).current(stamp)
     except KeyError, TypeError, ValueError, OverflowError, RecursionError:
@@ -338,6 +341,7 @@ def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
         long=limits.get("long"),
         has_short="short" in present,
         has_long="long" in present,
+        group=entry.get("group"),
     )
 
 
@@ -651,16 +655,21 @@ def _runner(workspace, history, stamp):
 def _answers(history, grant, plan, stamp):
     """What the person said about each limit, as far as it holds for its window now."""
     saved = history["answers"].get(grant["provider"], {})
-    account = account_key(grant)
+    account = account_key(grant, plan)
     return {
         kind: reserve.standing_answer(saved.get(kind), account, plan and getattr(plan, kind), stamp)
         for kind in ("short", "long")
     }
 
 
-def account_key(grant):
+def account_key(grant, plan=None):
     """Tell the accounts of a program apart without keeping a name beyond its permission."""
-    return account_digest(grant["provider"], login_of(grant)) if grant["account"] else None
+    if not grant["account"]:
+        return None
+    key = login_of(grant)
+    if plan and plan.group:
+        key = encode([key, plan.group])
+    return account_digest(grant["provider"], key)
 
 
 def login_of(grant):
@@ -1167,7 +1176,7 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
                     details={"id": kind, "current_version": version},
                 )
             history["answers"].setdefault(value.program, {})[kind] = said | {
-                "account": account_key(grant),
+                "account": account_key(grant, plan),
                 "minutes": shown["minutes"],
                 "resets_at": reset,
                 "until": reset or until,

@@ -3,6 +3,7 @@
 import json
 import re
 import secrets
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -42,6 +43,7 @@ def read():
 
 def receive():
     """Watch the service pipe for permission or the death of the parent."""
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     body = json.loads(sys.stdin.buffer.readline())
     ready = threading.Event()
     pipe = open(0, "rb", buffering=0, closefd=False)  # noqa: SIM115 - follows the service

@@ -150,12 +150,28 @@ def run(
     )
     if isinstance(invocation, Result):
         return invocation
-    if timeout is None:
-        timeout = TIMEOUT
+    try:
+        return _run(
+            harness,
+            invocation,
+            variables,
+            run_dir,
+            TIMEOUT if timeout is None else timeout,
+            stream_only,
+            audit,
+        )
+    finally:
+        if invocation.cleanup:
+            invocation.cleanup()
+
+
+def _run(harness, invocation, variables, run_dir, timeout, stream_only, audit):
+    """Keep cleanup outside every exit from execution and decoding."""
     limits = {"limit": 2 << 20} if stream_only else {"grace": GRACE}
     limits.update(invocation.limits)
     if audit:
-        limits.update(observe=audit.observe, live_lines=False)
+        limits.setdefault("observe", audit.observe)
+        limits["live_lines"] = False
     try:
         completed = execute(
             invocation.argv, variables, run_dir, invocation.prompt, timeout, **limits
@@ -174,7 +190,9 @@ def run(
         return Result("timeout", f"{harness} gave no result within {timeout} s and was stopped.")
     exit_code, stdout, stderr = completed
     events = (
-        _events(stdout, unique_keys if stream_only else None) if schema_path else invocation.events
+        _events(stdout, unique_keys if stream_only else None)
+        if invocation.events is None
+        else invocation.events
     )
     if exit_code and not events and detection.unknown_option(stderr + "\n" + stdout):
         return Result("update_required", detection.update_hint(harness), exit_code=exit_code)

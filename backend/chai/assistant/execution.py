@@ -51,8 +51,9 @@ class Invocation:
     argv: list[str]
     prompt: str
     limits: dict
-    events: list
+    events: list | None  # None asks for the shared JSON Lines reader.
     decode: Callable[[int, list, str], Result]
+    cleanup: Callable[[], None] | None = None
 
 
 def answer_text(text):
