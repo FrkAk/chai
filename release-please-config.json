@@ -1,0 +1,25 @@
+{
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "include-component-in-tag": false,
+      "initial-version": "0.1.0",
+      "bump-minor-pre-major": true,
+      "extra-files": [
+        "backend/chai/__init__.py",
+        "frontend/package.json",
+        "frontend/package-lock.json",
+        {
+          "type": "json",
+          "path": "frontend/package-lock.json",
+          "jsonpath": "$.packages[?(@.name == 'chai-dashboard')].version"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value == 'chai')].version"
+        }
+      ]
+    }
+  }
+}
