@@ -8,7 +8,7 @@ Chai runs on your own computer, with Linux or macOS, and you use it in your brow
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), which also brings Python.
 - [Node 26](https://nodejs.org/) or newer.
 - For a CV made by chai: Chrome, Edge, Brave or Chromium.
-- If you want help from an AI: [Claude Code or Codex](your-ai.md). You can add it later.
+- If you want help from an AI: [Claude Code, Codex or Antigravity](your-ai.md). You can add it later.
 
 ## Install
 

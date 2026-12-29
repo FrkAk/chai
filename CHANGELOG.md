@@ -4,3 +4,4 @@
 
 Chai keeps your job search on your computer. You can find jobs, prepare a CV for each one
 and track replies. You send each application yourself.
+Chai can ask Claude Code, Codex or Antigravity for help.

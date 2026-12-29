@@ -83,17 +83,22 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
 ## The harness and the `chai` command
 
 - The service runs no model, browser or TeX and no code that an agent wrote. It starts chai's
-  own command, which starts Claude Code or Codex as a separate process
+  own command, which starts Claude Code, Codex or Antigravity as a separate process
   (`assistant/helper.py`, `test_architecture.py`). The service itself calls a harness
-  only for its version, its sign-in and how much of the plan is used (`assistant/plan.py`).
+  only for its version, its sign-in, how much of the plan is used (`assistant/plan.py`) and
+  which models are available in Antigravity.
   It sends no prompt in any of these.
-- A run gets an empty folder outside Git and no password or token from chai. It saves no
-  session. For a separate public question, allow web search only. Local tools must not
+- A run gets an empty folder outside Git and no password or token from chai. Claude Code
+  and Codex save no session. After Antigravity runs, delete only the conversation chai
+  started and warn the owner if its ID is missing or deletion fails.
+  For a separate public question, allow web search only. Local tools must not
   read or write files, start programs or reach the network. chai gives that run no personal
   data or connection to chai. Codex may add its own global instructions only after the owner
   sees that in the permission. Request cached search and reject the run if Codex warns
   that it changed the settings. Check answers before storage
   (`test_preparation_harness.py`, `test_web_run.py`, `test_verdicts.py`).
+  Antigravity starts personal hooks and tool servers, so name them in the permission before
+  starting it.
 - chai counts what each agent run used (`ai_runs.py`): a run the person allowed once begins and
   ends through `helper.begin` and `helper.end`, and a job check is counted by its
   `matching/report` (`test_ai_runs.py`).

@@ -12,7 +12,7 @@ Only the newest version gets repairs.
 ## What chai protects
 
 - **Your data.** It is in one file on your computer, with backups beside it. Chai gives parts of
-  it to a harness, such as Claude Code or Codex, only after you agree. The server listens on
+  it to Claude Code, Codex or Antigravity only after you agree. The server listens on
   that computer only, unless you change it.
 - **Sign-in.** Everything personal needs your password or a key. Passwords and keys are
   stored as hashes, keys expire, and repeated wrong passwords are slowed down.
@@ -24,7 +24,7 @@ Only the newest version gets repairs.
   Chai keeps your old list until you decide.
   Each change shows who made it. An **Everything** key shows as the owner.
   A key with **Everything** can do what you can: use it only for your own scripts.
-- **Your Claude or ChatGPT account.** Claude Code and Codex keep their own sign-in. Chai never
+- **Your harness sign-in.** Claude Code, Codex and Antigravity keep their own sign-in. Chai never
   reads or stores it.
 - **Addresses.** Chai opens public addresses only, and checks each redirect again. It opens no
   address that an agent or script with a **Help me** key names, until you have looked at it and started it.
