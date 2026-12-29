@@ -2,7 +2,7 @@ name: CI
 
 # Ready pull requests and manual runs check the same code paths, including
 # Chrome and the browser tests. Drafts wait. The main rules only let in a pull
-# request that was checked on top of the latest main, so a merge is not checked again.
+# request that passed on top of the latest main, so nothing runs again after a merge.
 
 on:
   pull_request:

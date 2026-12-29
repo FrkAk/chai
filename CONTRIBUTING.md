@@ -80,8 +80,8 @@ with your own SSH or GPG key before making your first commit.
 - Write plain messages that make sense on their own.
 - Update the guide or skill that describes what you changed.
 
-Mark the pull request ready to start CI. It runs the same checks as on `main`, including
-the browser tests, printing CVs and checking the installed wheel.
+Mark the pull request ready to start CI. It runs all checks, including the browser tests,
+printing CVs and checking the installed wheel. They do not run again after the merge.
 
 ## Release a version
 
