@@ -3,13 +3,13 @@
 import json
 import re
 
-from .. import __version__
-from ..assistant import detection, execution
-from ..assistant.adapters import codex
-from ..assistant.cv_run import TIMEOUT
-from ..assistant.process import execute
-from ..common import encode, unique_keys
-from ..jobs.judging import account_digest
+from .... import __version__
+from ....common import encode, unique_keys
+from ....jobs.judging import account_digest
+from ... import detection, execution
+from ...cv_run import TIMEOUT
+from ...process import execute
+from .. import codex
 
 # These report changed state, not the identity currently selected for inference.
 RECHECK = {

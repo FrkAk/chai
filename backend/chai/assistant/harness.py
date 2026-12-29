@@ -31,6 +31,14 @@ TIMEOUT = 600
 GRACE = 1
 
 
+def runner_for(name):
+    """Only registered programs may receive a prompt."""
+    try:
+        return RUNNERS[name]
+    except KeyError:
+        raise ValueError("Unknown harness.") from None
+
+
 def preflight(name: Harness, *, permission=None, account_digest=None) -> Result:
     """Only a subscription may start a run. Keep the account out of runner results."""
     login = detection.probe(name, account=account_digest, permission=permission)
@@ -92,14 +100,12 @@ def run(
     With a schema and ``on_text``, a run is as closed off as a text answer but shows nothing.
     With ``stream_only``, bound both streams and keep even the last message off disk.
     """
-    if harness not in RUNNERS:
-        raise ValueError("Unknown harness.")
+    runner = runner_for(harness)
     if web and (schema_path is None or on_text is not None):
         raise ValueError("A web search requires a schema and streams no text.")
     if schema_path is not None and on_sent is not None:
         raise ValueError("Only text answers report when the prompt was sent.")
     adapter = service(harness)
-    runner = RUNNERS[harness]
     if notice is not None and not (web and adapter.NOTICE_ERROR):
         raise ValueError("Only Codex web searches accept an instruction notice.")
     executable = detection.find_cli(harness)
@@ -107,7 +113,7 @@ def run(
         return Result("failed", f"{harness} was not found.")
     run_dir = run_dir.resolve()
     if schema_path is None:
-        if adapter.EXACT_WORKSPACE:
+        if hasattr(runner, "chat"):
             raise ValueError("Codex exec requires a schema.")
         stream_only = True
     else:

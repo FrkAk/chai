@@ -32,6 +32,7 @@ RUNNER = {
     "desk/render.py",
     "assistant/harness.py",
     "assistant/execution.py",
+    "assistant/adapters/codex/turn.py",
     "cli/",
     *(
         path.relative_to(PACKAGE).as_posix()

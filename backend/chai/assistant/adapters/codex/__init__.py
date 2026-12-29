@@ -1,5 +1,6 @@
 """Subscription and permission checks for Codex."""
 
+import asyncio
 import json
 import os
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from .... import __version__
 from ....common import encode, unique_keys
+from ....errors import DomainError
 from ....jobs.judging import account_digest
 
 EXECUTABLE = "codex"
@@ -40,6 +42,34 @@ CODEX_UNTRACKED = (
     "otel.log_agent_responses=false",
     "otel.log_sse_deltas=false",
 )
+
+
+async def preview(ws, request):
+    """Get the owner's display names and ID digests for consent, without a thread or turn."""
+    from ... import answer
+
+    answer.local(request)
+    await asyncio.to_thread(answer._allowed, ws, request)
+    try:
+        with answer._folder():
+            async with (
+                asyncio.timeout(30),
+                answer.run_child(
+                    "codex", b'{"provider":"codex","preview":true}', "answer"
+                ) as child,
+            ):
+                reply = json.loads(await child.stdout.readline())
+                if await child.wait():
+                    raise ValueError
+        await asyncio.to_thread(answer._allowed, ws, request)
+        if "account" in reply:
+            return reply["account"]
+        code = reply["code"]
+    except TimeoutError:
+        code = "timeout"
+    except OSError, ValueError, KeyError:
+        code = "login_check_failed"
+    raise DomainError(409, code, answer.failure("codex", code))
 
 
 def codex_folder() -> Path:
@@ -193,7 +223,7 @@ def web_notice():
     return None
 
 
-def login(code, stdout, stderr):
+def login(stdout, stderr):
     """Read the login method and account without forwarding diagnostics."""
     text = (stderr + "\n" + stdout).casefold()
     signed_out = "not logged in" in text

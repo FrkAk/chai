@@ -37,7 +37,7 @@ from unittest.mock import patch
 from chai.actors import OWNER, acting_as
 from chai.ai_runs import OTHER_DEFAULTS, AiRun
 from chai.assistant import detection, harness
-from chai.assistant.answer import Answer, codex_account
+from chai.assistant.answer import Answer, preview
 from chai.assistant.helper import Helper
 from chai.desk import second_look
 from chai.desk.chat import SEARCH, Checked, check, parts, question
@@ -125,7 +125,7 @@ async def answered(cli, model, effort, sent):
     answer, first = Answer(), None
     with acting_as(OWNER):
         if cli == "codex":
-            account = await codex_account(ws, request)
+            account = await preview(ws, request, cli)
         else:
             account = detection.probe(cli, details=True)["account"]
         started = time.monotonic()

@@ -99,7 +99,7 @@ def environment(harness: Harness, *, answer=False) -> dict[str, str]:
 
 def _login(adapter, code, stdout, stderr):
     """Apply the common subscription and error rules."""
-    signed_out, method, account, plan = adapter.login(code, stdout, stderr)
+    signed_out, method, account, plan = adapter.login(stdout, stderr)
     if code and unknown_option(stderr + "\n" + stdout):
         return {"state": "update_required"}
     if signed_out and code in (0, 1):

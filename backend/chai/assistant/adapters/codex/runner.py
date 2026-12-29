@@ -17,13 +17,28 @@ from ...execution import (
     token_counts,
 )
 from ...web_run import CodexWarning, Forbidden, RestrictedPage
-from . import codex_store, web_notice
+from . import codex_store, turn, web_notice
 
 SEARCHES_PER_CALL = 1
 
 # Codex reports a missing login, in exec mode and in `login status`, only as error text.
 # A bare HTTP status is no sign: chai-mcp's own startup errors carry one too.
 CODEX_LOGIN_TEXTS = ("not logged in", "sign in again", "chatgpt login is required")
+
+
+def chat(body, ready, folder, send, schema):
+    """Return a structured second read or a text answer from the isolated server."""
+    if schema:
+        body["schema"] = json.loads(schema.read_text())
+    result = turn.ask(body, ready, folder, send)
+    if schema and "proposal" in result:
+        try:
+            result["proposal"] = json.loads(
+                result["proposal"]["text"], object_pairs_hook=unique_keys
+            )
+        except ValueError, RecursionError, TypeError:
+            return {"code": "unusable_answer"}
+    return result
 
 
 def prepare(

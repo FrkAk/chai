@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 from ..access import check_owner
 from ..ai_runs import AiRun, held
-from ..common import new_id, unique_keys
+from ..common import new_id
 from ..errors import DomainError
 from ..home import chai_home, run_folder
 from ..jobs.judging import login_id
@@ -79,8 +79,8 @@ def local(request):
 
 async def preview(ws, request, program):
     """Show the account that will be bound to this chat permission."""
-    if service(program).EXACT_WORKSPACE:
-        return await codex_account(ws, request)
+    if custom := getattr(service(program), "preview", None):
+        return await custom(ws, request)
     await asyncio.to_thread(_allowed, ws, request)
     login = await asyncio.to_thread(detection.probe, program, details=True)
     if login["state"] == "signed_in" and login.get("account"):
@@ -93,39 +93,15 @@ async def preview(ws, request, program):
 
 async def check_workspace(ws, request, program, account):
     """Recheck the workspace just before releasing a public question."""
-    if service(program).EXACT_WORKSPACE and await codex_account(ws, request) != account:
+    if service(program).EXACT_WORKSPACE and await preview(ws, request, program) != account:
         raise DomainError(409, "account_changed", "Check the account and try again.")
 
 
-def web_login(program, account):
+def web_login(account):
     """Bind web searches to the same identity as the chat preview."""
-    if service(program).EXACT_WORKSPACE:
+    if isinstance(account, dict):
         return login_id(account["email"], account["workspace_digest"])
     return account
-
-
-async def codex_account(ws, request):
-    """Get the owner's display names and ID digests for consent, without a thread or turn."""
-    local(request)
-    await asyncio.to_thread(_allowed, ws, request)
-    try:
-        with _folder():
-            async with (
-                asyncio.timeout(30),
-                run_child("codex", b'{"provider":"codex","preview":true}', "answer") as child,
-            ):
-                reply = json.loads(await child.stdout.readline())
-                if await child.wait():
-                    raise ValueError
-        await asyncio.to_thread(_allowed, ws, request)
-        if "account" in reply:
-            return reply["account"]
-        code = reply["code"]
-    except TimeoutError:
-        code = "timeout"
-    except OSError, ValueError, KeyError:
-        code = "login_check_failed"
-    raise DomainError(409, code, failure("codex", code))
 
 
 class Answer:
@@ -200,7 +176,7 @@ class Answer:
     ):
         """Send an approved prompt once. The request body must already have been read.
 
-        For Codex, account is the exact codex_account preview the person agreed to.
+        For Codex, account is the exact workspace preview the person agreed to.
         The caller supplies its AiRun and rechecks permission in check(conn, ready).
         A second look returns its structured proposal privately, without publishing it.
         A background run belongs to the service and survives a page reload.
@@ -260,8 +236,6 @@ class Answer:
                     self._publish("failed", code if code in ANSWER_CODES else known_code(code))
                 elif checking:
                     proposal = reply["proposal"]
-                    if service(run.program).EXACT_WORKSPACE:
-                        proposal = json.loads(proposal["text"], object_pairs_hook=unique_keys)
                     self._publish("complete")
                     return proposal
                 else:

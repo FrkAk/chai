@@ -47,7 +47,7 @@ def web_notice():
     return
 
 
-def login(code, stdout, stderr):
+def login(stdout, stderr):
     """Read the login method and account without forwarding diagnostics."""
     try:
         status = json.loads(stdout)

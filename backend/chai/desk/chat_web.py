@@ -70,7 +70,7 @@ async def search(ws, request, run, shown, check, private):
     try:
         async with asyncio.timeout(120):
             await allowed(False)
-            account = answer.web_login(run.program, shown["account"])
+            account = answer.web_login(shown["account"])
             permission = new_id()
             grant = {
                 "provider": run.program,

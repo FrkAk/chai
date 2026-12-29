@@ -13,6 +13,7 @@ from assistant.test_helper import until
 from assistant.test_preparation_harness import items, stream
 from assistant.test_web_run import URL, action, hits
 from chai import ai_runs
+from chai.assistant.adapters import codex
 from chai.assistant.adapters.codex import runner as codex_runner
 from chai.desk import chat, chat_web
 from chai.errors import DomainError
@@ -199,7 +200,7 @@ async def test_codex_search_uses_cached_results_and_the_same_workspace(page, mon
     seen = AsyncMock(return_value=APPROVED | ({"workspace": "Pine"} if login == "other" else {}))
     if login == "busy":
         seen.side_effect = DomainError(409, "busy", "Another answer is running.")
-    monkeypatch.setattr(chat_web.answer, "codex_account", seen)
+    monkeypatch.setattr(codex, "preview", seen)
 
     def check(ws, request, check, ready):
         """Switch after the service saw the expected workspace and before it releases the child."""
