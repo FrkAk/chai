@@ -30,6 +30,7 @@ DirectoryKind = Literal[
     "lever",
     "ashby",
     "softgarden",
+    "workable",
 ]
 _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 _SLUG = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}"
@@ -64,7 +65,7 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
     elif kind == "softgarden":
         if not re.fullmatch(_LABEL, board.removesuffix(".career.softgarden.de")):
             raise ValueError("Invalid tenant.")
-    elif kind in ("personio", "greenhouse") and not re.fullmatch(_LABEL, board):
+    elif kind in ("personio", "greenhouse", "workable") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
     if board and (
         (kind in LISTINGS) != board.endswith("/")
@@ -225,7 +226,7 @@ def checked_directory(
         terms = item.terms
         if (
             terms.site != item.kind
-            or terms.status != ("unverified" if item.kind == "softgarden" else "ok")
+            or terms.status != ("unverified" if item.kind in ("softgarden", "workable") else "ok")
             or terms.model_extra
             or not re.fullmatch(
                 r"https://(?:[a-z0-9-]+\.)+[a-z]+/[a-zA-Z0-9./_-]+", terms.url or ""
@@ -247,6 +248,10 @@ def checked_directory(
 
 # What all boards of a provider share. The boards themselves are in directory.json.
 _PROVIDERS = {
+    "workable": {
+        "schedule": {"minutes": 60},
+        "terms": next(row for row in site_terms() if row["site"] == "workable"),
+    },
     "softgarden": {
         "schedule": {"minutes": 60},
         "terms": next(row for row in site_terms() if row["site"] == "softgarden"),

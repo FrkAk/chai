@@ -85,6 +85,14 @@ PROVIDERS = {
 # sentence, where known the terms' address, and for a blocked site its host.
 TERMS = [
     (
+        "workable",
+        "Workable",
+        "unverified",
+        "Workable lets applicants read ads, but its terms do not say whether automatic checks are allowed.",
+        "https://jobs.workable.com/terms",
+        None,
+    ),
+    (
         "softgarden",
         "Softgarden",
         "unverified",

@@ -1682,6 +1682,63 @@ def test_reviewed_feed_only_reads_its_rules_and_keeps_jobs_in_chosen_cities(
     )
 
 
+def test_reviewed_workable_reads_only_its_account(collection, monkeypatch):
+    """Keep the Workable terms visible and collect only the selected account and city."""
+    workspace, service = collection
+    [entry] = read_boards(
+        json.dumps(
+            [LINE | {"kind": "workable", "board": "example", "cities": ["Berlin", "Munich"]}]
+        )
+    )
+    release(monkeypatch, 4, entry)
+    [published] = service.source_directory()["items"]
+    assert published["terms"]["status"] == "unverified"
+    assert published["terms"]["url"] == "https://jobs.workable.com/terms"
+    assert published["terms"]["note"] == (
+        "Workable lets applicants read ads, but its terms do not say whether automatic checks are allowed."
+    )
+
+    open_gate(service, "workable")
+    confirm(service, proposal(service, kinds=["workable"], cities=["Berlin"]))
+    listing = "https://apply.workable.com/api/v1/widget/accounts/example?details=true"
+    calls = []
+
+    def answer(request):
+        """Return synthetic ads only for the selected account."""
+        calls.append(str(request.url))
+        assert request.method == "GET" and str(request.url) == listing
+        return httpx.Response(
+            200,
+            json={
+                "jobs": [
+                    {
+                        "shortcode": code,
+                        "title": "Engineer",
+                        "city": city,
+                        "country": "Germany",
+                        "url": f"https://apply.workable.com/j/{code}",
+                        "description": "Build and maintain the synthetic company's software.",
+                    }
+                    for code, city in (("AA11", "Berlin"), ("BB22", "Munich"))
+                ]
+            },
+        )
+
+    mock_http(monkeypatch, answer)
+    service.run_task(service.claim_task("owner"), "owner")
+    assert calls == [listing]
+    assert [row["location"] for row in workspace.list_jobs()["items"]] == ["Berlin, Germany"]
+    source = entry.resolve({"DE": ["Berlin"]})
+    for method, url in (
+        ("GET", listing.replace("accounts/example", "accounts/other")),
+        ("GET", listing + "&page=2"),
+        ("GET", "https://apply.workable.com/j/AA11"),
+        ("POST", listing),
+    ):
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(source, method, url)
+
+
 def test_manual_portal_keeps_its_case_in_the_review(collection, monkeypatch):
     """The owner can already have a paused watch for this specific d.vinci portal."""
     _, service = collection
