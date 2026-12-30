@@ -56,18 +56,24 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 7
+    assert SourceDirectory.model_validate(directory).revision == 8
     item, *employers = directory["items"]
     assert Counter(entry["kind"] for entry in employers) == {
-        "greenhouse": 28,
+        "greenhouse": 38,
         "personio": 63,
-        "ashby": 41,
-        "lever": 6,
+        "ashby": 60,
+        "lever": 16,
         "dvinci": 12,
         "successfactors": 4,
     }
+    assert Counter(entry["country"] for entry in employers) == {
+        "DE": 154,
+        "NL": 13,
+        "IE": 10,
+        "TR": 16,
+    }
     for entry in employers:
-        assert entry["country"] == "DE" and entry["industries"]
+        assert entry["industries"]
         assert entry["config"]["board"] in entry["provenance"]
         assert entry["schedule"] == {"kind": "interval", "minutes": 30}
     assert (item["key"], item["kind"], item["country"]) == ("arbeitnow-de", "arbeitnow", "DE")
@@ -99,11 +105,17 @@ def test_a_change_of_the_list_needs_a_new_revision():
         [item.key, item.kind, item.country, item.cities]
         + [managed._settings(item, scope(cities)) for cities in (None, ["Munich"])]
         for item in DIRECTORY.items
+        if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert (DIRECTORY.revision, found) == (
-        7,
-        "91480e0bff10c8dfc3f9d8796f4a9367cf996a26dd66867a1a7260f70a2a6d5d",
+    assert found == "91480e0bff10c8dfc3f9d8796f4a9367cf996a26dd66867a1a7260f70a2a6d5d"
+    settings = sorted(
+        [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
+        for item in DIRECTORY.items
+    )
+    assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
+        8,
+        "9d8e904ff30d136b472291e1e4a55389286d2bba43cb90f1a951ffc1a71c1afa",
     )
 
 
@@ -115,7 +127,11 @@ def test_each_board_has_one_line_in_the_order_of_the_page():
     lines = ",\n".join("  " + json.dumps(board, ensure_ascii=False) for board in boards)
     assert text == f"[\n{lines}\n]\n"
     assert boards == sorted(boards, key=lambda board: (board["kind"], board["name"].casefold()))
-    assert all(board.get("abroad") for board in boards if "also" in board)
+    for item in DIRECTORY.items:
+        filters = item.resolve({item.country: None})["config"]["filters"]
+        for place in item.also:
+            assert place in filters["locations"]
+            assert matches_filters({"location": place}, filters)
 
 
 LINE = {
@@ -207,7 +223,7 @@ def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
     """Keep the chosen cities, and national openings on boards with location filters."""
     open_to_all = ["Germany", "Remote, Germany", "Remote - EU", "Global", "Ilmenau, Germany", ""]
     abroad = ["London", "New York", "Remote, US", "Essendon", "Eugene", "Remote", "Anywhere"]
-    boards = [item for item in DIRECTORY.items if item.abroad]
+    boards = [item for item in DIRECTORY.items if item.abroad and item.country == "DE"]
     assert boards
     for item in boards:
         filters = item.resolve({"DE": cities})["config"]["filters"]
@@ -326,8 +342,9 @@ def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones()
 
 def test_every_city_is_written_in_one_way():
     """A choice of "Munich" would miss an employer in "München"."""
-    assert {city for item in DIRECTORY.items for city in item.cities} <= set(CITIES)
-    assert len({place_names(city) for city in CITIES}) == len(CITIES)
+    assert {city for item in DIRECTORY.items for city in item.coverage.get("DE", [])} <= set(CITIES)
+    cities = [city for names in DIRECTORY.cities().values() for city in names]
+    assert len({place_names(city) for city in cities}) == len(cities)
 
 
 def test_directory_requires_owner_authority(collection):

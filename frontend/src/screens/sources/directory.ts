@@ -41,17 +41,64 @@ export const countryName = (code: string) =>
 /** How many cities one choice can name. */
 export const MOST_CITIES = 20;
 
-/** How many sources are in one of these cities, and how many are for the whole country. */
-export const reach = (items: Directory["items"], cities: string[]) => ({
+type Area = Choice | Schemas["ConfirmedScope"];
+type Entry = Directory["items"][number];
+type Places = Record<string, string[] | null>;
+
+/** Earlier confirmations had no country and covered Germany alone. */
+export const places = (scope: Area): Places => ({
+  [scope.country ?? "DE"]: scope.cities,
+  ...scope.other_countries,
+});
+
+/** Each country where this board has offices. */
+export const offices = (item: Entry) => ({
+  [item.country]: item.cities,
+  ...item.other_countries,
+});
+
+/** All named cities in a choice or on a board. */
+export const namedCities = (scope: Area | Entry) =>
+  [scope.cities ?? [], ...Object.values(scope.other_countries ?? {})].flatMap(
+    (names) => names ?? [],
+  );
+
+/** Countries in which this board can supply the requested jobs. */
+export function covered(item: Entry, scope: Area) {
+  const wanted = places(scope);
+  return Object.entries(offices(item)).filter(
+    ([code, names]) =>
+      code in wanted &&
+      (!wanted[code] ||
+        !names.length ||
+        names.some((city) => wanted[code]!.includes(city))),
+  );
+}
+
+/** Compare the whole area even if the country listed first changed. */
+function samePlaces(a: Area, b: Area) {
+  const left = places(a),
+    right = places(b);
+  return (
+    sameItems(Object.keys(left), Object.keys(right)) &&
+    Object.keys(left).every((code) => sameCities(left[code], right[code]))
+  );
+}
+
+/** Count a shared source once, even when two of its cities match. */
+export const reach = (items: Entry[], cities: string[]) => ({
   there: items.filter((item) =>
-    item.cities.some((city) => cities.includes(city)),
+    namedCities(item).some((city) => cities.includes(city)),
   ).length,
   everywhere: items.filter((item) => !item.cities.length).length,
 });
 
-/** The cities with the number of their sources: `first` ones, then those with the most. */
-export const cityChoices = (items: Directory["items"], first: string[]) =>
-  unique([...first, ...items.flatMap((item) => item.cities)])
+/** Wished and saved cities first, then the original country before the others. */
+export const cityChoices = (items: Entry[], first: string[]) => {
+  const home = new Set(
+    items.flatMap((item) => offices(item)[items[0].country] ?? []),
+  );
+  return unique([...first, ...items.flatMap(namedCities)])
     .map((name) => ({
       name,
       ahead: Number(first.includes(name)),
@@ -60,28 +107,56 @@ export const cityChoices = (items: Directory["items"], first: string[]) =>
     .sort(
       (a, b) =>
         b.ahead - a.ahead ||
+        (!a.ahead && Number(home.has(b.name)) - Number(home.has(a.name))) ||
         b.sources - a.sources ||
         a.name.localeCompare(b.name),
     );
+};
 
-/**
- * What chai proposes before a choice was saved: every kind of its first country, in the
- * cities where the person looks for work.
- */
+/** Turn the city boxes into one selection, retaining the single-country form. */
+export function area(
+  directory: Directory,
+  names: string[] | null,
+  whole = false,
+) {
+  const home = directory.items[0]?.country ?? "DE";
+  const groups: Places = {};
+  if (!names) {
+    groups[home] = null;
+    for (const item of directory.items)
+      for (const code of Object.keys(offices(item))) groups[code] = null;
+  } else {
+    const byCity = new Map<string, string>();
+    for (const coverage of [
+      directory.uncovered ?? {},
+      ...directory.items.map(offices),
+    ])
+      for (const [code, cities] of Object.entries(coverage))
+        for (const city of cities) byCity.set(city, code);
+    for (const name of names)
+      (groups[byCity.get(name) ?? home] ??= []).push(name);
+    if (whole) groups[home] = null;
+    else if (!names.length) groups[home] = [];
+  }
+  const country = home in groups ? home : Object.keys(groups)[0];
+  const cities = groups[country];
+  delete groups[country];
+  return {
+    country,
+    cities,
+    ...(Object.keys(groups).length ? { other_countries: groups } : {}),
+  };
+}
+
+/** Propose the wished cities, or every country if none was recognized. */
 export function proposal(
   directory: Directory,
   yours: Selection["yours"],
 ): Choice | null {
   if (!directory.items.length) return null;
-  const country = directory.items[0].country;
   return {
-    country,
-    cities: yours && yours.slice(0, MOST_CITIES),
-    kinds: unique(
-      directory.items
-        .filter((item) => item.country === country)
-        .map((item) => item.kind),
-    ),
+    ...area(directory, yours && yours.slice(0, MOST_CITIES)),
+    kinds: unique(directory.items.map((item) => item.kind)),
     excluded_keys: [],
   };
 }
@@ -96,19 +171,10 @@ export function options(
   saved: Choice | null,
   draft: Choice,
 ) {
-  const national = directory.items.filter(
-    (item) => item.country === draft.country,
-  );
-  const { cities } = draft;
-  const sources = national.filter(
-    (item) =>
-      !cities ||
-      !item.cities.length ||
-      item.cities.some((city) => cities.includes(city)),
-  );
+  const sources = directory.items.filter((item) => covered(item, draft).length);
   const kinds = unique<string>([
     ...sources.map((item) => item.kind),
-    ...(saved && sameCities(saved.cities, cities) ? saved.kinds : []),
+    ...(saved && samePlaces(saved, draft) ? saved.kinds : []),
   ]);
   const excluded = saved?.excluded_keys ?? [];
   const keys = new Set([...sources.map((item) => item.key), ...excluded]);
@@ -129,8 +195,8 @@ export function options(
 
 /** Whether two choices ask for the same sources. */
 export const sameChoice = (a: Choice | null, b: Choice) =>
-  a?.country === b.country &&
-  sameCities(a.cities, b.cities) &&
+  !!a &&
+  samePlaces(a, b) &&
   sameItems(a.kinds, b.kinds) &&
   sameItems(a.excluded_keys, b.excluded_keys);
 
@@ -139,7 +205,7 @@ const isScope = (scope: Selection["confirmed"], choice: Choice) =>
   !!scope &&
   sameItems(scope.kinds, choice.kinds) &&
   sameItems(scope.excluded_keys, choice.excluded_keys) &&
-  sameCities(scope.cities, choice.cities);
+  samePlaces(scope, choice);
 
 /** Whether the reviewed choice is what is confirmed, with nothing left to do. */
 export const isConfirmed = ({ state, review }: DirectoryRead) =>
@@ -212,22 +278,25 @@ export function reviewStatus(shown: Snapshot | null, failed: boolean) {
 /** "Arbeitnow, all of Germany" or "Personio, Munich and all of Germany". */
 export function scopeLine(
   scope: Schemas["ConfirmedScope"] | Choice,
-  country: string,
   labels: Record<string, string>,
   items: Directory["items"],
 ) {
   if (!scope.kinds.length) return "nothing";
-  const { cities } = scope;
   const kinds = scope.kinds.map((kind) => labels[kind] ?? capital(kind));
-  const where =
-    cities === null
-      ? `all of ${country}`
-      : cities.length
-        ? listed([...cities, `all of ${country}`])
-        : `only those for all of ${country}`;
+  const where = listed(
+    Object.entries(places(scope)).flatMap(([code, cities]) => {
+      const all = `all of ${countryName(code)}`;
+      if (!cities) return code === items[0]?.country ? all : countryName(code);
+      if (!cities.length) return `only those for ${all}`;
+      return code === items[0]?.country ? [...cities, all] : cities;
+    }),
+  );
   const excludedKeys = new Set(scope.excluded_keys);
   const excluded = items.filter(
-    (item) => scope.kinds.includes(item.kind) && excludedKeys.has(item.key),
+    (item) =>
+      scope.kinds.includes(item.kind) &&
+      excludedKeys.has(item.key) &&
+      covered(item, scope).length,
   ).length;
   const line = `${listed(kinds)}, ${where}`;
   return excluded
@@ -410,7 +479,7 @@ export function fieldFirst(
         (word.endsWith("s") && wanted.has(word.slice(0, -1))),
     );
     if (!fits) rest.push(entry);
-    else if (entry.cities.some((city) => cities?.includes(city)))
+    else if (namedCities(entry).some((city) => cities?.includes(city)))
       local.push(entry);
     else other.push(entry);
   }
