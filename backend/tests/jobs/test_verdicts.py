@@ -13,6 +13,7 @@ from chai.career.preferences import PreferencesService
 from chai.demo.postings import NOTHING_STATED
 from chai.errors import DomainError
 from chai.jobs.groups import AD_DAY_SQL
+from chai.jobs.verdicts import profile_demands
 from chai.models import JobJudge, JobTriage
 from chai.store.operations import restore_database
 from chai.store.snapshots import export_records
@@ -429,6 +430,79 @@ def test_stored_text_carries_no_invisible_characters(ws):
         "Nachtschichten",
         "Nur tags",
     )
+
+
+def test_profile_chat_gets_only_current_requests_from_possible_or_circled_jobs(ws):
+    """Keep the request apart from its proof, and a partial match apart from a gap."""
+    with ws.db.connect() as conn:
+        assert profile_demands(conn) == ""
+    jobs = [
+        add_job(ws, title)
+        for title in (
+            "Nurse at Beispiel Pflege",
+            "Assistant",
+            "Hidden",
+            "Circled",
+            "Dismissed",
+            "Stale",
+            "Met",
+        )
+    ]
+    nurse = item(
+        jobs[0],
+        "fits",
+        ("examinierte Pflegefachkraft", "yes"),
+        ("im Schichtdienst", "partly", 1, "Private explanation"),
+        ("auch nachts", "no"),
+        ("Wochenende", "unknown"),
+        ("Bonn", "no"),
+    )
+    nurse["points"][1]["asks"] = "Shifts"
+    nurse["points"][2]["asks"] = "Night duty"
+    nurse["points"][3]["asks"] = "Weekend\nwork\u200b 0151 23456789"
+    nurse["points"][4]["asks"] = "Beispiel Pflege duties"
+    assert judge(
+        ws,
+        nurse,
+        item(jobs[1], "maybe"),
+        item(jobs[2], "no_fit"),
+        item(jobs[3], "no_fit"),
+        item(jobs[4], "maybe"),
+        item(jobs[5], "maybe"),
+        item(jobs[6], "fits"),
+    )["succeeded"] == len(jobs)
+    ws.set_triage(jobs[3]["id"], "shortlisted", None)
+    ws.set_triage(jobs[4]["id"], "dismissed", None)
+    ws.update_job(jobs[5]["id"], {"expected_version": 1, "posting": "A different ad."})
+    with ws.db.connect() as conn:
+        assert profile_demands(conn).splitlines() == [
+            "Circled",
+            "- not shown: auch nachts und",
+            "Assistant",
+            "- unclear: im Schichtdienst",
+            "- only partly shown: Shifts",
+            "- not shown: Night duty",
+            "- unclear: Weekend work",
+        ]
+    describe(PreferencesService(ws), "ruled_out", 1, ["A different wish"])
+    with ws.db.connect() as conn:
+        assert profile_demands(conn) == ""
+
+
+def test_profile_chat_limits_jobs_and_stops_before_a_point_would_be_cut(ws):
+    """Newest first, at most twenty titles, and no title without its first request."""
+    jobs = [add_job(ws, f"Role {index}") for index in range(22)]
+    assert judge(ws, *(item(job, "maybe") for job in jobs))["succeeded"] == 22
+    with ws.db.connect() as conn:
+        lines = profile_demands(conn).splitlines()
+    assert lines[::2] == [f"Role {index}" for index in range(21, 1, -1)]
+    point = "Shifts " * 80
+    many = item(jobs[-1], "maybe", *((point, "unknown") for _ in range(10)))
+    assert judge(ws, many)["succeeded"] == 1
+    with ws.db.connect() as conn:
+        block = profile_demands(conn)
+    assert 3400 < len(block) <= 4000
+    assert block.splitlines() == ["Role 21"] + [f"- unclear: {point.strip()}"] * 6
 
 
 # Outdated
@@ -1080,3 +1154,14 @@ def test_a_travel_conflict_does_not_pair_the_persons_wish_with_a_company_car(ws)
     assert json.loads(ws.db.one("SELECT basis FROM job_verdicts")["basis"])["highlights"] == [car]
     only = stored(ws, job, "no_fit", points=[], rules_out=[], highlights=[car])
     assert only["quotes"] == [car] and only["rules_out"] == []
+
+
+def test_a_partial_employer_name_keeps_the_title_out_but_not_the_request(ws):
+    """Match whole words, ignoring case and the employer's legal form."""
+    for title in ("Nurse at Beispiel", "BEISPIEL assistant", "Beispielstadt GmbH"):
+        stored(ws, add_job(ws, title, company="Beispiel Pflege GmbH"), "maybe")
+    with ws.db.connect() as conn:
+        assert profile_demands(conn).splitlines() == [
+            "Beispielstadt GmbH",
+            *["- unclear: im Schichtdienst"] * 3,
+        ]

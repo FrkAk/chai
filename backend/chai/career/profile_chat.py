@@ -1,0 +1,177 @@
+"""The exact Profile chat text and the local records behind its labels.
+
+Read in the caller's owner transaction, alongside the job checks. The template is
+trusted. Only the rendered text goes to the program.
+"""
+
+import json
+from secrets import token_hex
+from typing import NamedTuple
+
+from ..actors import require_owner
+from ..errors import DomainError, conflict
+from ..store import chats
+from ..store.idempotency import fingerprint
+from .outgoing import chat_line, private_words
+
+
+class Target(NamedTuple):
+    """One revision of an entry, line or preference section, including its place in a list."""
+
+    kind: str
+    id: str
+    version: int
+    index: int | None = None
+    parent_id: str | None = None
+    parent_version: int | None = None
+
+
+class Preview(NamedTuple):
+    """The outgoing text, its local targets and the person's numbered words for quote checks."""
+
+    sent: str
+    targets: dict[str, Target]
+    messages: dict[int, str]
+    unchecked: int
+    sources: dict
+
+
+def _entry(row, private):
+    """Keep the fields shown on the entry, including a language's level in its summary."""
+    fields = [row["title"], row["organization"], row["place"]]
+    words = [chat_line(value, private) for value in fields if isinstance(value, str)]
+    if row["dates"]:
+        dates = json.loads(row["dates"])
+        period = dates["start"]
+        if dates["kind"] == "period":
+            period += " to " + ("now" if dates["current"] else dates["end"])
+        words.append(period)
+    words.append(chat_line(row["narrative"], private))
+    return " | ".join(filter(None, words))
+
+
+def _records(conn, private):
+    """Label checked material only. Count outstanding checks as on the Profile page."""
+    require_owner("read the Profile conversation")
+    targets, wishes, profile = {}, [], []
+
+    def label(target):
+        """Keep ids local. Removing a neighbor cannot move its label onto another fact."""
+        key = target.kind[0].upper() + fingerprint(target._asdict())[:12]
+        if key in targets:
+            conflict()
+        targets[key] = target
+        return key
+
+    for section, items, version in conn.execute(
+        "SELECT section,items,version FROM preference_sections "
+        "WHERE section IN ('looking_for','ruled_out') ORDER BY section"
+    ):
+        heading = "Looking for" if section == "looking_for" else "Ruled out"
+        for index, item in enumerate(json.loads(items)):
+            if text := chat_line(item["text"], private):
+                key = label(Target("wish", section, version, index))
+                wishes.append(f"{key}: {heading}: {text}")
+
+    unchecked = 0
+    facts = {}
+    for row in conn.execute(
+        "SELECT c.id,c.version,c.knowledge_id,c.text,c.approved,k.verified,k.visibility "
+        "FROM claims c JOIN knowledge k ON k.id=c.knowledge_id "
+        "WHERE c.visibility='visible' AND k.visibility<>'hidden' ORDER BY c.rowid"
+    ):
+        if not row["approved"]:
+            unchecked += 1
+        elif row["verified"] and row["visibility"] == "visible":
+            facts.setdefault(row["knowledge_id"], []).append(row)
+
+    for row in conn.execute(
+        "SELECT id,version,kind,title,organization,dates,skills,narrative,"
+        "CASE WHEN json_type(metadata,'$.location')='text' THEN metadata->>'location' END AS place,"
+        "verified,visibility FROM knowledge "
+        "WHERE visibility<>'hidden' ORDER BY rowid"
+    ):
+        if not row["verified"]:
+            unchecked += 1
+            continue
+        if row["visibility"] != "visible":
+            continue
+        entry, version = row["id"], row["version"]
+        skills = json.loads(row["skills"])
+        kind = row["kind"]
+        target = "language" if kind == "language" else "entry"
+        if kind == "skill" and not skills:
+            target = "skill"
+        key = label(Target(target, entry, version))
+        profile.append(f"{key}: {kind.capitalize()}: {_entry(row, private)}")
+        for index, skill in enumerate(skills):
+            if text := chat_line(skill, private):
+                name = label(Target("skill", entry, version, index))
+                profile.append(f"{name}: Skill on {key}: {text}")
+        for fact in facts.get(entry, ()):
+            if text := chat_line(fact["text"], private):
+                name = label(
+                    Target(
+                        "fact", fact["id"], fact["version"], parent_id=entry, parent_version=version
+                    )
+                )
+                profile.append(f"{name}: Fact on {key}: {text}")
+    return targets, wishes, profile, unchecked
+
+
+def resolve(conn, expected):
+    """Resolve the chosen labels again before saving, including each fact's parent version."""
+    current, *_ = _records(conn, private_words(conn))
+    for label, target in expected.items():
+        if label not in current or current[label] != target:
+            conflict()
+    return {label: current[label] for label in expected}
+
+
+def preview(conn, text, *, template, demands):
+    """Fill the marked template with this snapshot and the unmet points from profile_demands."""
+    private = private_words(conn)
+    targets, wishes, profile, unchecked = _records(conn, private)
+    sent = chat_line(text, private)
+    if not sent:
+        raise DomainError(422, "empty", "Write a message without contact details.")
+    records = {fingerprint(target._asdict()) for target in targets.values()}
+    if demands:
+        records.add(fingerprint({"demands": demands}))
+    sources = {"kind": "sources", "records": sorted(records)}
+    rows = chats.messages(conn, None)
+    talk, messages = [], {}
+    for person, reply in zip(rows[::2], rows[1::2], strict=True):
+        if not chats.delivery(person):
+            continue
+        # A later answer may repeat anything in the earlier conversation.
+        parts = json.loads(reply["parts"])
+        if (
+            not parts
+            or parts[0].get("kind") != "sources"
+            or not records.issuperset(parts[0]["records"])
+        ):
+            talk.clear()
+            messages.clear()
+            continue
+        if words := chat_line(person["as_sent"], private):
+            messages[len(talk) + 1] = words
+            talk.append(f"{len(talk) + 1} Person: {words}")
+        if reply["state"] == "complete" and (words := chat_line(reply["as_sent"], private)):
+            talk.append(f"{len(talk) + 1} Chai: {words}")
+    messages[len(talk) + 1] = sent
+    talk.append(f"{len(talk) + 1} Person: {sent}")
+
+    if not demands:
+        # The optional block includes its marked heading, whatever the wording.
+        before, after = template.split("{demands}\n")
+        template = before.rsplit("{marker}", 1)[0] + after
+    prompt = template.format(
+        marker="PROFILE-" + token_hex(16),
+        wishes="\n".join(wishes),
+        profile="\n".join(profile),
+        demands=demands,
+        messages="\n".join(talk),
+        number=len(talk),
+    )
+    return Preview(prompt, targets, messages, unchecked, sources)

@@ -9,6 +9,7 @@ from chai.actors import OWNER, acting_as
 from chai.common import encode
 from chai.desk import conversation
 from chai.errors import DomainError
+from chai.store import chats
 from chai.store.operations import restore_database
 
 
@@ -18,7 +19,7 @@ def talk(app, owner_session):
     ws = app.state.workspace
     job = ws.ingest_job({"title": "Dispatcher", "posting": "Plan routes."})
     key = ws.set_triage(job["id"], "shortlisted", job["version"])["application"]["id"]
-    conversation.save_settings(ws.db, key, {"on": True, "chat": "allowed"})
+    chats.save_settings(ws.db, key, {"on": True, "chat": "allowed"})
     ws.db.execute(
         "INSERT INTO chat_messages(id,application_id,number,by,text,as_sent,created_at,state,provider,model)"
         " VALUES('a',?,1,'person','Why?','Why?','now','complete','claude','sonnet'),"
@@ -204,5 +205,5 @@ def test_restore_remembers_search_off_but_forgets_both_grants(talk, tmp_path):
     ws.db.backup(backup)
     restore_database(ws, backup)
     with ws.db.connect() as conn:
-        setting = conversation.settings(conversation.current(conn, key))
+        setting = conversation.settings(chats.current(conn, key))
     assert not setting["on"] and not setting.get("chat") and not setting.get("web")

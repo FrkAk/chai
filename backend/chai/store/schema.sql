@@ -328,14 +328,15 @@ CREATE TABLE preparation_runs (
  UNIQUE(application_id,inputs_digest)
 );
 CREATE UNIQUE INDEX preparation_runs_active ON preparation_runs(application_id) WHERE state='running';
--- Consent covers one account and the material shared about this application.
+-- A NULL application means Profile. Use a non-null key for references and uniqueness.
 CREATE TABLE chats (
- application_id TEXT PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+ application_id TEXT UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
  version INTEGER NOT NULL DEFAULT 1, permission TEXT,
- kept TEXT NOT NULL DEFAULT '{}' CHECK(json_type(kept)='object')
+ kept TEXT NOT NULL DEFAULT '{}' CHECK(json_type(kept)='object'),
+ chat_key TEXT AS (coalesce('app:'||application_id,'profile')) UNIQUE
 );
 CREATE TABLE chat_messages (
- id TEXT PRIMARY KEY, application_id TEXT NOT NULL REFERENCES chats(application_id) ON DELETE CASCADE,
+ id TEXT PRIMARY KEY, application_id TEXT,
  number INTEGER NOT NULL CHECK(number>0),
  by TEXT NOT NULL CHECK(by IN ('person','chai')), text TEXT NOT NULL, created_at TEXT NOT NULL,
  state TEXT NOT NULL CHECK(state IN ('writing','complete','stopped','failed')),
@@ -343,7 +344,9 @@ CREATE TABLE chat_messages (
  delivered INTEGER NOT NULL DEFAULT 0 CHECK(delivered IN (0,1)),
  checking INTEGER CHECK(checking IS NULL OR (checking>=0 AND by='chai' AND state='complete')),
  question_id TEXT, as_sent TEXT NOT NULL, code TEXT, parts TEXT NOT NULL DEFAULT '[]' CHECK(json_type(parts)='array'),
- CHECK(by='chai' OR state='complete'), UNIQUE(application_id,number)
+ chat_key TEXT AS (coalesce('app:'||application_id,'profile')) REFERENCES chats(chat_key) ON DELETE CASCADE,
+ CHECK(by='chai' OR state='complete'), UNIQUE(chat_key,number)
 );
-CREATE UNIQUE INDEX chat_writing ON chat_messages(application_id) WHERE state='writing' OR checking IS NOT NULL;
-PRAGMA user_version=1;
+CREATE INDEX chat_by_application ON chat_messages(application_id,number);
+CREATE UNIQUE INDEX chat_writing ON chat_messages(chat_key) WHERE state='writing' OR checking IS NOT NULL;
+PRAGMA user_version=2;

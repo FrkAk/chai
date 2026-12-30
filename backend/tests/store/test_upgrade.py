@@ -133,6 +133,62 @@ def rows(path, table):
         return columns, conn.execute(f'SELECT {rowid}* FROM "{table}" ORDER BY {order}').fetchall()
 
 
+def test_schema_one_chats_survive_startup_and_restore(tmp_path, monkeypatch):
+    """Use the original application-only tables with a saved draft and its messages."""
+    schema = tmp_path / "schema.sql"
+    schema.write_text(
+        upgrade.SCHEMA_SQL.read_text().split("CREATE TABLE chats (")[0]
+        + """CREATE TABLE chats (
+ application_id TEXT PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+ version INTEGER NOT NULL DEFAULT 1, permission TEXT,
+ kept TEXT NOT NULL DEFAULT '{}' CHECK(json_type(kept)='object')
+);
+CREATE TABLE chat_messages (
+ id TEXT PRIMARY KEY, application_id TEXT NOT NULL REFERENCES chats(application_id) ON DELETE CASCADE,
+ number INTEGER NOT NULL CHECK(number>0),
+ by TEXT NOT NULL CHECK(by IN ('person','chai')), text TEXT NOT NULL, created_at TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('writing','complete','stopped','failed')),
+ provider TEXT NOT NULL CHECK(provider IN ('claude','codex','antigravity')), model TEXT NOT NULL,
+ delivered INTEGER NOT NULL DEFAULT 0 CHECK(delivered IN (0,1)),
+ checking INTEGER CHECK(checking IS NULL OR (checking>=0 AND by='chai' AND state='complete')),
+ question_id TEXT, as_sent TEXT NOT NULL, code TEXT, parts TEXT NOT NULL DEFAULT '[]' CHECK(json_type(parts)='array'),
+ CHECK(by='chai' OR state='complete'), UNIQUE(application_id,number)
+);
+CREATE UNIQUE INDEX chat_writing ON chat_messages(application_id) WHERE state='writing' OR checking IS NOT NULL;
+PRAGMA user_version=1;
+"""
+    )
+    path = tmp_path / "old" / "chai.sqlite"
+    backup = tmp_path / "backup.sqlite"
+    with monkeypatch.context() as old:
+        old.setattr(upgrade, "SCHEMA_SQL", schema)
+        old.setattr(upgrade, "SCHEMA_VERSION", 1)
+        app = create_app(path, start_worker=False)
+        app.state.auth.setup("synthetic-upgrade-password")
+        seed_demo(app)
+        app.state.workspace.db.backup(backup)
+
+    Database(path)
+    kept = upgrade.files(path).pre_upgrade
+    assert counts(path) == counts(kept)
+    restored = Workspace(tmp_path / "restore" / "chai.sqlite")
+    assert restore_database(restored, backup)["restored"]
+    assert query(backup, "PRAGMA user_version") == [(1,)]
+    for target in (path, restored.db.path):
+        assert query(target, "PRAGMA user_version") == [(CURRENT,)]
+        assert query(target, "PRAGMA foreign_key_check") == []
+        for table in ("chats", "chat_messages"):
+            columns, before = rows(backup, table)
+            assert before
+            assert (
+                query(target, f"SELECT rowid,{','.join(columns)} FROM {table} ORDER BY rowid")
+                == before
+            )
+            assert not query(
+                target, f"SELECT 1 FROM {table} WHERE chat_key IS NOT 'app:' || application_id"
+            )
+
+
 def test_upgrade_preserves_the_original_and_every_row(path, original, tmp_path):
     """The result has the fresh layout, every original value and a working search index."""
     fresh = tmp_path / "fresh.sqlite"
@@ -766,7 +822,9 @@ def test_a_copy_with_one_other_value_is_refused(path, monkeypatch):
             """Change one value in the copy, in the last column where the tables allow it."""
             report = build(source, target, step)
             with closing(sqlite3.connect(target)) as conn, conn:
-                for column in reversed(rows(path, table)[0]):
+                # table_info omits generated columns, which cannot be updated.
+                for info in reversed(query(path, f'PRAGMA table_info("{table}")')):
+                    column = info[1]
                     with suppress(sqlite3.IntegrityError):
                         conn.execute(
                             f"UPDATE {table} SET {column}=iif(typeof({column})='integer',"

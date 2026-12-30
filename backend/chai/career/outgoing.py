@@ -426,6 +426,19 @@ def without(text, private, *, organization=False, wishes=False, paragraphs=False
     return " ".join(result.split())
 
 
+def chat_line(text, private):
+    """Catch wraps before putting each Profile chat item on one line."""
+    text = "\n".join(map(one_line, text.strip().splitlines()))
+    spans = []
+    for start, end, kind in contacts(text, private):
+        # The CV reader separates a possible postcode from a phone (_NEXT).
+        # The chat needs neither the postcode nor the last digits of a wrapped number.
+        if kind == "phone" and (tail := re.match(r"\s+\d{5}\b", text[end:])):
+            end += tail.end()
+        spans.append((start, end, kind))
+    return " ".join(_masked(text, spans).split())
+
+
 def ad_text(text, private):
     """Keep the original ad for job evidence, except for the owner's known contacts."""
     spans = _profile_contacts(text.translate(CV_PUNCTUATION), private, False, False)

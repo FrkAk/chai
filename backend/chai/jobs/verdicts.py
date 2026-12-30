@@ -16,7 +16,8 @@ from contextlib import contextmanager
 
 from ..actors import current_actor, require_owner
 from ..career.background import COUNTED, numbered_references, referred
-from ..career.outgoing import private_words, without
+from ..career.employers import without_legal_form
+from ..career.outgoing import chat_line, private_words, without
 from ..common import clean_line, comparable, encode, now, posting_complete, run_items
 from ..errors import DomainError, conflict, missing
 from ..language_signals import required_languages, spoken_codes, written_languages
@@ -50,6 +51,58 @@ _SUMMARY = (
 )
 VERDICT_SQL = f"(SELECT json_object({_SUMMARY}) {FROM_VERDICT})"
 VERDICT_DETAIL_SQL = f"(SELECT json_object({_SUMMARY},'quotes',json(v.quotes)) {FROM_VERDICT})"
+
+# Walk newest jobs first. An edited ad or changed background invalidates the whole check.
+PROFILE_DEMANDS_SQL = f"""
+SELECT j.title,j.company,v.basis->'points' AS points
+FROM jobs j INDEXED BY jobs_created JOIN job_verdicts v ON v.job_id=j.id
+WHERE (j.triage='shortlisted' OR (j.triage='new' AND v.verdict IN ('fits','maybe')))
+ AND NOT {OTHER_AD_SQL} AND v.background=? AND v.form=?
+ AND json_array_length(v.basis,'$.points')>0
+ORDER BY j.created_at DESC,j.id
+"""
+
+
+def profile_demands(conn):
+    """Only the job title and unmet requests, inside the Profile chat's outside-text block."""
+    require_owner("read the Profile conversation")
+    if not conn.execute("SELECT 1 FROM job_verdicts LIMIT 1").fetchone():
+        return ""
+    status = {"no": "not shown", "partly": "only partly shown", "unknown": "unclear"}
+    private = private_words(conn)
+    jobs, lines = 0, []
+    # Twenty jobs at about 200 characters each, under 7% of the Desk chat's text limit.
+    remaining = 4000
+    for row in conn.execute(PROFILE_DEMANDS_SQL, (still_so(conn), ANSWER_FORM)):
+        points = [p for p in json.loads(row["points"]) if p["meets"] in status and p["asks"]]
+        if not points:
+            continue
+        company = without_legal_form(row["company"])
+        employer = (
+            re.compile(rf"(?<!\w){re.escape(company)}(?!\w)", re.IGNORECASE) if company else None
+        )
+        title = chat_line(row["title"], private)
+        names = set(re.findall(r"\w+", company.casefold()))
+        if names.intersection(re.findall(r"\w+", title.casefold())):
+            title = ""
+        first = True
+        for point in points:
+            words = chat_line(point["asks"], private)
+            if not words or (employer and employer.search(words)):
+                continue
+            line = f"- {status[point['meets']]}: {words}"
+            if first:
+                if title:
+                    line = title + "\n" + line
+                jobs += 1
+                first = False
+            if len(line) > remaining:
+                return "\n".join(lines)
+            lines.append(line)
+            remaining -= len(line) + 1
+        if jobs == 20:
+            break
+    return "\n".join(lines)
 
 
 def _search_lines(conn):
