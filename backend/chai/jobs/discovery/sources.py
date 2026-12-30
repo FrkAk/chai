@@ -577,8 +577,8 @@ class SourceOperations:
             adapter = COMPANY_ADAPTERS.get(source["kind"])
             count = source["config"].get("max_results", 100)
             count = min(count, 3) if preview else count
-            if source["kind"] in ("dvinci", "successfactors"):
-                listing = 2  # robots.txt and the feed with the full texts.
+            if source["kind"] in ("dvinci", "successfactors", "softgarden"):
+                listing = 2  # robots.txt and the listing.
             elif source["kind"] == "arbeitnow":
                 listing = 1 if preview else config["max_pages"]  # one request a page
             else:
@@ -618,7 +618,9 @@ class SourceOperations:
                         **{key: attempt[key] for key in ("on_list", "read", "whole_list")},
                         "places": _places_of(attempt["place_counts"], lines),
                     }
-                if source["kind"] == "personio" and (error := attempt.get("collection_error")):
+                if source["kind"] in ("personio", "softgarden") and (
+                    error := attempt.get("collection_error")
+                ):
                     raise error
                 diagnostic = attempt.get("diagnostic") or budget.diagnostics()
                 if skipped := attempt.get("skipped_ads"):

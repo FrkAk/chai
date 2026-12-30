@@ -22,7 +22,14 @@ Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 Places = dict[str, list[str] | None]
 DirectoryKey = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 DirectoryKind = Literal[
-    "arbeitnow", "greenhouse", "personio", "dvinci", "successfactors", "lever", "ashby"
+    "arbeitnow",
+    "greenhouse",
+    "personio",
+    "dvinci",
+    "successfactors",
+    "lever",
+    "ashby",
+    "softgarden",
 ]
 _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 _SLUG = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}"
@@ -54,7 +61,7 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
         slug = board.removeprefix("eu:") if kind == "lever" else board
         if not re.fullmatch(_SLUG, slug):
             raise ValueError("Invalid board name.")
-    elif kind in ("personio", "greenhouse") and not re.fullmatch(_LABEL, board):
+    elif kind in ("personio", "greenhouse", "softgarden") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
     if board and (
         (kind in LISTINGS) != board.endswith("/")
@@ -215,7 +222,7 @@ def checked_directory(
         terms = item.terms
         if (
             terms.site != item.kind
-            or terms.status != "ok"
+            or terms.status != ("unverified" if item.kind == "softgarden" else "ok")
             or terms.model_extra
             or not re.fullmatch(
                 r"https://(?:[a-z0-9-]+\.)+[a-z]+/[a-zA-Z0-9./_-]+", terms.url or ""
@@ -237,6 +244,10 @@ def checked_directory(
 
 # What all boards of a provider share. The boards themselves are in directory.json.
 _PROVIDERS = {
+    "softgarden": {
+        "schedule": {"minutes": 60},
+        "terms": next(row for row in site_terms() if row["site"] == "softgarden"),
+    },
     "greenhouse": {
         "schedule": {"minutes": 30},
         "terms": {

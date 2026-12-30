@@ -85,6 +85,14 @@ PROVIDERS = {
 # sentence, where known the terms' address, and for a blocked site its host.
 TERMS = [
     (
+        "softgarden",
+        "Softgarden",
+        "unverified",
+        "Softgarden lets applicants read ads, but its terms do not say whether every employer allows automatic checks.",
+        "https://softgarden.com/en/terms/",
+        None,
+    ),
+    (
         "linkedin",
         "LinkedIn",
         "risk",
@@ -218,6 +226,7 @@ def provider_for_url(value: str) -> str:
     if site:
         return site[1]
     suffixes = {
+        "softgarden.io": "softgarden",
         "greenhouse.io": "greenhouse",
         "lever.co": "lever",
         "ashbyhq.com": "ashby",

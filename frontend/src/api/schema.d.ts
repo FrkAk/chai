@@ -3623,6 +3623,7 @@ export interface components {
         | "successfactors"
         | "lever"
         | "ashby"
+        | "softgarden"
       >;
       other_countries?: Record<string, Array<string> | null>;
       revision: number;
@@ -3757,7 +3758,8 @@ export interface components {
         | "dvinci"
         | "successfactors"
         | "lever"
-        | "ashby";
+        | "ashby"
+        | "softgarden";
       limitations: string;
       name: string;
       other_countries?: Record<string, Array<string>>;
@@ -6486,6 +6488,7 @@ export interface components {
         | "recruitee"
         | "dvinci"
         | "successfactors"
+        | "softgarden"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -6593,6 +6596,7 @@ export interface components {
         | "recruitee"
         | "dvinci"
         | "successfactors"
+        | "softgarden"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -6670,6 +6674,7 @@ export interface components {
         | "recruitee"
         | "dvinci"
         | "successfactors"
+        | "softgarden"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -6744,6 +6749,7 @@ export interface components {
         | "recruitee"
         | "dvinci"
         | "successfactors"
+        | "softgarden"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -6816,6 +6822,7 @@ export interface components {
         | "recruitee"
         | "dvinci"
         | "successfactors"
+        | "softgarden"
         | "personio"
         | "teamtailor"
         | "workable"

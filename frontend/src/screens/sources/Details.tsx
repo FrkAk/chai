@@ -192,6 +192,7 @@ function Address({
   const labels = useKindLabels();
   const feed = draft.kind === "feed";
   const found = feed ? null : detectBoard(draft.url);
+  const notice = useSiteTerms().find((site) => site.site === found?.kind);
   const hint = errors.url
     ? "It should start with https://"
     : feed
@@ -201,7 +202,7 @@ function Address({
         : found
           ? `Chai reads it through ${labels[found.kind] ?? capital(found.kind)}.`
           : "The page that lists their open jobs.";
-  return (
+  const field = (
     <Field
       label={feed ? "Its address" : "Their careers page"}
       error={errors.url}
@@ -222,6 +223,16 @@ function Address({
         onChange={(event) => onChange({ url: event.target.value })}
       />
     </Field>
+  );
+  return notice ? (
+    <>
+      {field}
+      <p>
+        {notice.note} <Terms site={notice} />
+      </p>
+    </>
+  ) : (
+    field
   );
 }
 

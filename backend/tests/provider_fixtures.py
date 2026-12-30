@@ -282,6 +282,15 @@ def provider_postings():
             source="dvinci",
         ),
         _ats(
+            "softgarden",
+            "example",
+            "21",
+            "Cook",
+            "https://example.softgarden.io/job/21/Cook",
+            {"id": "21", "location": "Bonn"},
+            source="softgarden",
+        ),
+        _ats(
             "successfactors",
             "jobs.example.org/",
             "417",

@@ -84,6 +84,7 @@ export function detectBoard(
     return { kind: "dvinci", board: host.split(".")[0] };
   return (
     suffix(".recruitee.com", "recruitee") ??
+    suffix(".softgarden.io", "softgarden") ??
     suffix(".jobs.personio.de", "personio") ??
     suffix(".teamtailor.com", "teamtailor") ??
     suffix(".breezy.hr", "breezy") ??

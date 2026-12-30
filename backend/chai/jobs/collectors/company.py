@@ -502,6 +502,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
+            if error.code in {"provider_access", "robots_denied"} and kind == "softgarden":
+                raise
             if isinstance(error, ProviderDeferred):
                 source["collection_error"] = error
                 pending.add(key)
@@ -538,7 +540,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # These flags come from the listing, even when the detail read is skipped.
             for field in ("is_remote", "workplace_type", "hybrid", "remote_status"):
                 previous.pop(field, None)
-        if kind != "successfactors":
+        if kind not in ("successfactors", "softgarden"):
             posting = text(str(posting or ""))
         if not any(character.isalnum() for character in posting):
             posting = ""
@@ -728,6 +730,38 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 job_type=row.get("employment_type_code"),
                 published_at=row.get("published_at"),
                 application_deadline=row.get("close_at"),
+            )
+    elif kind == "softgarden":
+        from ..fetching import structured_posting
+        from . import softgarden
+
+        base = f"https://{board}.softgarden.io"
+        path = softgarden.listing_path(config.get("url") or "")
+        request = softgarden.reader(base, cache, save)
+        try:
+            rows = softgarden.vacancies(response(base + path), base, path[1:3])
+        except DomainError:
+            cache.pop(answer_key(base + path), None)
+            raise
+
+        def posting(url):
+            """Read the same structured ad as a single URL import."""
+            item = structured_posting(response(url))
+            if item.get("metadata", {}).get("description_complete") is False:
+                raise unreadable()
+            return item
+
+        for row, identity in select(rows, lambda r: r["title"], lambda r: r["location"]):
+            full = detail(prefix + identity, row["url"], decode=posting)
+            add(
+                row,
+                identity,
+                row["title"],
+                row["url"],
+                row["location"] or full.get("location"),
+                full.get("posting", ""),
+                company=full.get("company"),
+                **full.get("metadata", {}),
             )
     elif kind == "personio":
         base = f"https://{board}.jobs.personio.de"

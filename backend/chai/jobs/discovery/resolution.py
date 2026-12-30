@@ -161,6 +161,8 @@ def detect_source(url: str) -> dict:
         kind, board = "recruitee", host.removesuffix(".recruitee.com")
     elif DVINCI_HOST.fullmatch(host) or parsed.path.endswith("/jobPublication/list.json"):
         kind, board = "dvinci", _dvinci_board(parsed)
+    elif re.fullmatch(r"[a-z0-9-]+\.softgarden\.io", host):
+        kind, board = "softgarden", host.split(".")[0]
     elif host.endswith((".jobs.personio.de", ".jobs.personio.com")):
         kind, board = "personio", host.split(".jobs.personio.")[0]
     elif host.endswith(".teamtailor.com"):
@@ -213,7 +215,9 @@ def detect_source(url: str) -> dict:
 
 def validate_board(board: str, kind=None):
     pattern = r"[A-Za-z0-9_.-]{1,120}"
-    if kind == "workday":
+    if kind == "softgarden":
+        pattern = r"(?!www$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+    elif kind == "workday":
         pattern = r"[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com/[A-Za-z0-9_-]{1,120}"
     elif kind == "oracle":
         pattern = ORACLE_HOST + r"/[A-Za-z0-9_-]{1,120}"

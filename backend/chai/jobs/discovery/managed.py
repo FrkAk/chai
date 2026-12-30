@@ -666,6 +666,11 @@ def require_destination(source, method, url):
             f"https://{board.partition('/')[0]}/robots.txt",
             f"https://{board}{LISTINGS[kind]}",
         )
+    elif kind == "softgarden":
+        from ..collectors.softgarden import job_number
+
+        base = f"https://{board}.softgarden.io"
+        allowed = url in (base + "/robots.txt", base + "/de/vacancies") or job_number(base, url)
     elif kind == "personio":
         base = f"https://{board}.jobs.personio.de"
         allowed = url in (base + "/xml", base + "/robots.txt", base + PERSONIO_ENGLISH_PATH)

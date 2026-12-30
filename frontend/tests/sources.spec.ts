@@ -440,6 +440,11 @@ test("a company page names its job board from the address", async ({
 }) => {
   const dialog = await add(page, "Follow one company");
   const address = dialog.getByLabel("Their careers page");
+  await address.fill("https://example.softgarden.io/job/1/Cook");
+  await expect(dialog).toContainText("Chai reads it through Softgarden.");
+  await expect(
+    dialog.getByRole("link", { name: "Their terms: Softgarden" }),
+  ).toHaveAttribute("href", "https://softgarden.com/en/terms/");
   await address.fill("https://boards.greenhouse.io/syntheticlabs");
   await expect(dialog).toContainText("Chai reads it through Greenhouse.");
   await address.fill("https://careers.example.test/jobs");
