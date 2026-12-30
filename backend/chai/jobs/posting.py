@@ -315,7 +315,7 @@ def shorten_types(metadata):
 
 
 @lru_cache(maxsize=256)
-def _named(text):
+def _named(text, *, towns=True):
     """Countries of a wish or site field. An unknown part leaves its scope uncertain."""
     if text in _CODES:
         return (frozenset({text}),)
@@ -327,7 +327,9 @@ def _named(text):
         named = [word for word in words(part) if word not in _AROUND_COUNTRY]
         name, wide = " ".join(named), " ".join(word for word in named if word not in _COMPASS)
         if named or (part.strip() and not words(part)):
-            names.append(_AREAS.get(name) or _AREAS.get(wide) or _TOWNS.get(name))
+            names.append(
+                _AREAS.get(name) or _AREAS.get(wide) or (_TOWNS.get(name) if towns else None)
+            )
     return tuple(names)
 
 
@@ -536,6 +538,23 @@ def _wished_area(terms):
     return frozenset().union(*(countries or known)), len(known) == len(areas)
 
 
+def _in_countries(place, metadata, countries):
+    """Keep national and regional openings without treating another office as nationwide."""
+    allowed = {*countries, "*"}
+    remote = remote_place(place, metadata) is not None
+    areas = _named(place[:2000], towns=False)
+    if remote:
+        codes = words(" ".join(_SHORT.findall(place[:2000])))
+        if allowed.intersection(code.upper() for code in codes):
+            return True
+    if any(areas):
+        return (remote or all(areas)) and any(area and allowed.intersection(area) for area in areas)
+    given = stated_countries(metadata.get("eligible_countries"))
+    if remote and given:
+        return any(area and allowed.intersection(area) for name in given for area in _named(name))
+    return not place
+
+
 def matches_filters(item, filters):
     """Whether an ad passes the title, company and place filters of its source."""
     if excluded_title(item.get("title"), filters.get("exclude_titles") or []):
@@ -550,6 +569,8 @@ def matches_filters(item, filters):
         term.casefold() in str(item.get("title") or "").casefold() for term in titles
     ):
         return False
+    if "any_of" in filters:
+        return any(matches_filters(item, choice) for choice in filters["any_of"])
     locations = [term.casefold() for term in filters.get("locations", [])]
     place = str(item.get("location") or "").strip()
     other_city = False
@@ -560,6 +581,10 @@ def matches_filters(item, filters):
             return True
         if "only_cities" in filters:
             return False
+        if countries := filters.get("countries"):
+            if any(names_place(place, term) for term in locations):
+                return True
+            return _in_countries(place, item.get("metadata") or {}, countries)
         other_city = chosen is not CITIES and _in_city(place, CITIES)
     specific = [term for term in locations if term not in ("remote", "worldwide", "anywhere")]
     if not other_city:

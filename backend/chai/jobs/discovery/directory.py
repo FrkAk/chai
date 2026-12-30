@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from datetime import date
+from operator import not_
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -17,6 +18,8 @@ from .models import Input, SiteTerms
 from .resolution import require_automatic_collection, resolve_source
 from .robots import LISTINGS
 
+Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
+Places = dict[str, list[str] | None]
 DirectoryKey = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 DirectoryKind = Literal[
     "arbeitnow", "greenhouse", "personio", "dvinci", "successfactors", "lever", "ashby"
@@ -95,7 +98,8 @@ class DirectoryEntry(Input):
     name: str = Field(min_length=1, max_length=200)
     kind: DirectoryKind
     config: ArbeitnowConfig | LeverBoard | DirectoryBoard
-    country: str = Field(pattern=r"^[A-Z]{2}$")
+    country: Country
+    other_countries: dict[Country, list[str]] = Field(default_factory=dict, exclude_if=not_)
     cities: list[str] = Field(
         default=[],
         description="Where it hires. Empty for all over the country, also when chai does not know.",
@@ -112,7 +116,13 @@ class DirectoryEntry(Input):
     @model_validator(mode="after")
     def check_board(self):
         """Refuse a mismatched destination or a full feed with no city to filter on."""
-        if self.kind in LISTINGS and not self.cities:
+        if self.country in self.other_countries or (
+            self.kind == "arbeitnow" and self.other_countries
+        ):
+            raise ValueError("Invalid country coverage.")
+        if self.other_countries:
+            self.abroad = True
+        if self.kind in LISTINGS and not all(self.coverage.values()):
             raise ValueError("Choose the cities to keep from the full feed.")
         if (self.kind == "lever") != isinstance(self.config, LeverBoard):
             raise ValueError("Only Lever needs a region.")
@@ -121,25 +131,51 @@ class DirectoryEntry(Input):
         board_identity(*self.identity)
         return self
 
-    def hires_in(self, cities: list[str] | None) -> bool:
-        """Whether it hires in one of the cities or all over the country. None is every city."""
-        return cities is None or not self.cities or not set(self.cities).isdisjoint(cities)
+    @property
+    def coverage(self):
+        """The offices of one board, grouped by country."""
+        return {self.country: self.cities, **self.other_countries}
 
-    def resolve(self, cities: list[str] | None) -> dict:
-        """Resolve the same reviewed settings for validation, creation and later releases.
+    def selected(self, places: Places) -> Places:
+        """Keep only countries where this board covers the requested area."""
+        return {
+            code: places[code]
+            for code, offices in self.coverage.items()
+            if code in places
+            and (places[code] is None or not offices or not set(offices).isdisjoint(places[code]))
+        }
 
-        Full feeds need a listed city. Other employers with several cities or jobs abroad
-        also keep jobs without a city.
-        """
-        filters = {}
-        if self.kind in LISTINGS:
-            filters = {
-                "only_cities": [city for city in self.cities if cities is None or city in cities]
+    def _filters(self, country, cities):
+        """Keep the original German settings when a board adds offices elsewhere."""
+        offices = self.coverage[country]
+        if country != "DE":
+            return {
+                "countries": [country],
+                "cities": sorted(offices if cities is None else cities),
+                "locations": self.also,
             }
-        elif self.abroad:
-            filters = {"locations": [*_ANYWHERE, *self.also], "cities": cities}
-        elif self.kind in ("ashby", "lever") or (cities is not None and len(self.cities) > 1):
-            filters = {"cities": cities}
+        if self.abroad:
+            return {"locations": [*_ANYWHERE, *self.also], "cities": cities}
+        if self.kind in ("ashby", "lever") or (cities is not None and len(offices) > 1):
+            return {"cities": cities}
+        return {}
+
+    def resolve(self, places: Places) -> dict:
+        """Resolve the same reviewed settings for validation, creation and later releases."""
+        selected = self.selected(places) if len(places) > 1 else places
+        if self.kind in LISTINGS:
+            offices = self.coverage
+            filters = {
+                "only_cities": [
+                    city
+                    for code, wanted in selected.items()
+                    for city in offices[code]
+                    if wanted is None or city in wanted
+                ]
+            }
+        else:
+            choices = [self._filters(code, cities) for code, cities in selected.items()]
+            filters = choices[0] if len(choices) == 1 else {"any_of": choices}
         return resolve_source(
             self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
         )
@@ -156,15 +192,24 @@ class SourceDirectory(Input):
 
     revision: int = Field(ge=1)
     items: list[DirectoryEntry]
+    uncovered: dict[Country, list[str]] = Field(default_factory=dict, exclude_if=not_)
 
-    def cities(self) -> set[str]:
+    def cities(self) -> dict[str, set[str]]:
         """The cities that can be chosen, also those where only national employers hire."""
-        return {*CITIES, *(city for item in self.items for city in item.cities)}
+        result = {code: set(names) for code, names in self.uncovered.items()}
+        for item in self.items:
+            for code, names in item.coverage.items():
+                result.setdefault(code, set()).update(names)
+        if "DE" in result:
+            result["DE"].update(CITIES)
+        return result
 
 
-def checked_directory(revision: int, items: list[dict | DirectoryEntry]) -> SourceDirectory:
+def checked_directory(
+    revision: int, items: list[dict | DirectoryEntry], *, uncovered=None
+) -> SourceDirectory:
     """Check release identities and terms before using the explicit, offline adapter paths."""
-    directory = SourceDirectory(revision=revision, items=items)
+    directory = SourceDirectory(revision=revision, items=items, uncovered=uncovered or {})
     keys, identities = set(), set()
     for item in directory.items:
         terms = item.terms
@@ -186,14 +231,13 @@ def checked_directory(revision: int, items: list[dict | DirectoryEntry]) -> Sour
         keys.add(item.key)
         identities.add(identity)
         require_automatic_collection(item.kind)
-        item.resolve(None)
+        item.resolve(dict.fromkeys(item.coverage))
     return directory
 
 
 # What all boards of a provider share. The boards themselves are in directory.json.
 _PROVIDERS = {
     "greenhouse": {
-        "country": "DE",
         "schedule": {"minutes": 30},
         "terms": {
             "site": "greenhouse",
@@ -204,7 +248,6 @@ _PROVIDERS = {
         },
     },
     "personio": {
-        "country": "DE",
         "schedule": {"minutes": 30},
         "terms": {
             "site": "personio",
@@ -229,7 +272,6 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
         destination = destination_board(kind, board, getattr(config, "region", None))
         key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
         provider = {
-            "country": "DE",
             "schedule": {"minutes": 30},
             "terms": {
                 "site": kind,
@@ -245,7 +287,6 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
         # A portal path is case-sensitive and may itself exceed the 80-character key limit.
         key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
         provider = {
-            "country": "DE",
             "schedule": {"minutes": 30},
             "terms": {
                 "site": kind,
@@ -262,6 +303,7 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
         kind=kind,
         config=config,
         reviewed_on=date.fromisoformat(reviewed_on),
+        country=shown.pop("country", "DE"),
         **provider,
         **shown,
     )

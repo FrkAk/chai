@@ -164,7 +164,9 @@ def fetch_postings(source: dict) -> list[dict]:
     name = source.get("name") or config.get("board") or "RSS source"
     board = config.get("board", "")
     kept = source.get("preview_responses", {})
-    reviewed = "cities" in (config.get("filters") or {}) or source.get("reviewed")
+    filters = config.get("filters") or {}
+    by_city = "cities" in filters or "any_of" in filters
+    reviewed = by_city or source.get("reviewed")
     items = []
     identified = True
     if kind == "sites":
@@ -345,7 +347,6 @@ def fetch_postings(source: dict) -> list[dict]:
             )
     else:
         raise DomainError(422, "unsupported_source", "This source type is not supported.")
-    filters = config.get("filters") or {}
     # Normalized first: the filters read the remote flag of a workplace type.
     items = [normalize_posting(item) for item in items]
     # Of a company, max_results limits the postings opened for their text, not those kept.
@@ -360,7 +361,7 @@ def fetch_postings(source: dict) -> list[dict]:
         source["place_counts"] = count_places(items, filters)
     matching = [item for item in items if matches_filters(item, filters)]
     if kind in ("lever", "ashby") and not source.get("preview"):
-        if "cities" in filters:
+        if by_city:
             maximum = min(maximum, config["max_results"])
         keys = {item["source_key"] for item in items}
         source["listed_keys"] = keys if identified and len(keys) == len(items) else None

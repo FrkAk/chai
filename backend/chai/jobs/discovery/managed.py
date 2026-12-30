@@ -22,7 +22,7 @@ from ..collectors.arbeitnow import API
 from ..collectors.company import PERSONIO_ENGLISH_PATH
 from ..collectors.policy import ProviderDeferred
 from ..judging.close_titles import wished_places
-from ..posting import names_city
+from ..posting import names_city, place_names
 from . import selection
 from .directory import BoardName, DirectoryKey, DirectoryKind, board_identity, destination_board
 from .feeds import inline_url
@@ -40,20 +40,19 @@ class Destination(Input):
     board: BoardName | None
 
 
-class ConfirmedScope(Input):
+class ConfirmedScope(selection.Geography):
     """The remaining grant, narrowed by later saves. Manual overlaps hold a board separately."""
 
     revision: int = Field(ge=1)
     selection_version: int = Field(ge=1)
     kinds: list[DirectoryKind]
-    cities: list[str] | None = Field(
-        description="null covers every city, an empty list only sources for the whole country."
-    )
+    # Confirmations before country selection only covered Germany.
+    country: str = Field(default_factory=lambda: "DE", exclude_if=lambda code: code == "DE")
     excluded_keys: list[DirectoryKey]
 
     def covers(self, item):
         """Check the released board's provider and geography."""
-        return item.country == "DE" and item.kind in self.kinds and item.hires_in(self.cities)
+        return item.kind in self.kinds and bool(item.selected(self.places))
 
 
 class ConfirmedSelection(selection.SelectionState):
@@ -109,7 +108,12 @@ def state(conn, directory):
     """Read the saved choice together with the authority that remains."""
     scope, version = confirmation(conn)
     wished = wished_places(looking_for_lines(conn))
-    yours = [city for city in directory.cities() if names_city(wished, city)]
+    matches = {}
+    for cities in directory.cities().values():
+        for city in cities:
+            if names_city(wished, city):
+                matches.setdefault(place_names(city), []).append(city)
+    yours = [names[0] for names in matches.values() if len(names) == 1]
     running = {
         row[0].removeprefix(MANAGED_PREFIX).partition("_")[0]
         for row in conn.execute(
@@ -211,6 +215,8 @@ def review(conn, directory, body):
         revision=directory.revision,
         selection_version=current["version"] + (choice != current["selection"]),
         kinds=choice["kinds"],
+        country=choice["country"],
+        other_countries=choice.get("other_countries", {}),
         cities=choice["cities"],
         excluded_keys=choice["excluded_keys"],
     )
@@ -324,7 +330,7 @@ def _held(conn):
 
 def _settings(item, scope):
     """Build the source columns that a confirmed watch takes from the release."""
-    resolved = item.resolve(scope.cities)
+    resolved = item.resolve(scope.places)
     return {
         "enabled": 1,
         "name": item.name,
@@ -370,7 +376,7 @@ def _apply(service, conn, effects, watches, scope):
         row, stamp = watches.get(key), now()
         if row is None:
             item = entries[key]
-            resolved = item.resolve(scope.cities)
+            resolved = item.resolve(scope.places)
             schedule = item.schedule.model_dump()
             source_id = MANAGED_PREFIX + key + "_" + new_id()
             service._insert_source(conn, source_id, item.name, resolved, True, schedule, stamp)
@@ -404,9 +410,23 @@ def narrow(service, conn, directory, saved):
     scope.selection_version = saved["version"]
     scope.kinds = sorted(set(scope.kinds).intersection(choice["kinds"]))
     scope.excluded_keys = sorted(set(scope.excluded_keys).union(choice["excluded_keys"]))
-    if choice["cities"] is not None:
-        cities = set(choice["cities"])
-        scope.cities = sorted(cities if scope.cities is None else cities & set(scope.cities))
+    requested = selection.SourceSelection.model_validate(choice).places
+    remaining = {}
+    for code, cities in scope.places.items():
+        if code in requested:
+            wanted = requested[code]
+            if cities is None:
+                remaining[code] = wanted
+            elif wanted is None:
+                remaining[code] = cities
+            else:
+                remaining[code] = sorted(set(cities).intersection(wanted))
+    if remaining:
+        scope.country = next(iter(remaining))
+        scope.cities = remaining.pop(scope.country)
+        scope.other_countries = remaining
+    else:
+        scope.kinds = []
     write_confirmation(conn, scope, version)
     _adjust(service, conn, directory, scope, bindings(conn))
 

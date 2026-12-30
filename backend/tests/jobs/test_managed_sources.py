@@ -210,7 +210,7 @@ def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
     boards = [item for item in DIRECTORY.items if item.abroad]
     assert boards
     for item in boards:
-        filters = item.resolve(cities)["config"]["filters"]
+        filters = item.resolve({"DE": cities})["config"]["filters"]
         if item.kind in LISTINGS:
             selected = [city for city in item.cities if cities is None or city in cities]
             assert filters["only_cities"] == selected
@@ -268,7 +268,7 @@ def test_named_cities_on_reviewed_boards(place, expected):
             row["region"] = "eu"
         [entry] = read_boards(json.dumps([row]))
         for city in choices:
-            filters = entry.resolve([city])["config"]["filters"]
+            filters = entry.resolve({"DE": [city]})["config"]["filters"]
             keep = city in expected or (germany_wide and not listing)
             assert matches_filters({"location": place}, filters) == keep
 
@@ -299,7 +299,7 @@ def test_a_remote_job_stays_although_the_employer_has_an_office_elsewhere():
         return json.dumps(answer).encode()
 
     [board] = checked_directory(1, [employer() | {"abroad": True}]).items
-    source = {"name": board.name} | board.resolve(["Munich"])
+    source = {"name": board.name} | board.resolve({"DE": ["Munich"]})
     kept = company.collect(source, request, feeds.html_text)
     assert {(job["title"], job["location"]) for job in kept} == {
         ("Nurse", "Remote, Germany · Berlin"),
@@ -314,7 +314,7 @@ def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones()
     def kept(cities, chosen):
         """Which jobs stay of an employer in these cities."""
         [item] = checked_directory(1, [employer() | {"cities": cities}]).items
-        filters = item.resolve(chosen)["config"].get("filters") or {}
+        filters = item.resolve({"DE": chosen})["config"].get("filters") or {}
         places = ("Bremen", "Kiel", "Ilmenau")
         return [place for place in places if matches_filters({"location": place}, filters)]
 
@@ -1638,13 +1638,15 @@ def test_reviewed_feed_only_reads_its_rules_and_keeps_jobs_in_chosen_cities(
     service.run_task(service.claim_task("owner"), "owner")
     assert len(calls) == 2 and calls[-1] == listing
     assert [row["location"] for row in workspace.list_jobs()["items"]] == ["Bonn"]
-    source = entry.resolve(["Bonn"])
+    source = entry.resolve({"DE": ["Bonn"]})
     for url in (home + "apply", listing + "?page=2", "https://other.example.org/robots.txt"):
         with pytest.raises(DomainError, match="reviewed source"):
             managed.require_destination(source, "GET", url)
     with pytest.raises(DomainError, match="reviewed source"):
         managed.require_destination(source, "POST", listing)
-    assert not matches_filters({"location": "Hamburg"}, entry.resolve(None)["config"]["filters"])
+    assert not matches_filters(
+        {"location": "Hamburg"}, entry.resolve({"DE": None})["config"]["filters"]
+    )
 
 
 def test_manual_portal_keeps_its_case_in_the_review(collection, monkeypatch):
@@ -1685,7 +1687,7 @@ def test_reviewed_feed_limit_follows_city_filter_and_preserves_every_id(
     [entry] = read_boards(
         json.dumps([LINE | {"kind": kind, "board": home[8:], "cities": ["Bonn"], "max_results": 1}])
     )
-    source = entry.resolve(["Bonn"]) | {"name": "Care"}
+    source = entry.resolve({"DE": ["Bonn"]}) | {"name": "Care"}
     places = ["Berlin, DE", "Bonn, US · Berlin, DE", "Bonn"]
 
     def send(request):
@@ -1725,7 +1727,7 @@ def test_inline_review_only_opens_the_reserved_board(collection, monkeypatch, ki
     release(monkeypatch, 5, entry)
     open_gate(service, kind)
     confirm(service, proposal(service, kinds=[kind], cities=["Berlin"]))
-    source = entry.resolve(["Berlin"]) | {"name": "Example"}
+    source = entry.resolve({"DE": ["Berlin"]}) | {"name": "Example"}
     url = inline_url(kind, source["config"])
     calls = []
 
@@ -1856,3 +1858,180 @@ def test_reviewed_board_keeps_the_place_of_a_manual_watch(collection, monkeypatc
     assert saved["content_version"] == job["content_version"]
     assert workspace.list_jobs()["total"] == 1
     assert not workspace.db.one("SELECT 1 FROM events WHERE kind='job_refreshed'")
+
+
+def test_shared_board_keeps_the_old_grant_until_confirmation(offline, monkeypatch):
+    """A second office neither starts a watch nor changes a German watch on upgrade."""
+    board = employer() | {"abroad": True}
+    release(monkeypatch, 7, board)
+    choice = {"kinds": ["greenhouse"]}
+    confirm(offline, proposal(offline, **choice))
+    before = offline.db.all("SELECT * FROM sources")
+    runs = offline.db.all("SELECT * FROM collection_runs")
+    release(monkeypatch, 8, board | {"other_countries": {"NL": ["Amsterdam"]}})
+    with offline.db.transaction() as conn:
+        managed.reconcile(offline, conn, offline._directory[0])
+    assert offline.db.all("SELECT * FROM sources") == before
+    assert offline.db.all("SELECT * FROM collection_runs") == runs
+    assert offline.source_selection()["waiting"] == 0
+    mixed = proposal(offline, **choice, other_countries={"NL": None})
+    review = offline.review_source_confirmation(mixed)
+    assert [row["effect"] for row in review["items"]] == ["change"]
+    confirm(offline, mixed, review)
+    [watch] = offline.db.all("SELECT config FROM sources")
+    filters = json.loads(watch["config"])["filters"]
+    assert all(matches_filters({"location": city}, filters) for city in ["Bremen", "Amsterdam"])
+    offline.save_source_selection(proposal(offline, **choice, country="NL"))
+    offline.save_source_selection(proposal(offline, **choice, other_countries={"NL": None}))
+    assert offline.source_selection()["confirmed"]["country"] == "NL"
+    [watch] = offline.db.all("SELECT config FROM sources")
+    filters = json.loads(watch["config"])["filters"]
+    assert matches_filters({"location": "Amsterdam"}, filters)
+    assert not matches_filters({"location": "Remote, Germany"}, filters)
+
+
+def test_country_limits_the_cities_and_remote_jobs(offline, monkeypatch):
+    """A national German feed does not cover a selected city in another country."""
+    [board] = read_boards(json.dumps([LINE | {"country": "TR", "cities": ["İstanbul"]}]))
+    release(monkeypatch, 8, board, employer() | {"cities": []})
+    choice = {"cities": ["İstanbul"], "kinds": [board.kind]}
+    with pytest.raises(DomainError, match="cities"):
+        proposal_de = proposal(offline, **choice)
+        offline.review_source_confirmation(proposal_de)
+    confirm(offline, proposal(offline, **choice, country="TR"))
+    [watch] = offline.db.all("SELECT config FROM sources")
+    filters = json.loads(watch["config"])["filters"]
+    for place in ["Istanbul", "Remote, Türkiye", "Remote, TR", "Europe", "Worldwide", ""]:
+        assert matches_filters({"location": place}, filters)
+    for place in ["Remote", "Remote, EU", "Berlin", "İzmir, Türkiye", "Germany", "Remote, US"]:
+        assert not matches_filters({"location": place}, filters)
+    for country in ("TR", "DE"):
+        ad = {"location": "Remote", "metadata": {"eligible_countries": [country]}}
+        assert matches_filters(ad, filters) == (country == "TR")
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("Where: München, Istanbul, IZMIR", ["Munich", "İstanbul", "İzmir"]),
+        ("Where: Ankara", ["Ankara"]),
+        ("Where: Remote", None),
+        ("Where: Unknown", None),
+    ],
+)
+def test_wishes_across_countries(collection, monkeypatch, line, expected):
+    """Distinguish a known city without boards from a wish with no recognized city."""
+    workspace, service = collection
+    board = employer() | {"other_countries": {"TR": ["İstanbul", "İzmir"]}}
+    directory = checked_directory(8, [board], uncovered={"TR": ["Ankara"]})
+    monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", directory)
+    PreferencesService(workspace).update_preferences(
+        "looking_for", PreferencesUpdate(expected_version=0, items=[{"text": line}])
+    )
+    assert service.source_selection()["yours"] == expected
+    if expected == ["Ankara"]:
+        review = service.review_source_confirmation(
+            proposal(service, country="TR", cities=expected)
+        )
+        assert not review["items"]
+
+
+def test_a_mixed_choice_is_bound_to_the_review(offline, monkeypatch):
+    """The same board has one exclusion, and changing country needs another review."""
+    release(monkeypatch, 8, employer() | {"other_countries": {"NL": ["Amsterdam"]}})
+    choice = {"kinds": ["greenhouse"], "other_countries": {"NL": ["Amsterdam"]}}
+    body = proposal(offline, **choice)
+    review = offline.review_source_confirmation(body)
+    with pytest.raises(DomainError) as stale:
+        confirm(offline, proposal(offline, kinds=["greenhouse"]), review)
+    assert stale.value.status == 409
+    excluded = proposal(offline, **choice, excluded_keys=["greenhouse-care"])
+    [item] = offline.review_source_confirmation(excluded)["items"]
+    assert item["status"] == "excluded"
+    for extra in ({"DE": None}, {"NL": ["Bremen"]}, {"NL": ["Amsterdam"] * 20}):
+        with pytest.raises(DomainError) as refused:
+            offline.review_source_confirmation(
+                proposal(offline, cities=["Bremen"], other_countries=extra)
+            )
+        assert refused.value.status == 422
+
+
+@pytest.mark.parametrize("cities", [["Munich"], None])
+@pytest.mark.parametrize("details", [{"abroad": True}, {}])
+def test_shared_board_collects_the_union_until_narrowed(offline, monkeypatch, cities, details):
+    """Adding a country keeps each country's jobs and withdrawing one removes its jobs."""
+    board = employer() | {"cities": ["Munich"], "other_countries": {"NL": ["Amsterdam"]}}
+    release(monkeypatch, 8, board | details)
+    german = {"Munich", "Ilmenau, Germany", "Germany - Hybrid", "Remote, Germany", ""}
+    if cities is None:
+        german.add("Berlin")
+    dutch = {"Amsterdam", "Remote, Netherlands", ""}
+    places = sorted(german | dutch | {"Remote", "Berlin", "London"})
+    posts = [greenhouse_post(i, i, f"Nurse {i}", place) for i, place in enumerate(places, 1)]
+
+    def request(url, **_):
+        """Serve the same jobs for every choice."""
+        return json.dumps({"offices": []} if url.endswith("/offices") else {"jobs": posts}).encode()
+
+    def collected():
+        """Run the collector with the single saved watch."""
+        [source] = offline.list_sources()["items"]
+        return {job["location"] for job in company.collect(source, request, feeds.html_text)}
+
+    choice = {"kinds": ["greenhouse"], "cities": cities}
+    confirm(offline, proposal(offline, **choice, other_countries={"NL": ["Amsterdam"]}))
+    mixed = collected()
+    offline.save_source_selection(proposal(offline, **choice))
+    assert collected() == german
+    assert mixed == german | dutch
+    confirm(offline, proposal(offline, kinds=["greenhouse"], country="NL", cities=["Amsterdam"]))
+    assert collected() == dutch
+
+
+@pytest.mark.parametrize("kind", ["lever", "ashby"])
+@pytest.mark.parametrize("mixed", [False, True])
+@pytest.mark.parametrize("limit", [10, 1])
+def test_inline_board_keeps_the_country_and_limit(collection, monkeypatch, kind, mixed, limit):
+    """Adding a second country preserves separate country fields and the cap after filtering."""
+    from jobs.test_remote_countries import ashby, lever
+    from provider_fixtures import TEXT
+
+    workspace, service = collection
+    line = LINE | {
+        "kind": kind,
+        "max_results": limit,
+        "cities": ["Munich"],
+        "other_countries": {"NL": ["Amsterdam"]},
+    }
+    if kind == "lever":
+        line["region"] = "global"
+    [entry] = read_boards(json.dumps([line]))
+    release(monkeypatch, 8, entry)
+    open_gate(service, kind)
+    other = {"NL": ["Amsterdam"]} if mixed else {}
+    confirm(service, proposal(service, kinds=[kind], cities=["Munich"], other_countries=other))
+
+    def answer(request):
+        """The first German job needs the country beside the city to match."""
+        jobs = []
+        for city, country in [
+            ("Berlin", "Germany"),
+            ("Ilmenau", "Germany"),
+            ("Munich", "Germany"),
+            ("Amsterdam", "Netherlands"),
+        ]:
+            row = (
+                lever(city, city, country, "on-site")
+                if kind == "lever"
+                else ashby(city, city, country, "OnSite")
+            )
+            jobs.append(row | {"descriptionPlain": TEXT})
+        return httpx.Response(200, json=jobs if kind == "lever" else {"jobs": jobs})
+
+    mock_http(monkeypatch, answer)
+    task = service.claim_task("owner")
+    service.run_task(task, "owner")
+    result = service.get_task(task["id"])["result"]
+    expected = ["Ilmenau", "Munich"] + (["Amsterdam"] if mixed else [])
+    assert {job["location"] for job in workspace.list_jobs()["items"]} == set(expected[:limit])
+    assert result.get("result_capped", False) == (len(expected) > limit)
