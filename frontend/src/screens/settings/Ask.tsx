@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { PROVIDERS, readyOf } from "../ai/programs";
+import { isDemo, PROVIDERS, readyOf } from "../ai/programs";
 import { AiList } from "../ai/WhichAi";
 import { Get, LookAgain, Problem, ProgramProblem } from "./AiParts";
 import { AllowChecks } from "./Background";
@@ -82,7 +82,7 @@ export function Ask({
         Chai did not answer. Nothing is sent.
       </Trouble>
     );
-  if (programs.data!.claude.state === "demo")
+  if (isDemo(programs.data))
     return (
       <Problem
         title="This is a demo"

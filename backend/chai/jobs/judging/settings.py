@@ -1005,7 +1005,7 @@ def update(workspace, request, value: MatchingUpdate):
         fields += choose(data, value)
         if not value.login_version:
             place = workspace.ai.workspace(provider, value.account)
-            if value.allowed and provider == "codex" and place:
+            if value.allowed and place and workspace.ai.exact_workspace(provider):
                 raise DomainError(
                     409, "account_changed", "Read the account and send its login_version."
                 )

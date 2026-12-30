@@ -1,13 +1,13 @@
-// The two AI programs chai can ask: who makes them, who is signed in, and why
+// The AI programs chai can ask: who makes them, who is signed in, and why
 // one cannot be asked now. Pure: tests/profile-display.test.mjs, tests/desk.test.mjs and
 // tests/settings.test.mjs.
 import type { Schema } from "../../api/client.ts";
 import { thisComputer } from "../../ui/computer.ts";
 import { capital } from "../../ui/format.ts";
 import { capMarks } from "../jobs/summary.ts";
-import { PROGRAMS } from "./programNames.ts";
+import { PROGRAMS, PROVIDERS, type Provider } from "./programNames.ts";
 
-export { PROGRAMS };
+export { PROGRAMS, PROVIDERS, type Provider };
 
 /** What went wrong, and what helps. */
 export interface Failure {
@@ -33,10 +33,33 @@ export const CHOICE_CHANGED: Failure = {
   help: "Nothing was sent. Look at it, then allow it again.",
 };
 
-export type Provider = keyof Schema<"AIPrograms">;
 type State = Schema<"AIProgram">["state"];
 
-export const PROVIDERS = Object.keys(PROGRAMS) as Provider[];
+/** Demo mode applies to every harness in the workspace. */
+export const isDemo = (programs?: Schema<"AIPrograms">) =>
+  PROVIDERS.every((id) => programs?.[id].state === "demo");
+
+/** Wording that depends on what the harness sends or can search. */
+export const DETAILS = {
+  claude: {
+    work: "CVs, skills, chat, company searches and search suggestions",
+    searchHelp: "choose another Claude Code model under Everything else.",
+    companySearch: "",
+    chatSearch: "",
+    retry: "",
+    instructions: "",
+  },
+  codex: {
+    work: "CVs, skills, chat and search suggestions. Codex uses Luna for company searches and web searches in chat.",
+    searchHelp: "stop company searches and choose another harness.",
+    companySearch: ". Chai asks Codex to use saved pages only.",
+    chatSearch: "Codex uses saved pages.",
+    retry:
+      "If Codex tries to open Kununu, Glassdoor or LinkedIn, chai stops the search and tries once more within the daily limit.",
+    instructions:
+      "Your own instructions for Codex (AGENTS.md), if you have any",
+  },
+} satisfies Record<Provider, object>;
 
 /** The models a program is offered with: the name it takes, and the short one. */
 export const MODELS: Record<Provider, Map<string, string>> = {

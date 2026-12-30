@@ -107,14 +107,16 @@ def _permission(ws, conn, data, provider=None):
     grant = data.get("grant", {})
     allowed = grant.get("provider")
     provider = provider or allowed
-    notice = None
+    notices = {}
     changed = None
-    if "codex" in (provider, allowed) and not ws.demo:
-        try:
-            notice = ws.ai.web_notice("codex")
-        except OSError:
-            # Keep Stop available even when the owner cannot renew permission.
-            changed = "notice_unavailable"
+    if not ws.demo:
+        for name in dict.fromkeys((provider, allowed)):
+            if name and ws.ai.notice_error(name):
+                try:
+                    notices[name] = ws.ai.web_notice(name)
+                except OSError:
+                    # Keep Stop available even when the owner cannot renew permission.
+                    changed = "notice_unavailable"
     if allowed and not changed:
         if "account" not in grant:
             changed = "account_changed"
@@ -122,11 +124,13 @@ def _permission(ws, conn, data, provider=None):
             changed = "question_changed"
         elif choice(conn, "web_search", allowed) != (grant.get("model"), grant.get("effort")):
             changed = "choice_changed"
-        elif allowed == "codex" and ("notice" not in grant or grant["notice"] != notice):
+        elif ws.ai.notice_error(allowed) and (
+            "notice" not in grant or grant["notice"] != notices.get(allowed)
+        ):
             changed = "global_instructions"
         elif data.get("code") in ("account_changed", "global_instructions"):
             changed = data["code"]
-    return provider, notice if provider == "codex" else None, changed
+    return provider, notices.get(provider), changed
 
 
 def _running(ws, conn, key, wanted):
@@ -239,7 +243,10 @@ def change(ws, request, body):
         elif not shown["available"]:
             raise DomainError(409, "unavailable", "Resume chai on this computer first.")
         elif shown["code"] == "notice_unavailable":
-            raise DomainError(409, "unavailable", "Could not check the Codex instructions.")
+            message = ws.ai.notice_error(shown["provider"]) or ws.ai.notice_error(
+                data["grant"]["provider"]
+            )
+            raise DomainError(409, "unavailable", message)
         elif body.action == "allow" and body.provider and not body.job_id:
             permission = new_id()
             account = login_version(permission, ws.ai.check_login(body))

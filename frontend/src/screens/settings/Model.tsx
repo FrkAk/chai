@@ -11,6 +11,7 @@ import { useSlip } from "../../ui/Slip";
 import { Trouble } from "../../ui/Trouble";
 import { firstAi } from "../ai/firstAi";
 import {
+  DETAILS,
   MODELS,
   modelName,
   PROGRAMS,
@@ -62,13 +63,7 @@ function Choices({
     <tr>
       <th scope="row">
         {name}
-        {!checks && (
-          <div className="ch-soft">
-            {id === "codex"
-              ? "CVs, skills, chat and search suggestions. Codex uses Luna for company searches and web searches in chat."
-              : "CVs, skills, chat, company searches and search suggestions"}
-          </div>
-        )}
+        {!checks && <div className="ch-soft">{DETAILS[id].work}</div>}
       </th>
       <td data-name="Model">
         <Select

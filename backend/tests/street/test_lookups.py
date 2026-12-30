@@ -393,6 +393,22 @@ def test_a_mixed_search_keeps_sourced_lines_and_leaves_both_misses_due(service, 
     assert {job for job, _ in lookups._next(ws)[2].values()} == set(misses)
 
 
+def test_preview_does_not_replace_the_notice_of_the_saved_program(
+    app, loopback, monkeypatch, tmp_path
+):
+    """Changing the saved program's instructions invalidates it even on another preview."""
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    ws = app.state.workspace
+    grant(ws)
+    data = ws.get_settings("lookups")["data"]
+    data["grant"].update(provider="codex", model="gpt-6-luna", effort=None, notice=None)
+    ws.set_settings("lookups", data)
+    (tmp_path / "AGENTS.md").write_text("Personal rules.")
+    shown = loopback.get(PATH, params={"provider": "claude"}).json()
+    assert shown["notice"] is None and shown["allowed"] is None
+    assert shown["code"] == "global_instructions"
+
+
 def test_an_old_grant_or_a_new_file_cannot_release_an_unseen_notice(app, tmp_path, monkeypatch):
     """Recheck the file at release even if none was present during sign-in."""
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))

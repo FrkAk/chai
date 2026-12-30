@@ -11,7 +11,7 @@ import {
   isoDay,
   plural,
 } from "../../ui/format.ts";
-import { PROGRAMS } from "../ai/programNames.ts";
+import { PROGRAMS, PROVIDERS } from "../ai/programNames.ts";
 
 /** Unchecked ads in the current search, including those outside the queue. */
 export function uncheckedLine({
@@ -54,8 +54,10 @@ export const VERDICTS = {
 
 /** Only chai match puts the harness before its model. A key can state any model. */
 export function checkedBy({ judged_by, model }: Schema<"Fit">) {
-  const program = judged_by === "agent:chai" && model.split(" ")[0];
-  return program === "claude" || program === "codex"
+  const program =
+    judged_by === "agent:chai" &&
+    PROVIDERS.find((id) => id === model.split(" ")[0]);
+  return program
     ? PROGRAMS[program].name
     : judged_by.replace(/^agent:/, "") || "AI";
 }

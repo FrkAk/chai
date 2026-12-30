@@ -1,5 +1,10 @@
 // What chai asks about a limit of the AI plan, and what the checks do meanwhile.
 // No React: tests/shell.test.mjs runs it directly.
+import {
+  PROGRAMS,
+  PROVIDERS,
+  type Provider,
+} from "../screens/ai/programNames.ts";
 import type { Schema } from "../api/client";
 import { capital, duration, nearTime, plural } from "../ui/format.ts";
 import { asksForOne, needsYou, type Checks } from "./needs.ts";
@@ -8,7 +13,9 @@ type LimitAnswer = Schema<"LimitAnswerInput">;
 export type LimitKind = LimitAnswer["limit"];
 
 /** The programs, as people call them in a sentence. */
-export const NAMES = { claude: "Claude", codex: "Codex" };
+export const NAMES = Object.fromEntries(
+  PROVIDERS.map((id) => [id, PROGRAMS[id].short]),
+) as Record<Provider, string>;
 
 /** The name of the one that checks jobs, or "AI" where none is chosen. */
 export const nameOf = ({ harness }: Checks) =>

@@ -145,9 +145,12 @@ export default function Chat({
   const first = PROVIDERS.find((one) => one === initial);
   const preferred = first ?? checks.data?.harness ?? null;
   const provider =
-    picked ?? last?.provider ?? chooseAi(ai.data, preferred).chosen ?? "claude";
+    picked ??
+    last?.provider ??
+    chooseAi(ai.data, preferred).chosen ??
+    PROVIDERS[0];
   const choosing = !picked && !last && (!checks.data || !ai.data);
-  const other = provider === "claude" ? "codex" : "claude";
+  const others = PROVIDERS.filter((id) => id !== provider);
   const missing = ai.data && notReady(ai.data[provider], provider);
   const [shownBefore, show] = useState<Preview>();
   const [more, setMore] = useState(false);
@@ -404,16 +407,19 @@ export default function Chat({
                         Read again
                       </Button>
                     )}
-                    <TextButton
-                      disabled={busy || !!writing}
-                      onClick={() => {
-                        pick(other);
-                        show(undefined);
-                        action.reset();
-                      }}
-                    >
-                      Ask {PROGRAMS[other].name}
-                    </TextButton>
+                    {others.map((other) => (
+                      <TextButton
+                        key={other}
+                        disabled={busy || !!writing}
+                        onClick={() => {
+                          pick(other);
+                          show(undefined);
+                          action.reset();
+                        }}
+                      >
+                        Ask {PROGRAMS[other].name}
+                      </TextButton>
+                    ))}
                     {!!messages.length && !writing && (
                       <TextButton disabled={busy} onClick={() => clear(true)}>
                         Delete the talk
@@ -531,11 +537,12 @@ export default function Chat({
                   >
                     Look again
                   </Button>
-                  {!more && (
-                    <TextButton onClick={() => pick(other)}>
-                      Ask {PROGRAMS[other].name}
-                    </TextButton>
-                  )}
+                  {!more &&
+                    others.map((other) => (
+                      <TextButton key={other} onClick={() => pick(other)}>
+                        Ask {PROGRAMS[other].name}
+                      </TextButton>
+                    ))}
                 </div>
               </>
             )}

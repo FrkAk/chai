@@ -5,7 +5,7 @@ import { inert } from "../../ui/format";
 import { hostOf } from "../../ui/host";
 import { GoesAndStays } from "../../ui/Sheet";
 import { SiteLink } from "../../ui/SiteLink";
-import { PROGRAMS, usesWords, type Provider } from "../ai/programs";
+import { DETAILS, PROGRAMS, usesWords, type Provider } from "../ai/programs";
 
 /** Only reported pages get links. The answer itself is always plain text. */
 export function Sources({ message }: { message: Schema<"ChatMessage"> }) {
@@ -138,7 +138,7 @@ export function Disclosure({
             })}{" "}
             to search with the company, job title, attached question and this
             message. Chai removes known contacts. Search words can reach other
-            sites. {provider === "codex" && "Codex uses saved pages."}
+            sites. {DETAILS[provider].chatSearch}
           </p>
           {shown.search && !shown.allowed && !shown.code && shown.account && (
             <p>Allow and send covers this talk and web searches in it.</p>

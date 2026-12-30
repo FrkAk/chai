@@ -10,6 +10,8 @@ import { firstAi, keepFirstAi } from "../ai/firstAi";
 import {
   problemOf,
   PROGRAMS,
+  PROVIDERS,
+  isDemo,
   usesOf,
   usesWords,
   type Provider,
@@ -51,7 +53,7 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
   );
   const [tried, setTried] = useState(false);
   const found = ai.programs.data;
-  const demo = found?.claude.state === "demo";
+  const demo = isDemo(found);
   /** Whether there is one to choose at all. */
   const some = !!found && !demo && (!ai.elsewhere || !!data.harness);
   const id = some && ai.ready ? ai.chosen : null;
@@ -78,7 +80,7 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
           Chai did not answer. Nothing is sent.
         </Trouble>
       ) : demo ? (
-        <Problem {...problemOf("claude", "demo")} />
+        <Problem {...problemOf(PROVIDERS[0], "demo")} />
       ) : !some ? (
         <NoneHere ai={ai} />
       ) : (
