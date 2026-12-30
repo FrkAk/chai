@@ -529,3 +529,89 @@ def test_the_browser_gets_only_the_paper_and_private_folders(state, monkeypatch)
     monkeypatch.setattr(rendering, "execute", fail)
     with pytest.raises(RenderFailed, match="Could not start"):
         render(sources("en", bullet(0, 0, "**<img>** and _work_")), state)
+
+
+def test_a_word_can_wrap_in_every_section():
+    """Only the printer's line break can interrupt a word."""
+    word = "state-of-the-art"
+    payload = {
+        "candidate": {"name": "Lea", "title": word},
+        "summary": word,
+        "competencies": [word],
+        "experience": [{"company": "A", "role": "A", "bullets": [word]}],
+        "projects": [{"name": word}],
+        "volunteering": [{"role": "B", "context": "C", "dates": "2025", "bullets": [word]}],
+        "sections": {"other": "Other", "awards": "Awards"},
+        "other": [[word]],
+        "education": [{"title": word}],
+        "certifications": [{"title": word}],
+        "interests": [word],
+        "awards": [{"title": word}, {"title": "Skills"}],
+        "skills": [{"items": [word]}],
+        "consent": word,
+    }
+    split = ["state-of-the-", "art"]
+    lines = [
+        "Lea",
+        *split,
+        *split,
+        "Core Competencies",
+        *split,
+        "Work Experience",
+        "A",
+        *split,
+        "Projects",
+        *split,
+        "Volunteering",
+        "B, C, 2025",
+        *split,
+    ]
+    for title in ("Other", "Education", "Certifications", "Publications", "Awards"):
+        lines.extend([title, *split])
+    lines.extend(["Skills", "Skills", *split, *split])
+    assert missing_text(text_pdf(*lines), payload) == []
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("real-", "time", "north"),
+        ("real-", "north", "south"),
+        ("real-", "time", "south", "north"),
+        ("real", "time", "north", "south"),
+    ],
+)
+def test_a_break_cannot_hide_a_missing_or_reordered_claim(lines):
+    """The hyphen and both lines after it must survive in order."""
+    payload = {
+        "candidate": {"name": "Lea"},
+        "sections": {"other": "Other"},
+        "other": [["real-time", "north", "south"]],
+    }
+    assert missing_text(text_pdf("Lea", "Other", *lines), payload)
+
+
+@pytest.mark.renderer
+def test_the_plain_copy_keeps_the_letters_of_a_wrapped_address(state):
+    """The same letters survive composition, ligatures and invisible formatting."""
+    address = "https://example.org/" + "a" * 160
+    line = "Pru\u0308f\u00adstand real\u2011time e\ufb03cient a\u200eb\u200f"
+    payload = {
+        "candidate": {"name": "Lea", "title": line},
+        "summary": address,
+        "competencies": [],
+        "experience": [],
+        "projects": [],
+        "volunteering": [],
+        "education": [],
+        "certifications": [],
+        "awards": [],
+        "skills": [],
+    }
+    pdf = render(Sources(payload, 1), state).pdf
+    text = pdf_text(pdf)
+    assert address not in text and address in text.replace("\n", "")
+    assert "Prüfstand real-time efficient ab" in text
+    assert plain_text(payload) == f"Lea\nPrüfstand real-time efficient ab\n\n{address}"
+    payload["summary"] += "b"
+    assert missing_text(pdf, payload) == [address + "b"]

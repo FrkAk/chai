@@ -7,6 +7,7 @@ import io
 import json
 import re
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -15,7 +16,7 @@ from pypdf import PdfReader
 
 from ..assistant.browser import browser_path
 from ..assistant.process import execute
-from .cv_text import printed, punctuation
+from .cv_text import printed
 from .documents.pdf import pdf_text
 from .headings import SECTIONS
 from .page import selection
@@ -246,9 +247,10 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     if "\x00" in text or "\ufffd" in text:
         raise RenderFailed("missing_glyph", "The PDF fonts cannot print some characters.")
 
-    def printed(value: str) -> str:
-        """``value`` as the PDF's text layer gives it, with whitespace collapsed."""
-        return " ".join(re.sub(r"[*_\ufe0e\ufe0f]", "", punctuation(value)).split())
+    def pattern(value: str) -> str:
+        """A line break can replace a space or split a word. A space cannot split a word."""
+        words = re.sub(r"[\ufe0e\ufe0f]", "", printed(value)).split()
+        return r"[ \n]".join(r"\n?".join(map(re.escape, word)) for word in words)
 
     candidate = payload["candidate"]
     fields = {
@@ -284,9 +286,12 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
             *role["bullets"],
         ]
 
-    lines = "\n" + "\n".join(filter(None, map(printed, text.splitlines()))) + "\n"
-    flat = lines.replace("\n", " ")
+    text = re.sub(r"[\ufe0e\ufe0f]", "", unicodedata.normalize("NFC", text))
+    rows = (" ".join(line.split()) for line in text.splitlines())
+    lines = "\n" + "\n".join(filter(None, rows)) + "\n"
     sections = DEFAULT_HEADINGS | payload.get("sections", {})
+    if payload.get("summary_heading"):
+        sections["summary"] = payload["summary_heading"]
 
     def heading(key: str) -> str:
         """Section titles occupy a line of their own, while body text can wrap."""
@@ -298,26 +303,25 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     for key, values in fields.items():
         if not payload.get(key):
             continue
-        if key != "candidate":
+        if key != "candidate" and (key != "summary" or payload.get("summary_heading")):
             marker = heading(key)
             position = lines.find(marker, end)
             if position != -1:
                 end = position + len(marker) - 1
-            elif key in ("volunteering", "other"):
+            else:
                 missing.append(sections[key])
         for value in values:
             if not value:
                 continue
-            fragment = printed(value)
-            position = flat.find(fragment, end)
-            if position == -1:
-                missing.append(value)
+            match = re.compile(pattern(value)).search(lines, end)
+            if match:
+                end = match.end()
             else:
-                end = position + len(fragment)
+                missing.append(value)
 
     tail = lines[end:]
     skills = payload.get("skills")
-    consent = printed(payload.get("consent") or "")
+    consent = payload.get("consent")
 
     def check_section(key: str, body: str | None, expected: str, items: list[str]) -> None:
         """Compare a whole section and name any missing items on a mismatch."""
@@ -325,16 +329,16 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         if body is None:
             missing.extend([title, *items])
             return
-        actual = printed(body)
-        whole = printed(expected)
+        actual = body.strip()
+        whole = pattern(expected)
         if consent and (key == "skills" or not skills):
-            whole += " " + consent
-        if actual == whole:
+            whole += r"[ \n]" + pattern(consent)
+        if re.fullmatch(whole, actual):
             return
         absent = [
             item
             for item in items
-            if not re.search(rf"(?<!\S){re.escape(printed(item))}(?=,?(?:\s|$))", actual)
+            if not re.search(rf"(?<!\S){pattern(item)}(?=,?(?:\s|$))", actual)
         ]
         missing.extend(absent or [f"Expected {title} to read {expected}."])
 
@@ -350,8 +354,8 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         if marker and skills:
             # An award may itself be named Skills.
             tail = "\n" + body
-            whole = printed(expected)
-            boundary = len(whole) + 1 if body.replace("\n", " ").startswith(whole) else 0
+            match = re.match(pattern(expected), body)
+            boundary = match.end() + 1 if match else 0
             if not tail.startswith(heading("skills"), boundary):
                 boundary = tail.find(heading("skills"))
             if boundary != -1:
