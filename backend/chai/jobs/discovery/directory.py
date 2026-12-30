@@ -341,7 +341,7 @@ def read_boards(text: str) -> list[DirectoryEntry]:
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=9,
+    revision=10,
     items=[
         {
             "key": "arbeitnow-de",
