@@ -276,11 +276,16 @@ test("a sentence typed while another window changed the list is kept", async ({
   await expect(sentence(page)).toHaveValue(MARCH);
   await sentence(page).press("Enter");
   await expect(line(page, "Facts about me", MARCH)).toBeVisible();
-  await expect.poll(() => texts(page, "facts")).toContain(MARCH);
   await expect
-    .poll(() => texts(page, "facts"))
-    .toContain("Synthetic: added elsewhere.");
-  await expect.poll(() => texts(page, "facts")).not.toContain(FEBRUARY);
+    .poll(async () => {
+      const now = await texts(page, "facts");
+      return {
+        march: now.includes(MARCH),
+        elsewhere: now.includes("Synthetic: added elsewhere."),
+        february: now.includes(FEBRUARY),
+      };
+    })
+    .toEqual({ march: true, elsewhere: true, february: false });
 });
 
 test("a sentence that was refused is still in its field", async ({ page }) => {
