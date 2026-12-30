@@ -1,0 +1,203 @@
+"""The owner's Profile conversation and decisions, without access from agent keys."""
+
+from typing import Literal
+
+from fastapi import Request
+from pydantic import BaseModel, Field, StrictBool
+
+from ...ai_runs import Effort
+from ...career import profile_decisions
+from ...career.models import CareerDates, EntryKind
+from ...career.preferences import PreferenceItem
+from ...career.profile_changes import Quote
+from ...career.profile_decisions import Choice
+from ...desk import profile_chat
+from ...models import Harness, Input
+from ..responses import ChatStarted, Deleted
+from .chat import follow
+from .operation import OWNER, WS, operation
+
+CHAT = "/career/chat"
+ANSWER = CHAT + "/{message_id}"
+
+
+class ProfileQuestion(Input):
+    expected_version: int = Field(ge=0)
+    provider: Harness
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class ProfileSend(ProfileQuestion):
+    digest: str = Field(pattern="^[0-9a-f]{64}$")
+    account: str | dict[str, str | None]
+    allow: StrictBool = False
+
+
+class ProfilePreview(BaseModel):
+    account: str | dict[str, str | None] | None
+    maker: str | None
+    model: str
+    effort: Effort | None
+    sharing: str
+    unchecked: int
+    sent: str
+    digest: str
+    allowed: bool
+    code: str | None
+
+
+class ProfileProposal(BaseModel):
+    status: Literal["pending", "skipped", "saved", "undone", "expired"]
+    quotes: list[Quote]
+
+
+class ProfileMessage(BaseModel):
+    id: str
+    number: int
+    by: Literal["person", "chai"]
+    created_at: str
+    provider: Harness
+    model: str
+    text: str
+    changes: list[ProfileProposal]
+    state: Literal["writing", "complete", "stopped", "failed"]
+    delivered: bool | None
+    code: str | None
+    message: str | None = None
+
+
+class ProfileConversation(BaseModel):
+    version: int
+    messages: list[ProfileMessage]
+
+
+class ProposalIndex(Input):
+    index: int = Field(ge=0, strict=True, description="Zero-based change in the answer.")
+
+
+class ProfileEdits(ProposalIndex):
+    edits: list[Choice] | None = None
+
+
+class ProfileSave(ProfileEdits):
+    digest: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class ProfileTarget(BaseModel):
+    kind: Literal["entry", "fact", "skill", "language", "wish"]
+    id: str
+    index: int | None
+    parent_id: str | None
+
+
+class ProfileFact(BaseModel):
+    text: str
+    visibility: str
+    approved: bool
+    always_include: bool
+
+
+class ProfileParent(BaseModel):
+    kind: EntryKind
+    title: str
+    organization: str
+    narrative: str
+    place: str | None
+    dates: CareerDates | None
+    skills: list[str]
+    facts: dict[str, ProfileFact]
+    files: dict[str, str]
+
+
+class ProfileWishes(BaseModel):
+    items: list[PreferenceItem]
+
+
+class ProfileBefore(BaseModel):
+    entries: dict[str, ProfileParent]
+    sections: dict[str, ProfileWishes]
+
+
+class ProfileReplacement(Choice):
+    options: list[str] | None = None
+    always_include: bool | None = None
+
+
+class ProfileComparison(BaseModel):
+    message_id: str
+    index: int
+    before: ProfileBefore
+    labels: list[str] = Field(alias="from")
+    targets: dict[str, ProfileTarget]
+    into: list[ProfileReplacement]
+    digest: str
+
+
+@operation(f"GET {CHAT}", access=OWNER, tags=["career"])
+def profile_chat_read(ws: WS, request: Request) -> ProfileConversation:
+    """Read the conversation on Profile and the status of each proposal."""
+    return profile_chat.read(ws, request)
+
+
+@operation(f"POST {CHAT}/preview", access=OWNER, tags=["career"])
+async def profile_chat_preview(ws: WS, body: ProfileQuestion, request: Request) -> ProfilePreview:
+    """See the exact text, account and permission for a Profile message."""
+    return await profile_chat.preview(ws, body, request)
+
+
+@operation(f"POST {CHAT}", access=OWNER, status=202, tags=["career"])
+async def profile_chat_send(ws: WS, body: ProfileSend, request: Request) -> ChatStarted:
+    """Send the previewed text. Set allow only after reading what goes."""
+    return await profile_chat.send(ws, body, request)
+
+
+@operation(f"GET {ANSWER}", access=OWNER, tags=["career"])
+async def profile_chat_answer(ws: WS, message_id: str, request: Request) -> ProfileMessage:
+    """Read one Profile answer. Accept application/x-ndjson to follow it."""
+    return await follow(request, profile_chat.snapshot, ws, message_id)
+
+
+@operation(f"POST {ANSWER}/stop", access=OWNER, tags=["career"])
+def profile_chat_stop(
+    ws: WS, message_id: str, expected_version: int, request: Request
+) -> ProfileMessage:
+    """Stop only the named Profile answer."""
+    return profile_chat.stop(ws, message_id, expected_version, request)
+
+
+@operation(f"DELETE {CHAT}", access=OWNER, tags=["career"])
+def profile_chat_clear(ws: WS, expected_version: int, request: Request) -> Deleted:
+    """Delete the Profile conversation and permission, keeping saved facts."""
+    return profile_chat.clear(ws, expected_version, request)
+
+
+@operation(f"POST {ANSWER}/compare", access=OWNER, tags=["career"])
+def profile_chat_compare(
+    ws: WS, message_id: str, body: ProfileEdits, request: Request
+) -> ProfileComparison:
+    """Compare one proposed or edited change with the current profile."""
+    return profile_decisions.compare(ws, request, message_id, body.index, body.edits)
+
+
+@operation(f"POST {ANSWER}/save", access=OWNER, tags=["career"])
+def profile_chat_save(
+    ws: WS, message_id: str, body: ProfileSave, request: Request
+) -> dict[str, bool]:
+    """Save exactly the change just compared, including the same edits."""
+    return profile_decisions.save(ws, request, message_id, body.index, body.digest, body.edits)
+
+
+@operation(f"POST {ANSWER}/skip", access=OWNER, tags=["career"])
+def profile_chat_skip(
+    ws: WS, message_id: str, body: ProposalIndex, request: Request
+) -> dict[str, bool]:
+    """Leave out one proposal without changing the profile."""
+    return profile_decisions.skip(ws, request, message_id, body.index)
+
+
+@operation(f"POST {ANSWER}/undo", access=OWNER, tags=["career"])
+def profile_chat_undo(
+    ws: WS, message_id: str, body: ProposalIndex, request: Request
+) -> dict[str, bool]:
+    """Undo one saved change if its records are still as saved."""
+    return profile_decisions.undo(ws, request, message_id, body.index)

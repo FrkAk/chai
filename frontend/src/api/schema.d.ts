@@ -667,6 +667,154 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/career/chat": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Read the conversation on Profile and the status of each proposal.
+     * Read the conversation on Profile and the status of each proposal.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["profile_chat_read"];
+    put?: never;
+    /**
+     * Send the previewed text. Set allow only after reading what goes.
+     * Send the previewed text. Set allow only after reading what goes.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_send"];
+    /**
+     * Delete the Profile conversation and permission, keeping saved facts.
+     * Delete the Profile conversation and permission, keeping saved facts.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    delete: operations["profile_chat_clear"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/preview": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * See the exact text, account and permission for a Profile message.
+     * See the exact text, account and permission for a Profile message.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_preview"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Read one Profile answer. Accept application/x-ndjson to follow it.
+     * Read one Profile answer. Accept application/x-ndjson to follow it.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["profile_chat_answer"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/compare": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Compare one proposed or edited change with the current profile.
+     * Compare one proposed or edited change with the current profile.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_compare"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/save": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Save exactly the change just compared, including the same edits.
+     * Save exactly the change just compared, including the same edits.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_save"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/skip": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Leave out one proposal without changing the profile.
+     * Leave out one proposal without changing the profile.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_skip"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/stop": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Stop only the named Profile answer.
+     * Stop only the named Profile answer.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_stop"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/undo": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Undo one saved change if its records are still as saved.
+     * Undo one saved change if its records are still as saved.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_chat_undo"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/career/entries": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -3538,6 +3686,31 @@ export interface components {
       settling: boolean;
     };
     /**
+     * The owner can edit the words, choose an entry kind and settle an ambiguous destination.
+     */
+    Choice: {
+      destination?: string | null;
+      end: string | null;
+      entry_kind?:
+        | "experience"
+        | "project"
+        | "course"
+        | "education"
+        | "award"
+        | "publication"
+        | "fact"
+        | "skill"
+        | "language"
+        | "other"
+        | null;
+      kind: "entry" | "fact" | "skill" | "language" | "wish";
+      ongoing: boolean | null;
+      organization: string | null;
+      place: string | null;
+      start: string | null;
+      text: string;
+    };
+    /**
      * A confirmed place ID and distance in kilometres.
      */
     Circle: { id: number; km: number };
@@ -5761,6 +5934,141 @@ export interface components {
       summary: string;
       version: number;
     } & Record<string, unknown>;
+    ProfileBefore: {
+      entries: Record<string, components["schemas"]["ProfileParent"]>;
+      sections: Record<string, components["schemas"]["ProfileWishes"]>;
+    };
+    ProfileComparison: {
+      before: components["schemas"]["ProfileBefore"];
+      digest: string;
+      from: Array<string>;
+      index: number;
+      into: Array<components["schemas"]["ProfileReplacement"]>;
+      message_id: string;
+      targets: Record<string, components["schemas"]["ProfileTarget"]>;
+    };
+    ProfileConversation: {
+      messages: Array<components["schemas"]["ProfileMessage"]>;
+      version: number;
+    };
+    ProfileEdits: {
+      edits?: Array<components["schemas"]["Choice"]> | null;
+      /**
+       * Zero-based change in the answer.
+       */
+      index: number;
+    };
+    ProfileFact: {
+      always_include: boolean;
+      approved: boolean;
+      text: string;
+      visibility: string;
+    };
+    ProfileMessage: {
+      by: "person" | "chai";
+      changes: Array<components["schemas"]["ProfileProposal"]>;
+      code: string | null;
+      created_at: string;
+      delivered: boolean | null;
+      id: string;
+      message?: string | null;
+      model: string;
+      number: number;
+      provider: "claude" | "codex" | "antigravity";
+      state: "writing" | "complete" | "stopped" | "failed";
+      text: string;
+    };
+    ProfileParent: {
+      dates: components["schemas"]["CareerDates"] | null;
+      facts: Record<string, components["schemas"]["ProfileFact"]>;
+      files: Record<string, string>;
+      kind:
+        | "experience"
+        | "project"
+        | "course"
+        | "education"
+        | "award"
+        | "publication"
+        | "fact"
+        | "skill"
+        | "language"
+        | "other";
+      narrative: string;
+      organization: string;
+      place: string | null;
+      skills: Array<string>;
+      title: string;
+    };
+    ProfilePreview: {
+      account: string | Record<string, string | null> | null;
+      allowed: boolean;
+      code: string | null;
+      digest: string;
+      effort: "low" | "medium" | "high" | null;
+      maker: string | null;
+      model: string;
+      sent: string;
+      sharing: string;
+      unchecked: number;
+    };
+    ProfileProposal: {
+      quotes: Array<components["schemas"]["Quote"]>;
+      status: "pending" | "skipped" | "saved" | "undone" | "expired";
+    };
+    ProfileQuestion: {
+      expected_version: number;
+      provider: "claude" | "codex" | "antigravity";
+      text: string;
+    };
+    ProfileReplacement: {
+      always_include?: boolean | null;
+      destination?: string | null;
+      end: string | null;
+      entry_kind?:
+        | "experience"
+        | "project"
+        | "course"
+        | "education"
+        | "award"
+        | "publication"
+        | "fact"
+        | "skill"
+        | "language"
+        | "other"
+        | null;
+      kind: "entry" | "fact" | "skill" | "language" | "wish";
+      ongoing: boolean | null;
+      options?: Array<string> | null;
+      organization: string | null;
+      place: string | null;
+      start: string | null;
+      text: string;
+    };
+    ProfileSave: {
+      digest: string;
+      edits?: Array<components["schemas"]["Choice"]> | null;
+      /**
+       * Zero-based change in the answer.
+       */
+      index: number;
+    };
+    ProfileSend: {
+      account: string | Record<string, string | null>;
+      /**
+       * @default false
+       */
+      allow: boolean;
+      digest: string;
+      expected_version: number;
+      provider: "claude" | "codex" | "antigravity";
+      text: string;
+    };
+    ProfileTarget: {
+      id: string;
+      index: number | null;
+      kind: "entry" | "fact" | "skill" | "language" | "wish";
+      parent_id: string | null;
+    };
     ProfileUpdate: {
       /**
        * Owner only.
@@ -5787,6 +6095,7 @@ export interface components {
       phone?: string | null;
       summary?: string | null;
     };
+    ProfileWishes: { items: Array<components["schemas"]["PreferenceItem"]> };
     /**
      * What one harness used for chai, in all and by kind of work.
      */
@@ -5803,6 +6112,12 @@ export interface components {
       lines: Array<number>;
       missing: boolean;
       text: string;
+    };
+    ProposalIndex: {
+      /**
+       * Zero-based change in the answer.
+       */
+      index: number;
     };
     /**
      * A search to add with sources_save, its id as the idempotency key.
@@ -5896,6 +6211,10 @@ export interface components {
        */
       type: "text" | "choice" | "boolean" | "number";
     };
+    /**
+     * A span in one of the person's messages as it went.
+     */
+    Quote: { message: number; text: string };
     ReadPay: {
       currency: string;
       max: number | number | null;
@@ -9887,6 +10206,564 @@ export interface operations {
        * forbidden
        */
       403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_read: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["ProfileConversation"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_send: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProfileSend"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      202: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["ChatStarted"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_clear: {
+    parameters: {
+      query: { expected_version: number };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Deleted"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_preview: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProfileQuestion"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["ProfilePreview"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_answer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["ProfileMessage"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_compare: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProfileEdits"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["ProfileComparison"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_save: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProfileSave"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_skip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProposalIndex"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_stop: {
+    parameters: {
+      query: { expected_version: number };
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["ProfileMessage"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_chat_undo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: { "application/json": components["schemas"]["ProposalIndex"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

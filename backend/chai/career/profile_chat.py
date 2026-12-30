@@ -25,6 +25,7 @@ class Target(NamedTuple):
     index: int | None = None
     parent_id: str | None = None
     parent_version: int | None = None
+    word: str | None = None
 
 
 class Preview(NamedTuple):
@@ -35,6 +36,7 @@ class Preview(NamedTuple):
     messages: dict[int, str]
     unchecked: int
     sources: dict
+    fact_parents: list[str]
 
 
 def _entry(row, private):
@@ -54,7 +56,7 @@ def _entry(row, private):
 def _records(conn, private):
     """Label checked material only. Count outstanding checks as on the Profile page."""
     require_owner("read the Profile conversation")
-    targets, wishes, profile = {}, [], []
+    targets, wishes, profile, fact_parents = {}, [], [], []
 
     numbers = Counter()
 
@@ -72,7 +74,7 @@ def _records(conn, private):
         heading = "Looking for" if section == "looking_for" else "Ruled out"
         for index, item in enumerate(json.loads(items)):
             if text := chat_line(item["text"], private):
-                key = label(Target("wish", section, version, index))
+                key = label(Target("wish", section, version, index, word=fingerprint(item)))
                 wishes.append(f"{key}: {heading}: {text}")
 
     unchecked = 0
@@ -105,10 +107,14 @@ def _records(conn, private):
         if kind == "skill" and not skills:
             target = "skill"
         key = label(Target(target, entry, version))
+        if kind not in ("skill", "language"):
+            fact_parents.append(key)
         profile.append(f"{key}: {kind.capitalize()}: {_entry(row, private)}")
         for index, skill in enumerate(skills):
             if text := chat_line(skill, private):
-                name = label(Target("skill", entry, version, index))
+                name = label(
+                    Target("skill", entry, version, index, word=fingerprint({"skill": skill}))
+                )
                 profile.append(f"{name}: Skill on {key}: {text}")
         for fact in facts.get(entry, ()):
             if text := chat_line(fact["text"], private):
@@ -118,21 +124,35 @@ def _records(conn, private):
                     )
                 )
                 profile.append(f"{name}: Fact on {key}: {text}")
-    return targets, wishes, profile, unchecked
+    return targets, wishes, profile, unchecked, fact_parents
 
 
-def resolve(conn, expected):
+def resolve(conn, expected, *, refresh=False):
     """Resolve the chosen labels again before saving, including each fact's parent version."""
     current, *_ = _records(conn, private_words(conn))
-    if not set(expected.values()).issubset(current.values()):
+    result = expected.copy()
+    available = set(current.values())
+    for label, old in expected.items():
+        if old in available:
+            continue
+        # A fresh comparison can follow a record, never another word at its old index.
+        matches = [
+            t
+            for t in available
+            if (t.kind, t.id, t.parent_id, t.word) == (old.kind, old.id, old.parent_id, old.word)
+        ]
+        if not refresh or len(matches) != 1:
+            conflict()
+        result[label] = matches[0]
+    if len(set(result.values())) != len(result):
         conflict()
-    return expected
+    return result
 
 
 def preview(conn, text, *, template, demands, marker=None, answering=None):
     """Fill the marked template with this snapshot and the unmet points from profile_demands."""
     private = private_words(conn)
-    targets, wishes, profile, unchecked = _records(conn, private)
+    targets, wishes, profile, unchecked, fact_parents = _records(conn, private)
     sent = chat_line(text, private)
     if not sent:
         raise DomainError(422, "empty", "Write a message without contact details.")
@@ -175,4 +195,4 @@ def preview(conn, text, *, template, demands, marker=None, answering=None):
         messages="\n".join(talk),
         number=len(talk),
     )
-    return Preview(prompt, targets, messages, unchecked, sources)
+    return Preview(prompt, targets, messages, unchecked, sources, fact_parents)

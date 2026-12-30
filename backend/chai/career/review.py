@@ -7,6 +7,8 @@ approval (``claims.approved``); ask first is for entries only.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from ..common import check_version, get_row, now
 from ..store import events
 from .models import CareerReview
@@ -21,10 +23,10 @@ _TYPES = {
 class ReviewOperations:
     """career_review."""
 
-    def review_facts(self, value: CareerReview) -> dict:
+    def review_facts(self, value: CareerReview, *, connection=None) -> dict:
         """Verify career facts and set their visibility, all items or none."""
         items = []
-        with self.db.transaction() as conn:
+        with nullcontext(connection) if connection is not None else self.db.transaction() as conn:
             for item in value.items:
                 table, label, column, subject, kind = _TYPES[item.type]
                 row = get_row(conn, table, item.id, label)

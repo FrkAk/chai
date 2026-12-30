@@ -91,7 +91,12 @@ async def chat_answer(
     ws: WS, application_id: str, message_id: str, request: Request
 ) -> ChatMessage:
     """Read one answer. Accept application/x-ndjson for a stream of replacement snapshots."""
-    first = await asyncio.to_thread(chat_run.snapshot, ws, application_id, message_id, request)
+    return await follow(request, chat_run.snapshot, ws, application_id, message_id)
+
+
+async def follow(request, snapshot, *args):
+    """Both chats recheck the owner and the answer inside every read."""
+    first = await asyncio.to_thread(snapshot, *args, request)
     if "application/x-ndjson" not in request.headers.get("accept", ""):
         return first
 
@@ -99,12 +104,12 @@ async def chat_answer(
         """Send only saved changes. End the stream if the talk or the sign-in goes away."""
         previous = first
         yield encode(first) + "\n"
-        while previous["state"] == "writing" or any(p["checking"] for p in previous["parts"]):
+        while previous["state"] == "writing" or any(
+            p["checking"] for p in previous.get("parts", ())
+        ):
             await asyncio.sleep(0.1)
             try:
-                current = await asyncio.to_thread(
-                    chat_run.snapshot, ws, application_id, message_id, request
-                )
+                current = await asyncio.to_thread(snapshot, *args, request)
             except DomainError:
                 return
             if current != previous:

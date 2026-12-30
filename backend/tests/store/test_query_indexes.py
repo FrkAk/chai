@@ -9,6 +9,11 @@ from chai.jobs.verdicts import PROFILE_DEMANDS_SQL
 from chai.street.employer import EMPLOYER_JOBS
 
 QUERIES = [
+    ("SELECT id,name FROM files WHERE knowledge_id=?", "files"),
+    (
+        "SELECT id,version,text,visibility,approved,always_include FROM claims WHERE knowledge_id=?",
+        "claims",
+    ),
     (PROFILE_DEMANDS_SQL, "v"),
     ("SELECT * FROM chat_messages WHERE chat_key=? ORDER BY number", "chat_messages"),
     ("DELETE FROM chat_messages WHERE chat_key=?", "chat_messages"),
