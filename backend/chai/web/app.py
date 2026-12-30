@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
 
@@ -48,6 +48,7 @@ from .auth import Auth, LoginGuard
 from .context import ContextService
 from .interfaces import bind_mcp, bind_rest, register_prompts, register_transport
 from .interfaces.operation import request_origin
+from .interfaces.reference import API_REFERENCE_STYLE, api_reference
 from .interfaces.scopes import route_scope
 from .limits import REQUEST_LIMIT, BodyLimit
 from .mcp_server import INSTRUCTIONS, ChaiMCP
@@ -87,10 +88,9 @@ def protect(response, path, dashboard):
     response.headers["Cache-Control"] = (
         "no-store" if api or setup else response.headers.get("Cache-Control", "no-cache")
     )
-    # The interactive API reference (/api/docs) loads its own scripts.
     if path.startswith(("/api/v1", "/mcp")):
         response.headers.setdefault("Content-Security-Policy", API_POLICY)
-    elif not api:
+    elif not api or path in ("/api/docs", "/api/docs.css"):
         response.headers.setdefault("Content-Security-Policy", dashboard)
         # A PDF viewer can open a dialog even in a hidden, inert preview.
         # Let the person enter a frame, but never let it take the keyboard.
@@ -228,7 +228,8 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
         title="Chai",
         version=__version__,
         lifespan=lifespan,
-        docs_url="/api/docs",
+        docs_url=None,
+        redoc_url=None,
         openapi_url="/api/openapi.json",
         # On the application, so the hand-written routes are checked too.
         dependencies=[Depends(route_scope)],
@@ -393,6 +394,17 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
     # every route a second time on the first request.
     register_transport(app, app.router, public_url)
     bind_rest(app.router, errors)
+
+    @app.get("/api/docs", include_in_schema=False)
+    def api_docs():
+        """Read the local API reference."""
+        return HTMLResponse(api_reference(app.openapi()))
+
+    @app.get("/api/docs.css", include_in_schema=False)
+    def api_docs_style():
+        """Serve the reference stylesheet even without a dashboard build."""
+        return Response(API_REFERENCE_STYLE, media_type="text/css")
+
     # Building the transport also creates the session manager the lifespan runs.
     app.mount(
         "/mcp",
@@ -425,7 +437,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
 
     @app.get("/{path:path}", include_in_schema=False)
     def dashboard(path: str):
-        if path.startswith(("api/", "mcp", "health")):
+        if path.rstrip("/") == "redoc" or path.startswith(("api/", "mcp", "health")):
             raise DomainError(404, "not_found", "This endpoint does not exist.")
         if (static / "index.html").is_file():
             return FileResponse(static / "index.html")

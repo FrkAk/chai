@@ -2,12 +2,52 @@
 
 import inspect
 import json
+import re
+from html import unescape
+from urllib.parse import urlsplit
 
+from fastapi.testclient import TestClient
 from openapi_spec_validator import validate
 from pydantic import BaseModel
 
 from chai.web.interfaces import OPERATIONS
 from chai.web.openapi import EXAMPLES, main
+from conftest import BASE_URL
+
+
+def test_api_reference_lists_the_schema_with_local_assets_and_dashboard_policy(app):
+    """The reference opens without a session and describes each documented route."""
+    with TestClient(app, base_url=BASE_URL) as browser:
+        page = browser.get("/api/docs")
+        assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+        assert (
+            page.headers["content-security-policy"]
+            == browser.get("/").headers["content-security-policy"]
+        )
+        assert "<script" not in page.text and "<iframe" not in page.text
+        links = re.findall(r'(?:href|src)="([^"]+)"', page.text)
+        assert "/api/openapi.json" in links and "/api/docs.css" in links
+        assert all(not urlsplit(link).netloc and not urlsplit(link).scheme for link in links)
+        assert browser.get("/api/docs.css").headers["content-type"].startswith("text/css")
+        assert browser.get("/redoc").status_code == 404
+        paths = browser.get("/api/openapi.json").json()["paths"]
+        rows = re.findall(
+            r"<article><h3><span>(\w+)</span> <code>([^<]+)</code></h3>(.*?)</article>",
+            page.text,
+            re.DOTALL,
+        )
+        expected = {
+            (method.upper(), path): operation
+            for path, methods in paths.items()
+            for method, operation in methods.items()
+        }
+        for method, path, text in rows:
+            route = (method, unescape(path))
+            operation = expected.pop(route)
+            summary, *paragraphs = re.findall(r"<p[^>]*>(.*?)</p>", text, re.DOTALL)
+            assert unescape(summary) == operation["summary"], route
+            assert unescape("\n\n".join(paragraphs)) == operation.get("description", ""), route
+        assert not expected
 
 
 def test_the_printed_schema_validates_and_documents_every_operation(capsys):
