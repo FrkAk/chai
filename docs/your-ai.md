@@ -6,7 +6,8 @@ needed. Each job check counts toward your plan limit.
 By default, Codex checks jobs with Terra and writes with Sol. Company and chat web searches use Luna.
 Claude Code starts with Sonnet for job checks and Opus for the rest. Effort starts at medium except for Codex web searches.
 To use less of your plan, choose Luna or Haiku for job checks in Settings.
-For Antigravity, chai starts with Gemini Helium at medium effort and shows stronger models if your plan includes them.
+For Antigravity, chai starts with Gemini Helium at medium effort. Other models may appear after you allow
+Antigravity to check jobs or look up companies.
 If the model or effort changes, chai asks again before the next search or message.
 
 Without a supported sign-in, sort jobs yourself and add PDFs.
@@ -56,8 +57,9 @@ If you edit or remove a ticked line, it stays out until you allow it again.
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
 
-Your Antigravity hooks and tool servers start with each run, and chai names them before you agree.
-Chai deletes its own Antigravity conversation from this computer after the run.
+Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai
+lists those it finds, or says that it could not see them.
+After the run chai deletes its own Antigravity conversation from this computer, and warns you if it may remain.
 Google [stores what Antigravity gets](https://antigravity.google/terms/) and uses it to improve its products.
 People who work for Google may read it. You can change the use in Antigravity's settings.
 
