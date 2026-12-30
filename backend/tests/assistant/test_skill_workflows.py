@@ -283,12 +283,12 @@ def test_a_reply_on_an_unsent_application_waits_for_the_owner_to_mark_it_applied
     assert len(read["replies"]) == 1 and read["applied_at"] == sent["applied_at"]
     # Undo: the agent removes the reply by reply_fix; the owner undoes Applied.
     fix = {"reply_id": read["replies"][0]["id"], "delete": True}
-    items(
-        mcp.call(
-            "applications_update",
-            {"items": [{"application_id": application["id"], "reply_fix": fix}]},
-        )
-    )
+    change = {
+        "application_id": application["id"],
+        "expected_version": read["version"],
+        "reply_fix": fix,
+    }
+    items(mcp.call("applications_update", {"items": [change]}))
     current = workspace.get_application(application["id"])
     workspace.update_application(
         application["id"], {"expected_version": current["version"], "stage": "shortlisted"}
@@ -506,7 +506,10 @@ def test_answers_carry_their_day_and_a_wrong_one_is_taken_back(app, mcp):
     refused = update(reply={"kind": "rejection", "date": "2026-01-10"})
     assert (refused["stage"], refused["outcome"]) == ("closed", "rejected")
     # Deleting the reply moves no stage, so the skill sets the right one.
-    fixed = update(reply_fix={"reply_id": refused["replies"][0]["id"], "delete": True})
+    fixed = update(
+        expected_version=refused["version"],
+        reply_fix={"reply_id": refused["replies"][0]["id"], "delete": True},
+    )
     assert fixed["stage"] == "closed"
     assert update(stage="applied")["applied_at"].startswith("2026-01-05")
     interview = {"day": "2099-02-02", "time": "10:00", "timezone": "Europe/Berlin"}
