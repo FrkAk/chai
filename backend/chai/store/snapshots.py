@@ -83,6 +83,8 @@ EXPORT_TABLES = {
     "job_verdicts": ["quotes", "basis"],
     "postings": ["payload"],
     "applications": ["questions", "answers", "requirements", "required_documents"],
+    "chats": ["kept"],
+    "chat_messages": ["parts"],
     "replies": [],
     "notes": [],
     "events": ["payload"],
@@ -113,6 +115,8 @@ def export_records(db):
                         item[key] = json.loads(item[key])
                 if table == "job_verdicts":
                     item["basis"].pop("score", None)
+                if table == "chats":
+                    del item["permission"]
                 if table == "sources":
                     item["config"] = redact_secrets(item["config"])
                 yield ("" if first else ",") + json.dumps(item, ensure_ascii=False)
