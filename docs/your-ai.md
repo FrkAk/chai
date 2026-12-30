@@ -79,6 +79,9 @@ Under **AI** in **Settings**, you can see how many checks count against your lim
 and change the model, effort and daily limit. If your plan does not include
 a model, choose another there. If the harness does not recognize the effort option, update it.
 
+The harness you chose for job checks is shown first. A harness allowed to run company searches
+also stays in view. Open **Other harnesses on this computer** for the rest.
+
 **Model and effort** offers to check jobs again when you change the model or chai changes its
 default. Press
 **Check again** to put those jobs after new ads. Checks count toward your daily limit.

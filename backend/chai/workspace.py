@@ -40,6 +40,8 @@ class Workspace(
     def __init__(self, path):
         self.db = Database(path)
         self.discovery = None
+        self.demo = False
+        self.update_lock = threading.Lock()
         # Duplicate features per job, reused until that job changes.
         self._duplicates = ({}, {}, None)
         self._duplicates_lock = threading.Lock()

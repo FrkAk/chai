@@ -3,6 +3,7 @@ import { download, save } from "../../api/client";
 import { isRefusal } from "../../api/refusal";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { OldData } from "../../shell/OldData";
+import { useShell } from "../../shell/context";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Drop } from "../../ui/Drop";
@@ -49,6 +50,7 @@ type Download = ReturnType<typeof useDownload>;
 
 /** Replace everything here with a backup. The page then loads again. */
 function Restore({ limit, onClose }: { limit?: number; onClose: () => void }) {
+  const { demo } = useShell();
   const [file, setFile] = useState<File | null>(null);
   const [safe, setSafe] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -106,10 +108,14 @@ function Restore({ limit, onClose }: { limit?: number; onClose: () => void }) {
       <h2 className="ch-sign">Replace everything here?</h2>
       <GoesAndStays
         goes={[
-          `All jobs, applications, papers and settings on ${thisComputer()}`,
+          `Your jobs, applications and papers on ${thisComputer()}`,
           "Every sign-in and every key of an agent or script",
         ]}
-        stays={["Your password"]}
+        stays={
+          demo
+            ? ["Your password"]
+            : ["Your password", "Your choice about daily update checks"]
+        }
       />
       <p>Sources stay off until you turn them on again.</p>
       {file ? (

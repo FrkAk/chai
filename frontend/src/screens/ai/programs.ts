@@ -43,14 +43,14 @@ export const isDemo = (programs?: Schema<"AIPrograms">) =>
 export const DETAILS = {
   claude: {
     work: "CVs, skills, chat, company searches and search suggestions",
-    searchHelp: "choose another Claude Code model under Everything else.",
+    searchHelp: "choose another model in the Claude Code table.",
     companySearch: "",
     chatSearch: "",
     retry: "",
     instructions: "",
   },
   codex: {
-    work: "CVs, skills, chat and search suggestions. Codex uses Luna for company searches and web searches in chat.",
+    work: "CVs, skills, chat and search suggestions",
     searchHelp: "stop company searches and choose another harness.",
     companySearch: ". Chai asks Codex to use saved pages only.",
     chatSearch: "Codex uses saved pages.",
@@ -61,7 +61,7 @@ export const DETAILS = {
   },
   antigravity: {
     work: "CVs, skills, chat, company searches and search suggestions",
-    searchHelp: "choose another Antigravity model under Everything else.",
+    searchHelp: "choose another model in the Antigravity table.",
     companySearch: "",
     chatSearch: "",
     retry: "",

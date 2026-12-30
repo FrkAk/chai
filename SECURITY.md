@@ -26,7 +26,7 @@ Only the newest version gets repairs.
   A key with **Everything** can do what you can: use it only for your own scripts.
 - **Your harness sign-in.** Claude Code, Codex and Antigravity keep their own sign-in. Chai never
   reads or stores it.
-- **Addresses.** Chai opens public addresses only, and checks each redirect again. It opens no
+- **Addresses.** For job sites, chai opens public addresses only and checks each redirect again. It opens no
   address that an agent or script with a **Help me** key names, until you have looked at it and started it.
 - **Rules for agents.** A rule that an agent writes counts only after you accept it.
 - **Employers.** Chai cannot apply for a job or write to anybody.

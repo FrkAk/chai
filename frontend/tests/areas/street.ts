@@ -1,7 +1,7 @@
 // Street, the list of all applications and how it is going.
 import { expect, type Page } from "../fixtures";
 import { call, leaveOnlyHidden } from "../session";
-import { judgedScreen, type Address, type Screen } from "./screen";
+import { judgedScreen, showUpdate, type Address, type Screen } from "./screen";
 
 /** A day with nothing to do: everything is sent and nothing is quiet for long. */
 async function caughtUp(page: Page) {
@@ -54,6 +54,13 @@ export const screens: Screen[] = [
   judgedScreen("street-relevant", "today"),
   judgedScreen("street-none-fits", "today", { prepare: leaveOnlyHidden }),
   { name: "street", route: "today", wide: true },
+  {
+    name: "street-update",
+    route: "today",
+    prepare: async (page) => {
+      await showUpdate(page);
+    },
+  },
   { name: "street-caught-up", route: "today", prepare: caughtUp },
   {
     name: "street-message",

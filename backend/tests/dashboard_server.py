@@ -39,11 +39,13 @@ import sqlite3
 from contextlib import closing, suppress
 from datetime import date
 from pathlib import Path
+from time import time
 from unittest.mock import patch
 
 import uvicorn
 from fastapi.testclient import TestClient
 
+from chai import updates
 from chai.actors import OWNER, acting_as
 from chai.assistant import detection
 from chai.career import EntryCreate, HighlightCreate, ProfileUpdate, TemplateCreate
@@ -449,7 +451,17 @@ def serve(snapshot, directory, port=0):
     server.run(sockets=[listener])
 
 
+def fake_release(check):
+    """A new version on the first look, then a request to wait. Never reach GitHub."""
+    if check.get("latest"):
+        check["retry_at"] = time() + 3600
+        return False
+    check["latest"] = "99.0.0"
+    return True
+
+
 # This server never starts, or asks for an account, the AI programs of the computer it runs on.
+@patch.object(updates, "_fetch", fake_release)
 @patch.object(detection, "find_cli", lambda name: None)
 @patch.object(sources, "DIRECTORY", TEST_DIRECTORY)
 def main():
