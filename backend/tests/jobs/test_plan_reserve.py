@@ -613,6 +613,7 @@ def test_the_more_distant_end_is_the_one_that_is_said(desk):
     desk.read(short=35, long=60)
     view = desk.view()
     assert (view["state"], view["resume_at"]) == ("quota_reserved", view["plan"]["long"]["until"])
+    assert view["daily_more"] is None
 
 
 def test_an_answer_from_before_a_change_waits_for_the_plan_too(desk):

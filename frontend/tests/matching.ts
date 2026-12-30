@@ -139,6 +139,7 @@ export async function showChecks(
     state,
     enabled: state !== "off",
     daily_limit: 150,
+    daily_more: null,
     account: harness ? "reader@example.org" : null,
     background: !!harness,
     models: { claude: null, codex: null, antigravity: null },

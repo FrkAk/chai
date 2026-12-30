@@ -1,6 +1,13 @@
 import type { Schema } from "../src/api/client";
 import { test, expect, type Page } from "./fixtures";
-import { CHECKING, HELD, showChecks, showPlan } from "./matching";
+import {
+  CHECKING,
+  HELD,
+  program,
+  showAi,
+  showChecks,
+  showPlan,
+} from "./matching";
 import {
   answerAt,
   call,
@@ -860,4 +867,67 @@ test("the plan question names Antigravity and sends the answer to that harness",
   await expect
     .poll(() => sent)
     .toMatchObject([{ program: "antigravity", answer: "stop" }]);
+});
+
+test("the daily stop can go on in the header or Settings", async ({ page }) => {
+  const reply = await showChecks(page, "daily_limit", {
+    daily_more: "1:0:150",
+    used_today: 150,
+    resume_at: at(11, 1),
+    plan: HELD,
+  });
+  await showAi(page, { claude: program() });
+  const versions: string[] = [];
+  await page.route("**/api/v1/matching/daily-more", async (route) => {
+    versions.push(route.request().postDataJSON().expected_version);
+    reply.state = "judging";
+    reply.daily_more = null;
+    reply.plan = null;
+    await route.fulfill({ json: reply });
+  });
+  const button = page.getByRole("button", { name: "Go on", exact: true });
+  const question = page
+    .getByRole("status")
+    .filter({ hasText: "Go on with 150 more?" });
+  await go(page, "jobs");
+  await page.reload();
+  await settled(page);
+  await expect(button).toHaveCount(1);
+  await expect(question).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click();
+  await expect(button).toHaveCount(0);
+  await go(page, "settings");
+  await settled(page);
+  await expect(
+    page.getByText(
+      "It goes on by itself tomorrow at 11:00. Go on now with 150 more?",
+    ),
+  ).toBeVisible();
+  await expect(button).toHaveClass(/ch-btn main/);
+  await expect(page.getByRole("button", { name: "Turn off" })).toHaveClass(
+    /ch-link/,
+  );
+  await expect(button).toHaveCount(1);
+  await expect(
+    page.getByRole("spinbutton", { name: "Checks a day" }),
+  ).toHaveAttribute("max", "5000");
+  await button.click();
+  await expect(button).toHaveCount(0);
+  expect(versions).toEqual(["1:0:150"]);
+  Object.assign(reply, {
+    daily_more: "1:1:300",
+    used_today: 300,
+    state: "daily_limit",
+  });
+  await go(page, "jobs");
+  await page.reload();
+  await expect(
+    page.getByText("You reached 300 checks in a day.", { exact: true }),
+  ).toBeVisible();
+  await button.click();
+  await expect(button).toHaveCount(0);
+  expect(versions).toEqual(["1:0:150", "1:1:300"]);
 });

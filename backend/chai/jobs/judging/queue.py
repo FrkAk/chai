@@ -117,7 +117,9 @@ def next_job(workspace, ready=None):
             "harness": harness,
             "model": model,
             "effort": effort,
-            "remaining_today": max(0, view["daily_limit"] - view["used_today"]),
+            "remaining_today": max(
+                0, settings.daily_capacity(history, view["daily_limit"]) - view["used_today"]
+            ),
         }
         told = person(conn) if pick or ready else None
         answer["person_version"] = told and told["person_version"]

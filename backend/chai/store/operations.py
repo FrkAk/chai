@@ -216,6 +216,10 @@ def enter_recovery(conn, cause):
         "UPDATE settings SET data=json_remove(data,'$.pending','$.handouts','$.asked','$.seen_at','$.seen_by') "
         "WHERE key='matching_runtime'"
     )
+    if cause in ("restore", "restore_interrupted"):
+        conn.execute(
+            "UPDATE settings SET data=json_remove(data,'$.daily_extra') WHERE key='matching_runtime'"
+        )
     row = conn.execute("SELECT data FROM settings WHERE key='recovery'").fetchone()
     earlier = json.loads(row[0]) if row else None
     if not (

@@ -6,7 +6,13 @@ import {
   type Provider,
 } from "../screens/ai/programNames.ts";
 import type { Schema } from "../api/client";
-import { capital, duration, nearTime, plural } from "../ui/format.ts";
+import {
+  capital,
+  duration,
+  formatNumber,
+  nearTime,
+  plural,
+} from "../ui/format.ts";
 import { asksForOne, needsYou, type Checks } from "./needs.ts";
 
 type LimitAnswer = Schema<"LimitAnswerInput">;
@@ -89,6 +95,22 @@ const atWork = (checks: Checks, goesOn: string) =>
     ? goesOn
     : "Job checks are on.";
 
+/** The daily stop, including checks the owner already let go on. */
+export function dailyStop({
+  daily_limit,
+  used_today,
+}: Pick<Checks, "daily_limit" | "used_today">) {
+  return used_today === daily_limit
+    ? `Your limit of ${plural(daily_limit, "check")} a day is reached`
+    : `You reached ${plural(used_today, "check")} in a day`;
+}
+
+/** What the next press allows. */
+export const dailyQuestion = (
+  checks: Pick<Checks, "daily_limit">,
+  now = false,
+) => `Go on${now ? " now" : ""} with ${formatNumber(checks.daily_limit)} more?`;
+
 /** An answer about a limit, with the words of its button. */
 type Answer = [LimitAnswer["answer"], string];
 
@@ -110,7 +132,12 @@ export function answersTo({ asks, holds, used_percent }: Schema<"PlanLimit">) {
 export const openLimits = (checks: Checks) =>
   (["long", "short"] as const).filter((kind) => {
     const limit = checks.plan?.[kind];
-    return !!limit && !stands(checks) && answersTo(limit).length > 0;
+    return (
+      !!limit &&
+      checks.state !== "daily_limit" &&
+      !stands(checks) &&
+      answersTo(limit).length > 0
+    );
   });
 
 /** The limit chai asks about, which the person has not answered yet. */

@@ -89,8 +89,8 @@ def add_parser(subparsers):
         "schools to Anthropic, OpenAI or Google. "
         f"Chai skips ads over {MAX_AD_AGE_DAYS} days old. For undated ads, "
         "chai counts from the day it first saw them. "
-        "Chai checks no more jobs than your daily limit, except one you ask for on its page, "
-        "and applies to none. "
+        "Chai stops at your daily limit unless you let checks go on or ask for a job check. "
+        "Chai applies to no jobs. "
         "Settings › AI creates the start command with the token it needs.",
     )
     parser.add_argument(

@@ -84,6 +84,12 @@ def first_start(conn):
     )
 
 
+class DailyMore(Input):
+    """The stop the owner saw before allowing another day's worth of checks."""
+
+    expected_version: str = Field(max_length=100)
+
+
 class MatchingUpdate(Choice):
     """A start replaces the sole permission. Stop retains it, withdrawal ends it."""
 
@@ -95,7 +101,7 @@ class MatchingUpdate(Choice):
         description="Send before_start back once to start the search, with or without job checks.",
     )
     enabled: bool | None = Field(default=None, strict=True)
-    daily_limit: int | None = Field(default=None, ge=1, le=1000, strict=True)
+    daily_limit: int | None = Field(default=None, ge=1, le=5000, strict=True)
     allowed: bool | None = Field(
         default=None,
         strict=True,
@@ -374,6 +380,8 @@ class _Recheck(BaseModel):
 class _Runtime(BaseModel):
     started: list[tuple[Since, str]]
     exhausted_until: Since | None = None
+    daily_extra: list[tuple[Since, int]] = []
+    daily_step: int = 0
     pending: dict[str, tuple[str, Harness]] = {}
     handouts: dict[str, str] = {}  # survives the verdict until the runner reports usage
     seen_at: Since | None = None
@@ -409,6 +417,7 @@ def runtime(conn, stamp):
 
     cutoff = after(stamp, -DAY)
     history.started = [(clamp(at), job) for at, job in history.started if cutoff < at]
+    history.daily_extra = [(clamp(at), count) for at, count in history.daily_extra if cutoff < at]
     live = {job for _, job in history.started}
     history.pending = {job: actor for job, actor in history.pending.items() if job in live}
     history.handouts = {job: key for job, key in history.handouts.items() if job in live}
@@ -527,6 +536,11 @@ def _starts(waiting, history, rests, stamp):
         end, reason = max(ends, default=("", ""))
         starts.append((job, end if end > stamp else "", reason))
     return starts
+
+
+def daily_capacity(history, limit):
+    """The saved limit plus each allowance whose rolling day has not expired."""
+    return limit + sum(count for _, count in history["daily_extra"])
 
 
 def _places(history, first, limit, stamp):
@@ -785,10 +799,11 @@ def status(workspace, conn, history, stamp, *, ready=None):
     wish = first[0] if first else None
     limit = data["daily_limit"]
     rests, starts, places, used = None, [], (0, ""), 0
+    capacity = daily_capacity(history, limit) if history else limit
     if history:
         rests = _rests_until(conn, history, stamp)
         starts = _starts(waiting, history, rests, stamp)
-        places = _places(history, len(first), limit, stamp)
+        places = _places(history, len(first), capacity, stamp)
         used = limit if history["exhausted_until"] else len(history["started"])
     recheck = None
     if offer:
@@ -858,6 +873,11 @@ def status(workspace, conn, history, stamp, *, ready=None):
             "enabled": data["enabled"],
             "harness": harness,
             "daily_limit": limit,
+            "daily_more": (
+                f"{version}:{history['daily_step']}:{capacity}"
+                if state == "daily_limit" and waiting and not history["exhausted_until"]
+                else None
+            ),
             "account": data["allowed"].get("account"),
             "background": gets_background(data["allowed"]),
             "state": state,
@@ -1209,3 +1229,27 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
             if workspace.helper and value.answer == "go_on":
                 workspace.helper.retry()
         return status(workspace, conn, history, stamp)[0]
+
+
+def answer_daily(workspace, request, value: DailyMore):
+    """Allow one more block of checks only at the daily stop the owner saw."""
+    with workspace.db.transaction() as conn:
+        check_owner(workspace, conn, request, "let more job checks go on")
+        stamp = now()
+        history = runtime(conn, stamp)
+        view, _, _ = status(workspace, conn, history, stamp)
+        if value.expected_version != view["daily_more"]:
+            conflict(
+                "This limit changed. Look at it again before you answer.",
+                details={"current_version": view["daily_more"]},
+            )
+        limit = view["daily_limit"]
+        # A smaller saved limit or a one-off check can put usage above today's capacity.
+        over = max(0, view["used_today"] - daily_capacity(history, limit))
+        history["daily_extra"].append([stamp, limit + over])
+        history["daily_step"] += 1
+        conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
+        events.record(conn, "matching_daily_answered", ("settings", "matching"))
+    if workspace.helper:
+        workspace.helper.retry()
+    return read(workspace, request)

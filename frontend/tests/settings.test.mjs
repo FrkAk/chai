@@ -202,7 +202,14 @@ test("each state of the checks says what happens and what helps, once a job is r
     ],
   };
   for (const [state, [lead, text, step]] of Object.entries(states)) {
-    const said = standing({ ...data, state }, now);
+    const said = standing(
+      {
+        ...data,
+        state,
+        used_today: state === "daily_limit" ? 150 : data.used_today,
+      },
+      now,
+    );
     assert.deepEqual([said.lead, said.text, said.step], [lead, text, step]);
     assert.doesNotMatch(`${lead} ${text}`, /CLI|runner|helper|harness|docs/);
     // While chai reads the last waiting job, the state already says retry_later.

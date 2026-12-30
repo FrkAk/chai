@@ -69,7 +69,8 @@ Ads can fool an agent. Read the ad and sources **At this employer**.
 
 ## How much of your plan it uses
 
-Daily checks start at 150, up to 1,000.
+Daily checks start at 150, up to 5,000. At the limit, **Go on** allows the same
+number of checks again for 24 hours.
 Street shows how many ads are waiting for a first check.
 Chai skips ads older than 14 days during automatic checks.
 On your computer, chai looks for words from your job titles and profile in new ads and usually checks the closest matches first.

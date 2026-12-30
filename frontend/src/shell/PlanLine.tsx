@@ -2,11 +2,20 @@
 // whether job checks go on. chai keeps the answer, so every window knows it.
 import { lazy, Suspense, useState } from "react";
 import { useChecks } from "../query/shell";
+import { sectionOf } from "../screens/settings/model";
 import { Line } from "../ui/Frame";
 import { TextButton } from "../ui/Button";
+import { DailyMore } from "./DailyMore";
 import type Buttons from "./Answers";
 import { answers } from "./Broken";
-import { askedOf, outcome, question, type LimitKind } from "./limit";
+import {
+  askedOf,
+  dailyQuestion,
+  dailyStop,
+  outcome,
+  question,
+  type LimitKind,
+} from "./limit";
 import { focusPage, pageInUse } from "./Main";
 import { useRoute } from "./router";
 
@@ -43,8 +52,9 @@ interface Opened {
  * place for it. The sheet of the teapot has the question everywhere.
  */
 export function PlanLine() {
-  const { id, params } = useRoute();
+  const { id, params, query } = useRoute();
   const { checks, failed } = useChecks();
+  const [closed, close] = useState<string>();
   const [opened, setOpened] = useState<Opened>();
   const [last, setLast] = useState<{ asked?: string; used?: number | null }>(
     {},
@@ -85,6 +95,36 @@ export function PlanLine() {
   // What comes back to this page was heard before.
   if (limit && !said && opened!.heard !== last.asked)
     setOpened({ ...opened!, heard: last.asked });
+
+  const daily = checks?.daily_more;
+  if (checks && daily) {
+    if (
+      id === "application" ||
+      (id === "settings" &&
+        sectionOf(query.get("section")).id === "preparation") ||
+      daily === closed
+    )
+      return null;
+    return (
+      <Line
+        status={
+          <>
+            <strong>{dailyStop(checks)}.</strong> {dailyQuestion(checks)}
+          </>
+        }
+      >
+        <DailyMore key={daily} version={daily} onLost={focusPage} />
+        <TextButton
+          onClick={() => {
+            close(daily);
+            focusPage();
+          }}
+        >
+          Close
+        </TextButton>
+      </Line>
+    );
+  }
 
   return (
     <Line

@@ -116,7 +116,7 @@ def test_only_changes_are_saved_and_recorded(owner):
         {"expected_version": False},
         {"enabled": 1},
         {"daily_limit": 0},
-        {"daily_limit": 1001},
+        {"daily_limit": 5001},
         {"daily_limit": 1.5},
         *({k: v for k, v in GRANT.items() if k != missing} for missing in GRANT),
         GRANT | {"account": " "},
