@@ -26,7 +26,7 @@ export default defineConfig<Options, WorkerOptions>({
   testDir: "./tests",
   testMatch: "*.spec.ts",
   fullyParallel: true,
-  workers: CI ? 4 : undefined,
+  workers: CI ? 2 : undefined,
   // CI retries once to diagnose a failure and still fails the run if the retry passes.
   retries: CI ? 1 : 0,
   failOnFlakyTests: CI,

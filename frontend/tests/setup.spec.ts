@@ -417,7 +417,7 @@ test("an old CV goes to the page that asks before anything is read", async ({
   await press(page, "Read it");
   await expect(page.getByText("There is no text yet.")).toBeVisible();
   const field = page.getByLabel("Paste its text here");
-  await field.fill("x".repeat(100_001));
+  await field.fill("Nurse at Example Clinic. ".repeat(4_001).slice(0, 100_001));
   await press(page, "Read it");
   await expect(page.getByText("This is too long.")).toBeVisible();
   await field.fill("Nurse at Example Clinic\n2021 to 2024");

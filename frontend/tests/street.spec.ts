@@ -216,19 +216,21 @@ test("Street says what needs the person today, what is new and how the applicati
   await expect(page).toHaveURL(/#jobs$/);
 });
 
-test("the street has a building for every application on it, in the order they were started", async ({
-  page,
-}) => {
+/** The street and the applications that should be on it. */
+async function openStreet(page: Page) {
   await go(page, "today");
   await settled(page);
   const all = await call(page, "/applications?sort=oldest&limit=200");
   const shown = all.items.filter(
     (app: { on_street: boolean }) => app.on_street,
   );
-  // Closed ones leave after a week; they stand round the corner, in the list.
-  const gone = all.total - shown.length;
-  expect(gone).toBeGreaterThan(0);
-  const street = lots(page);
+  return { street: lots(page), shown, closed: all.total - shown.length };
+}
+
+test("every application on the street has its own building and sign, in the order they were started", async ({
+  page,
+}) => {
+  const { street, shown } = await openStreet(page);
   await expect(street).toHaveCount(shown.length + 2);
   await expect(street.first()).toHaveAccessibleName("Chai house, today");
   await expect(street.first()).toHaveAttribute("aria-pressed", "true");
@@ -251,16 +253,26 @@ test("the street has a building for every application on it, in the order they w
       images.map((image) => image.clientWidth / 60),
     );
   expect(new Set(sizes)).toEqual(new Set([scale]));
+});
 
-  // The page does not move sideways, the street does. The line above it says
-  // where one is; after the last building comes the tea house again.
+test("the street starts at the first buildings and the page fits the window", async ({
+  page,
+}) => {
+  const { shown } = await openStreet(page);
   await fitsViewport(page);
+  const there = isPhone(page) ? 2 : 5;
+  await expect(page.locator(".ch-line")).toContainText(
+    `You are looking at 1 to ${there} of ${shown.length} buildings.`,
+  );
+});
+
+test("walking around the end of the street brings the first building back", async ({
+  page,
+}) => {
+  const { street } = await openStreet(page);
   await expect(street.first()).toBeInViewport();
   const line = page.locator(".ch-line");
   const there = isPhone(page) ? 2 : 5;
-  await expect(line).toContainText(
-    `You are looking at 1 to ${there} of ${shown.length} buildings.`,
-  );
   await line.getByRole("button", { name: "Walk on" }).click();
   await expect(line).toContainText(`looking at ${there + 1} to `);
   await expect(street.first()).not.toBeInViewport();
@@ -273,8 +285,17 @@ test("the street has a building for every application on it, in the order they w
   await arrived(page);
   await page.getByRole("button", { name: "Walk along the street" }).click();
   await expect(street.first()).toBeInViewport();
+});
+
+test("the street sign and the last building both open closed applications", async ({
+  page,
+}) => {
+  const { street, closed } = await openStreet(page);
+  // Closed ones leave after a week; they stand round the corner, in the list.
+  expect(closed).toBeGreaterThan(0);
+  const line = page.locator(".ch-line");
   await line
-    .getByRole("link", { name: `Round the corner: ${gone} closed` })
+    .getByRole("link", { name: `Round the corner: ${closed} closed` })
     .click();
   await expect(page).toHaveURL(/#applications\?stage=closed$/);
   await go(page, "today");

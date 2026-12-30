@@ -54,7 +54,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 // Grouped by area, so that the workers share them.
-for (const [area, pages] of Object.entries(PAGES))
+const { Settings: settings, ...areas } = PAGES;
+const settingsAreas = Object.groupBy(settings, (address) => {
+  if (typeof address === "string") {
+    if (address.startsWith("sources")) return "Job sources";
+    if (address.startsWith("setup")) return "The first steps";
+  }
+  return "Settings";
+});
+for (const [area, pages] of Object.entries({ ...areas, ...settingsAreas }))
   test(`${area}: on a phone every control is a 44 px touch target`, async ({
     page,
   }) => {

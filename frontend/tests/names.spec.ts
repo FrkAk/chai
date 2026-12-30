@@ -899,6 +899,9 @@ test("the first steps lead here with the titles, and on to the next step", async
   await expect(heading(page)).toHaveText("Where do you want to work?");
   await page.getByLabel("In your own words").fill("Graz, Austria");
   await press(page, "Go on");
+  await expect
+    .poll(async () => (await lookingFor(page)).texts)
+    .toContain("Where: Graz, Austria");
   await go(page, "setup?step=jobs");
   await page.getByRole("radio", { name: /^Search job sites/ }).check();
   await press(page, "Write the search");
@@ -962,35 +965,55 @@ test("in the first steps, titles without a search lead back to where chai looks"
   await expect(slip(page)).toContainText("Added 3 titles to What I look for.");
 });
 
-test("every state can be read by all, on every width", async ({ page }) => {
-  const long = "Accountant-for-international-payroll-".repeat(6);
-  const fake = await showProposals(page);
-  for (const theme of themes()) {
-    await useTheme(page, theme);
-    for (const [now, words] of [
-      [null, "Or type them yourself"],
-      [running(), "is looking for names"],
-      [proposal({ state: "failed", code: "timeout" }), "Ask again"],
+const long = "Accountant-for-international-payroll-".repeat(6);
+for (const theme of ["light", "dark"] as const)
+  test.describe(`saved ${theme} theme`, () => {
+    test.beforeEach(async ({ page }) => {
+      test.skip(
+        !themes().includes(theme),
+        "The dark theme runs on chromium only.",
+      );
+      await page.emulateMedia({
+        colorScheme: theme === "light" ? "dark" : "light",
+      });
+      await useTheme(page, theme);
+    });
+    for (const [state, now, words] of [
+      ["before asking", null, "Or type them yourself"],
+      ["while a search is running", running(), "is looking for names"],
       [
+        "after a search times out",
+        proposal({ state: "failed", code: "timeout" }),
+        "Ask again",
+      ],
+      [
+        "with old suggestions and long names",
         proposal({
           outdated: true,
           searches: [proposed("s-9", long, long), ...SEARCHES],
         }),
         "Which of these",
       ],
-    ] as const) {
-      fake.now = now;
-      await page.goto("about:blank");
+    ] as const)
+      test(`Names of your work fits and can be read ${state}`, async ({
+        page,
+      }) => {
+        await showProposals(page, now);
+        await go(page, "sources/names");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.getByText(words).first()).toBeVisible();
+        expect(await findings(page)).toEqual([]);
+        await fitsViewport(page);
+      });
+
+    test("the permission to search for names can be read with the text open", async ({
+      page,
+    }) => {
+      await showProposals(page);
       await go(page, "sources/names");
-      await expect(page.getByText(words).first()).toBeVisible();
+      await press(page, "Find names of my work");
+      await permission(page).getByText("Show the text chai sends").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       expect(await findings(page)).toEqual([]);
-      await fitsViewport(page);
-    }
-    fake.now = null;
-    await page.goto("about:blank");
-    await go(page, "sources/names");
-    await press(page, "Find names of my work");
-    await permission(page).getByText("Show the text chai sends").click();
-    expect(await findings(page)).toEqual([]);
-  }
-});
+    });
+  });

@@ -128,9 +128,9 @@ test("a writing rule holds for CVs, for letters or for both", async ({
   await expect(
     line(page, "Writing rules", "CVs: Synthetic: no photo"),
   ).toBeVisible();
-  expect((await texts(page, "writing")).at(-1)).toBe(
-    "Synthetic: no photo [cv]",
-  );
+  await expect
+    .poll(async () => (await texts(page, "writing")).at(-1))
+    .toBe("Synthetic: no photo [cv]");
 });
 
 test("a sentence is moved by dragging its handle", async ({ page }) => {
@@ -276,10 +276,16 @@ test("a sentence typed while another window changed the list is kept", async ({
   await expect(sentence(page)).toHaveValue(MARCH);
   await sentence(page).press("Enter");
   await expect(line(page, "Facts about me", MARCH)).toBeVisible();
-  const now = await texts(page, "facts");
-  expect(now).toContain(MARCH);
-  expect(now).toContain("Synthetic: added elsewhere.");
-  expect(now).not.toContain(FEBRUARY);
+  await expect
+    .poll(async () => {
+      const now = await texts(page, "facts");
+      return {
+        march: now.includes(MARCH),
+        elsewhere: now.includes("Synthetic: added elsewhere."),
+        february: now.includes(FEBRUARY),
+      };
+    })
+    .toEqual({ march: true, elsewhere: true, february: false });
 });
 
 test("a sentence that was refused is still in its field", async ({ page }) => {
@@ -360,7 +366,7 @@ test("an empty list shows two examples; a draft waits in this browser", async ({
   await sentence(page).press("Enter");
   await sentence(page).press("Escape");
   await expect(line(page, "Facts about me", words)).toBeVisible();
-  expect(await texts(page, "facts")).toEqual([words]);
+  await expect.poll(() => texts(page, "facts")).toEqual([words]);
 });
 
 test("the page is there after Try again", async ({ page }) => {
