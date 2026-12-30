@@ -30,7 +30,7 @@ from ...errors import DomainError, missing, providers_closed
 from ...store import events
 from ...store.operations import COLLECTING, withdrawal
 from .catalog import COMPANY_KINDS
-from .pinning import no_route, pin_session
+from .pinning import feed_url, no_route, pin_session
 
 REQUEST_BATCH_SIZE = 40
 # The longest pause a server's Retry-After imposes; a longer one is read as a day.
@@ -195,6 +195,17 @@ def require_known_address(kind: str) -> None:
             + STARTED_BY_OWNER,
             {"kind": kind},
         )
+
+
+def check_redirect(current: str, target: str, *, allow_move=False) -> bool:
+    """Report a change of origin for plain reads. Keep searches on their original site."""
+    if urlsplit(current)[:2] == urlsplit(target)[:2]:
+        return False
+    if not allow_move:
+        raise DomainError(
+            422, "provider_redirect", "This search leads to another site. Check the address."
+        )
+    return True
 
 
 def provider_for_url(value: str) -> str:
@@ -691,7 +702,7 @@ class ProviderBudget:
         kwargs["allow_redirects"] = False
         owner = getattr(send, "__self__", None)
         is_curl = any(cls.__module__.startswith("curl_cffi") for cls in type(owner).__mro__)
-        current = url
+        current = feed_url(url)
         for _ in range(6):
             self.require_open()
             if self.validate_url:
@@ -741,8 +752,10 @@ class ProviderBudget:
             if response.status_code in (301, 302, 303, 307, 308) and response.headers.get(
                 "location"
             ):
-                current = urljoin(current, response.headers["location"])
                 response.close()
+                target = feed_url(urljoin(current, response.headers["location"]))
+                check_redirect(current, target)
+                current = target
                 kwargs.pop("params", None)
                 if response.status_code == 303 or (
                     response.status_code in (301, 302) and method.upper() == "POST"
