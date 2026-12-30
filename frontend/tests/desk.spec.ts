@@ -2715,7 +2715,7 @@ test("the building says how important it is, until the application is closed", a
     await expect(
       page.getByRole("button", { name: "Set it: priority" }),
     ).toHaveCount(0);
-    await page.getByText("Priority, ad and stamps").click();
+    await showControls(page);
     await expect(card.getByRole("group", { name: "Stamp it" })).toBeVisible();
   }
   await expect(card.getByText("Priority: Not decided")).toBeVisible();
@@ -2730,7 +2730,7 @@ test("the building says how important it is, until the application is closed", a
   if (isPhone(page)) {
     await expect(card.getByText("Priority: First")).toBeHidden();
     await page.getByRole("link", { name: "Back to your papers" }).click();
-    await page.getByText("Priority, ad and stamps").click();
+    await showControls(page);
   }
   await expect(card.getByText("Priority: First")).toBeVisible();
   await card.getByRole("button", { name: "Change: priority" }).click();
@@ -3390,7 +3390,7 @@ test("a second stamp on unfinished papers cannot reopen a closed application", a
 }) => {
   const app = await make(page, unique("Closed elsewhere"));
   await go(page, `applications/${app.id}?look=papers`);
-  if (isPhone(page)) await page.getByText("Priority, ad and stamps").click();
+  await showControls(page);
   await page
     .getByRole("group", { name: "Stamp it" })
     .getByRole("button", { name: "Applied" })
@@ -4199,7 +4199,9 @@ test("a late read of the quiet desk cannot put an older answer over the offer", 
   );
   await poll(page);
   await waiting.held;
-  if (isPhone(page)) await page.getByText("Priority, ad and stamps").click();
+  // Open by key while the deliberately held read is still in flight.
+  if (isPhone(page))
+    await page.getByText("Priority, ad and stamps").press("Enter");
   await page
     .getByRole("group", { name: "Stamp it" })
     .getByRole("button", { name: "Offer" })
