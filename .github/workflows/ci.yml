@@ -80,12 +80,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     outputs:
       shard1: ${{ steps.passed.outputs.shard1 }}
       shard2: ${{ steps.passed.outputs.shard2 }}
       shard3: ${{ steps.passed.outputs.shard3 }}
       shard4: ${{ steps.passed.outputs.shard4 }}
+      shard5: ${{ steps.passed.outputs.shard5 }}
+      shard6: ${{ steps.passed.outputs.shard6 }}
+      shard7: ${{ steps.passed.outputs.shard7 }}
+      shard8: ${{ steps.passed.outputs.shard8 }}
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
@@ -122,11 +126,11 @@ jobs:
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run build
       # Each worker serves its own copy of the seeded workspace (tests/fixtures.ts);
-      # playwright.config.ts sets 4 workers, one retry and fails on a flaky test.
+      # playwright.config.ts sets 2 workers, one retry and fails on a flaky test.
       # `test:e2e` runs the chromium and chromium-mobile projects.
       - env:
           SHARD: ${{ matrix.shard }}
-        run: npm --prefix frontend run test:e2e -- --shard="$SHARD/4"
+        run: npm --prefix frontend run test:e2e -- --shard="$SHARD/8"
       - id: passed
         env:
           SHARD: ${{ matrix.shard }}
@@ -151,4 +155,4 @@ jobs:
         env:
           RESULT: ${{ needs.browser.result }}
           PASSED: ${{ join(needs.browser.outputs.*, ' ') }}
-        run: test "$RESULT $PASSED" = "success passed passed passed passed"
+        run: test "$RESULT $PASSED" = "success passed passed passed passed passed passed passed passed"

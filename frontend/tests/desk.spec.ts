@@ -7368,16 +7368,21 @@ test("papers arriving during a press on Notes keep the chosen sheet", async ({
 }) => {
   const app = await make(page, unique("Late papers"), { ready: true });
   const papers = hold();
+  const fetched = hold();
   await page.route(
     `**/api/v1/documents?application_id=${app.id}*`,
     async (route) => {
+      const response = await route.fetch();
+      fetched.release();
       await papers.held;
-      return route.continue();
+      await route.fulfill({ response });
     },
   );
   await showWriting(page, app.id, run(app.id));
   await go(page, `applications/${app.id}?look=writing`);
   const notes = page.getByRole("tab", { name: "Notes" });
+  // Hold the answer in transit without counting the server's work as part of the press.
+  await fetched.held;
   await notes.hover();
   const touch =
     isPhone(page) && browserName === "chromium"
