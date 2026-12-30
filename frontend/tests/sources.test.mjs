@@ -864,13 +864,12 @@ test("the confirmed scope counts exclusions only for selected providers", () => 
     excluded_keys: ["clinic", "bakery", "unlisted"],
   };
   assert.equal(
-    directory.scopeLine(scope, "Germany", {}, RELEASE.items),
+    directory.scopeLine(scope, {}, RELEASE.items),
     "Personio, all of Germany, without 1 source you took off",
   );
   assert.equal(
     directory.scopeLine(
       { ...scope, kinds: ["personio", "greenhouse"] },
-      "Germany",
       {},
       RELEASE.items,
     ),
@@ -882,7 +881,6 @@ test("a scope tells all cities from sources for the whole country", () => {
   const line = (scope) =>
     directory.scopeLine(
       { excluded_keys: [], ...scope },
-      "Germany",
       {
         personio: "Personio",
       },
@@ -1033,11 +1031,13 @@ test("job titles promote fields in the released industry tags, never generic tit
       ),
       "utf8",
     ),
-  ).map((row) => ({ cities: [], ...row }));
+  ).map((row) => ({ ...row, cities: Object.values(row.cities ?? {}).flat() }));
   const tools = boards.find((row) =>
     row.industries.includes("developer tools"),
   );
-  const games = boards.find((row) => row.industries.includes("games"));
+  const games = boards.find((row) =>
+    row.industries.some((tag) => tag.includes("games")),
+  );
   const before = [tools, ...boards.filter((row) => row !== tools)];
   for (const [roles, field] of [
     ["AI engineer", "AI"],
@@ -1070,4 +1070,46 @@ test("job titles promote fields in the released industry tags, never generic tit
       role,
     );
   }
+});
+
+test("a shared board counts once and narrowing to one country changes the scope", () => {
+  const items = [
+    RELEASE.items[0],
+    { ...RELEASE.items[1], other_countries: { NL: ["Amsterdam"] } },
+    { ...RELEASE.items[2], country: "TR", cities: ["İstanbul"] },
+  ];
+  const release = { items, revision: 8 };
+  const all = directory.proposal(release, null);
+  assert.deepEqual(directory.places(all), { DE: null, NL: null, TR: null });
+  const both = directory.proposal(release, ["Munich", "Amsterdam"]);
+  assert.deepEqual(
+    directory.options(release, null, both).sources,
+    items.slice(0, 2),
+  );
+  assert.deepEqual(directory.reach(items, ["Munich", "Amsterdam"]), {
+    there: 1,
+    everywhere: 1,
+  });
+  const local = directory.proposal(release, ["Munich"]);
+  assert.equal(directory.sameChoice(local, both), false);
+  assert.equal(
+    directory.sameChoice(both, {
+      ...both,
+      country: "NL",
+      cities: ["Amsterdam"],
+      other_countries: { DE: ["Munich"] },
+    }),
+    true,
+  );
+  assert.equal(
+    directory.isConfirmed({
+      state: { selection: both, confirmed: local },
+      review: reviewOf([], { selection: both }),
+    }),
+    false,
+  );
+  assert.deepEqual(
+    directory.cityChoices(items, []).map((row) => row.name),
+    ["Berlin", "Munich", "Amsterdam", "İstanbul"],
+  );
 });

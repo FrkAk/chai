@@ -59,6 +59,49 @@ export const ENTRIES = [
   ),
 ];
 
+/** One board hires in both Munich and Amsterdam. */
+export const ABROAD = [
+  ENTRIES[0],
+  { ...ENTRIES[1], other_countries: { NL: ["Amsterdam"] } },
+  ENTRIES[2],
+  {
+    ...entry(
+      "example-harbor",
+      "Example Harbor",
+      "greenhouse",
+      ["Amsterdam"],
+      ["Shipping"],
+      true,
+    ),
+    country: "NL",
+  },
+  {
+    ...entry(
+      "example-studio",
+      "Example Studio",
+      "ashby",
+      ["İstanbul"],
+      ["Games"],
+      true,
+    ),
+    country: "TR",
+  },
+  {
+    ...entry("example-labs", "Example Labs", "lever", ["Ankara"], ["Robotics"]),
+    country: "TR",
+  },
+  {
+    ...entry(
+      "example-press",
+      "Example Press",
+      "ashby",
+      ["Dublin"],
+      ["Publishing"],
+    ),
+    country: "IE",
+  },
+];
+
 /** Ten cities, Munich with the most employers. The one in Kiel also hires in Munich. */
 const IN = [
   ["Munich"],
@@ -104,6 +147,7 @@ export async function fakeDirectory(
   {
     stopping = false,
     entries = ENTRIES,
+    uncovered = {} as Record<string, string[]>,
     /** A choice that was saved but not confirmed. */
     saved = null as Selection | null,
     /** The cities of What I look for. */
@@ -133,9 +177,21 @@ export async function fakeDirectory(
       .filter(
         (item) =>
           selection.kinds.includes(item.kind) &&
-          (!selection.cities ||
-            !item.cities.length ||
-            item.cities.some((city) => selection.cities!.includes(city))),
+          Object.entries({
+            [item.country]: item.cities,
+            ...item.other_countries,
+          }).some(([code, names]) => {
+            const wanted =
+              code === selection.country
+                ? selection.cities
+                : selection.other_countries?.[code];
+            return (
+              wanted !== undefined &&
+              (!wanted ||
+                !names.length ||
+                names.some((city) => wanted.includes(city)))
+            );
+          }),
       )
       .map((item) => {
         const excluded = selection.excluded_keys.includes(item.key);
@@ -159,7 +215,7 @@ export async function fakeDirectory(
   });
   await page.route("**/api/v1/sources/directory", (route) =>
     route.fulfill({
-      json: { revision: state.directory_revision, items: entries },
+      json: { revision: state.directory_revision, items: entries, uncovered },
     }),
   );
   await page.route("**/api/v1/sources/directory/*", (route, request) => {
@@ -180,6 +236,8 @@ export async function fakeDirectory(
       selection_version: state.version,
       kinds: body.selection.kinds as Entry["kind"][],
       cities: body.selection.cities,
+      country: body.selection.country,
+      other_countries: body.selection.other_countries,
       excluded_keys: body.selection.excluded_keys,
     };
     return route.fulfill({ json: state });

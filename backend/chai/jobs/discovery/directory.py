@@ -262,6 +262,8 @@ _PROVIDERS = {
 
 def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     """Join one line of directory.json with what the boards of its provider share."""
+    if isinstance(shown.get("cities"), dict):
+        [(shown["country"], shown["cities"])] = shown["cities"].items()
     options = {} if max_results is None else {"max_results": max_results}
     if kind == "lever":
         config = LeverBoard(board=board, region=shown.pop("region"), **options)
@@ -323,7 +325,7 @@ def read_boards(text: str) -> list[DirectoryEntry]:
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=7,
+    revision=8,
     items=[
         {
             "key": "arbeitnow-de",

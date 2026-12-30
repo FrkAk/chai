@@ -15,6 +15,11 @@ import { Table } from "../../ui/Table";
 import { Trouble } from "../../ui/Trouble";
 import {
   MOST_CITIES,
+  area,
+  covered,
+  offices,
+  namedCities,
+  places,
   fieldFirst,
   begins,
   checksLine,
@@ -83,8 +88,8 @@ function TermsOf({ entry, onClose }: { entry: Entry; onClose: () => void }) {
 function Row({
   entry,
   labels,
-  country,
-  cities,
+  draft,
+  home,
   checked,
   effect,
   onChange,
@@ -92,15 +97,17 @@ function Row({
 }: {
   entry: Entry;
   labels: Record<string, string>;
-  country: string;
-  /** Those that are chosen, null for every city. */
-  cities: string[] | null;
+  draft: Choice;
+  home: string;
   checked: boolean;
   /** What confirming does to it, when that is not simply its start. */
   effect: string;
   onChange: (on: boolean) => void;
   onTerms: () => void;
 }) {
+  const locations = covered(entry, draft);
+  const country = countryName(locations[0][0]);
+  const cities = places(draft)[locations[0][0]];
   const all = `all of ${country}`;
   const there = cities?.length ? `in ${named(cities)} or ` : "";
   return (
@@ -130,7 +137,11 @@ function Row({
             (entry.abroad || (cities && entry.cities.length > 1)) && (
               <>
                 <br />
-                Only jobs {cities ? `${there}for ${all}` : `in ${country}`}.
+                {locations.length > 1
+                  ? "Chai checks this board once for the places you chose."
+                  : home === country
+                    ? `Only jobs ${cities ? `${there}for ${all}` : `in ${country}`}.`
+                    : `Only jobs in ${named(cities ?? locations[0][1])} or open nationwide.`}
               </>
             )
           )}
@@ -149,7 +160,9 @@ function Row({
         </span>
       </th>
       <td>{labels[entry.kind] ?? capital(entry.kind)}</td>
-      <td>{entry.cities.join(", ") || capital(all)}</td>
+      <td>
+        {locations.flatMap(([, names]) => names).join(", ") || capital(all)}
+      </td>
       <td>
         <TextButton aria-label={`Their terms: ${entry.name}`} onClick={onTerms}>
           Their terms
@@ -170,23 +183,63 @@ function Cities({
   form: Form & { draft: Choice };
   country: string;
 }) {
-  const { items } = read!.directory;
+  const directory = read!.directory;
+  const { items } = directory;
+  const home = items[0]?.country ?? draft.country;
+  const national = items.filter((item) => home in offices(item));
+  const chosen = places(draft);
+  const countries = [
+    ...new Set(items.flatMap((item) => Object.keys(offices(item)))),
+  ];
+  const multiple = countries.length > 1;
+  const everywhereChosen =
+    multiple && countries.every((code) => chosen[code] === null);
+  const whole = chosen[home] === null && !everywhereChosen;
+  /** Clear any countries that disappeared from the draft. */
+  const choose = (names: string[] | null, includeHome = false) =>
+    change({
+      other_countries: undefined,
+      ...area(directory, names, includeHome),
+      ...(names?.length === 0 && !includeHome
+        ? { country: draft.country }
+        : {}),
+    });
   const { yours, selection } = read!.state;
-  const ticked = draft.cities ?? [];
+  const ticked = namedCities(draft);
+  // A later release may add a country outside an earlier all-cities choice.
+  if (!everywhereChosen) {
+    for (const code of countries)
+      if (code !== home && chosen[code] === null)
+        ticked.push(
+          ...new Set(items.flatMap((item) => offices(item)[code] ?? [])),
+        );
+  }
   // What was ticked when this opened stays above the others. No tick changes the order.
   const [begun] = useState(ticked);
   const first = [
-    ...new Set([...(yours ?? []), ...(selection?.cities ?? []), ...begun]),
+    ...new Set([
+      ...(yours ?? []),
+      ...(selection ? namedCities(selection) : []),
+      ...begun,
+    ]),
   ];
   const choices = cityChoices(items, first);
   const [all, setAll] = useState(false);
   const short = Math.max(FIRST, first.length);
+  // Keep the focused box mounted even after the owner unticks it.
+  const [shown, setShown] = useState({
+    country: !!draft.cities || choices.length > 0,
+    everywhere: everywhereChosen || (!selection && !yours),
+  });
+  // Undo can restore a saved all-cities choice over a narrower draft.
+  if (everywhereChosen && !shown.everywhere)
+    setShown({ ...shown, everywhere: true });
   const { there } = reach(items, ticked);
   const { everywhere } = reach(
-    items.filter(({ kind }) => draft.kinds.includes(kind)),
+    national.filter(({ kind }) => draft.kinds.includes(kind)),
     [],
   );
-  if (!choices.length && !draft.cities) return null;
+  if (!shown.country) return null;
   const proposed = !selection && yours?.every((city) => ticked.includes(city));
   return (
     <div className="stack s" role="group" aria-label="Cities">
@@ -194,23 +247,32 @@ function Cities({
       {proposed && (
         <p>Chai ticked {named(yours!)}, because you look for work there.</p>
       )}
-      {!selection && !yours && !draft.cities && (
+      {!selection && !yours && (everywhereChosen || (!multiple && whole)) && (
         <p>
           Chai found no city it knows in{" "}
-          <a href={href("preferences")}>What I look for</a>. It cannot say which
-          of these sources are near you, so it ticked all of {country}.
+          <a href={href("preferences")}>What I look for</a>.
+          {multiple
+            ? " It ticked all cities in all countries on this list."
+            : ` It cannot say which of these sources are near you, so it ticked all of ${country}.`}
         </p>
       )}
       <div className="cities">
         <Check
-          checked={!draft.cities}
+          checked={whole}
           disabled={locked}
-          onChange={({ target }) =>
-            change({ cities: target.checked ? null : [] })
-          }
+          onChange={({ target }) => choose(ticked, target.checked)}
         >
-          All of {country} <span className="ch-soft">{items.length}</span>
+          All of {country} <span className="ch-soft">{national.length}</span>
         </Check>
+        {multiple && (shown.everywhere || all || choices.length <= short) && (
+          <Check
+            checked={everywhereChosen}
+            disabled={locked}
+            onChange={({ target }) => choose(target.checked ? null : [])}
+          >
+            All cities <span className="ch-soft">{items.length}</span>
+          </Check>
+        )}
         {(all ? choices : choices.slice(0, short)).map(
           ({ name, sources }, index) => {
             const on = ticked.includes(name);
@@ -220,7 +282,12 @@ function Cities({
                 autoFocus={all && index === short}
                 checked={on}
                 disabled={locked || (!on && ticked.length >= MOST_CITIES)}
-                onChange={() => change({ cities: toggled(ticked, name, !on) })}
+                onChange={() =>
+                  choose(
+                    toggled(ticked, name, !on),
+                    whole && area(directory, [name]).country !== home,
+                  )
+                }
               >
                 {name} <span className="ch-soft">{sources}</span>
               </Check>
@@ -235,11 +302,13 @@ function Cities({
           </TextButton>
         </div>
       )}
-      <p>Munich and 11 more large cities come with the towns around them.</p>
+      {home in chosen && (
+        <p>Munich and 11 more large cities come with the towns around them.</p>
+      )}
       {ticked.length >= MOST_CITIES && (
         <p>One choice can have {MOST_CITIES} cities.</p>
       )}
-      {draft.cities && (
+      {chosen[home] && (
         <p>
           {ticked.length > 0 &&
             !there &&
@@ -420,7 +489,7 @@ function Confirm({
 }) {
   const { review, offer, outcome, read } = form;
   const scope = (choice: Parameters<typeof scopeLine>[0]) =>
-    scopeLine(choice, country, labels, read?.directory.items ?? []);
+    scopeLine(choice, labels, read?.directory.items ?? []);
   const recovery = inRecovery(gate);
   const { lead, more, action } = useVerdict({
     form,
@@ -553,6 +622,8 @@ function List({
 }) {
   const { draft, offer, review } = form;
   const labels = useKindLabels();
+  const picked = namedCities(draft);
+  const empty = !offer.kinds.length;
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [terms, setTerms] = useState<Entry>();
@@ -572,7 +643,7 @@ function List({
   const rows = fieldFirst(
     offer.sources,
     roles,
-    draft.cities ?? form.read?.state.yours,
+    picked.length ? picked : form.read?.state.yours,
   ).map((entry) => {
     const item = items.get(entry.key);
     const watch = item?.watch?.enabled ? item.watch : null;
@@ -656,8 +727,8 @@ function List({
                 key={row.entry.key}
                 entry={row.entry}
                 labels={labels}
-                country={country}
-                cities={draft.cities}
+                draft={draft}
+                home={country}
                 effect={effect(row)}
                 onTerms={() => setTerms(row.entry)}
                 {...tick(row.entry.key)}
@@ -690,9 +761,22 @@ function List({
         </fieldset>
         {!found.length && (
           <p className="tail">
-            {wanted
-              ? "No source has this name."
-              : "Nothing fits. Tick at least one name under “Offered by”."}
+            {empty && picked.length ? (
+              <>
+                Chai has no reviewed employers in {named(picked)} yet. Choose
+                another city or{" "}
+                <a className="ch-link" href={href("source")}>
+                  add your own source
+                </a>
+                .
+              </>
+            ) : empty ? (
+              "Choose a city to see its employers."
+            ) : wanted ? (
+              "No source has this name."
+            ) : (
+              "Nothing fits. Tick at least one name under “Offered by”."
+            )}
           </p>
         )}
         {found.length > shown && (
@@ -705,17 +789,19 @@ function List({
             </Button>
           </div>
         )}
-        <Confirm
-          form={form}
-          gate={gate}
-          running={rows
-            .filter(({ on }) => on && !sources.isPending)
-            .map((row) => row.source || undefined)}
-          waiting={[...waiting]}
-          own={new Map([...loaded].map(([id, { name }]) => [id, name]))}
-          country={country}
-          labels={labels}
-        />
+        {(!empty || form.read?.state.confirmed) && (
+          <Confirm
+            form={form}
+            gate={gate}
+            running={rows
+              .filter(({ on }) => on && !sources.isPending)
+              .map((row) => row.source || undefined)}
+            waiting={[...waiting]}
+            own={new Map([...loaded].map(([id, { name }]) => [id, name]))}
+            country={country}
+            labels={labels}
+          />
+        )}
       </div>
       {terms && <TermsOf entry={terms} onClose={() => setTerms(undefined)} />}
     </div>
@@ -777,7 +863,9 @@ export default function Reviewed() {
                 form={{ ...form, draft, offer }}
                 sources={sources}
                 gate={gate}
-                country={countryName(draft.country)}
+                country={countryName(
+                  form.read!.directory.items[0]?.country ?? draft.country,
+                )}
               />
             </>
           ) : form.read ? (

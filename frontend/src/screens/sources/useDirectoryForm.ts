@@ -76,7 +76,11 @@ let unanswered: Snapshot | null = null;
  * not confirmed is kept as a draft.
  */
 export function useDirectoryForm(onAccepted: (review: Review) => void) {
-  const [draft, setDraft] = useState(() => readDraft(KEPT, NO_CHOICE));
+  const [draft, setDraft] = useState(
+    () =>
+      readDraft(KEPT, NO_CHOICE) ??
+      readDraft<Choice>(KEPT, { ...NO_CHOICE, other_countries: {} }),
+  );
   const [shown, setShown] = useState(() => unanswered);
   // A read begun before the write or the explicit retry cannot answer it.
   const [round, setRound] = useState(0);

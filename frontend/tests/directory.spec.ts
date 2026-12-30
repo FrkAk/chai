@@ -1,6 +1,6 @@
 import type { Schema } from "../src/api/client";
 import { goTimed, hold } from "./ads";
-import { fakeDirectory, inRecovery, MANY } from "./directory";
+import { ABROAD, fakeDirectory, inRecovery, MANY } from "./directory";
 import { test, expect, type Page } from "./fixtures";
 import { startServer, type Server } from "./server";
 import {
@@ -1121,4 +1121,147 @@ test("a directory of 135 sources fits after every row is shown", async ({
   }
   await expect(tick(page, entries[134].name)).toBeVisible();
   await fitsViewport(page);
+});
+
+for (const [visit, yours, names] of [
+  ["munich", ["Munich"], ["Example Board Germany", "Klinikum Example"]],
+  ["amsterdam", ["Amsterdam"], ["Klinikum Example", "Example Harbor"]],
+  [
+    "mixed",
+    ["Munich", "İstanbul"],
+    ["Example Board Germany", "Klinikum Example", "Example Studio"],
+  ],
+  ["all", null, ABROAD.map((entry) => entry.name)],
+  ["ankara", ["Ankara"], ["Example Labs"]],
+] as const) {
+  test(`reviewed employers across countries: ${visit}`, async ({ page }) => {
+    const sent = await fakeDirectory(page, {
+      entries: ABROAD,
+      yours: yours ? [...yours] : null,
+    });
+    await openDirectory(page);
+    await expect(city(page, "All of Germany 3")).not.toBeChecked();
+    for (const name of yours ?? ["All cities"])
+      await expect(city(page, name)).toBeChecked();
+    for (const entry of ABROAD)
+      await expect(tick(page, entry.name)).toHaveCount(
+        names.some((name) => name === entry.name) ? 1 : 0,
+      );
+    await fitsViewport(page);
+    if (!yours) {
+      await expect(cities(page)).toContainText("all cities in all countries");
+      await city(page, "All of Germany 3").check();
+      await expect(tick(page, "Example Harbor")).toHaveCount(0);
+      await city(page, "Amsterdam 2").check();
+      await expect(tick(page, "Klinikum Example")).toHaveCount(1);
+      await expect(tick(page, "Example Harbor")).toBeChecked();
+    }
+    expect(sent).toHaveLength(0);
+    await confirm(page);
+    expect(sent[0].selection.other_countries).toEqual(
+      visit === "mixed"
+        ? { TR: ["İstanbul"] }
+        : visit === "all"
+          ? { NL: ["Amsterdam"] }
+          : undefined,
+    );
+  });
+}
+
+test("a new wish does not replace a saved choice", async ({ page }) => {
+  await fakeDirectory(page, {
+    entries: ABROAD,
+    yours: ["Amsterdam"],
+    saved: {
+      country: "DE",
+      cities: null,
+      kinds: ["personio", "arbeitnow"],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+  await expect(city(page, "All of Germany 3")).toBeChecked();
+  await expect(city(page, "Amsterdam 2")).not.toBeChecked();
+  await expect(tick(page, "Example Harbor")).toHaveCount(0);
+});
+test("a known city with no employers offers another city", async ({ page }) => {
+  await fakeDirectory(page, {
+    entries: ABROAD,
+    yours: ["Exampletown"],
+    uncovered: { TR: ["Exampletown"] },
+  });
+  await go(page, "sources/reviewed");
+  await expect(list(page)).toContainText(
+    "Chai has no reviewed employers in Exampletown yet.",
+  );
+  await expect(confirmButton(page)).toHaveCount(0);
+  await city(page, "İstanbul 1").check();
+  await expect(tick(page, "Example Studio")).toBeChecked();
+});
+
+test("a draft with two countries survives a reload", async ({ page }) => {
+  await fakeDirectory(page, { entries: ABROAD, yours: ["Munich"] });
+  await openDirectory(page);
+  await city(page, "Amsterdam 2").check();
+  await page.reload();
+  await expect(city(page, "Amsterdam 2")).toBeChecked();
+  await expect(city(page, "Munich 1")).toBeChecked();
+});
+
+test("visible city boxes keep focus for a second press", async ({ page }) => {
+  const entries = [
+    ...MANY,
+    ...ABROAD.filter((entry) => entry.country !== "DE"),
+  ];
+  await fakeDirectory(page, {
+    entries,
+    saved: {
+      country: "DE",
+      cities: null,
+      other_countries: { NL: null, TR: null, IE: null },
+      kinds: [...new Set(entries.map((entry) => entry.kind))],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+
+  /** Reverse a change with the keyboard without finding the control again. */
+  async function reverse(name: string) {
+    const control = city(page, name);
+    const checked = await control.isChecked();
+    await control.focus();
+    for (const state of [!checked, checked]) {
+      await page.keyboard.press("Space");
+      await expect(control).toBeFocused();
+      await expect(control).toBeChecked({ checked: state });
+    }
+  }
+
+  await expect(city(page, "All cities")).toBeChecked();
+  await reverse("All cities");
+  await reverse("All of Germany");
+  await cities(page)
+    .getByRole("button", { name: /Show .* more cities/ })
+    .press("Enter");
+  await reverse("Amsterdam");
+});
+
+test("the country box stays when only a nationwide source is listed", async ({
+  page,
+}) => {
+  await fakeDirectory(page, {
+    entries: [ABROAD[0]],
+    saved: {
+      country: "DE",
+      cities: [],
+      kinds: ["arbeitnow"],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+  const germany = city(page, "All of Germany");
+  await germany.press("Space");
+  await expect(germany).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(germany).not.toBeChecked();
 });
