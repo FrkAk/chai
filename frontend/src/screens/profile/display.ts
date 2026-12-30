@@ -1,6 +1,8 @@
 // Profile as it is read: its parts, how its days read and what stands beside a
 // fact. Pure (no React, no client), so it is tested directly
 // (tests/profile-display.test.mjs).
+import { named } from "../../ui/format.ts";
+import type { Entry } from "./data.ts";
 import { MONTHS } from "../../ui/days.ts";
 import { checkOf, type Dates, type Fact, type Kind } from "./model.ts";
 
@@ -119,3 +121,14 @@ export const ME_WORDS: Record<keyof Me, string> = {
   summary: "Who I am, in a few words",
   links: "Links",
 };
+
+/** Which of these entries job checks cannot use yet, by name. */
+export function onlyChecked(entries: Entry[]) {
+  const names = entries.flatMap(({ needs_check, title }) =>
+    needs_check ? title : [],
+  );
+  return (
+    names.length > 0 &&
+    `Job checks can use ${named(names)} only after you check ${names.length === 1 ? "it" : "them"} in Profile.`
+  );
+}

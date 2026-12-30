@@ -3,8 +3,9 @@ import { ApiError, type Schema } from "../../api/client";
 import { useRoute } from "../../shell/router";
 import { Button } from "../../ui/Button";
 import { Fold } from "../../ui/Fold";
+import { Startup } from "../ai/Startup";
 import { PreviewText, useLookup } from "../ai/CompanySearch";
-import { PROGRAMS, reported, type Provider } from "../ai/programs";
+import { DETAILS, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { AiList } from "../ai/WhichAi";
 import { Held, LookAgain, ProgramProblem } from "./AiParts";
 import { useShownLogin, type Chosen } from "./useYourAi";
@@ -88,19 +89,28 @@ export default function Companies({ ai }: { ai: Chosen }) {
         <Fold title="Choose a harness" open={linked}>
           <AiList
             label="Company searches"
+            programs={ai.programs.data}
+            status={false}
             value={login.moved ? null : (asked ?? null)}
             onPick={(id) => {
               login.reset();
               if (id !== "none") pick(id);
             }}
           />
+          {!provider && <LookAgain ai={ai} />}
         </Fold>
       )}
       {login.moved && (
         <p role="status">
-          The sign-in changed.{" "}
+          {provider === "antigravity"
+            ? DETAILS.antigravity.changed.what
+            : "The sign-in changed."}{" "}
           {granted ? (
-            <Button onClick={login.reset}>Use this sign-in</Button>
+            <Button onClick={login.reset}>
+              {provider === "antigravity"
+                ? "Review permission"
+                : "Use this sign-in"}
+            </Button>
           ) : (
             "Choose a harness again."
           )}
@@ -161,7 +171,8 @@ export default function Companies({ ai }: { ai: Chosen }) {
               </>
             )
           )}
-          <PreviewText data={data} />
+          <PreviewText data={data} program={program} />
+          {allow && provider && <Startup id={provider} program={program} />}
           <Held className="ch-acts">
             {granted && digest && (
               <Button
@@ -181,7 +192,10 @@ export default function Companies({ ai }: { ai: Chosen }) {
                 disabled={ai.reading}
                 onClick={() =>
                   write.mutate(allow, {
-                    onSuccess: done,
+                    onSuccess: () => {
+                      done();
+                      if (provider === "antigravity") refresh(false);
+                    },
                     onError: (error) => {
                       if (
                         error instanceof ApiError &&

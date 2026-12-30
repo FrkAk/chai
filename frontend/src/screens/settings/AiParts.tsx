@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Button } from "../../ui/Button";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
+import { Get } from "../ai/Get";
 import { DETAILS, problemOf, PROGRAMS, type Provider } from "../ai/programs";
 import { addsInstructions, needsSignIn } from "./ai";
 import type { Chosen } from "./useYourAi";
@@ -67,20 +68,6 @@ export function Problem({
       {signIn && <Code>{PROGRAMS[signIn].signIn}</Code>}
       {children && <div className="ch-acts">{children}</div>}
     </div>
-  );
-}
-
-/** The page of a program that says how to install it. */
-export function Get({ id }: { id: Provider }) {
-  return (
-    <a
-      className="ch-link"
-      href={PROGRAMS[id].install}
-      target="_blank"
-      rel="noreferrer"
-    >
-      Get {PROGRAMS[id].name}
-    </a>
   );
 }
 

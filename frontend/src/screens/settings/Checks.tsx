@@ -16,19 +16,13 @@ import { Over } from "../../ui/Over";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
 import { useSlip } from "../../ui/Slip";
+import { Get } from "../ai/Get";
 import { planWords, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { atTime } from "../sources/waiting";
 import { canStart, matchCommand, standing, usageLine } from "./ai";
 import { NEW_ISSUE } from "./model";
 import { useCreateToken, useRetryMatching, useTokens } from "./queries";
-import {
-  Get,
-  Held,
-  LookAgain,
-  Problem,
-  ProgramProblem,
-  Sharing,
-} from "./AiParts";
+import { Held, LookAgain, Problem, ProgramProblem, Sharing } from "./AiParts";
 import Background from "./Background";
 import type { Checks, Chosen, Saving } from "./useYourAi";
 
@@ -69,7 +63,11 @@ function Status({
 }) {
   const { say } = useSlip();
   const again = useRetryMatching();
-  const { lead, text, step } = standing(data);
+  const { lead, text, step } = standing(
+    data,
+    new Date(),
+    data.harness ? ai.programs.data?.[data.harness] : undefined,
+  );
   const link = (id: "preferences" | "sources", name: string) => (
     <a className="ch-btn" href={href(id)}>
       {name}

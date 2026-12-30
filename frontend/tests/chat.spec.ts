@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { call, findings, fitsViewport, go, isPhone, useTheme } from "./session";
 import { first } from "./areas/screen";
-import { program, showAi, showChecks } from "./matching";
+import { antigravity, program, showAi, showChecks } from "./matching";
 import type { Schema } from "../src/api/client";
 
 const question = "What does their grid data team work on?";
@@ -346,16 +346,18 @@ test("sent applications show only their existing talk", async ({ page }) => {
   }
 });
 
-test("without either program the desk still explains how to go on", async ({
+test("without a signed-in harness the desk still explains how to go on", async ({
   page,
 }) => {
   const { open, messages, programs, button } = await setup(page);
   programs.claude = program("not_installed");
+  programs.antigravity = program("signed_out");
   programs.codex = program("signed_out");
   await open();
-  await expect(messages).toContainText("Claude Code is not installed");
-  await button("Ask Codex").click();
+  await expect(button("Ask Claude Code")).toHaveCount(0);
   await expect(messages).toContainText("Codex is signed out");
+  await button("Ask Antigravity").click();
+  await expect(messages).toContainText("Antigravity is signed out");
   await expect(button("Look again")).toBeVisible();
 });
 
@@ -1177,4 +1179,49 @@ test("a busy search and a stopped reply keep the words already shown", async ({
   await expect(messages).not.toContainText(/search failed|Chai is searching/);
   await expect(messages).toContainText("Your experience fits.");
   await expect(messages).toContainText("What goes changed.");
+});
+
+test("Antigravity refreshes its startup names for the chat preview and returns the same account", async ({
+  page,
+}) => {
+  const { open, input, button, programs, messages, preview, sends } =
+    await setup(page);
+  programs.claude = program("not_installed");
+  programs.codex = program("not_installed");
+  programs.antigravity = antigravity();
+  const account = {
+    email: "reader@example.org",
+    workspace_digest: "w".repeat(64),
+    login_version: "b".repeat(64),
+  };
+  Object.assign(preview, {
+    account,
+    model: "gemini-helium-medium",
+    effort: null,
+    search_model: "gemini-helium-medium",
+    search_effort: null,
+  });
+  await open();
+  await input.fill(question);
+  await button("Send").press("Enter");
+  await expect(messages).toContainText("Read again before you allow it.");
+  await expect(messages).not.toContainText("BeforeTool");
+  await expect(button("Allow and send")).toHaveCount(0);
+  programs.antigravity = antigravity({
+    login_version: account.login_version,
+    startup: { hooks: ["AfterTool"], servers: ["Notes"], plugins: [] },
+  });
+  await button("Read again").press("Enter");
+  await expect(messages).toContainText("hook “AfterTool”");
+  await expect(messages).toContainText(
+    "Allow and send covers this talk and web searches in it.",
+  );
+  await expect(messages).not.toContainText(
+    /BeforeTool|effort|Claude Code|Codex|wwww/,
+  );
+  await fitsViewport(page);
+  await button("Allow and send").press("Enter");
+  await expect
+    .poll(() => sends[0])
+    .toMatchObject({ account, provider: "antigravity", allow: true });
 });

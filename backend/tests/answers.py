@@ -1,6 +1,7 @@
 """Answers about a job, in the form of ``jobs_judge`` and of a run of ``chai match``, and the
 owner's yes to what a run reads."""
 
+from chai.ai_runs import CHECK_DEFAULTS, effective
 from chai.demo.postings import NOTHING_STATED
 from chai.jobs.judging.person import person
 
@@ -17,12 +18,11 @@ def agreed(http, url="", provider="claude"):
     """The yes to all that goes as it stands, which every new grant needs."""
     seen = http.get(url + "/api/v1/career/background").raise_for_status().json()
     checks = http.get(url + "/api/v1/matching").raise_for_status().json()
+    model, effort = effective(checks, provider, CHECK_DEFAULTS)
     return {
         "person_version": seen["person_version"],
-        "model": checks["models"][provider] or checks["defaults"]["models"][provider],
-        "effort": None
-        if provider == "antigravity"
-        else checks["efforts"][provider] or checks["defaults"]["effort"],
+        "model": model,
+        "effort": effort,
     }
 
 

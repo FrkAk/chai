@@ -1486,6 +1486,10 @@ test("a check by chai names the program that read this ad", () => {
   const line = (model, judged_by = "agent:chai") =>
     facts.checkedLine(verdict("fits", { judged_by, model }), now);
   assert.match(line("codex default"), /^Checked by Codex,/);
+  assert.match(
+    line("antigravity gemini-helium-medium"),
+    /^Checked by Antigravity,/,
+  );
   assert.match(line("claude sonnet"), /^Checked by Claude Code,/);
   assert.match(line("codex default", "agent:Reader"), /^Checked by Reader,/);
   assert.match(line(""), /^Checked by chai,/);

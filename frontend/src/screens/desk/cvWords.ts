@@ -8,6 +8,7 @@ import {
   CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
+  DETAILS,
   PROGRAMS,
   type Failure,
   type Provider,
@@ -76,6 +77,7 @@ export function failure(
         help: "Sign in, then start again.",
       };
     case "account_changed":
+      if (provider === "antigravity") return DETAILS.antigravity.changed;
       return {
         what: `${name} does not show the sign-in you allowed.`,
         help: "Look at the account, then allow it again.",

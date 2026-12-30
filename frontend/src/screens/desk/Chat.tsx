@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { api, call, type Schema } from "../../api/client";
-import { useAi, useCheckAi } from "../../query/ai";
+import { api, ApiError, call, type Schema } from "../../api/client";
+import { afterRefusal, useAi, useCheckAi } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { useMatching } from "../../query/shell";
 import { useAnswer } from "./useAnswer";
@@ -15,12 +15,14 @@ import { Trouble, Waiting } from "../../ui/Trouble";
 import type { Application } from "../applications/data";
 import { refusal } from "../applications/words";
 import {
+  DETAILS,
   PROGRAMS,
   notReady,
   chooseAi,
   PROVIDERS,
   type Provider,
 } from "../ai/programs";
+import { Get } from "../ai/Get";
 import { firstAi } from "../ai/firstAi";
 import { Disclosure, Search, Sources } from "./ChatWeb";
 import { sheet as loadSheet } from "./sheets";
@@ -144,13 +146,18 @@ export default function Chat({
   const initial = firstAi()?.provider;
   const first = PROVIDERS.find((one) => one === initial);
   const preferred = first ?? checks.data?.harness ?? null;
+  const choice = chooseAi(ai.data, preferred);
   const provider =
     picked ??
     last?.provider ??
-    chooseAi(ai.data, preferred).chosen ??
+    choice.chosen ??
+    PROVIDERS.find((id) => ai.data?.[id].state === "signed_in") ??
+    PROVIDERS.find((id) => ai.data?.[id].state !== "not_installed") ??
     PROVIDERS[0];
   const choosing = !picked && !last && (!checks.data || !ai.data);
-  const others = PROVIDERS.filter((id) => id !== provider);
+  const others = PROVIDERS.filter(
+    (id) => id !== provider && ai.data?.[id].state !== "not_installed",
+  );
   const missing = ai.data && notReady(ai.data[provider], provider);
   const [shownBefore, show] = useState<Preview>();
   const [more, setMore] = useState(false);
@@ -177,7 +184,16 @@ export default function Chat({
   const selected = app.questions.find((q) => q.id === question_id);
   const label = selected?.label ?? "Question removed";
   const target = preview?.target;
-  const readOnly = preview && (!!preview.code || !preview.account);
+  const program = ai.data?.[provider];
+  /** A preview can be newer than the cached list of hooks and servers. */
+  const changedLogin = ({ account }: Preview) =>
+    provider === "antigravity" &&
+    !!account &&
+    (typeof account === "string" ||
+      !account.login_version ||
+      account.login_version !== program?.login_version);
+  const moved = preview && changedLogin(preview);
+  const readOnly = preview && (!!preview.code || !preview.account || moved);
 
   const loaded = !!talk.data;
   const tooLong = [...text].length > 2000;
@@ -235,7 +251,10 @@ export default function Chat({
             : await call(
                 api.POST(`${chat}/preview`, { params: { path }, body }),
               );
+        const refresh = changedLogin(shown);
+        if (refresh) await check.mutateAsync(false);
         if (
+          refresh ||
           what !== "send" ||
           shown.code ||
           !shown.account ||
@@ -269,7 +288,8 @@ export default function Chat({
       show(undefined);
       setMore(false);
     },
-    onError: () => {
+    onError: (error) => {
+      if (error instanceof ApiError) void afterRefusal(error.code);
       void talk.refetch();
       show(undefined);
       setMore(true);
@@ -376,14 +396,28 @@ export default function Chat({
           >
             {more && (
               <>
-                {action.error && <p role="alert">{refusal(action.error)}</p>}
-                {preview ? (
+                {action.error && (
+                  <p role="alert">
+                    {provider === "antigravity" &&
+                    action.error instanceof ApiError &&
+                    action.error.code === "account_changed"
+                      ? DETAILS.antigravity.changed.what
+                      : refusal(action.error)}
+                  </p>
+                )}
+                {moved ? (
+                  <p role="alert">
+                    {DETAILS.antigravity.changed.what} Read again before you
+                    allow it.
+                  </p>
+                ) : preview ? (
                   <>
                     {tooLong && !target && (
                       <p>Your message is too long and is left out here.</p>
                     )}
                     <Disclosure
                       shown={preview}
+                      program={program}
                       provider={provider}
                       busy={busy}
                       change={sent || target ? undefined : toggle}
@@ -525,11 +559,19 @@ export default function Chat({
             </div>
             {!sent && !writing && (missing || ai.error) && (
               <>
-                <p>
-                  {missing
-                    ? missing.what + " " + missing.help
-                    : "Chai could not look for Claude Code or Codex."}
-                </p>
+                {choice.elsewhere ? (
+                  <div className="ch-acts">
+                    {PROVIDERS.map((id) => (
+                      <Get key={id} id={id} />
+                    ))}
+                  </div>
+                ) : (
+                  <p>
+                    {missing
+                      ? missing.what + " " + missing.help
+                      : "Chai could not look for a harness."}
+                  </p>
+                )}
                 <div className="ch-acts">
                   <Button
                     busy={check.isPending && "Looking"}

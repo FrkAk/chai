@@ -59,10 +59,31 @@ export const DETAILS = {
     instructions:
       "Your own instructions for Codex (AGENTS.md), if you have any",
   },
+  antigravity: {
+    work: "CVs, skills, chat, company searches and search suggestions",
+    searchHelp: "choose another Antigravity model under Everything else.",
+    companySearch: "",
+    chatSearch: "",
+    retry: "",
+    instructions: "",
+    privacy:
+      "Google stores what Antigravity gets and uses it to improve its products. People who work for Google may read it. You can change the use in Antigravity's settings.",
+    cleanup:
+      "A conversation may still be in Antigravity’s history on this computer.",
+    unknown:
+      "Chai could not see which hooks, tool servers or plugins start with Antigravity.",
+    changed: {
+      what: "The account or what starts with Antigravity has changed.",
+      help: "Check what starts with each run, then allow it again.",
+    },
+    starts: "Antigravity may start each run with",
+    moreModels:
+      "Other models appear once you allow Antigravity to check jobs or look up companies.",
+  },
 } satisfies Record<Provider, object>;
 
 /** The models a program is offered with: the name it takes, and the short one. */
-export const MODELS: Record<Provider, Map<string, string>> = {
+const MODELS = {
   claude: new Map([
     ["haiku", "Haiku"],
     ["sonnet", "Sonnet"],
@@ -76,6 +97,7 @@ export const MODELS: Record<Provider, Map<string, string>> = {
     ["gpt-6.3-astra", "Astra"],
   ]),
 };
+
 /** A saved choice can leave either value open. */
 export interface Uses {
   model: string | null;
@@ -90,7 +112,7 @@ export function withDefaults(
 ) {
   return {
     model: model ?? defaults.models[id],
-    effort: effort ?? defaults.effort,
+    effort: id === "antigravity" ? null : (effort ?? defaults.effort),
   };
 }
 
@@ -104,14 +126,27 @@ export const usesOf = (
   id: Provider,
 ) => withDefaults(id, { model: models[id], effort: efforts[id] }, defaults);
 
+/** Antigravity supplies the choices the signed-in account can use. */
+export const modelsOf = (id: Provider, program?: Schema<"AIProgram">) =>
+  id === "antigravity"
+    ? new Map(Object.entries(program?.models ?? {}))
+    : MODELS[id];
+
 /** A model as the lists call it, or the name that was typed. */
-export const modelName = (id: Provider, model: string) =>
-  MODELS[id].get(model) ?? model;
+export const modelName = (
+  id: Provider,
+  model: string,
+  program?: Schema<"AIProgram">,
+) => modelsOf(id, program).get(model) ?? model;
 
 /** The same in words: "Opus with high effort". */
-export function usesWords(id: Provider, { model, effort }: Uses) {
+export function usesWords(
+  id: Provider,
+  { model, effort }: Uses,
+  program?: Schema<"AIProgram">,
+) {
   if (!model) return "an unknown model";
-  const name = modelName(id, model);
+  const name = modelName(id, model, program);
   return effort ? `${name} with ${effort} effort` : name;
 }
 

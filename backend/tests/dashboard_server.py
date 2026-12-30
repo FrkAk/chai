@@ -504,4 +504,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory(prefix="chai-browser-home-") as home:
+        os.environ.update(HOME=home, CHAI_HOME=home, PATH=home)
+        main()

@@ -7,6 +7,7 @@ import { Check } from "../../ui/Field";
 import { named, plural } from "../../ui/format";
 import { Over } from "../../ui/Over";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { Startup } from "../ai/Startup";
 import {
   PROGRAMS,
   reported,
@@ -174,10 +175,12 @@ function Terms({ id, ai, data }: { id: Provider; ai: Chosen; data: Checks }) {
   const { name } = PROGRAMS[id];
   return (
     <>
+      <Startup id={id} program={ai.programs.data?.[id]} />
       <Sharing id={id} ai={ai} />
       <p>
-        Each check uses {usesWords(id, usesOf(data, id))} and counts toward your
-        plan limit. By itself, chai starts at most{" "}
+        Each check uses{" "}
+        {usesWords(id, usesOf(data, id), ai.programs.data?.[id])} and counts
+        toward your plan limit. By itself, chai starts at most{" "}
         {plural(data.daily_limit, "check")} a day. A job you ask for on its page
         is checked past that too. Chai also asks {name} how much of your plan
         you have used.

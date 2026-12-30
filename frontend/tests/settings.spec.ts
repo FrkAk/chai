@@ -3,6 +3,7 @@ import { test, expect, type Page } from "./fixtures";
 import { goTimed, job } from "./ads";
 import { showKeys } from "./keys";
 import {
+  antigravity,
   allowChecks,
   agreed,
   HELD,
@@ -789,9 +790,10 @@ test("AI: one signed-in program is used, and only the click allows it", async ({
   await expect(yourAi(page)).toContainText(
     "Signed in as reader@example.org, Example plan",
   );
+  await expect(page.getByRole("radio", { name: /^Claude/ })).toHaveCount(0);
   await expect(
-    page.getByRole("radio", { name: /^Claude/ }),
-  ).toHaveAccessibleName(/Not on this computer$/);
+    page.getByRole("link", { name: "Get Claude Code" }),
+  ).toBeVisible();
   await expect(checks).toContainText("It never applies");
   await expect(checks).toContainText("an account from your employer");
   const allow = await readWhatGoes(page);
@@ -1231,7 +1233,10 @@ for (const state of Object.keys(problems) as (keyof typeof problems)[]) {
   }) => {
     const shown = await showAi(page, {
       claude: program(state),
-      ...(state === "demo" && { codex: program(state) }),
+      ...(state === "demo" && {
+        codex: program(state),
+        antigravity: program(state),
+      }),
     });
     await go(page, "settings?section=preparation");
     for (const words of problems[state])
@@ -1268,16 +1273,13 @@ test("AI: a program that is missing looks different from one that is signed out"
   await expect(
     page.getByRole("radio", { name: /^Claude Code.*signed out$/ }),
   ).toBeVisible();
-  const codex = page.getByRole("radio", {
-    name: /^Codex.*Not on this computer$/,
-  });
-  await codex.check();
-  await expect(checksOf(page)).toContainText("Codex is not installed");
+  await expect(page.getByRole("radio", { name: /^Codex/ })).toHaveCount(0);
+  await expect(checksOf(page)).toContainText("Not on this computer");
   await expect(page.getByRole("link", { name: "Get Codex" })).toBeVisible();
   await expect(page.getByText("codex login")).toHaveCount(0);
   await page.getByRole("radio", { name: /^Claude Code/ }).check();
   await expect(page.getByText("claude auth login")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Get/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Get/ })).toHaveCount(2);
 });
 
 test("AI: the permission stays in its place while the sign-in is read again", async ({
@@ -1354,7 +1356,7 @@ test("AI: another account is read again before it can be allowed", async ({
   expect(refreshed).toBe(1);
 });
 
-test("AI: none here names both programs, and says what a chai on a server can do", async ({
+test("AI: none here names all three harnesses, and says what a chai on a server can do", async ({
   page,
 }) => {
   await go(page, "settings?section=preparation");
@@ -1364,6 +1366,7 @@ test("AI: none here names both programs, and says what a chai on a server can do
   await expect(checks.getByRole("link", { name: /^Get/ })).toHaveText([
     "Get Claude Code",
     "Get Codex",
+    "Get Antigravity",
   ]);
   const allow = checks.getByRole("button", { name: "See what goes" });
   await expect(allow).toHaveCount(0);
@@ -2268,7 +2271,7 @@ test("AI checks: another AI keeps the limit but not the model", async ({
   ]);
   expect(await call(page, "/matching")).toMatchObject({
     daily_limit: 20,
-    models: { claude: "opus", codex: null },
+    models: { claude: "opus", codex: null, antigravity: null },
   });
 });
 
@@ -2313,13 +2316,13 @@ test("AI: a model and an effort are kept for each kind of work", async ({
   await expect(save).toHaveCount(0);
   expect(await call(page, "/matching")).toMatchObject({
     enabled: true,
-    models: { claude: "sonnet", codex: null },
-    efforts: { claude: "low", codex: null },
+    models: { claude: "sonnet", codex: null, antigravity: null },
+    efforts: { claude: "low", codex: null, antigravity: null },
   });
   expect(await call(page, "/preparation")).toMatchObject({
     harness: null,
-    models: { claude: "opus", codex: "example-model" },
-    efforts: { claude: "high", codex: null },
+    models: { claude: "opus", codex: "example-model", antigravity: null },
+    efforts: { claude: "high", codex: null, antigravity: null },
   });
 
   // A name that is not in the list is shown, never as chai’s choice.
@@ -2536,6 +2539,9 @@ test("AI usage shows the totals first and keeps both periods on a phone", async 
   await expect(section).toContainText(
     "About 180,000 of these tokens it had read shortly before.",
   );
+  await expect(
+    section.getByRole("table", { name: "Antigravity" }),
+  ).toContainText("Chat about an application");
   await expect(section.getByRole("table", { name: "Codex" })).toContainText(
     "tokens unknown",
   );
@@ -2723,4 +2729,105 @@ test("how full the plan is: nobody is asked before job checks are allowed", asyn
     "Chai asks for this once you allow job checks.",
   );
   expect(reads).toEqual([]);
+});
+
+test("Antigravity names what starts with each job check before the owner allows it", async ({
+  page,
+}) => {
+  await showAi(page, {
+    claude: program(),
+    codex: program(),
+    antigravity: antigravity({ cleanup_warning: true }),
+  });
+  await go(page, "settings?section=preparation");
+  await expect(yourAi(page).getByRole("radio")).toHaveCount(4);
+  await expect(
+    page.getByText(/conversation may still be in Antigravity/),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: /^Codex/ }).press("ArrowDown");
+  await expect(page.getByRole("radio", { name: /^Antigravity/ })).toBeChecked();
+  const allow = await readWhatGoes(page);
+  const sheet = whatGoes(page);
+  await expect(sheet).toContainText("Goes to Google");
+  await expect(
+    sheet.getByText(/Google stores what Antigravity gets/),
+  ).toHaveCount(1);
+  await expect(sheet).toContainText(
+    "hook “BeforeTool”, tool server “Notes” and plugin “Calendar”",
+  );
+  await expect(sheet).toContainText(
+    "Each check uses Gemini Helium (Medium) and counts",
+  );
+  await fitsViewport(page);
+  const sent = page.waitForRequest(
+    (r) => r.method() === "PATCH" && r.url().endsWith("/matching"),
+  );
+  await page.route("**/api/v1/matching", (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await allow.press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    provider: "antigravity",
+    login_version: "a".repeat(64),
+    agreed: { model: "gemini-helium-medium", effort: null },
+  });
+});
+
+test("Antigravity lists labels, keeps a missing choice visible and sends only the model name", async ({
+  page,
+}) => {
+  await showAi(page, { antigravity: antigravity() });
+  const checks = await showChecks(page, "off");
+  checks.models.antigravity = "old-model";
+  const changes: unknown[] = [];
+  await page.route("**/api/v1/matching", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const body = route.request().postDataJSON();
+    changes.push(body);
+    checks.models.antigravity = body.model;
+    return route.fulfill({ json: checks });
+  });
+  await go(page, "settings?section=preparation");
+  const models = page.getByRole("region", { name: "Model", exact: true });
+  const choice = models.getByLabel("Model for Checking new jobs, Antigravity");
+  await expect(choice).toHaveValue("old-model");
+  await expect(models).toContainText(
+    "This model is no longer listed. Choose another.",
+  );
+  await expect(models.getByRole("combobox")).toHaveCount(2);
+  await expect(models).not.toContainText(/effort|Another one/);
+  await choice.selectOption({ label: "Gemini Helium (High)" });
+  await models.getByRole("button", { name: "Save" }).press("Enter");
+  await expect
+    .poll(() => changes)
+    .toEqual([
+      {
+        provider: "antigravity",
+        model: "gemini-helium-high",
+        expected_version: 1,
+      },
+    ]);
+  await fitsViewport(page);
+});
+
+test("Antigravity explains how to sign in and when more models appear", async ({
+  page,
+}) => {
+  const programs = await showAi(page, { antigravity: program("signed_out") });
+  await go(page, "settings?section=preparation");
+  await expect(page.getByText("agy login")).toBeVisible();
+  programs.antigravity = antigravity({
+    startup: null,
+    models: { "gemini-helium-medium": "Gemini Helium (Medium)" },
+  });
+  await page.getByRole("button", { name: "Look again" }).press("Enter");
+  await expect(
+    page.getByText(
+      /Other models appear once you allow Antigravity to check jobs or look up companies/,
+    ),
+  ).toBeVisible();
+  await readWhatGoes(page);
+  await expect(whatGoes(page)).toContainText(
+    "Chai could not see which hooks, tool servers or plugins start with Antigravity.",
+  );
 });

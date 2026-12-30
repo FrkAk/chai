@@ -45,11 +45,14 @@ export function useLookup(query: { job_id?: string; provider?: Provider }) {
     touches: ["profiles", "jobs"],
     mutationFn: (body: Schema<"LookupChange">) =>
       call(api.POST("/api/v1/profiles", { body })),
-    onError: (error) =>
+    onError: (error, change) =>
       say({
         text:
           error instanceof ApiError && error.code !== "request_failed"
-            ? error.message
+            ? change.provider === "antigravity" &&
+              error.code === "account_changed"
+              ? DETAILS.antigravity.changed.what
+              : error.message
             : "No answer. Check the company search before trying again.",
         stays: "refused",
       }),
@@ -95,9 +98,11 @@ const RUNNING = {
 /** In Settings the run and any failure cover company searches as a whole. */
 export function PreviewText({
   data,
+  program,
   job,
 }: {
   data: Preview;
+  program?: Schema<"AIProgram">;
   job?: "new" | "saved";
 }) {
   const { provider, notice, code, available } = data;
@@ -116,7 +121,10 @@ export function PreviewText({
     global_instructions: "The Codex instructions changed.",
     notice_unavailable:
       "Chai couldn’t check the Codex instructions. Check access to the Codex folder.",
-    account_changed: "The harness does not show the sign-in you allowed.",
+    account_changed:
+      provider === "antigravity"
+        ? DETAILS.antigravity.changed.what
+        : "The harness does not show the sign-in you allowed.",
     pending_quota:
       "The last company search reached the plan limit. Automatic searches resume after the wait.",
     timeout:
@@ -154,7 +162,7 @@ export function PreviewText({
     <>
       {provider && (
         <p>
-          {PROGRAMS[provider].name} · {usesWords(provider, data)}
+          {PROGRAMS[provider].name} · {usesWords(provider, data, program)}
           {DETAILS[provider].companySearch}
         </p>
       )}

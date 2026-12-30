@@ -1,7 +1,7 @@
 import { isConflict, useApiMutation } from "../../query/mutation";
 import { onceGone } from "../../shell/Main";
 import { TextButton } from "../../ui/Button";
-import { named, plural } from "../../ui/format";
+import { plural } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { writes, type Entry, type Highlight } from "./data";
 import { verifying } from "./model";
@@ -27,17 +27,6 @@ export function staysOut({ kind, needs_check }: Entry, lines: number) {
       ? " Until then your totals leave the job out."
       : ""
   }`;
-}
-
-/** Which of these entries job checks cannot use yet, by name. */
-export function onlyChecked(entries: Entry[]) {
-  const names = entries.flatMap(({ needs_check, title }) =>
-    needs_check ? title : [],
-  );
-  return (
-    names.length > 0 &&
-    `Job checks can use ${named(names)} only after you check ${names.length === 1 ? "it" : "them"} in Profile.`
-  );
 }
 
 /**
