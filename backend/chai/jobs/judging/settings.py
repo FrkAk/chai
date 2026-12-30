@@ -709,12 +709,19 @@ def end_answers(workspace, program):
             conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
 
 
+def _initial_version(grant, plan):
+    """Bind the first answer to the account and group within JavaScript's exact integer range."""
+    return int(account_key(grant, plan)[:13], 16) if plan and plan.group else 0
+
+
 def _limits(workspace, conn, history, grant, stamp, enabled):
     """What is known of the allowed program's plan and which limit holds the checks."""
     if not grant or history is None:
         return None
     plan = last_plan(workspace, conn, grant["provider"])
-    return reserve.limits_view(plan, _answers(history, grant, plan, stamp), stamp, enabled)
+    return reserve.limits_view(
+        plan, _answers(history, grant, plan, stamp), stamp, enabled, _initial_version(grant, plan)
+    )
 
 
 def plan_held(workspace, conn, program):
@@ -1155,7 +1162,7 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
         history = runtime(conn, stamp)
         data = _load(conn)[0]
         grant, kind = data["allowed"], value.limit
-        window = saved = None
+        plan = window = saved = None
         if history and grant.get("provider") == value.program:
             plan = last_plan(workspace, conn, value.program)
             window = plan and getattr(plan, kind)
@@ -1164,7 +1171,9 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
         if saved and saved["answer"] == "go_on":
             said["step"] = max(value.step, saved["step"])  # no step is asked about twice
         if saved is None or said != {name: saved[name] for name in said}:
-            shown = reserve.limit_view(kind, window, saved, stamp, data["enabled"])
+            shown = reserve.limit_view(
+                kind, window, saved, stamp, data["enabled"], _initial_version(grant, plan)
+            )
             until, version = shown["until"], shown["version"]
             if window:
                 reset = window.ends if window.resets_at else None

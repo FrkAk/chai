@@ -251,8 +251,8 @@ class Detection:
         if not (job_login or company_login):
             return
         if executable := find_cli("antigravity"):
-            login["models"] = service("antigravity").listed_models(
-                executable, chai_home() / "runs", 3, login["workspace"]
+            service("antigravity").load_models(
+                login, executable, chai_home() / "runs", 3, login["workspace"]
             )
 
     def check_model(self, value, demo, login=None):
@@ -260,6 +260,10 @@ class Detection:
         if value.provider == "antigravity" and value.model:
             login = login or self.read(True, demo)[value.provider]
             if value.model not in (login["models"] or {}):
+                if login.get("listing_failed"):
+                    raise DomainError(
+                        409, "listing_failed", "Antigravity could not list its models. Try again."
+                    )
                 raise DomainError(409, "model_unavailable", "Choose a listed Antigravity model.")
 
     def check_login(self, body):

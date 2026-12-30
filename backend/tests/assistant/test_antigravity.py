@@ -48,7 +48,8 @@ args = sys.argv[1:]
 if args == ["--version"]:
     print("1.6.5")
 elif args == ["login", "--status"]:
-    print("Signed in as person@example.org (Google OAuth).")
+    account = "other" if (home/"switched").exists() else "person"
+    print(f"Signed in as {account}@example.org (Google OAuth).")
 elif args == ["models"]:
     (home/"listed").touch()
     if data.get("events"):
@@ -57,6 +58,8 @@ elif args == ["models"]:
         print("gemini-4-hydrogen-low\\tGemini Hydrogen (Low)")
 elif args == ["usage","--json"]:
     (home/"usage-read").touch()
+    if data.get("switch"):
+        (home/"switched").touch()
     print(json.dumps(data["usage"]))
 elif args[:3] == ["conversations","clean","--yes"]:
     with (home/"cleaned").open("a") as out:
@@ -172,6 +175,11 @@ def test_only_the_selected_group_supplies_a_limit(local, tmp_path, app, monkeypa
         None,
         False,
     )
+    groups.pop()
+    grant["model"] = agy.DEFAULT_MODEL
+    (tmp_path / "scenario").write_text(json.dumps({"usage": report, "switch": True}))
+    assert plan.read(workspace, "antigravity").state == "unknown"
+    assert "last" not in workspace.get_settings("ai_plan")["data"]["antigravity"]
 
 
 @pytest.mark.parametrize(
@@ -207,21 +215,44 @@ def test_two_accounts_do_not_establish_a_login():
 def test_startup_is_private_and_detects_changes(local, tmp_path):
     """Configuration values change permission without reaching the disclosure."""
     root = tmp_path / ".gemini/config"
+    root.mkdir(parents=True)
+    config = root / "mcp_config.json"
+    for content in ("", "{}"):
+        config.write_text(content)
+        assert detection.probe("antigravity", details=True)["startup"]["servers"] == []
+    hooks = root / "hooks.json"
+    hooks.write_text('{"check":{"enabled":false,"Start":[]}}')
+    assert detection.probe("antigravity", details=True)["startup"]["hooks"] == ["check"]
+    hooks.write_text('{"check":{"Start":[42]}}')
+    first = detection.probe("antigravity", details=True)
+    config.write_text('{"mcpServers":{"notes":{}}}')
+    second = detection.probe("antigravity", details=True)
+    assert first["startup"] is second["startup"] is None
+    assert first["workspace"] != second["workspace"]
+    config.unlink()
     plugin = root / "plugins/calendar"
     plugin.mkdir(parents=True)
     (root / "hooks.json").write_text('{"check":{"SessionStart":[{"command":"secret"}]}}')
     file = plugin / "mcp_config.json"
     file.write_text('{"mcpServers":{"schedule":{"headers":{"key":"secret"}}}}')
-    seen = agy.startup()
+    seen, version = agy.startup()
     assert seen["hooks"] == ["check"] and seen["servers"] == ["schedule"]
     assert seen["plugins"] == ["calendar"] and "secret" not in str(seen)
     file.write_text(file.read_text().replace("secret", "changed"))
-    assert seen != agy.startup()
+    assert version != agy.startup()[1]
+    portable = plugin / "mcp.json"
+    portable.write_text("{}")
+    hidden, version = agy.startup()
+    assert hidden is None
+    file.write_text('{"mcpServers":{"other":{}}}')
+    assert agy.startup()[1] != version
+    portable.unlink()
     file.write_text("invalid")
-    assert agy.startup() is None
+    assert agy.startup()[0] is None
     file.unlink()
     file.symlink_to(tmp_path / "missing")
-    assert agy.startup() is None
+    hidden, version = agy.startup()
+    assert hidden is None and version != agy.startup()[1]
 
 
 def test_one_turn_cleans_only_its_own_id(local, tmp_path):
@@ -323,6 +354,36 @@ def test_stop_and_timeout_end_every_child(local, tmp_path, hang):
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
     assert not (brain / ID).exists() and (brain / OTHER).exists()
+
+
+def test_failed_retry_keeps_the_warning(local, tmp_path, monkeypatch):
+    """The new run can be clean while an abandoned one still needs attention."""
+    run, _ = local
+    conversations.remember(OTHER).close()
+    monkeypatch.setattr(conversations, "_clean", lambda key, *args: key == ID)
+    run(INIT, RESULT)
+    assert detection.probe("antigravity", details=True)["cleanup_warning"]
+
+
+@pytest.mark.parametrize("state", ["failed", "timeout", "update_required"])
+def test_failed_final_login_does_not_change_the_grant(local, monkeypatch, state):
+    """Only a confirmed mismatch revokes the permission."""
+    run, _ = local
+    monkeypatch.setattr(detection, "probe", lambda *a, **kw: {"state": state})
+    result = run(INIT, RESULT)
+    assert result.outcome == state
+    if state == "update_required":
+        assert "Antigravity" in result.detail
+
+
+def test_failed_listing_is_not_a_retired_model(local, monkeypatch, client):
+    """An unavailable listing says nothing about the previous choice."""
+    run, _ = local
+    monkeypatch.setattr(agy, "_query", lambda *a: None)
+    choice = {"provider": "antigravity", "model": "gemini-4-hydrogen-low"}
+    response = client.patch("/api/v1/preparation", json=choice)
+    assert response.json()["error"]["code"] == "listing_failed"
+    assert run(INIT, RESULT, model=choice["model"]).outcome == "failed"
 
 
 def test_failed_cleanup_is_retried_after_the_run(local, tmp_path):
@@ -471,15 +532,12 @@ def test_unusable_redirects_are_discarded(monkeypatch, url):
 def test_startup_failures_without_a_conversation(local, error, expected):
     """An early failure can explain what to do without authorizing cleanup."""
     run, _ = local
-    assert (
-        run(
-            {
-                "event": "result",
-                "result": {"status": "ERROR", "conversation_id": "", "error": error},
-            }
-        ).outcome
-        == expected
+    result = run(
+        {"event": "result", "result": {"status": "ERROR", "conversation_id": "", "error": error}}
     )
+    assert result.outcome == expected
+    if expected == "update_required":
+        assert "Antigravity" in result.detail
 
 
 def test_a_substituted_brain_folder_cannot_remove_another_conversation(local, tmp_path):
@@ -521,7 +579,7 @@ def test_models_wait_for_permission_when_servers_may_start(local, tmp_path):
     (tmp_path / "listed").unlink()
     hooks = root / "hooks.json"
     hooks.write_text('{"local":{"Start":[42]}}')
-    assert agy.startup() is None
+    assert agy.startup()[0] is None
     login = detection.probe("antigravity", details=True)
     assert login["startup"] is None and not (tmp_path / "listed").exists()
     hooks.unlink()

@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ....common import unique_keys
+from ....common import new_id, unique_keys
 from ....home import chai_home
 from ....jobs.judging import settings
 
@@ -78,10 +78,8 @@ def _query(executable, args, folder, deadline, approved=None):
     """Share the caller's remaining time across bounded CLI probes."""
     from ... import detection
 
-    components = startup()
-    if (not components or components["servers"] or components["plugins"]) and approved != (
-        components["digest"] if components else "unknown"
-    ):
+    components, version = startup()
+    if (not components or components["servers"] or components["plugins"]) and approved != version:
         return None
     left = deadline - time.monotonic()
     if left <= 0:
@@ -92,7 +90,7 @@ def _query(executable, args, folder, deadline, approved=None):
 
 
 def listed_models(executable, folder, seconds, approved=None):
-    """Keep the universal default if the command cannot give an unambiguous list."""
+    """Return None when the listing cannot establish which overrides are available."""
     try:
         result = _query(
             executable, ["models"], folder, time.monotonic() + min(seconds, 3), approved
@@ -101,16 +99,25 @@ def listed_models(executable, folder, seconds, approved=None):
             return models(result[1])
     except OSError, ValueError:
         pass
-    return models("")
+    return None
+
+
+def load_models(login, executable, folder, seconds, approved=None):
+    """Keep the default visible without treating an incomplete list as authoritative."""
+    listing = listed_models(executable, folder, seconds, approved)
+    if listing is None:
+        login["listing_failed"] = True
+    else:
+        login["models"] = listing
 
 
 def finish_login(login, status, executable, store, folder, seconds, details, account):
     """Only an owner asking for details needs the choices and startup disclosure."""
     if details or account is not None:
-        components = startup()
+        components, version = startup()
         if login["state"] == "signed_in":
             # Use the same identity in every consent, including a remote job check.
-            login["workspace"] = components.pop("digest") if components is not None else "unknown"
+            login["workspace"] = version
     if details:
         login["startup"] = components
         login["cleanup_warning"] = (chai_home() / "antigravity-warning").exists()
@@ -121,7 +128,7 @@ def finish_login(login, status, executable, store, folder, seconds, details, acc
             and components
             and not (components["servers"] or components["plugins"])
         ):
-            login["models"] = listed_models(executable, folder, seconds)
+            load_models(login, executable, folder, seconds)
     return login
 
 
@@ -189,6 +196,7 @@ def startup():
     """List configured names only. A digest lets a grant detect changes even under one name."""
     root = Path.home() / ".gemini/config"
     digest = hashlib.sha256()
+    known = True
     names = {"hooks": set(), "servers": set(), "plugins": set()}
     try:
         if any(path.is_symlink() for path in (root.parent, root, root / "plugins")):
@@ -205,40 +213,54 @@ def startup():
             if directory != root:
                 if not directory.is_dir():
                     raise ValueError
-                # Portable plugins can move components to other files.
-                if (directory / "mcp.json").exists() or (
-                    directory / "com.google.antigravity"
-                ).exists():
+                if (directory / "com.google.antigravity").exists():
                     raise ValueError
                 names["plugins"].add(directory.name)
                 digest.update(b"\0" + directory.name.encode() + b"\0")
-            for kind, filename in (("hooks", "hooks.json"), ("servers", "mcp_config.json")):
+            files = {"hooks.json": "hooks", "mcp_config.json": "servers"}
+            if directory != root:
+                files["mcp.json"] = None
+            for filename, kind in files.items():
                 try:
                     data = read_file(directory / filename)
                 except FileNotFoundError:
                     continue
-                digest.update(filename.encode() + data)
-                entries = json.loads(data, object_pairs_hook=unique_keys)
-                if kind == "servers":
-                    entries = entries["mcpServers"]
-                if not isinstance(entries, dict) or not all(
-                    isinstance(v, dict) for v in entries.values()
-                ):
-                    raise ValueError
-                if kind == "hooks" and any(
-                    not isinstance(handlers, list)
-                    or not all(isinstance(handler, dict) for handler in handlers)
-                    for hook in entries.values()
-                    for handlers in hook.values()
-                ):
-                    raise ValueError
-                names[kind].update(entries)
+                # A fresh installation has an empty mcp_config.json.
+                if kind == "servers" and not data.strip():
+                    continue
+                digest.update(filename.encode() + hashlib.sha256(data).digest())
+                if kind is None:
+                    known = False
+                if not known:
+                    continue
+                try:
+                    entries = json.loads(data, object_pairs_hook=unique_keys)
+                    if kind == "servers":
+                        entries = entries.get("mcpServers", {})
+                    if not isinstance(entries, dict) or not all(
+                        isinstance(v, dict) for v in entries.values()
+                    ):
+                        raise ValueError
+                    if kind == "hooks" and any(
+                        not isinstance(handlers, bool)
+                        if event == "enabled"
+                        else not isinstance(handlers, list)
+                        or not all(isinstance(handler, dict) for handler in handlers)
+                        for hook in entries.values()
+                        for event, handlers in hook.items()
+                    ):
+                        raise ValueError
+                    names[kind].update(entries)
+                except ValueError, TypeError, AttributeError, RecursionError:
+                    known = False
         if any(
             not re.fullmatch(r"[\w][\w.-]{0,63}", name)
             for group in names.values()
             for name in group
         ):
-            raise ValueError
-    except OSError, ValueError, TypeError, KeyError, RecursionError:
-        return None
-    return {kind: sorted(group) for kind, group in names.items()} | {"digest": digest.hexdigest()}
+            known = False
+    except OSError, ValueError:
+        # Without the bytes, a previous approval cannot establish what would start.
+        return None, new_id()
+    shown = {kind: sorted(group) for kind, group in names.items()} if known else None
+    return shown, digest.hexdigest()

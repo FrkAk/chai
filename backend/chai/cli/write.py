@@ -1,7 +1,6 @@
 """One question for the whole CV, then a local render, each saved by the service."""
 
 import json
-import signal
 
 from ..desk import fresh
 from ..desk.proposal import FreshProposal
@@ -18,7 +17,6 @@ def send(data):
 
 def main():
     """Keep local rendering data off the CLI's command line, stdin and environment."""
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
     body, ready = receive()
     folder = chai_home() / "runs/write"
     facts = Facts.model_validate(body["facts"])

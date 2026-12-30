@@ -7945,7 +7945,7 @@ export interface components {
       used_percent: number | null;
       /**
        * Version
-       * @description Send it with an answer. It is 0 before the first one.
+       * @description Send this version with the answer to this limit.
        */
       version: number;
     };

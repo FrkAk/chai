@@ -107,6 +107,8 @@ def cleanup(identifier, record, executable, variables, folder):
                     ):
                         if _clean(old, executable, variables, folder):
                             other.unlink()
+                        else:
+                            (path.parent / "antigravity-warning").touch(mode=0o600)
                         break
         if not any(path.parent.glob("antigravity-*.pending")):
             (path.parent / "antigravity-warning").unlink(missing_ok=True)

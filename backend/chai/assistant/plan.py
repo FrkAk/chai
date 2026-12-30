@@ -133,6 +133,15 @@ def _read(ws, program, permission, deadline):
                 if "model" in allowed:
                     login.update(model=allowed["model"], workspace=allowed.get("workspace"))
                 result = _ask(program, login, folder, deadline, stamp)
+                if program == "antigravity" and result and result.state == "known":
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return missed
+                    fresh = detection.probe(
+                        program, account=settings.login_of(allowed), timeout=min(5, left)
+                    )
+                    if fresh["state"] != "signed_in":
+                        return missed
             except READ_ERRORS:
                 return missed
         else:
