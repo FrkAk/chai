@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Schema } from "../src/api/client";
-import { call, isPhone } from "./session";
+import { call, isPhone, settled } from "./session";
 
 /** What would be sent for a CV: invented facts, one of them to ask about. */
 export const PREVIEW: Schema<"CVPreview"> = {
@@ -177,6 +177,8 @@ export async function tab(page: Page, name: string) {
 /** A phone keeps the ad, priority and stamps behind one press. */
 export async function showControls(page: Page) {
   if (!isPhone(page)) return;
+  // Paper details can move the fold while the pointer is down.
+  await settled(page);
   const fold = page
     .getByRole("region", { name: "This application" })
     .locator("details");
