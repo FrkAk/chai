@@ -33,7 +33,7 @@ import {
   type Review,
 } from "./directory";
 import { Recovery } from "../settings/Recovery";
-import { Terms } from "./Details";
+import { Terms, TermsNotice } from "./Details";
 import type { SourceView } from "./model";
 import { inRecovery, waitingReason, type Gate } from "./waiting";
 import { scheduleWords, standing } from "./words";
@@ -510,6 +510,19 @@ function Confirm({
     action === "confirm" ? reviewLines(review!, form.name, own, held) : [];
   const starts = !!review?.items.some(begins);
   const confirmed = read?.state.confirmed;
+  const notices = new Map<string, Entry["terms"]>();
+  if (action === "confirm") {
+    const starting = new Set(
+      review!.items
+        .filter(({ effect }) => effect === "start")
+        .map(({ key }) => key),
+    );
+    for (const { key, terms } of offer?.sources ?? []) {
+      if (terms.site && starting.has(key) && terms.status !== "ok") {
+        notices.set(terms.site, terms);
+      }
+    }
+  }
   return (
     <>
       <div
@@ -576,6 +589,9 @@ function Confirm({
           </Button>
         )}
       </div>
+      {[...notices.values()].map((site) => (
+        <TermsNotice key={site.site} site={site} />
+      ))}
       <p className="ch-soft later">
         If this list changes while you read it, chai asks you to look again
         before anything starts.

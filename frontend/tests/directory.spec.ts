@@ -1,6 +1,12 @@
 import type { Schema } from "../src/api/client";
 import { goTimed, hold } from "./ads";
-import { ABROAD, fakeDirectory, inRecovery, MANY } from "./directory";
+import {
+  ABROAD,
+  fakeDirectory,
+  inRecovery,
+  MANY,
+  WITH_TERMS,
+} from "./directory";
 import { test, expect, type Page } from "./fixtures";
 import { startServer, type Server } from "./server";
 import {
@@ -579,6 +585,50 @@ const cities = (page: Page) =>
   list(page).getByRole("group", { name: "Cities" });
 const city = (page: Page, name: string) =>
   cities(page).getByRole("checkbox", { name });
+
+test("All cities shows each starting site's terms before confirming", async ({
+  page,
+}) => {
+  const sent = await fakeDirectory(page, { entries: WITH_TERMS });
+  await openDirectory(page);
+  await expect(city(page, "All cities")).toBeChecked();
+  await expect(tick(page, "Example Terms 0")).toHaveCount(0);
+  for (const site of ["Workable", "Softgarden"]) {
+    await expect(
+      list(page).getByText(
+        `${site} has not said whether automatic checks are allowed.`,
+        { exact: false },
+      ),
+    ).toHaveCount(1);
+    await expect(
+      list(page).getByRole("link", { name: `Their terms: ${site}` }),
+    ).toHaveAttribute(
+      "href",
+      `https://example.org/${site.toLowerCase()}/terms`,
+    );
+  }
+  await fitsViewport(page);
+  await confirm(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].selection.kinds).toEqual(
+    expect.arrayContaining(["workable", "softgarden"]),
+  );
+});
+
+test("a choice without a starting site with unclear terms shows no notice", async ({
+  page,
+}) => {
+  const sent = await fakeDirectory(page, {
+    entries: WITH_TERMS,
+    yours: ["Leipzig"],
+  });
+  await openDirectory(page);
+  await expect(list(page).getByText("Good to know:")).toHaveCount(0);
+  await confirm(page);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].selection.kinds).not.toContain("workable");
+  expect(sent[0].selection.kinds).not.toContain("softgarden");
+});
 
 test("cities, kinds and one source off are sent as they were reviewed", async ({
   page,

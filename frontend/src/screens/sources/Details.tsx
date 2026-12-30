@@ -161,7 +161,7 @@ function Search({ draft, errors, onChange }: FormProps) {
 }
 
 /** Show the terms beside the source they apply to. */
-function TermsNotice({
+export function TermsNotice({
   site,
 }: {
   site: ReturnType<typeof useSiteTerms>[number];

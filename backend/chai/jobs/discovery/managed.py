@@ -19,7 +19,7 @@ from ...store.operations import (
     write_confirmation,
 )
 from ..collectors.arbeitnow import API
-from ..collectors.company import PERSONIO_ENGLISH_PATH
+from ..collectors.company import PERSONIO_ENGLISH_PATH, workable_url
 from ..collectors.policy import ProviderDeferred
 from ..judging.close_titles import wished_places
 from ..posting import names_city, place_names
@@ -661,6 +661,8 @@ def require_destination(source, method, url):
         )
     elif kind in ("lever", "ashby"):
         allowed = url == inline_url(kind, config)
+    elif kind == "workable":
+        allowed = url == workable_url(board)
     elif kind in LISTINGS:
         allowed = url in (
             f"https://{board.partition('/')[0]}/robots.txt",

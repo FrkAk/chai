@@ -3624,6 +3624,7 @@ export interface components {
         | "lever"
         | "ashby"
         | "softgarden"
+        | "workable"
       >;
       other_countries?: Record<string, Array<string> | null>;
       revision: number;
@@ -3759,7 +3760,8 @@ export interface components {
         | "successfactors"
         | "lever"
         | "ashby"
-        | "softgarden";
+        | "softgarden"
+        | "workable";
       limitations: string;
       name: string;
       other_countries?: Record<string, Array<string>>;
