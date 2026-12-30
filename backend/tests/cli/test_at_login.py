@@ -90,6 +90,8 @@ def test_a_file_from_somebody_else_stays(login, state, capsys):
 
 def test_the_file_keeps_the_settings_and_no_secret(login, monkeypatch):
     """An invented password and key are set, and neither reaches the file."""
+    monkeypatch.chdir(login)
+    monkeypatch.setenv("CHAI_HOME", "chai")
     monkeypatch.setenv("CODEX_HOME", str(login / "codex"))
     for name in ("CHAI_TOKEN", "CHAI_PASSWORD", "CHAI_OWNER_PASSWORD", "HTTPS_PROXY"):
         monkeypatch.setenv(name, "synthetic-secret")
@@ -97,8 +99,9 @@ def test_the_file_keeps_the_settings_and_no_secret(login, monkeypatch):
     text = at_login.place().read_text()
     assert "synthetic-secret" not in text
     seen = argument(text).replace("""'"'"'""", "'")
-    for name in ("PATH", "CHAI_HOME", "CODEX_HOME"):
+    for name in ("PATH", "CODEX_HOME"):
         assert f"{name}={os.environ[name]}" in seen
+    assert f"CHAI_HOME={login / 'chai'}" in shlex.split(argument(text))
     assert "CHAI_URL" not in seen
 
 
@@ -156,9 +159,14 @@ def test_the_login_starts_the_same_chai_without_a_browser(
 
 def test_a_moved_folder_is_told_in_the_log(login, tmp_path, monkeypatch):
     """The start at login has no terminal that could show it, and starts nothing elsewhere."""
+    monkeypatch.chdir(login)
+    monkeypatch.setenv("PATH", ".")
+    monkeypatch.setenv("UV", str(login / "uv"))
     monkeypatch.setattr(at_login, "FOLDER", tmp_path / "moved")
     assert main(["at-login", "on"]) == 0
-    command = ["/bin/sh", "-c", argument(at_login.place().read_text())]
+    script = argument(at_login.place().read_text())
+    assert f"exec {shlex.quote(str(login / 'uv'))} run" in script
+    command = ["/bin/sh", "-c", script]
     done = subprocess.run(command, env={}, capture_output=True, check=False, timeout=10)
     assert done.returncode and (done.stdout, done.stderr) == (b"", b"")
     [line] = (login / "chai/login.log").read_text().splitlines()
@@ -211,6 +219,7 @@ def test_where_it_cannot_work_nothing_is_written(
         "http://synthetic-secret@localhost",
         "http://localhost/?key=synthetic-secret",
         "http://localhost/#synthetic-secret",
+        "http://localhost/start/synthetic-secret",
     ],
 )
 def test_a_secret_in_an_address_never_reaches_the_entry(login, monkeypatch, capsys, name, value):

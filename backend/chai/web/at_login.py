@@ -9,6 +9,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
 from ..assistant.browser import BROWSER_SETTINGS
@@ -108,7 +109,8 @@ def prepare(*, database=None, url=None):
     desktop = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
     if sys.platform != "darwin" and not (sys.platform == "linux" and desktop):
         raise Invalid("Chai can start at login only on macOS and on a Linux desktop.")
-    uv = "uv" if shutil.which("uv") else os.environ.get("UV")
+    path = search_path()
+    uv = "uv" if shutil.which("uv", path=path) else os.environ.get("UV")
     if not uv:
         raise Invalid("Run this with uv: uv run chai at-login on")
     settings = {name: os.environ[name] for name in KEPT if os.environ.get(name)}
@@ -117,16 +119,30 @@ def prepare(*, database=None, url=None):
         ("CHAI_URL", url),
         ("CHAI_PUBLIC_URL", settings.get("CHAI_PUBLIC_URL")),
     ):
-        if value and any(c in value for c in "@?#"):
-            raise Invalid(f"Check {name}. Leave out credentials, queries and fragments.")
+        if not value:
+            continue
+        message = f"Set {name} to an HTTP or HTTPS address with just the host and optional port."
+        try:
+            address = urlsplit(value)
+        except ValueError:
+            raise Invalid(message) from None
+        if (
+            address.scheme not in ("http", "https")
+            or not address.hostname
+            or address.path not in ("", "/")
+            or any(c in value for c in "@?#")
+        ):
+            raise Invalid(message)
     if url is not None:
         settings["CHAI_URL"] = url
     home = chai_home(create=False)
     if home.exists() and home.stat().st_mode & 0o077:
         raise Invalid("Make CHAI_HOME private (0700) or choose another folder.")
+    if "CHAI_HOME" in settings or database is not None:
+        settings["CHAI_HOME"] = str(home)
     if database is not None:
-        settings.update(CHAI_DATABASE=str(database), CHAI_HOME=str(home))
-    kept = [f"PATH={search_path()}", *(f"{name}={value}" for name, value in settings.items())]
+        settings["CHAI_DATABASE"] = str(database)
+    kept = [f"PATH={path}", *(f"{name}={value}" for name, value in settings.items())]
     uv = shlex.quote(uv)
     command = "; ".join(
         (
