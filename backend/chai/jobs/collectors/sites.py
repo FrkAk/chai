@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ..._vendor.sites.model import Country, DescriptionFormat, JobType, ScraperInput, Site
 from ...errors import DomainError
+from ..posting import circle_match, count_places, matches_filters
 from ..search_places import linkedin_location
 
 # Keep the original defaults for saved searches that omit the list.
@@ -179,6 +180,36 @@ def collect(config, provider, budget, *, html_text, preview=False, source=None):
         limit = jobs_per_page
     source = source or {}
     scraper = _scraper(provider, budget, html_text)
+    filters = source.get("config", {}).get("filters") or {}
+    if circles := filters.get("circles"):
+
+        def select_details(rows):
+            """Choose only after pagination so a checkpoint cannot skip a search result."""
+            summaries = [
+                {
+                    "title": row.title,
+                    "company": row.company,
+                    "location": row.location.display_location() if row.location else "",
+                    "metadata": {"is_remote": None if provider == "linkedin" else row.is_remote},
+                }
+                for row in rows
+            ]
+            if preview:
+                source.update(
+                    on_list=len(rows),
+                    read=len(rows),
+                    whole_list=False,
+                    place_counts=count_places(summaries, filters, source.get("previous_filters")),
+                )
+            selected = [
+                (row, item)
+                for row, item in zip(rows, summaries, strict=True)
+                if matches_filters(item, filters)
+            ]
+            selected.sort(key=lambda pair: circle_match(pair[1], circles) == "unclear")
+            return [row for row, _ in selected]
+
+        scraper.select_details = select_details
     if provider == "linkedin" and cfg.is_remote:
         scraper.warn("LinkedIn includes jobs on site in searches for work from home.")
     scraper.checkpoint = source.setdefault("checkpoint", {}) if not preview else {}

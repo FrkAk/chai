@@ -5,6 +5,7 @@ from collections import Counter
 from functools import cache, lru_cache
 
 from ..common import visible_text
+from . import places
 from .duplicate_signals import (
     _DOTTED,
     _PLACE_SPLIT,
@@ -555,7 +556,26 @@ def _in_countries(place, metadata, countries):
     return not place
 
 
-def matches_filters(item, filters):
+def circle_match(item, circles):
+    """One nearby office wins. A remote offer follows the existing eligibility rules."""
+    location = str(item.get("location") or "")
+    metadata = item.get("metadata") or {}
+    result = "away"
+    for circle in circles:
+        reading = places.judge(location, circle["id"], circle["km"])
+        if reading == "near":
+            return reading
+        if reading == "unclear":
+            result = reading
+    if remote_place(location, metadata) is not None:
+        countries = [places.country_code(c["id"]) for c in circles]
+        if not matches_filters(item, {"locations": [*countries, "Remote"]}):
+            return "away"
+        return "near" if _in_countries(location, metadata, countries) and location else "unclear"
+    return result
+
+
+def matches_filters(item, filters, *, require_near=False):
     """Whether an ad passes the title, company and place filters of its source."""
     if excluded_title(item.get("title"), filters.get("exclude_titles") or []):
         return False
@@ -571,6 +591,9 @@ def matches_filters(item, filters):
         return False
     if "any_of" in filters:
         return any(matches_filters(item, choice) for choice in filters["any_of"])
+    if circles := filters.get("circles"):
+        decision = circle_match(item, circles)
+        return decision == "near" if require_near else decision != "away"
     locations = [term.casefold() for term in filters.get("locations", [])]
     place = str(item.get("location") or "").strip()
     other_city = False
@@ -620,16 +643,34 @@ def matches_filters(item, filters):
     return keep_unknown and not (sure and areas and all(areas))
 
 
-def count_places(items, filters):
+def count_places(items, filters, previous=None):
     """How many ads give each text as their place, and how many each chosen place finds.
 
     Both follow the other filters. An ad that gives no place is found by every one, so it says
     nothing about where the jobs are and counts for none.
     """
     texts, found = Counter(), dict.fromkeys(filters.get("locations") or [], 0)
+    matches = []
+    without_places = {**filters, "locations": [], "circles": []}
     for item in items:
-        if matches_filters(item, {**filters, "locations": []}):
+        if matches_filters(item, without_places):
+            if circles := filters.get("circles"):
+                decision = circle_match(item, circles)
+                matches.append(
+                    {
+                        "title": str(item.get("title") or "")[:400],
+                        "location": item.get("job_location", item["location"]),
+                        "match": decision,
+                        "lost": decision == "away"
+                        and previous is not None
+                        and matches_filters(item, previous),
+                    }
+                )
             texts[item["location"]] += 1
             for place in found if item["location"].strip() else ():
                 found[place] += matches_filters(item, {"locations": [place]})
-    return {"texts": texts, "chosen": found}
+    return {
+        "texts": texts,
+        "chosen": found,
+        **({"matches": matches} if filters.get("circles") else {}),
+    }

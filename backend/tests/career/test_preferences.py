@@ -55,6 +55,7 @@ def test_a_new_workspace_has_five_sections_and_the_default_settings(services):
         "no_reply_days": 30,
         "spoken_languages": [],
         "country": "",
+        "city": None,
         "version": 0,
         "updated_at": None,
     }

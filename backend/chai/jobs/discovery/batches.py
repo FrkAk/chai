@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from ...common import run_items
 from ...errors import DomainError, invalid
 from ..collectors.policy import STARTED_BY_OWNER, address_kind, waits_for_owner
+from ..places import suggest
 from .managed import require_manual
 from .models import (
     CollectionQuery,
@@ -23,9 +24,9 @@ from .models import (
     SourceCreate,
     SourceItem,
     SourcePatch,
-    SourcePreview,
     SourceRunInput,
     SourcesSave,
+    SourceTest,
 )
 from .runs import source_failures
 
@@ -99,6 +100,11 @@ class SourceBatches:
                 },
                 "filters": source["filters"],
             }
+            changes = given.get("filters")
+            if changes is not None and ("circles" in changes or saved["filters"].get("circles")):
+                given["filters"] = {**saved["filters"], **changes}
+                if changes.get("circles") and not source.get("circle_error"):
+                    given["previous_filters"] = saved["filters"]
             given = {**saved, **given}
         elif (
             not given.get("url")
@@ -107,7 +113,7 @@ class SourceBatches:
         ):
             raise _missing("url", "Preview a saved source (source_id) or give url or config.")
         try:
-            preview = SourcePreview.model_validate(given, strict=False)
+            preview = SourceTest.model_validate(given, strict=False)
         except ValidationError as error:
             raise invalid(error) from error
         return {"preview": True, **self.preview_source(preview)}
@@ -118,6 +124,8 @@ class SourceBatches:
         with self.db.connect() as conn:
             conn.execute("BEGIN")
             collection.update(source_failures(conn))
+        if value and value.place:
+            collection["places"] = suggest(value.place)
         if "kinds" in include:
             collection["kinds"] = self.source_schemas()
         if "providers" in include:

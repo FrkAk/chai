@@ -198,8 +198,8 @@ def compact_schema(schema):
     (leaving the argument out means null); defaults that equal leaving it out, text
     lengths and patterns, ``additionalProperties`` (kept on an object without properties,
     so a tool without arguments says it takes none), the description of an array's items,
-    ``minItems`` of 1, list limits of 100 or more and minimums of 0 or 1 (versions,
-    limits, offsets) are dropped. The server still
+    ``minItems`` of 1, list limits of 20 or more, maxima of 1,000 or more and lower
+    bounds of 0 or 1 (versions, limits, offsets) are dropped. The server still
     validates every argument, rejects unknown ones and names the limit an argument broke.
     """
     definitions = schema.get("$defs", {})
@@ -220,9 +220,11 @@ def compact_schema(schema):
                 continue
             if key == "additionalProperties" and node.get("properties") != {}:
                 continue
-            if (key, value) == ("minItems", 1) or (key == "maxItems" and value >= 100):
+            if (key, value) == ("minItems", 1) or (key == "maxItems" and value >= 20):
                 continue
-            if key == "minimum" and value in (0, 1):
+            if key == "maximum" and value >= 1000:
+                continue
+            if (key == "minimum" and value in (0, 1)) or (key, value) == ("exclusiveMinimum", 0):
                 continue
             if key == "default" and _empty_default(value):
                 continue

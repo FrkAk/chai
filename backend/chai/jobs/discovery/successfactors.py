@@ -12,7 +12,7 @@ from ...addresses import is_web_address
 from ...common import clean_line, posting_complete
 from ...errors import DomainError
 from ..collectors.company import places, xml_parser
-from ..posting import count_places, matches_filters
+from ..posting import circle_match, count_places, matches_filters
 from .network import MAX_LISTING_BYTES, check_listing_size
 from .robots import download_listing
 
@@ -217,12 +217,18 @@ class _Feed:
         return True
 
     def choose(self, source, limit, text):
-        """Choose each number once, in first appearance order, from all its places."""
+        """Choose each number once across all its places, prioritizing nearby jobs."""
         filters = source["config"].get("filters") or {}
-        without_places = {**filters, "locations": []}
+        without_places = {**filters, "locations": [], "circles": []}
         selected, summaries = {}, []
         skipped, listed, read = self.skipped, 0, len(self.versions)
-        for key, versions in self.versions.items():
+        keys = list(self.versions)
+        if circles := filters.get("circles"):
+            keys.sort(
+                key=lambda key: circle_match({"location": self.locations[key]}, circles) != "near"
+            )
+        for key in keys:
+            versions = self.versions[key]
             before = skipped
             for title, company, link, body in versions:
                 row = {
@@ -255,7 +261,9 @@ class _Feed:
             source["read"] = read
             source["on_list"] = len(self.ids) + self.unidentified
             source["whole_list"] = not skipped
-            source["place_counts"] = count_places(summaries, filters)
+            source["place_counts"] = count_places(
+                summaries, filters, source.get("previous_filters")
+            )
         return selected
 
     def description(self, body, text):

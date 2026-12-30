@@ -2,7 +2,7 @@
 import { dropSent, keepDraft } from "../../ui/drafts.ts";
 import type { Question } from "./model";
 
-export type Field = Question | "country" | "ruledOut";
+export type Field = Question | "city" | "country" | "ruledOut";
 export interface Saved {
   text: string;
   version: number;
@@ -42,6 +42,7 @@ export async function saveAnswers(
   failed: (field: Field, kept?: Field) => void,
 ) {
   let kept: Field | undefined;
+  let country: { before: number; after: number } | undefined;
   for (const answer of answers) {
     const { field, key, saved, draft } = answer;
     if (!draft) continue;
@@ -52,7 +53,16 @@ export async function saveAnswers(
       const version =
         !answer.shown && clashes(answer) ? draft.version : saved.version;
       try {
-        result = await write(field, text, version);
+        // Residence and city share the settings version. Advance only our own write.
+        result = await write(
+          field,
+          text,
+          field === "city" && country?.before === version
+            ? country.after
+            : version,
+        );
+        if (field === "country")
+          country = { before: version, after: result.version };
         kept = field;
       } catch (error) {
         failed(field, kept);

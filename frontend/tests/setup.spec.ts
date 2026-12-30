@@ -3038,3 +3038,126 @@ test("Antigravity alone is selected before any permission is given", async ({
   await expect(current(page)).toHaveText("Your CV");
   expect(sent).toEqual([]);
 });
+
+test("the person picks one Paris, keeps their own words and can clear the city", async ({
+  page,
+}) => {
+  await go(page, "setup?step=about&ask=place");
+  const city = page.getByLabel("City", { exact: true });
+  const km = page.getByLabel("Within (km)");
+  await expect(km).toHaveValue("30");
+  await city.fill("Paris");
+  const france = sheet(page).getByRole("button", {
+    name: "Paris, Île-de-France, France",
+  });
+  const texas = sheet(page).getByRole("button", {
+    name: "Paris, Texas, United States",
+  });
+  await expect(texas).toBeVisible();
+  await press(page, "Go on");
+  await expect(city).toBeFocused();
+  await city.press("ArrowDown");
+  await expect(france).toBeFocused();
+  await france.press("Enter");
+  await km.fill("201");
+  await press(page, "Go on");
+  await expect(km).toBeFocused();
+  await km.fill("34");
+  await words(page).fill("Remote in Europe");
+  await lives(page).selectOption("Germany");
+  await page.reload();
+  await expect(km).toHaveValue("34");
+  await expect(words(page)).toHaveValue("Remote in Europe");
+  await press(page, "Go on");
+  await expect(heading(page)).toHaveText("Who walks your street?");
+  const saved = await call(page, "/preferences");
+  expect(saved.settings.city).toMatchObject({
+    name: "Paris",
+    country: "France",
+    km: 34,
+  });
+  expect(saved.settings.country).toBe("DE");
+  expect(await sentences(page, "looking_for")).toContain(
+    "Where: Remote in Europe",
+  );
+  await press(page, "Back");
+  await press(page, "Clear city");
+  await press(page, "Go on");
+  await expect(heading(page)).toHaveText("Who walks your street?");
+  expect((await call(page, "/preferences")).settings.city).toBeNull();
+  await press(page, "Back");
+  await expect(words(page)).toHaveValue("Remote in Europe");
+});
+
+test("a failed city lookup can be tried again and an unknown town can stay in words", async ({
+  page,
+}) => {
+  await go(page, "setup?step=about&ask=place");
+  await page.route(
+    "**/collection?place=*",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  const city = page.getByLabel("City", { exact: true });
+  await city.fill("Frankfurt");
+  await press(page, "Try again");
+  await expect(
+    sheet(page).getByText("Frankfurt (Oder), Brandenburg, Germany"),
+  ).toBeVisible();
+  await fitsViewport(page);
+  await city.fill("Imaginarytown");
+  await expect(sheet(page)).toContainText("Chai could not find this town.");
+  await press(page, "Clear city");
+  await words(page).fill("Imaginarytown");
+  await press(page, "Go on");
+  await expect(heading(page)).toHaveText("Who walks your street?");
+  expect(await sentences(page, "looking_for")).toContain(
+    "Where: Imaginarytown",
+  );
+});
+
+test("an older city choice waits while the owner reads the newer one", async ({
+  page,
+}) => {
+  await go(page, "setup?step=about&ask=place");
+  await page.getByLabel("City", { exact: true }).fill("Paris");
+  await press(page, "Paris, Texas, United States");
+  const settings = (await call(page, "/preferences")).settings;
+  await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    city: { id: 2988507, km: 45 },
+  });
+  await press(page, "Go on");
+  await expect(sheet(page).getByRole("alert")).toContainText(
+    "The city is not kept.",
+  );
+  await expect(sheet(page)).toContainText(
+    "Within 45 km of Paris, Île-de-France, France",
+  );
+  expect((await call(page, "/preferences")).settings.city.country).toBe(
+    "France",
+  );
+  await press(page, "Go on");
+  await expect(heading(page)).toHaveText("Who walks your street?");
+  expect((await call(page, "/preferences")).settings.city.state).toBe("Texas");
+});
+
+test("the landmark beside a namesake stays with the city after saving", async ({
+  page,
+}) => {
+  await go(page, "setup?step=about&ask=place");
+  await page.getByLabel("City", { exact: true }).fill("San Antonio");
+  await press(page, "Show more cities");
+  const name = "San Antonio, Central Luzon, Philippines";
+  const subic = name + " (17.3 km from Subic)";
+  const papaya = name + " (2.7 km from Papaya)";
+  await expect(sheet(page).getByRole("button", { name: subic })).toBeVisible();
+  await press(page, papaya);
+  await expect(sheet(page)).toContainText(papaya);
+  await press(page, "Go on");
+  await expect(heading(page)).toHaveText("Who walks your street?");
+  await press(page, "Back");
+  await page.reload();
+  await expect(sheet(page)).toContainText(papaya);
+  await fitsViewport(page);
+});

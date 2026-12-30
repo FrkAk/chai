@@ -7,12 +7,12 @@ import struct
 import threading
 import unicodedata
 import weakref
+from collections import Counter
 from functools import lru_cache
 from heapq import nlargest
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-# TODO: Connect suggestions to Sources and use confirmed circles in the listing filters.
 _SMALL = 5000
 _local = threading.local()
 
@@ -79,6 +79,56 @@ def _label(code):
     return row[0] if row else ""
 
 
+@lru_cache(maxsize=512)
+def _hints(name, region):
+    """Use the same landmarks however many namesakes fit in the suggestions."""
+    towns = [p for p in map(_place, _ids(_key(name))) if p.region == region and p.name == name]
+    if len(towns) < 2:
+        return {}
+    others = [
+        _Place(*row)
+        for row in _db().execute("SELECT * FROM place WHERE region=? AND name<>?", (region, name))
+    ]
+    if not others:
+        # Some subdivisions contain only the namesakes.
+        others = [
+            _Place(*row)
+            for row in _db().execute(
+                "SELECT * FROM place WHERE region GLOB ? AND name<>?", (region[:2] + ".*", name)
+            )
+        ]
+    hints = {}
+    for town in towns:
+        if not others:
+            break
+        larger = [other for other in others if other.population > town.population]
+        km, landmark = min(
+            (_distance(town, other.lat, other.lon), other.name) for other in larger or others
+        )
+        hints[town.id] = f"{km:.1f} km from {landmark}" if km >= 0.1 else f"near {landmark}"
+    counts = Counter(hints.values())
+    for town in towns:
+        hint = hints.get(town.id)
+        if not hint or counts[hint] > 1:
+            point = f"{town.lat / 100000:.5f}°, {town.lon / 100000:.5f}°"
+            hints[town.id] = f"{hint}, {point}" if hint else point
+    return hints
+
+
+def place(identifier: int, *, distinguish=True) -> dict:
+    """The city, state and country with the hint shown when choosing a namesake."""
+    p = _place(identifier)
+    row = {"id": p.id, "name": p.name, "state": _label(p.region), "country": _label(p.region[:2])}
+    if distinguish and (hint := _hints(p.name, p.region).get(identifier)):
+        row["hint"] = hint
+    return row
+
+
+def country_code(identifier):
+    """The country of the confirmed point, independent of namesakes."""
+    return _place(identifier).region[:2]
+
+
 def suggest(text: str, limit: int = 10) -> list[dict]:
     """Rank by population, giving whole names priority after two typed characters."""
     key = _key(text)
@@ -87,10 +137,8 @@ def suggest(text: str, limit: int = 10) -> list[dict]:
     exact = set(_ids(key)) if len(key) > 2 else set()
     ids = exact if len(exact) >= limit else set(_ids(key, prefix=True))
     points = nlargest(limit, map(_place, ids), key=lambda p: (p.id in exact, p.population, -p.id))
-    return [
-        {"id": p.id, "name": p.name, "state": _label(p.region), "country": _label(p.region[:2])}
-        for p in points
-    ]
+    labels = Counter((p.name, p.region) for p in points)
+    return [place(p.id, distinguish=labels[p.name, p.region] > 1) for p in points]
 
 
 @lru_cache(maxsize=2048)

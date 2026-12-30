@@ -1080,7 +1080,20 @@ class PreferenceSection(Out):
     )
 
 
+class City(Out):
+    hint: str | None = None
+    id: int
+    name: str
+    state: str
+    country: str
+
+
+class SearchCity(City):
+    km: int
+
+
 class Settings(Out):
+    city: SearchCity | None = None
     ask_again_days: int
     no_reply_days: int
     spoken_languages: list[str]
@@ -1103,6 +1116,7 @@ class SourceFailure(BaseModel):
 
 
 class Collection(Out):
+    places: list[City] | None = None
     enabled: bool
     version: int
     sources_failing: int | None = None
@@ -1234,6 +1248,8 @@ class Detection(Out):
 
 
 class Source(Record):
+    circles: list[SearchCity] = []
+    circle_error: str | None = None
     name: str
     kind: str
     url: str
@@ -1330,13 +1346,21 @@ class ListedPlace(Out):
     name: str = Field(description="As most of its jobs write it.")
     jobs: int
     yours: bool = Field(
-        description='A line of I look for that begins with "Where:" names it or a large city beside it.'
+        description='Within the distance chosen in First steps, or a match for "Where:" if no city was picked.'
     )
     around: bool = Field(description="A large city. It stands for the towns around it too.")
     chosen: str | None = Field(description="The place in the filters that means this one.")
 
 
+class PlaceMatch(Out):
+    title: str
+    location: str
+    match: Literal["near", "unclear", "away"]
+    lost: bool
+
+
 class SourcePreviewResult(Out):
+    place_matches: list[PlaceMatch] = []
     items: list[Json]
     total: int
     preview_limit: int

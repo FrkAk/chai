@@ -711,3 +711,54 @@ def test_mcp_errors_keep_code_status_details_and_current_version(app, mcp):
     value, error = mcp.call("jobs_get", {"ids": [job["id"]]})
     assert error is None and value["items"]
     assert seen and set(seen) == {"worker thread"}, seen
+
+
+def test_city_choices_are_local_and_only_the_owner_picks_one(mcp, owner_token):
+    """The same names reach both callers. Picking a city keeps the owner's words."""
+    client = mcp.client
+    client.headers.update(owner_token["headers"])
+    places = client.get("/api/v1/collection", params={"place": "Paris"}).json()["places"]
+    assert places == ok(mcp.call("collection_get", {"place": "Paris"}))["places"]
+    france, texas = (
+        next(p for p in places if p["state"] == state) for state in ("Île-de-France", "Texas")
+    )
+    assert france["name"] == texas["name"] == "Paris" and france["id"] != texas["id"]
+    before = client.get("/api/v1/preferences").json()
+    version = before["settings"]["version"]
+    body = {"expected_version": version, "city": {"id": texas["id"], "km": 35}}
+    assert (
+        client.patch("/api/v1/settings", json=body, headers=mcp.token["headers"]).status_code == 403
+    )
+    for bad in ({"id": 999999999, "km": 30}, {"id": texas["id"], "km": -1}):
+        assert client.patch("/api/v1/settings", json=body | {"city": bad}).status_code == 422
+    saved = client.patch("/api/v1/settings", json=body).json()
+    assert saved["city"] == texas | {"km": 35}
+    assert client.patch("/api/v1/settings", json=body).status_code == 409
+    read = client.get("/api/v1/preferences").json()
+    assert read["sections"] == before["sections"] and read["settings"] == saved
+    clear = client.patch(
+        "/api/v1/settings", json={"expected_version": saved["version"], "city": None}
+    )
+    assert clear.json()["city"] is None
+
+
+def test_a_source_keeps_the_same_circle_through_mcp_and_rest(mcp, owner_token):
+    """The source keeps the chosen ID and distance. Both callers see its current name."""
+    tools = {tool["name"]: tool["inputSchema"] for tool in mcp.rpc("tools/list")["tools"]}
+    fields = tools["sources_save"]["properties"]["items"]["items"]["properties"]
+    assert fields["kind"]["type"] == "string" and "greenhouse" in fields["kind"]["enum"]
+    choice = {"id": 4717560, "km": 35}
+    source = {
+        "name": "Example",
+        "kind": "greenhouse",
+        "config": {"board": "example"},
+        "filters": {"circles": [choice]},
+    }
+    saved = ok(mcp.call("sources_save", {"items": [source]}))["items"][0]
+    assert saved["ok"]
+    detail = ok(mcp.call("sources_get", {"source_id": saved["id"]}))
+    response = mcp.client.get(f"/api/v1/sources/{saved['id']}", headers=owner_token["headers"])
+    assert response.status_code == 200
+    assert response.json()["filters"]["circles"] == [choice]
+    assert response.json()["circles"] == detail["circles"]
+    assert detail["circles"][0]["state"] == "Texas"

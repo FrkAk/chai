@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from ...addresses import clean_address
 from ...errors import DomainError
+from .. import places
 from ..collectors import (
     arbeitnow as arbeitnow_collector,
     company as company_collectors,
@@ -310,6 +311,19 @@ def _page_board(url: str) -> dict:
     return next(iter(found.values()))
 
 
+def source_circles(filters):
+    """Resolve saved IDs against the installed data before making a request."""
+    try:
+        return [
+            places.place(circle["id"]) | {"km": circle["km"]}
+            for circle in filters.get("circles") or []
+        ]
+    except ValueError as error:
+        raise DomainError(
+            422, "city", "Chai could not find a chosen city. Choose it again in Sources."
+        ) from error
+
+
 def resolve_source(value: dict, unopened=False) -> dict:
     """The kind, configuration and address of a source.
 
@@ -322,6 +336,9 @@ def resolve_source(value: dict, unopened=False) -> dict:
         dict(value.get("config") or {}),
         clean_address(value.get("url") or ""),
     )
+    filters = value.get("filters") or {}
+    if source_circles(filters):
+        filters = {**filters, "locations": []}
     if kind == "auto":
         try:
             resolved = detect_source(url)
@@ -336,7 +353,6 @@ def resolve_source(value: dict, unopened=False) -> dict:
         if not resolved or address_kind(resolved) == "manual":
             if unopened or waits_for_owner(kind):
                 feed_url(url)
-                filters = value.get("filters") or {}
                 return {"kind": kind, "config": {"url": url, "filters": filters}, "url": url}
             if not resolved:
                 resolved = _page_board(url)
@@ -435,7 +451,7 @@ def resolve_source(value: dict, unopened=False) -> dict:
             ) from error
     config["url"] = url
     config["filters"] = (
-        value.get("filters")
+        filters
         or config.get("filters")
         or {"titles": [], "locations": [], "exclude_titles": [], "exclude_companies": []}
     )

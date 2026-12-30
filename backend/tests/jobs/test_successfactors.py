@@ -818,3 +818,24 @@ def test_preview_does_not_reuse_an_old_grant_or_another_owners_page(collection, 
     with acting_as(token_actor("t", "Example", "owner")), pytest.raises(DomainError) as error:
         service.preview_source(SourceTest(url=HOME))
     assert error.value.code == "robots_denied" and asked[-2:] == [HOME, RULES]
+
+
+def test_a_circle_counts_all_jobs_and_shows_near_before_ambiguous(collection, site):
+    """A nearby job beyond the first three is still in the sample."""
+    from chai.jobs.discovery import SourceTest
+
+    answers, _ = site
+    answers[FEED] = feed(
+        *(
+            item(i, city)
+            for i, city in enumerate(
+                ["office one", "office two", "office three", "Berlin", "Munich"], 1
+            )
+        )
+    )
+    result = collection[1].preview_source(
+        SourceTest(url=HOME, filters={"circles": [{"id": 2867714, "km": 30}]})
+    )
+    assert result["listed"] == 4
+    assert result["items"][0]["location"] == "Munich"
+    assert len(result["place_matches"]) == 5

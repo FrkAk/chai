@@ -29,7 +29,7 @@ from ...store.retention import clear_observations, observation_range
 from ..collectors.catalog import COMPANY_ADAPTERS
 from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
 from ..collectors.policy import ProviderDeferred
-from ..job_signals import board_prefix, unlist_missing
+from ..job_signals import board_prefix, refresh_place_matches, unlist_missing
 from ..judging.close_titles import close_titles
 from ..posting import matches_filters
 from . import managed
@@ -384,6 +384,7 @@ class TaskOperations:
         provider = task["payload"]["provider"]
         source["provider"] = provider
         source["task_id"] = task["id"]
+        filters = source["config"].get("filters") or {}
         board = source["config"].get("board", "")
         prefix = board_prefix(source) or (
             provider + ":" if source["kind"] == "sites" else f"{source['kind']}:{board}:"
@@ -501,7 +502,7 @@ class TaskOperations:
 
         def store(posting):
             """Commit a matching posting with its identity, detail check and counts."""
-            if not matches_filters(posting, source["config"].get("filters") or {}):
+            if not matches_filters(posting, filters):
                 return
             posting = normalize_posting({**posting, "source_id": source["id"]})
             location = posting.get("location")
@@ -535,7 +536,10 @@ class TaskOperations:
                         job_key=job_key,
                         metadata_origin="provider",
                         collector_lease=lease,
-                        board_location=location if board_prefix(source) else None,
+                        board_location=location
+                        if board_prefix(source) or filters.get("circles")
+                        else None,
+                        keep_place_flags=bool(filters.get("circles")),
                         first_look=first_look,
                         new_since=(
                             last["started_at"]
@@ -566,6 +570,8 @@ class TaskOperations:
                                 {"source_key": posting.get("source_key"), **error.details},
                             ]
                 else:
+                    if not current or filters.get("circles"):
+                        refresh_place_matches(connection, job_id=job_id)
                     outcome = "created" if created else "existing"
                     checked_at = (source.get("detail_checks") or {}).get(posting.get("source_key"))
                     if checked_at:
@@ -661,7 +667,7 @@ class TaskOperations:
             result["unavailable_descriptions"] = sum(
                 not posting_complete(posting.get("posting"), posting.get("metadata"), {})
                 for posting in postings
-                if matches_filters(posting, source["config"].get("filters") or {})
+                if matches_filters(posting, filters)
             )
             for posting in postings:
                 store(posting)

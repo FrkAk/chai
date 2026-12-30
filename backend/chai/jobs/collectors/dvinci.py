@@ -12,7 +12,7 @@ from ...errors import DomainError
 from ...models import JobInput
 from ..discovery.network import MAX_LISTING_BYTES, check_listing_size
 from ..discovery.robots import download_listing
-from ..posting import count_places, matches_filters
+from ..posting import circle_match, count_places, matches_filters
 from .company import places
 
 _INVALID = "Chai could not read this company's full list of jobs."
@@ -305,7 +305,7 @@ def read_board(source, limit, text, cache):
         listing = parse(data, "https://" + board.rstrip("/"), "", text)
 
     filters = source["config"].get("filters") or {}
-    without_places = {**filters, "locations": []}
+    without_places = {**filters, "locations": [], "circles": []}
     skipped = listing.invalid + listing.conflicts
     groups, locations = {}, {}
     prefix = f"dvinci:{board}:"
@@ -325,7 +325,11 @@ def read_board(source, limit, text, cache):
         versions.append(item)
     summaries, selected = [], []
     listed, read = 0, len(locations)
-    for key, versions in groups.items():
+    keys = list(groups)
+    if circles := filters.get("circles"):
+        keys.sort(key=lambda key: circle_match({"location": locations.get(key)}, circles) != "near")
+    for key in keys:
+        versions = groups[key]
         before = skipped
         for item in versions:
             row = {**item, "company": item["company"] or source["name"], "location": locations[key]}
@@ -361,7 +365,7 @@ def read_board(source, limit, text, cache):
         source["on_list"] = len(listing.ids) + listing.unidentified
         source["whole_list"] = not skipped
         source["read"] = read
-        source["place_counts"] = count_places(summaries, filters)
+        source["place_counts"] = count_places(summaries, filters, source.get("previous_filters"))
     else:
         source["listing_empty"] = not listing.ids
         source["listed_keys"] = (
