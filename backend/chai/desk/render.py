@@ -237,10 +237,11 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     """Payload text the PDF's text layer lacks, and placeholders it prints that the payload has not.
 
     Compares text as the PDF prints it, with whitespace collapsed, since the PDF breaks lines.
+    Raises RenderFailed if no text can be read or the font could not print some characters.
     """
     text = pdf_text(pdf)
     if text is None:
-        return ["the PDF has no readable text"]
+        raise RenderFailed("no_output", "The browser could not print a PDF with readable text.")
     # Chromium prints a missing glyph as glyph zero, even outside the sections checked below.
     if "\x00" in text or "\ufffd" in text:
         raise RenderFailed("missing_glyph", "The PDF fonts cannot print some characters.")
