@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
+from ...errors import DomainError
 from ..collectors.policy import ProviderBudget, ProviderStore, provider_for_url
 from .batches import SourceBatches
 from .network import MAX_FEED_BYTES, fetch_bytes, public_addresses, public_url
@@ -45,6 +48,14 @@ class DiscoveryService(SourceBatches, SourceOperations, RunOperations, TaskOpera
     ):
         if provider_id == "manual":
             provider_id = provider_for_url(url)
+        if provider_id == "softgarden":
+            from ..collectors.softgarden import job_number, reader
+
+            base = f"https://{urlsplit(url).hostname}"
+            if not job_number(base, url):
+                raise DomainError(422, "invalid_url", "Paste the address of a Softgarden ad.")
+            read = reader(base, {}, budget=budget or self.http_budget(provider_id), maximum=maximum)
+            return read(url)
         return fetch_bytes(
             url,
             maximum=maximum,

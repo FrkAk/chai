@@ -105,10 +105,7 @@ function Search({ draft, errors, onChange }: FormProps) {
         {errors.sites && <strong role="alert">{errors.sites}</strong>}
       </div>
       {siteRisks(terms, draft.sites).map((site) => (
-        <p key={site.name}>
-          <strong>Good to know:</strong> {site.note}{" "}
-          {site.url && <Terms site={site} />}
-        </p>
+        <TermsNotice key={site.name} site={site} />
       ))}
       {draft.sites.includes("arbeitsagentur") && draft.location.trim() && (
         <Field label="Radius for Arbeitsagentur">
@@ -163,6 +160,20 @@ function Search({ draft, errors, onChange }: FormProps) {
   );
 }
 
+/** Show the terms beside the source they apply to. */
+function TermsNotice({
+  site,
+}: {
+  site: ReturnType<typeof useSiteTerms>[number];
+}) {
+  return (
+    <p>
+      <strong>Good to know:</strong> {site.note}{" "}
+      {site.url && <Terms site={site} />}
+    </p>
+  );
+}
+
 /** Where the terms of a site were read. */
 export function Terms({
   site,
@@ -192,6 +203,7 @@ function Address({
   const labels = useKindLabels();
   const feed = draft.kind === "feed";
   const found = feed ? null : detectBoard(draft.url);
+  const notice = useSiteTerms().find((site) => site.site === found?.kind);
   const hint = errors.url
     ? "It should start with https://"
     : feed
@@ -201,7 +213,7 @@ function Address({
         : found
           ? `Chai reads it through ${labels[found.kind] ?? capital(found.kind)}.`
           : "The page that lists their open jobs.";
-  return (
+  const field = (
     <Field
       label={feed ? "Its address" : "Their careers page"}
       error={errors.url}
@@ -222,6 +234,14 @@ function Address({
         onChange={(event) => onChange({ url: event.target.value })}
       />
     </Field>
+  );
+  return notice ? (
+    <>
+      {field}
+      <TermsNotice site={notice} />
+    </>
+  ) : (
+    field
   );
 }
 
