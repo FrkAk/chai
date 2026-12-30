@@ -82,6 +82,11 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    outputs:
+      shard1: ${{ steps.passed.outputs.shard1 }}
+      shard2: ${{ steps.passed.outputs.shard2 }}
+      shard3: ${{ steps.passed.outputs.shard3 }}
+      shard4: ${{ steps.passed.outputs.shard4 }}
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
@@ -123,6 +128,10 @@ jobs:
       - env:
           SHARD: ${{ matrix.shard }}
         run: npm --prefix frontend run test:e2e -- --shard="$SHARD/4"
+      - id: passed
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "shard$SHARD=passed" >> "$GITHUB_OUTPUT"
       - name: Upload Playwright traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -138,7 +147,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # The combined result can say success when a shard never got a runner.
       - name: All browser shards passed
         env:
-          RESULT: ${{ needs.browser.result }}
-        run: test "$RESULT" = success
+          PASSED: ${{ join(needs.browser.outputs.*, ' ') }}
+        run: test "$PASSED" = "passed passed passed passed"
