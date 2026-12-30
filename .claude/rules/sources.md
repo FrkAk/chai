@@ -14,15 +14,16 @@ them, and can get the person blocked.
 
 ## The gate
 
-- Every request to a job site goes through the shared gate, `DiscoveryService.fetch_bytes`
-  or the `ProviderBudget` a collector is given: scheduled and manual checks, previews,
-  imports of one address, redirects and detail pages. Never open another HTTP client.
+- Every request that chai makes to a job site goes through the shared gate,
+  `DiscoveryService.fetch_bytes` or the `ProviderBudget` a collector is given: scheduled and
+  manual checks, previews, imports of one address, redirects and detail pages. Never open
+  another HTTP client.
 - The gate stores the pause between requests and a site's own limits (429, `Retry-After`) in
   the database, so a restart does not reset them. It connects only to public addresses
   that it has checked, and checks each redirect again.
 - The demo, a restored workspace and the owner's pause close the gate. A closed gate refuses
   before the name of the site is looked up.
-- An address that an agent names stays unopened until the owner has looked at it. A new way to
+- Chai opens no address that an agent names until the owner has looked at it. A new way to
   reach a site calls `require_known_address` (`test_program_limits.py` walks all operations).
 - Reviewed sources start when the owner confirms the choice that was shown, and no agent can
   confirm it (`test_confirm_sources.py`).

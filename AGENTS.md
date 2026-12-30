@@ -12,8 +12,8 @@ everybody who changes chai, person or agent. How to build and check is in
 - Use invented people, companies, ads and papers. The reviewed directory lists real employers'
   public job boards. Never read or use the workspace, CV, mailbox or login files of the person
   at the computer.
-- Every request to a job site goes through the shared gate, which keeps to the limits of the
-  site.
+- Every request that chai makes to a job site goes through the shared gate, which keeps to the
+  limits of the site. A connected agent may open the page of an ad with its own browser.
 - Business rules live in the services. Dashboard, REST and MCP show the same operations, and an
   agent or script can do only what its token allows.
 - An older version of a record never overwrites a newer one, a stored CV or letter never
