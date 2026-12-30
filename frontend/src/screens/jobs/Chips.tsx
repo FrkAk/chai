@@ -1,6 +1,7 @@
 import { TextButton } from "../../ui/Button";
 import { named, plural } from "../../ui/format";
 import { unspokenLine } from "./filterChoices";
+import { within } from "../sources/city";
 import { chipsOf } from "./model";
 import type { Find } from "./useFind";
 
@@ -14,6 +15,8 @@ const fieldsOf = {
 /** What the list is narrowed to, each with a way to take it off. */
 export default function Chips({ find }: { find: Find }) {
   const chips = chipsOf(find.view);
+  const circle = chips.find((chip) => chip.key === "circle");
+  if (circle && find.city) circle.words = within(find.city);
   const hides = unspokenLine(find.unspoken);
   return (
     <div className="ch-words only" role="group" aria-label="Showing only">

@@ -82,6 +82,7 @@ test("the address gives the tab, the order and the filters, and only differences
     job: undefined,
     source: undefined,
     company: undefined,
+    circle: undefined,
     location: undefined,
     posting_language: undefined,
     requires: undefined,
@@ -1564,4 +1565,15 @@ test("a removed wish leaves the point and its mark neutral", () => {
   assert.deepEqual(marksOf(answer), [
     { quote, kind: "unknown", note: "Not known" },
   ]);
+});
+
+test("job links retain a city and return page without changing old place searches", () => {
+  const saved = view("circle=2867714,0&unclear=3");
+  const query = model.listQuery(saved);
+  assert.equal(query.city_id, 2867714);
+  assert.equal(query.km, 0);
+  assert.equal(query.unclear, true);
+  assert.equal(model.viewQuery(saved).unclear, "3");
+  assert.equal(model.viewQuery(saved).circle, "2867714,0");
+  assert.equal(model.listQuery(view("location=Bonn")).location, "Bonn");
 });

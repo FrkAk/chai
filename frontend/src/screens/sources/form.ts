@@ -113,7 +113,7 @@ export interface Draft {
   include: string;
   exclude: string;
   companies: string;
-  /** Where the jobs of a company may be. Null before a test has shown its places. */
+  /** Place filters, absent until a choice or a company test supplies them. */
   places: string[] | { cities: CityDraft[] } | null;
   url: string;
   /** The version of the saved source that it changes. */
@@ -248,6 +248,15 @@ export function withTyped(draft: Draft, word: string): Draft {
     : draft;
 }
 
+/** A picked city supplies the site's text and market until the person changes them. */
+export function searchCity(city: CityDraft) {
+  return {
+    location: city.text,
+    places: { cities: [city] },
+    ...(city.picked && { country: countryIn(city.picked.country) }),
+  };
+}
+
 /** Send only confirmed centres. Display names come back from the server. */
 export function circlesOf(cities: CityDraft[]) {
   return cities.flatMap(({ picked, km }) =>
@@ -263,13 +272,17 @@ export function bodyOf(draft: Draft, from?: SourceView, changes = false) {
     titles: terms(draft.include),
     exclude_titles: terms(draft.exclude),
     exclude_companies: terms(draft.companies),
-    // Only the test of a company shows them, so only a company is sent them.
-    ...(draft.kind === "company" &&
-      draft.places &&
-      (Array.isArray(draft.places)
-        ? { locations: draft.places }
-        : { locations: [], circles: circlesOf(draft.places.cities) })),
   };
+  if (draft.places && (draft.kind === "company" || draft.kind === "search")) {
+    if (!Array.isArray(draft.places)) {
+      filters.circles = circlesOf(draft.places.cities);
+      if (draft.kind === "company" || filters.circles.length)
+        filters.locations = [];
+    } else if (draft.kind === "company") {
+      if (filters.circles) filters.circles = [];
+      filters.locations = draft.places;
+    }
+  }
   const url = draft.url.trim();
   switch (draft.kind) {
     case "search": {
@@ -280,7 +293,10 @@ export function bodyOf(draft: Draft, from?: SourceView, changes = false) {
         providers: draft.sites,
         hours_old: draft.hours,
         ...(draft.sites.includes("arbeitsagentur") && {
-          radius_km: draft.radius ?? 25,
+          radius_km:
+            (changes ? undefined : filters.circles?.[0]?.km) ??
+            draft.radius ??
+            25,
         }),
       };
       if (draft.country) config.country = draft.country;

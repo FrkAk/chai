@@ -192,7 +192,7 @@ export default function Setup() {
           ) : step === "ai" ? (
             <YourAi />
           ) : step === "jobs" ? (
-            <Places />
+            <Places city={wishes.settings.city} />
           ) : step === "cv" ? (
             <OldCv
               has={setup.items.some((item) => item.step === "cv" && item.done)}

@@ -500,7 +500,7 @@ export function useSourceTest() {
     const question = asked.current;
     const last = ++counted.current;
     const { filters, ...found } = listed.current!;
-    const body = { ...found, filters: { ...filters, locations } };
+    const body = { ...found, filters: { ...filters, circles: [], locations } };
     const answer = await count(body);
     if (asked.current !== question || counted.current !== last) return;
     setState((now) =>

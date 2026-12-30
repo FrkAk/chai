@@ -147,3 +147,31 @@ test("a remote proposal keeps the place the person saw", () => {
     assert.equal(names.sending(search, sites).item.config.location, place);
   }
 });
+
+test("a typed search with a distance is distinct from a search of the same words", () => {
+  const city = {
+    id: 2778067,
+    name: "Graz",
+    state: "Styria",
+    country: "Austria",
+    km: 12,
+  };
+  const first = names.sending(row({ place: "Graz", city }), [
+    "indeed",
+    "arbeitsagentur",
+  ]);
+  assert.deepEqual(first.item.filters.circles, [{ id: city.id, km: 12 }]);
+  assert.equal(first.item.config.radius_km, 12);
+  const saved = { ...first.item, circles: [city] };
+  assert.equal(names.sourceOf(first.row, [saved]), saved);
+  assert.equal(
+    names.sourceOf({ ...first.row, city: undefined }, [saved]),
+    undefined,
+  );
+  const changed = { ...first.row, city: { ...city, km: 33 } };
+  assert.equal(names.sourceOf(changed, [saved]), undefined);
+  assert.notEqual(
+    names.sending(changed, ["indeed", "arbeitsagentur"]).row.key,
+    first.row.key,
+  );
+});

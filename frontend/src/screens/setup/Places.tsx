@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
+import type { Schema } from "../../api/client";
 import { useLastMatching } from "../../query/shell";
 import { useShell } from "../../shell/context";
 import { href, navigate } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
 import { named, plural } from "../../ui/format";
+import { within } from "../sources/city";
 import { countryName, covered, reach } from "../sources/directory";
 import { NamesOffer } from "../sources/NamesOffer";
 import { useDirectory, useSelection } from "../sources/reviewed";
@@ -59,7 +61,11 @@ function useReviewed() {
 }
 
 /** Where chai looks: one way now, the others any time later. */
-export default function Places() {
+export default function Places({
+  city,
+}: {
+  city?: Schema<"SearchCity"> | null;
+}) {
   const reviewed = useReviewed();
   const start = useLastMatching()?.before_start;
   const [picked, setPicked] = useState<Way>();
@@ -80,6 +86,7 @@ export default function Places() {
       <h1 className="ch-sign" tabIndex={-1}>
         Where should chai look?
       </h1>
+      {city && <p>{within(city)}.</p>}
       <Choice<Way>
         label="Where should chai look?"
         value={way}

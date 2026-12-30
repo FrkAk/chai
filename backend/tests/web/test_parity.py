@@ -341,3 +341,40 @@ def test_every_dashboard_operation_answers_one_minimal_call(app, client, monkeyp
     call("preferences_update", "PUT", "/preferences/looking_for", json=section)
     call("GET /examples/{name}", "GET", "/examples/cv.tex")
     assert WALKED <= called
+
+
+def test_distance_splits_unclear_jobs_before_paging_on_both_interfaces(owner_token, mcp):
+    """The city filter and the link to unclear places use the same search and counts."""
+    client = mcp.client
+    client.headers.update(owner_token["headers"])
+    jobs = []
+    for index, location in enumerate(("Munich", "Berlin", "", "Unknown place", "Munich")):
+        jobs.append(
+            client.post(
+                "/api/v1/jobs",
+                json={
+                    "title": f"Worker {index}",
+                    "location": location,
+                    "posting": f"Build tools {index}.",
+                },
+            ).json()["id"]
+        )
+    query = {
+        "city_id": 2867714,
+        "km": 0,
+        "q": "Worker",
+        "include_counts": True,
+        "limit": 1,
+        "offset": 1,
+        "sort": "title",
+    }
+    for unclear, expected in [(False, jobs[4]), (True, jobs[3])]:
+        params = dict(query, unclear=unclear)
+        rest = client.get("/api/v1/jobs", params=params).json()
+        listed, error = mcp.call("jobs_list", params)
+        assert error is None and listed == without_empty(rest)
+        assert rest["total"] == rest["counts"]["new"] == rest["unclear_count"] == 2
+        assert rest["items"][0]["id"] == expected
+        assert rest["city"]["name"] == "Munich"
+    assert client.get("/api/v1/jobs?location=Ber").json()["total"] == 1
+    assert client.get("/api/v1/jobs?city_id=2147483647").status_code == 422

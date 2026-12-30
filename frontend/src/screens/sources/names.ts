@@ -31,6 +31,7 @@ import {
 } from "./model.ts";
 import { titlesIn } from "./form.ts";
 
+export type SearchCity = Schema<"SearchCity">;
 export type Proposal = components["schemas"]["SearchProposal"];
 type Proposed = components["schemas"]["ProposedSearch"];
 
@@ -41,6 +42,7 @@ export interface Row {
   query: string;
   /** Empty for the whole country. */
   place: string;
+  city?: SearchCity;
   country: string;
   remote: boolean;
   because: string;
@@ -154,7 +156,15 @@ const within = (place: string, country: string) => {
 
 /** The source that searches for this already; one that is on comes first. */
 export function sourceOf(row: Row, sources: SourceView[]) {
-  const same = sources.filter(({ kind, config }) => {
+  const same = sources.filter(({ kind, config, circles = [] }) => {
+    if (
+      row.city
+        ? circles.length !== 1 ||
+          circles[0].id !== row.city.id ||
+          circles[0].km !== row.city.km
+        : circles.length
+    )
+      return false;
     const country = text(config.country) || row.country;
     return (
       kindOf({ kind }) === "search" &&
@@ -179,7 +189,12 @@ function itemOf(row: Row, sites: string[]) {
     ),
     kind: "sites" as const,
     enabled: true,
+    ...(row.city && {
+      filters: { circles: [{ id: row.city.id, km: row.city.km }] },
+    }),
     config: {
+      ...(sites.includes("arbeitsagentur") &&
+        row.city && { radius_km: row.city.km }),
       query,
       location: place || market,
       country: row.country,

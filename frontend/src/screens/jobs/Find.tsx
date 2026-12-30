@@ -232,6 +232,14 @@ function List({
         <Ghosts />
       </>
     );
+  if (!rows.length && !held && (find.unclearCount || view.unclear))
+    return (
+      <p>
+        {view.unclear
+          ? "No more jobs with unclear places."
+          : "Only jobs with unclear places match."}
+      </p>
+    );
   if (!rows.length && !held)
     return (
       <>
@@ -394,7 +402,7 @@ export default function FindJobs() {
   const [sheet, setSheet] = useState<SheetOf | null>(null);
   const find = useFind(searchRef, setSheet);
   const checking = firstCheck(find.checks);
-  const { view, grouped, late } = find;
+  const { view, grouped, late, unclearCount } = find;
   const [filtering, setFiltering] = useState<Filtering>("");
   const groups = useGroups(find);
   const sorts =
@@ -485,6 +493,16 @@ export default function FindJobs() {
               >
                 {groups && <Groups group="jobs" {...groups} />}
                 {order && <span className="order no-phone">{order}</span>}
+              </div>
+            )}
+            {(view.unclear || !!unclearCount) && (
+              <div className="ch-row wrap">
+                {view.unclear && <strong>Jobs with unclear places</strong>}
+                <TextButton onClick={find.toggleUnclear}>
+                  {view.unclear
+                    ? "Back to the other jobs"
+                    : `Show ${formatNumber(unclearCount)} more ${unclearCount === 1 ? "job" : "jobs"} with unclear places`}
+                </TextButton>
               </div>
             )}
             {wrong}

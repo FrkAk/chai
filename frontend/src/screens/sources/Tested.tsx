@@ -66,8 +66,10 @@ export default function Tested({
   const { phase, result, error, fetched, fetching, uncounted } = test;
   if (phase === "listing") return <p>This can take a minute.</p>;
   const cities =
-    draft.kind === "company" && !Array.isArray(draft.places)
-      ? (draft.places?.cities ?? (unread ? null : [cityDraft()]))
+    (draft.kind === "company" || draft.kind === "search") &&
+    !Array.isArray(draft.places)
+      ? (draft.places?.cities ??
+        (unread || draft.kind === "search" ? null : [cityDraft()]))
       : null;
   const measured = !!result?.filters.circles?.length;
   const items =
@@ -137,27 +139,27 @@ export default function Tested({
       {notes.map((note) => (
         <p key={note}>{note}</p>
       ))}
-      {cities ? (
-        <>
-          <Distances cities={cities} onChange={onCities} />
-          {!draft.places && places.length > 1 && (
+      {draft.kind === "company" &&
+        (cities ? (
+          <>
+            <Distances cities={cities} onChange={onCities} />
+            {places.length > 1 && (
+              <div>
+                <TextButton onClick={() => onPlaces([])}>
+                  Choose by name
+                </TextButton>
+              </div>
+            )}
+          </>
+        ) : (
+          (!unread || !fresh) && (
             <div>
-              <TextButton onClick={() => onPlaces([])}>
-                Choose by name
+              <TextButton onClick={() => onCities([cityDraft()])}>
+                Choose by distance
               </TextButton>
             </div>
-          )}
-        </>
-      ) : (
-        draft.kind === "company" &&
-        (!unread || !fresh) && (
-          <div>
-            <TextButton onClick={() => onCities([cityDraft()])}>
-              Choose by distance
-            </TextButton>
-          </div>
-        )
-      )}
+          )
+        ))}
       {cities && measured && result && !uncounted && (
         <Matches
           jobs={result.place_matches}

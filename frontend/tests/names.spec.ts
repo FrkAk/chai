@@ -1018,3 +1018,44 @@ for (const theme of ["light", "dark"] as const)
       expect(await findings(page)).toEqual([]);
     });
   });
+
+test("a picked city alone supplies the site and each title can have its own distance", async ({
+  page,
+}) => {
+  await showAi(page, {});
+  await go(page, "sources");
+  const { settings } = await call(page, "/preferences");
+  await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    city: { id: 2867714, km: 24 },
+  });
+  await page.goto("about:blank");
+  await go(page, "sources/names?from=setup");
+  await expect(page.getByLabel("Place", { exact: true })).toHaveValue("Munich");
+  await expect(page.getByLabel("Country")).toHaveValue("germany");
+  await titles(page).fill("Roofer\nCarpenter");
+  await press(page, "Go on");
+  await rows(page)
+    .first()
+    .getByRole("button", { name: "Change distance" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Choose a city" });
+  await dialog.getByLabel("Within (km)").fill("7");
+  await dialog.getByRole("button", { name: "Use this city" }).click();
+  await expect(rows(page).first()).toContainText("Within 7 km of Munich");
+  await expect(rows(page).last()).toContainText("Within 24 km of Munich");
+  await page.getByLabel("Arbeitsagentur", { exact: true }).check();
+  await alsoThere(page).uncheck();
+  await press(page, "Add 2 searches");
+  await expect(slip(page)).toContainText("Added 2 searches");
+  const searches = await saved(page, "Roofer", "Carpenter");
+  expect(
+    Object.fromEntries(
+      searches.map(({ query, radius_km }) => [String(query), radius_km]),
+    ),
+  ).toEqual({ Roofer: 7, Carpenter: 24 });
+  for (const item of searches)
+    expect(item.filters).toMatchObject({
+      circles: [{ id: 2867714, km: item.radius_km }],
+    });
+});

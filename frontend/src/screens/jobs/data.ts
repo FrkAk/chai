@@ -184,7 +184,8 @@ export function useJobList(
           }),
         ),
       );
-      if (!filtered) queryClient.setQueryData(jobCountsKey, page.counts);
+      if (!filtered && !query.unclear)
+        queryClient.setQueryData(jobCountsKey, page.counts);
       return page;
     },
     refetchInterval: POLL_MS,
@@ -194,6 +195,7 @@ export function useJobList(
       const from = before?.queryKey[2];
       return from?.triage === query.triage &&
         from?.verdict === query.verdict &&
+        from?.unclear === query.unclear &&
         from?.dismissed_by === query.dismissed_by
         ? previous
         : undefined;

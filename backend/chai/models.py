@@ -616,6 +616,9 @@ class JobQuery(Input):
     )
     company: str | None = Field(default=None, max_length=300, description="Exact name.")
     location: str | None = Field(default=None, max_length=500, description="Contains this text.")
+    city_id: int | None = Field(default=None, gt=0, le=2**31 - 1)
+    km: int = Field(default=30, ge=0, le=200)
+    unclear: bool | None = None
     source: str | None = Field(
         default=None,
         max_length=300,

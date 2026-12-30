@@ -29,6 +29,7 @@ import {
   nameOf,
   opensFirst,
   problems,
+  searchCity,
   titlesIn,
   wishedFor,
   withTyped,
@@ -99,6 +100,7 @@ export default function AddSource() {
   const setup = query.get("from") === "setup";
   const wishes = usePreferences();
   const upToDate = useAnswered(wishes);
+  const opening = !asked && !upToDate;
   const said = wishes.data && aboutFrom({}, wishes.data);
   const leave = (id = asked) =>
     navigate(
@@ -109,9 +111,9 @@ export default function AddSource() {
   return (
     <>
       <Where />
-      {asked && !from ? (
+      {opening || (asked && !from) ? (
         <Over title={title} size="slim" onClose={() => leave(null)}>
-          {!sources.isFetched ? (
+          {opening || !sources.isFetched ? (
             <p role="status">Opening the source.</p>
           ) : !sources.data ? (
             <Trouble
@@ -129,8 +131,7 @@ export default function AddSource() {
           )}
         </Over>
       ) : (
-        sources.isFetched &&
-        (upToDate || !setup) && (
+        sources.isFetched && (
           <Form
             key={asked}
             title={title}
@@ -189,6 +190,8 @@ function Form({
   // The kind the address asks for is no draft of the person.
   const known = KINDS.find(({ value }) => value === kind)?.value;
   if (known && !opened) start.kind = known;
+  if (!opened && home && start.kind === "search")
+    Object.assign(start, searchCity(cityDraft(home)));
   if (opened && !edit) start.name = `${opened.name} copy`;
   const draftKey = opened
     ? `source:${edit ? "edit" : "copy"}:${opened.id}`
@@ -210,7 +213,9 @@ function Form({
 
   const test = useSourceTest();
   const byDistance =
-    value.kind === "company" && value.places && !Array.isArray(value.places)
+    (value.kind === "company" || value.kind === "search") &&
+    value.places &&
+    !Array.isArray(value.places)
       ? value.places.cities
       : null;
   const changedDistance =
@@ -248,7 +253,13 @@ function Form({
   function change(part: Partial<Draft>) {
     // Another company has other places.
     const other = part.url !== undefined && !opened && { places: null };
-    draft.change({ ...value, ...other, ...part });
+    const switched =
+      part.kind &&
+      part.kind !== value.kind &&
+      (part.kind === "search" && home
+        ? searchCity(cityDraft(home))
+        : { places: null });
+    draft.change({ ...value, ...other, ...switched, ...part });
     // A result describes what it was asked with.
     test.reset();
   }
@@ -275,6 +286,7 @@ function Form({
 
   function look() {
     if (!complete()) return;
+    if (value.kind === "search" && byDistance?.some(cityError)) return;
     go("test");
     if (byDistance?.some(cityError)) {
       test.reset();
@@ -450,6 +462,8 @@ function Form({
               <Details
                 key={`${value.kind}${narrowed}`}
                 draft={value}
+                edit={edit}
+                submitted={submitted}
                 errors={errors}
                 onChange={change}
                 narrowed={narrowed}
@@ -568,7 +582,9 @@ function Form({
                 </Button>
               ) : (
                 // The person's own places are not ticked yet.
-                (value.kind !== "company" || test.phase !== "listing") && keep()
+                ((value.kind !== "company" && !byDistance) ||
+                  test.phase !== "listing") &&
+                keep()
               )}
             </>
           ) : (

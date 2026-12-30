@@ -145,7 +145,7 @@ def board_prefix(source):
     return f"{source['kind']}:{board}:" if board else None
 
 
-_POSTING_PLACE = (
+POSTING_PLACE = (
     "CASE WHEN json_extract(j.overrides,'$.location') IS 1 THEN j.location "
     "ELSE coalesce(json_extract(p.payload,'$.board_location'),j.location) END, "
     "CASE WHEN json_extract(j.overrides,'$.metadata') IS 1 THEN j.metadata "
@@ -159,7 +159,7 @@ def lost_places(conn, changes):
     for source_id, filters in changes.items():
         for key, title, location, metadata in conn.execute(
             "SELECT j.id,j.title,"
-            + _POSTING_PLACE
+            + POSTING_PLACE
             + " FROM postings p JOIN jobs j ON j.id=p.job_id WHERE p.source_id=? "
             "AND p.unlisted_at IS NULL AND json_extract(p.payload,'$.place_match') IS NOT 'away'",
             (source_id,),
@@ -178,7 +178,7 @@ def refresh_place_matches(conn, *, job_id=None, source_id=None):
     where = "p.job_id=?" if job_id else "p.source_id=?"
     rows = conn.execute(
         "SELECT p.id, json_extract(s.config,'$.filters.circles'), "
-        + _POSTING_PLACE
+        + POSTING_PLACE
         + ", json_extract(p.payload,'$.place_match') FROM postings p "
         "JOIN jobs j ON j.id=p.job_id JOIN sources s ON s.id=p.source_id WHERE " + where,
         (job_id or source_id,),
@@ -222,7 +222,7 @@ def unlist_missing(conn, source, started_at, stamp):
     filters = config.get("filters") or {}
     rows = conn.execute(
         "SELECT p.id,p.identity,p.job_id,j.title,"
-        + _POSTING_PLACE
+        + POSTING_PLACE
         + ",j.company,p.url FROM postings p "
         "JOIN jobs j ON j.id=p.job_id "
         "WHERE p.identity>=? AND p.identity<? AND p.unlisted_at IS NULL AND p.last_seen_at<?",

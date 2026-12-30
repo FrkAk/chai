@@ -288,6 +288,7 @@ export function useFind(
   const whole = JSON.stringify([
     view.section,
     view.group || "all",
+    view.unclear,
     view.q,
     view.filters,
     view.sort,
@@ -1046,6 +1047,18 @@ export function useFind(
     /** All jobs of this kind that match, and all there are. */
     matching: matching && matching - waits,
     every: every?.[view.section],
+    city: list.data?.city,
+    unclearCount: settled ? (list.data?.unclear_count ?? 0) : 0,
+    toggleUnclear: () =>
+      setView({
+        unclear: view.unclear ? undefined : view.page,
+        page: view.unclear ?? 1,
+      }),
+    setPlace: (circle: string) =>
+      setView({
+        filters: { ...view.filters, circle, location: "" },
+        unclear: undefined,
+      }),
     unspoken: settled ? list.data?.unspoken_required : undefined,
     unknown: settled ? list.data?.unknown_fields : undefined,
     /** Keep the other filters when showing jobs with missing details. */
@@ -1103,6 +1116,7 @@ export function useFind(
       setSearch("");
       setView({
         q: "",
+        unclear: undefined,
         filters: { ...none, dismissed_by: groupOfAside(view) },
       });
     },
