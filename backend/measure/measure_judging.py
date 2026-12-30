@@ -5,7 +5,8 @@
 Each person gets a temporary workspace that is served on this machine and holds only
 their search lines, spoken languages and jobs. Every job takes the path of ``chai match``: the service
 hands it out, ``match.ask`` runs the CLI with its existing sign-in, and
-``match.store`` lets the service check the answer. It never runs beside ``chai match``. Without ``--yes`` it only prints how many calls it would make.
+``match.store`` lets the service check the answer. The measurement uses its own Chai home.
+Without ``--yes`` it only prints how many calls it would make.
 Results are appended, and a call the file already holds is not made again. A failed run
 ends the program, and the same command goes on from there. A CLI that would add its own
 global instructions is not asked.
@@ -19,6 +20,7 @@ import statistics
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 
@@ -30,6 +32,7 @@ from chai.jobs.judging.settings import PROVIDERS
 from chai.web.app import create_app
 from cli.test_cli import serving
 from corpus_fixtures import CORPUS, UNSEEN, personas, postings
+from isolated_folders import temporary_directory
 from score_judging import JUDGING, PLANS, SECTIONS, Posting, Result
 
 
@@ -167,7 +170,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.yes:
-        with match.only_runner():
+        with (
+            temporary_directory("chai-measure-") as home,
+            patch.dict(os.environ, CHAI_HOME=home),
+            match.only_runner(),
+        ):
             measure(parser, args)
     else:
         plan(parser, args)

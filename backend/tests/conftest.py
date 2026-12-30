@@ -46,26 +46,12 @@ from chai.web.auth import Auth
 from chai.workspace import Workspace
 from discovery_fixtures import patch_discovery
 from doubles import Clock
-from isolated_folders import temporary_directory
 
 # No test starts the helper by accident; test_helper.py turns it on for its own servers.
 os.environ["CHAI_AI_HELPER"] = "off"
 PASSWORD = "synthetic-password"
 BASE_URL = "http://localhost:8080"
 MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
-
-
-@pytest.hookimpl(tryfirst=True)
-def pytest_configure(config):
-    """Set a private home before test collection and before pytest chooses its temp paths."""
-    directory = temporary_directory("chai-test-")
-    config.add_cleanup(directory.cleanup)
-    patch = pytest.MonkeyPatch()
-    config.add_cleanup(patch.undo)
-    patch.setenv("CHAI_HOME", os.path.join(directory.name, "chai"))
-    # Some tests use tmp_path for their own CHAI_HOME and run a fake harness there.
-    if config.option.basetemp is None:
-        patch.setattr(config.option, "basetemp", os.path.join(directory.name, "pytest"))
 
 
 @pytest.hookimpl(trylast=True)

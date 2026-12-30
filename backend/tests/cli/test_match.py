@@ -847,7 +847,7 @@ def gone(clis):
             time.sleep(0.02)
 
 
-def stop_during_a_run(command, number, clis, state):
+def stop_during_a_run(command, number, clis, state, pattern="*"):
     """Send ``number`` to ``command`` while its fake CLI works, and check that nothing is left."""
     pids = clis.folder / "claude.pids"
     with subprocess.Popen(
@@ -859,14 +859,14 @@ def stop_during_a_run(command, number, clis, state):
                 assert process.poll() is None, process.stderr.read()
                 assert time.monotonic() < deadline, "the CLI did not start"
                 time.sleep(0.02)
-            assert len(list(state.iterdir())) == 1
+            assert len(list(state.glob(pattern))) == 1
             process.send_signal(number)
             _, err = process.communicate(timeout=30)
         finally:
             process.kill()
     assert (process.returncode, err) == (130, "")
     gone(clis)
-    assert list(state.iterdir()) == []
+    assert list(state.glob(pattern)) == []
 
 
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
@@ -892,8 +892,10 @@ def test_stopping_the_measurement_ends_the_cli(clis, tmp_path, number, monkeypat
     results = tmp_path / "results.jsonl"
     options = [str(results), "--cli", "claude", "--limit", "1", "--yes"]
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
     command = [sys.executable, measure_judging.__file__, *options]
-    stop_during_a_run(command, number, clis, tmp_path / "state" / "runs")
+    stop_during_a_run(command, number, clis, tmp_path, "chai-measure-*/runs/*")
+    assert not list(tmp_path.glob("chai-measure-*"))
     assert results.read_text() == ""
 
 
@@ -2060,15 +2062,11 @@ def test_the_measurement_sends_no_global_instructions(measure, clis, tmp_path):
     assert not any(run["prompt"] for run in clis.runs("codex"))
 
 
-def test_the_measurement_does_not_run_beside_chai_match(measure, clis):
-    """Only one runner can check jobs at a time."""
-    clis("claude", claude(FITS))
+def test_the_measurement_uses_its_own_match_lock(measure, monkeypatch):
+    """The runner lock in the caller's Chai home belongs to the caller."""
+    monkeypatch.setattr(measure_judging, "measure", lambda parser, args: None)
     with match.only_runner():
-        assert measure("--limit", "1", "--yes") == (
-            [],
-            "Chai or another chai match already checks jobs on this computer.",
-        )
-    assert clis.runs("claude") == []
+        assert measure("--limit", "1", "--yes") == ([], None)
 
 
 def test_the_measurement_stops_at_a_limit_beside_a_forbidden_call(measure, clis):
@@ -2083,7 +2081,7 @@ def test_the_measurement_stops_at_a_limit_beside_a_forbidden_call(measure, clis)
 
 
 def test_the_measurement_plans_under_the_lock(measure, clis, monkeypatch):
-    """Two copies that both planned before the lock would make the same calls."""
+    """The measurement plans while holding its runner lock."""
     plan = measure_judging.plan
 
     def planned(*args):
