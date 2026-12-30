@@ -15,7 +15,7 @@ from chai.common import encode
 from chai.errors import DomainError
 from chai.jobs import groups, job_changes, verdicts
 from chai.jobs.evidence import POSTING_CHARS
-from chai.jobs.judging import CHECK_SECONDS, login_ids, queue, settings
+from chai.jobs.judging import CHECK_SECONDS, login_ids, order, queue, settings
 from chai.jobs.judging.person import went
 from chai.models import AdLanguage, BrokenLine, JobJudge
 from chai.store.operations import SET_SETTING, restore_database
@@ -325,30 +325,18 @@ def near(ws, *titles):
     ws.db.execute(SET_SETTING, ("search_proposal", record, "2026-12-20T08:00:00+00:00"))
 
 
-def test_the_titles_that_the_agent_named_are_read_early_like_those_of_the_owner(ws, runner):
-    """All words of one have to stand in the title, in any order, and accents do not count."""
-    titles = (
-        "Pflegefachkraft (m/w/d)",
-        "Leitende Köchin",
-        "Engineer, Data Platform",
-        "Data Entry Clerk",
-        "Platform Attendant",
-        "Baker",
-    )
-    jobs = {add(ws, title): title for title in titles}
-    look_for(ws, "Where: Kassel")
-    newest = list(titles[::-1])
-
-    def order():
-        """The titles in the order of the queue."""
-        with ws.db.connect() as conn:
-            return [jobs[job["id"]] for job in groups.waiting_jobs(conn, "2026-12-20")]
-
-    assert order() == newest
-    near(ws, "Kochin", "Data platform engineer", "", "Pflegefachkraft")
-    assert order() == [*titles[2::-1], *newest[:3]]
-    look_for(ws, "Roles: Cook / Baker", version=2)
-    assert order() == ["Baker", *titles[2::-1], *newest[1:3]]
+def test_saved_titles_take_turns_by_language_and_share_one_vote(ws, runner):
+    """A repeated suggestion gets one place. A role can add another vote."""
+    for title in ("Köchin", "Baker", "Cook", "Clerk", "Driver"):
+        add(ws, title)
+    near(ws, "A: Kochin", "A: Baker", "B: Cook", "C: Cook")
+    assert take(ws, runner)["job"]["title"] == "Köchin"
+    assert take(ws, runner)["job"]["title"] == "Cook"
+    look_for(ws, "Roles: Driver, Baker")
+    assert take(ws, runner)["job"]["title"] == "Baker"
+    near(ws, "Clerk")
+    look_for(ws, "Where: Kassel", version=2)
+    assert take(ws, runner)["job"]["title"] == "Clerk"
 
 
 def test_an_unread_ad_comes_before_a_recheck_and_a_copy_whatever_its_title(ws, clock):
@@ -370,7 +358,9 @@ def test_an_unread_ad_comes_before_a_recheck_and_a_copy_whatever_its_title(ws, c
         with ws.db.connect() as conn:
             waiting = groups.waiting_jobs(conn, clock.stamp()[:10], others_first)
         assert [names[job["id"]] for job in waiting] == [
-            (kind, title) for kind in ("unread", "hidden", "copy") for title in titles
+            ("unread", "Baker"),
+            ("unread", "Nurse"),
+            *((kind, title) for kind in ("hidden", "copy") for title in titles),
         ]
 
 
@@ -382,8 +372,8 @@ def test_without_job_titles_the_newest_ad_is_checked_first(ws, runner, line):
     assert [take(ws, runner)["job"]["id"] for _ in jobs] == jobs[::-1]
 
 
-def test_close_titles_come_first_newest_first_even_with_older_language_guesses(ws, runner):
-    """Within the close titles and within the others the usual order stays."""
+def test_role_hits_tie_by_arrival_even_with_older_language_guesses(ws, runner):
+    """The rarer role comes first. Equally long nurse ads tie by arrival."""
     titles = ("Tailor", "Welder", "Ward Nurse", "Baker", "Care Home Nurse", "Potter")
     for title in titles:
         add(ws, title)
@@ -391,35 +381,46 @@ def test_close_titles_come_first_newest_first_even_with_older_language_guesses(w
     ws.db.execute("""UPDATE job_signals SET languages='["de"]' WHERE job_id=?""", (newest,))
     look_for(ws, "Roles: Nurse, Welder")
     ws.preferences.update_settings({"expected_version": 0, "spoken_languages": ["en"]})
-    order = [take(ws, runner)["job"]["title"] for _ in range(len(titles) + 1)]
-    assert order == [
+    checked = [take(ws, runner)["job"]["title"] for _ in range(len(titles) + 1)]
+    assert checked == [
+        "Welder",
+        "Ward Nurse",
         "School Nurse",
         "Care Home Nurse",
-        "Ward Nurse",
-        "Welder",
-        "Potter",
-        "Baker",
         "Tailor",
+        "Baker",
+        "Potter",
     ]
 
 
-def test_every_fifth_check_goes_to_another_ad_across_days(ws, runner, clock):
+def test_every_fifth_check_goes_to_another_ad_across_days(ws, runner, clock, monkeypatch):
     """Four checks a day never reach a fifth one, so the count goes on the next day."""
     change(ws, daily_limit=4)
     look_for(ws, "Roles: Nurse")
     others = [add(ws, title) for title in ("Baker", "Tailor", "Potter")]
-    for number in range(12):
+    for number in range(120):
         add(ws, f"Nurse {number}")
+
+    def last(outside):
+        """Only the two remaining jobs outside the original top 120 can be drawn."""
+        assert len(outside) == 2
+        return outside[-1]
+
+    monkeypatch.setattr(order.random, "choice", last)
     days = []
     for _ in range(3):
-        days.append([take(ws, runner)["job"]["id"] in others for _ in range(4)])
+        days.append([])
+        for _ in range(4):
+            job_id = take(ws, runner)["job"]["id"]
+            days[-1].append(job_id in others)
+            judge(ws, job_id)
         assert take(ws, runner)["wait"] == "daily_limit"
         clock.advance(86400)
     assert days == [[False] * 4, [True, False, False, False], [False, True, False, False]]
 
 
 def test_a_check_that_could_not_start_keeps_the_turn_of_the_others(ws, runner, clock):
-    """A returned check is taken again by an ad without a close title."""
+    """The oldest ad keeps its turn when the runner could not start."""
     look_for(ws, "Roles: Nurse")
     others = [add(ws, title) for title in ("Baker", "Tailor")]
     for number in range(6):
@@ -429,7 +430,7 @@ def test_a_check_that_could_not_start_keeps_the_turn_of_the_others(ws, runner, c
     first = take(ws, runner)["job"]["id"]
     report(ws, runner, "pending_login", first)
     report(ws, runner, "ready")
-    assert first in others and take(ws, runner)["job"]["id"] in others
+    assert first == others[0] == take(ws, runner)["job"]["id"]
     assert take(ws, runner)["job"]["id"] not in others
 
 
@@ -1761,7 +1762,7 @@ def test_which_workspace_can_check_the_next_job(
     allow()
     career_entry(ws.career, "Teacher", kind="experience", narrative="Taught chemistry")
     untick(ws)
-    first = add(ws, "Teacher")
+    first = add(ws, "Instructor")
     assert "Taught chemistry" not in take(ws, runner)["background"]
     refused = add(ws, "Tutor")
     task = take(ws, runner)
@@ -1798,7 +1799,7 @@ def test_which_workspace_can_check_the_next_job(
 
     if before and not shown and press == "new yes":
         # On the next check Codex names no workspace again. The runner cannot confirm A.
-        another = add(ws, "Science teacher")
+        another = add(ws, "Chemistry teacher")
         with acting_as(runner):
             assert queue.next_job(ws)["permission"] == permission
         report(ws, runner, "account_changed", harness="codex")
@@ -2195,3 +2196,79 @@ def test_taking_permission_back_does_not_schedule_a_second_check(ws, runner, clo
     )
     rest(ws, clock)
     assert take(ws, runner)["job"]["id"] == job
+
+
+def test_a_wanted_role_in_the_posting_counts_but_the_company_does_not(ws, runner):
+    """The runner can find related work behind an unexpected title."""
+    look_for(ws, "Roles: Glassblower")
+    wanted = add(ws, "Craft worker", posting="Glassblower")
+    add(ws, "Clerk", company="Glassblower")
+    assert take(ws, runner)["job"]["id"] == wanted
+
+
+def test_only_visible_background_words_can_order_jobs_without_a_role(ws, runner):
+    """Hidden entries, hidden highlights and lines taken out cannot influence a check."""
+    career_entry(ws.career, "Potter", visibility="hidden")
+    career_entry(ws.career, "Tailor", kind="award")
+    entry = career_entry(ws.career, "Maker", narrative="Carpenter", skills=["Weaving"])
+    highlight(ws.career, entry, "Tailor", visibility="hidden")
+    ws.set_settings("background", {"taken_out": [entry]})
+    for title in ("Potter", "Tailor", "Carpenter", "Weaving", "Clerk"):
+        add(ws, title)
+    assert take(ws, runner)["job"]["title"] == "Weaving"
+    career_entry(ws.career, "Clerk")
+    assert take(ws, runner)["job"]["title"] == "Clerk"
+    assert take(ws, runner)["job"]["title"] == "Potter"
+
+
+def test_only_a_ready_runner_searches_and_a_new_ad_joins_the_order(ws, runner, monkeypatch):
+    """Dashboard reads, permission checks and a draining pool need no fresh search."""
+    calls = []
+    rank = order.ranked
+
+    def counted(*args):
+        """Count local searches without changing which jobs are returned."""
+        calls.append(True)
+        return rank(*args)
+
+    monkeypatch.setattr(order, "ranked", counted)
+    look_for(ws, "Roles: Welder")
+    for title in ("Driver", "Nurse", "Baker"):
+        add(ws, title)
+    with acting_as(runner):
+        assert queue.next_job(ws)["wait"] == "check_cli"
+    settings.read(ws, None)
+    assert not calls
+    assert take(ws, runner)["job"]["title"] == "Driver"
+    assert take(ws, runner)["job"]["title"] == "Nurse"
+    assert len(calls) == 1
+    add(ws, "Welder")
+    assert take(ws, runner)["job"]["title"] == "Welder"
+    assert len(calls) == 2
+
+
+def test_each_search_counts_only_its_first_500_eligible_hits(ws):
+    """Ineligible hits cannot spend a place, and the rest keep their arrival order."""
+    look_for(ws, "Roles: Mechanic")
+    with ws.db.transaction() as conn:
+        conn.executemany(
+            "INSERT INTO jobs(id,title,company,posting,created_at,updated_at) "
+            "VALUES(?,?,'Example',?,'2026-12-20','2026-12-20')",
+            [(str(i), "Mechanic", "Shop") for i in range(501)]
+            + [("other", "Baker", "Shop"), ("text", "Shop", "Mechanic")],
+        )
+        ids = [row[0] for row in conn.execute("SELECT rowid FROM jobs ORDER BY rowid")]
+        searches = order.queries(conn)
+        assert order.ranked(conn, set(ids[1:]), searches) == ids[1:]
+        assert order.ranked(conn, set(ids[2:]), searches) == [*ids[2:-2], ids[-1], ids[-2]]
+
+
+def test_contacts_in_roles_and_saved_titles_leave_no_search_words(ws):
+    """Use current profile contacts even for suggestions saved earlier."""
+    look_for(ws, "Roles: Baker, bakery@example.org, +1 202 555 0142, https://example.org/flour")
+    near(ws, "Cook", "Ari Fiction", "A: kitchen@example.org")
+    ws.career.update_profile(
+        ProfileUpdate(expected_version=ws.career.get_profile()["version"], name="Ari Fiction")
+    )
+    with ws.db.connect() as conn:
+        assert order.queries(conn) == ('"baker"', "", '"cook"')

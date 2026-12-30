@@ -29,14 +29,14 @@ from . import (
     login_id,
     reserve,
 )
+from .order import next_fresh
 from .person import check_yes, still_so
 from .reserve import WindowKind
 from .wishes import any_open, wishes
 
 PROVIDERS = get_args(Harness)
 MAX_MONTH = 30 * DAY * 105 // 100
-# One check in five goes to an ad without a close title. Otherwise days with many close titles
-# would leave the others unread until they are too old, also those with an unexpected title.
+# Fresh ads take their own fifth turn in order.choose. Other ranks keep the title rule.
 OTHERS_EVERY = 5
 # So many minutes without a change of what goes of the owner, before their jobs are checked again:
 # half an hour of edits is one round of checks.
@@ -769,7 +769,7 @@ def _recheck(conn, grant, history, stamp, model, asked):
     return jobs, version
 
 
-def status(workspace, conn, history, stamp):
+def status(workspace, conn, history, stamp, *, ready=None):
     """Compute the owner's status and eligible job from the same locked snapshot.
 
     A job the owner asked for comes first, past every limit that is chai's own.
@@ -840,6 +840,8 @@ def status(workspace, conn, history, stamp):
             state, resume, job = _pick(starts, places, history, stamp)
             if waiting and held > (resume or ""):
                 state, resume, job = "quota_reserved", held, None
+            elif job and job["rank"] == 2 and ready == data["allowed"]["id"]:
+                job = next_fresh(workspace, conn, starts, history["handed"] + 1)
     if resume and not wish:
         resume = max(resume, held)
     goes_on = state in _QUEUE_STATES

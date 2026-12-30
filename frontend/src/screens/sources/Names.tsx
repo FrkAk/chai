@@ -689,7 +689,7 @@ function Choose({
             </Check>
             <p className="thin">
               {looking.fits ? (
-                "With AI turned on, it then knows that you would do this work too, checks ads with such a title first, and checks again the jobs it has checked before."
+                "With AI turned on, chai then knows that you would do this work too, uses these titles to help choose which ads to check first, and checks again the jobs it has checked before."
               ) : (
                 <>
                   One sentence there cannot hold them all. Untick some of them,

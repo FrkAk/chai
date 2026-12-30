@@ -183,6 +183,23 @@ def _entry(entry, private, taken_out):
         yield Line(skills, ref=_ref(row["id"], skills))
 
 
+def search_words(conn):
+    """The person's own words in the background, without generated headings or dates."""
+    private = private_words(conn)
+    taken_out = _taken_out(conn)
+    for entry in counted(conn, datetime.now(day_zone.get()).date()).entries:
+        yield from entry.skills
+        if entry.row["kind"] == "language":
+            yield without(entry.row["title"], private)
+            yield without(entry.row["narrative"], private)
+        if entry.row["kind"] not in _PARTS:
+            continue
+        yield without(entry.row["title"], private)
+        for line_id, text in entry.lines:
+            if line_id not in taken_out:
+                yield without(text, private)
+
+
 def background(conn, today: date) -> Background:
     """Profile on a day as an agent reads it, and as the person sees it before they agree."""
     facts = counted(conn, today)
