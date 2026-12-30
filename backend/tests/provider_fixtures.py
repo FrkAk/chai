@@ -282,6 +282,15 @@ def provider_postings():
             source="dvinci",
         ),
         _ats(
+            "google_careers",
+            "google",
+            "21",
+            "Cook",
+            "https://www.google.com/about/careers/applications/jobs/results/21",
+            {"id": "21", "location": "Bonn"},
+            source="google_careers",
+        ),
+        _ats(
             "softgarden",
             "example",
             "21",

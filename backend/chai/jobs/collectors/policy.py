@@ -39,7 +39,11 @@ MAX_RETRY_AFTER = 86400
 PROVIDERS = {
     **{
         kind: (
-            {"successfactors": "SuccessFactors", "dvinci": "d.vinci"}.get(kind, kind.title()),
+            {
+                "successfactors": "SuccessFactors",
+                "dvinci": "d.vinci",
+                "google_careers": "Google Careers",
+            }.get(kind, kind.title()),
             "company",
             "Public company board; bounded listing and detail requests.",
         )
@@ -84,6 +88,14 @@ PROVIDERS = {
 # unverified, or blocked (no provider, and the gate refuses its host). Each with one
 # sentence, where known the terms' address, and for a blocked site its host.
 TERMS = [
+    (
+        "google_careers",
+        "Google Careers",
+        "ok",
+        "Google’s terms forbid automated access that goes against its robots.txt rules.",
+        "https://policies.google.com/terms",
+        None,
+    ),
     (
         "workable",
         "Workable",
@@ -174,7 +186,7 @@ def refuse_blocked_site(url: str) -> None:
 
 # Source kinds and providers whose address somebody typed: a feed, a careers page not yet
 # recognized (``auto``), a sitemap, any other page. chai builds the others' addresses itself.
-TYPED_ADDRESS = ("auto", "manual", "rss", "sitemap")
+TYPED_ADDRESS = ("auto", "manual", "rss", "sitemap", "google_careers")
 STARTED_BY_OWNER = "it waits, paused, until the owner starts it under Jobs, Where jobs come from."
 
 
@@ -226,7 +238,13 @@ def check_redirect(current: str, target: str, *, allow_move=False) -> bool:
 
 def provider_for_url(value: str) -> str:
     """Choose the same provider gate for a known public board/posting host."""
-    host = (urlsplit(value).hostname or "").rstrip(".")
+    page = urlsplit(value)
+    host = (page.hostname or "").rstrip(".")
+    if host == "www.google.com" and page.path.rstrip("/") in (
+        "/about/careers/applications/jobs",
+        "/about/careers/applications/jobs/results",
+    ):
+        return "google_careers"
     # Country sites use addresses like .de, .co.uk and .com.au.
     site = re.search(
         r"(?:^|\.)(linkedin|indeed|glassdoor|arbeitnow)\.(?:com|(?:com?\.)?[a-z]{2})$", host

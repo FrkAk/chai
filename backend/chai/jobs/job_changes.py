@@ -21,6 +21,7 @@ from ..store.idempotency import fingerprint, remember, replay
 from ..store.retention import REFRESH_EVENT, REFRESH_FIELDS, observation_payload
 from .ad_age import posted_at
 from .collectors.company import places
+from .collectors.google_careers import RESULTS
 from .discovery.managed import is_managed, require_manual
 from .discovery.tasks import live_lease
 from .evidence.provider import discard_guesses
@@ -115,6 +116,21 @@ def _ingest_target(conn, url, aliases, job_key):
         f"SELECT identity,job_id FROM job_identities WHERE identity IN ({placeholders})",
         keys,
     ).fetchall()
+    if url and (google_key := posting_identity(url)).startswith("google_careers:google:"):
+        # Older archives contain the URL alias alone. Check the indexed ranges,
+        # then verify each number so a prefix such as 12 does not match 123.
+        number = google_key.rsplit(":", 1)[-1]
+        for port in ("", ":443"):
+            prefix = f"url:https://www.google.com{port}{RESULTS}{number}"
+            legacy = conn.execute(
+                "SELECT identity,job_id FROM job_identities WHERE identity>=? AND identity<?",
+                (prefix, prefix + "\uffff"),
+            )
+            found.extend(
+                (google_key, job)
+                for alias, job in legacy
+                if posting_identity(alias.removeprefix("url:")) == google_key
+            )
     url_key = "url:" + url if url else None
     strong = set(aliases) - {url_key}
     posted = {job for key, job in found if key in strong}

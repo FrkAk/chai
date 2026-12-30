@@ -13,6 +13,7 @@ from ...errors import DomainError
 from ..collectors import (
     arbeitnow as arbeitnow_collector,
     company as company_collectors,
+    google_careers,
     hnhiring as hnhiring_collector,
     sites as sites_collector,
 )
@@ -136,6 +137,12 @@ def detect_source(url: str) -> dict:
     parts = [part for part in parsed.path.split("/") if part]
     query = parse_qs(parsed.query)
     kind, board, region, facets = None, None, "global", {}
+    if host == "www.google.com" and parsed.path.startswith(google_careers.APPLICATIONS):
+        return {
+            "kind": "google_careers",
+            "config": {"board": "google"},
+            "url": google_careers.search_url(url),
+        }
     if host in ("boards.greenhouse.io", "job-boards.greenhouse.io"):
         kind = "greenhouse"
         board = query.get("for", [None])[0] if "embed" in parts else (parts[0] if parts else None)
@@ -217,7 +224,9 @@ def detect_source(url: str) -> dict:
 
 def validate_board(board: str, kind=None):
     pattern = r"[A-Za-z0-9_.-]{1,120}"
-    if kind == "softgarden":
+    if kind == "google_careers":
+        pattern = r"google"
+    elif kind == "softgarden":
         pattern = r"(?!www(?:\.|$))[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(?:\.career\.softgarden\.de)?"
     elif kind == "workday":
         pattern = r"[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com/[A-Za-z0-9_-]{1,120}"
@@ -316,8 +325,12 @@ def resolve_source(value: dict, unopened=False) -> dict:
     if kind == "auto":
         try:
             resolved = detect_source(url)
-        except DomainError:
-            if not url or urlsplit(url).path.endswith("/jobPublication/list.json"):
+        except DomainError as error:
+            if (
+                not url
+                or urlsplit(url).path.endswith("/jobPublication/list.json")
+                or error.code == "google_careers_address"
+            ):
                 raise
             resolved = None
         if not resolved or address_kind(resolved) == "manual":
@@ -390,6 +403,8 @@ def resolve_source(value: dict, unopened=False) -> dict:
                     "This address does not match the source type you chose. Check the address or choose another type.",
                 )
             config.update(resolved["config"])
+    if kind == "google_careers":
+        url = google_careers.search_url(url)
     if kind not in ("sites", "rss", "hnhiring", "arbeitnow"):
         validate_board(config.get("board", ""), kind)
         if kind in ("dvinci", "successfactors") and url:

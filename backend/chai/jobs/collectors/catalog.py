@@ -30,6 +30,7 @@ COMPANY_ADAPTERS = {
     "recruitee": CompanyAdapter("inline"),
     "dvinci": CompanyAdapter("inline"),
     "successfactors": CompanyAdapter("inline"),
+    "google_careers": CompanyAdapter("inline", candidates=False),
     "softgarden": CompanyAdapter("separate"),
     "personio": CompanyAdapter("inline"),
     "teamtailor": CompanyAdapter("inline"),
