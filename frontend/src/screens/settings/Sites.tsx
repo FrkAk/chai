@@ -14,7 +14,7 @@ import { useLocalDay } from "../../ui/useLocalDay";
 import { useSlip } from "../../ui/Slip";
 import { Table } from "../../ui/Table";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { Update } from "../Update";
+import { Update } from "../street/Update";
 import { Terms } from "../sources/Details";
 import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";

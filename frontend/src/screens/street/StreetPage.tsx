@@ -12,7 +12,7 @@ import { useChoice } from "../../ui/look";
 import { Waiting } from "../../ui/Trouble";
 import { useLocalDay } from "../../ui/useLocalDay";
 import { StartLink } from "../sources/StartNotice";
-import { UpdateNotice } from "../Update";
+import { UpdateNotice } from "./Update";
 import {
   deskHref,
   languageOf,

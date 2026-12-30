@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import type { Schema } from "../api/client";
-import { useDismissUpdate } from "../query/updates";
-import { TextButton } from "../ui/Button";
-import { useOffline } from "../ui/Frame";
-import { useSlip } from "../ui/Slip";
+import type { Schema } from "../../api/client";
+import { useDismissUpdate } from "../../query/updates";
+import { TextButton } from "../../ui/Button";
+import { useOffline } from "../../ui/Frame";
+import { useSlip } from "../../ui/Slip";
 
 /** A known release stays available in Settings after its notice is hidden. */
 export function Update({
