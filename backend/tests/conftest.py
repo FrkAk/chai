@@ -39,6 +39,7 @@ import starlette.responses
 from fastapi.dependencies import models as dependency_models
 from fastapi.testclient import TestClient
 
+from chai import updates
 from chai.jobs.collectors import policy
 from chai.jobs.discovery import DiscoveryService
 from chai.web.app import create_app
@@ -52,6 +53,32 @@ os.environ["CHAI_AI_HELPER"] = "off"
 PASSWORD = "synthetic-password"
 BASE_URL = "http://localhost:8080"
 MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
+
+
+@pytest.fixture(autouse=True)
+def github(monkeypatch):
+    """Keep workers offline. The release tests supply their own transport."""
+
+    def offline(check):
+        """A release check with no connection."""
+        return False
+
+    monkeypatch.setattr(updates, "_fetch", offline)
+
+
+@pytest.fixture
+def offline_python(tmp_path):
+    """Replace the release check in isolated Python processes that start a real worker."""
+    folder = tmp_path / "offline"
+    folder.mkdir()
+    (folder / "sitecustomize.py").write_text(
+        "from chai import updates\n"
+        "def offline(check):\n"
+        "    '''A release check with no connection.'''\n"
+        "    return False\n"
+        "updates._fetch = offline\n"
+    )
+    return str(folder)
 
 
 @pytest.hookimpl(trylast=True)

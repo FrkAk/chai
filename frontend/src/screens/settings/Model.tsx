@@ -1,5 +1,5 @@
 // Which model a program takes for chai, and how much effort it makes.
-import { useRef, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useRef, type Dispatch, type SetStateAction } from "react";
 import type { Schema } from "../../api/client";
 import {
   useCheckAi,
@@ -10,9 +10,11 @@ import { isConflict } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
 import { Input, Select } from "../../ui/Field";
 import { Fields } from "../../ui/Fields";
+import { Fold } from "../../ui/Fold";
 import { capital, plural } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { Trouble } from "../../ui/Trouble";
+import { useLookup } from "../ai/CompanySearch";
 import { firstAi } from "../ai/firstAi";
 import {
   DETAILS,
@@ -56,13 +58,19 @@ const isChanged = ({ kept, now }: Row) =>
 /** One kind of work: its name, its model and its effort. */
 function Choices({
   row: { id, work, now, defaults, choices },
+  withChecks,
   onChange,
 }: {
   row: Row;
+  withChecks: boolean;
   onChange: (change: Partial<Shown>) => void;
 }) {
   const checks = work === "checks";
-  const name = checks ? "Checking new jobs" : "Everything else";
+  const name = checks
+    ? "Checking new jobs"
+    : withChecks
+      ? "Everything else"
+      : DETAILS[id].work;
   const model = defaults.models[id];
   const listed = id === "antigravity";
   const missing =
@@ -71,7 +79,14 @@ function Choices({
     <tr>
       <th scope="row">
         {name}
-        {!checks && <div className="ch-soft">{DETAILS[id].work}</div>}
+        {!checks && withChecks && (
+          <div className="ch-soft">{DETAILS[id].work}</div>
+        )}
+        {!checks && id === "codex" && (
+          <div className="ch-soft">
+            Codex uses Luna for company searches and web searches in chat.
+          </div>
+        )}
       </th>
       <td data-name="Model">
         <Select
@@ -159,6 +174,8 @@ export default function Model({
   const heading = useRef<HTMLHeadingElement>(null);
   const busy = update.isPending || !!saving;
   const here = PROVIDERS.filter((id) => programs?.[id].state === "signed_in");
+  const company = useLookup({});
+  const companyHarness = company.data?.provider;
 
   /** The row of a program, with what is chosen in it now. */
   function rowOf(
@@ -181,14 +198,26 @@ export default function Model({
       now: { ...kept, other, ...typed[key] },
     };
   }
-  const checking = data.before_start ? firstAi()?.provider : data.harness;
-  const rows: Row[] = PROVIDERS.flatMap((id) => [
-    ...(id === checking || (!data.harness && here.includes(id))
+  const first = data.before_start ? firstAi()?.provider : null;
+  const checking = PROVIDERS.find((id) => id === first) ?? data.harness;
+  const providers = company.isFetched || !checking ? PROVIDERS : [checking];
+  const rows: Row[] = providers.flatMap((id) => [
+    ...(id === checking || (!checking && here.includes(id))
       ? [rowOf(id, "checks", data)]
       : []),
-    ...(rest.data && here.includes(id) ? [rowOf(id, "rest", rest.data)] : []),
+    ...(rest.data &&
+    (id === checking || id === companyHarness || here.includes(id))
+      ? [rowOf(id, "rest", rest.data)]
+      : []),
   ]);
+  const visible: Provider[] = checking ? [checking] : [];
+  const folded: Provider[] = [];
+  for (const id of providers) {
+    if (id === checking || !rows.some((row) => row.id === id)) continue;
+    (!checking || id === companyHarness ? visible : folded).push(id);
+  }
   const changed = rows.filter(isChanged);
+  const foldedChanges = changed.some((row) => folded.includes(row.id));
 
   /** What a row changes, and nothing else. An empty name is the default. */
   const changeOf = ({ id, kept, now }: Row) => ({
@@ -242,7 +271,10 @@ export default function Model({
     }
   }
   const { harness, recheck } = data;
-  const unread = here.length > 0 && !rest.data && rest.isError;
+  const unread =
+    (!!checking || !!companyHarness || here.length > 0) &&
+    !rest.data &&
+    rest.isError;
   const antigravity = programs?.antigravity;
   const startup = antigravity?.startup;
   const limited =
@@ -252,11 +284,56 @@ export default function Model({
     Object.hasOwn(antigravity.models, data.defaults.models.antigravity) &&
     (!startup || startup.servers.length > 0 || startup.plugins.length > 0);
   const effort = rows.some((row) => row.id !== "antigravity");
+
+  /** Show the work and choices for the harnesses in this part of the form. */
+  function tables(ids: readonly Provider[]) {
+    return ids.map((id) => {
+      const own = rows.filter((row) => row.id === id);
+      if (!own.length) return null;
+      return (
+        <Fragment key={id}>
+          <table className="ch-table ai-use">
+            <thead>
+              <tr>
+                <th scope="col">{PROGRAMS[id].name}</th>
+                <th scope="col">Model</th>
+                {id !== "antigravity" && <th scope="col">Effort</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {own.map((row) => (
+                <Choices
+                  key={row.key}
+                  row={row}
+                  withChecks={own[0].work === "checks"}
+                  onChange={(change) =>
+                    setTyped((before) => ({
+                      ...before,
+                      [row.key]: { ...before[row.key], ...change },
+                    }))
+                  }
+                />
+              ))}
+            </tbody>
+          </table>
+          {id === "antigravity" && limited && (
+            <p>{DETAILS.antigravity.moreModels}</p>
+          )}
+        </Fragment>
+      );
+    });
+  }
+
   if (!rows.length && !unread) return null;
   return (
     <section aria-labelledby="model">
       <form
         className="stack"
+        onInvalidCapture={(event) => {
+          // The browser needs the folded field in view to show its error.
+          const fold = (event.target as HTMLElement).closest("details");
+          if (fold) fold.open = true;
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           void saveAll();
@@ -270,38 +347,24 @@ export default function Model({
           uses more of your plan.
         </p>
         <Fields busy={busy}>
-          {PROVIDERS.map((id) => {
-            const own = rows.filter((row) => row.id === id);
-            return (
-              own.length > 0 && (
-                <table key={id} className="ch-table ai-use">
-                  <thead>
-                    <tr>
-                      <th scope="col">{PROGRAMS[id].name}</th>
-                      <th scope="col">Model</th>
-                      {id !== "antigravity" && <th scope="col">Effort</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {own.map((row) => (
-                      <Choices
-                        key={row.key}
-                        row={row}
-                        onChange={(change) =>
-                          setTyped({
-                            ...typed,
-                            [row.key]: { ...typed[row.key], ...change },
-                          })
-                        }
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              )
-            );
-          })}
+          {tables(visible)}
+          {folded.length > 0 && (
+            <Fold
+              open={foldedChanges}
+              keep={foldedChanges}
+              title={
+                "Other harnesses on this computer" +
+                (foldedChanges ? " (unsaved changes)" : "")
+              }
+            >
+              <p>
+                Chai uses them when you choose one for a CV, search suggestions,
+                a chat or company searches.
+              </p>
+              {tables(folded)}
+            </Fold>
+          )}
         </Fields>
-        {limited && <p>{DETAILS.antigravity.moreModels}</p>}
         {harness && recheck && !changed.length && (
           <>
             <p>

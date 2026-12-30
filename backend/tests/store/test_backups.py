@@ -703,6 +703,7 @@ def test_a_restore_marker_without_settings_keeps_the_owners(app, content):
         settings = restarted.state.workspace
         assert settings.get_settings("recovery")["data"]["cause"] == "restore_interrupted"
         assert settings.get_settings("automation")["data"]["paused"]
+        assert settings.get_settings("updates")["data"]["daily"] is False
         answer = client.get("/api/v1/jobs", headers={"Authorization": "Bearer " + token["token"]})
         assert answer.status_code == 401
         restarted.state.auth.login(PASSWORD)

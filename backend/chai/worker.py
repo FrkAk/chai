@@ -6,7 +6,7 @@ import time
 from contextvars import Context
 from uuid import uuid4
 
-from . import memory
+from . import memory, updates
 from .common import now
 from .store import backups
 from .store.retention import prune
@@ -45,15 +45,22 @@ class Worker:
             # Worker threads never inherit the actor of the request that (re)starts them.
             context=Context(),
         )
-        self.threads = [self.thread] + [
+        self.threads = [
+            self.thread,
             threading.Thread(
                 target=self._loop,
-                args=(self.owner, self.stopping, kind),
-                name="chai-" + kind,
+                args=(self.owner, self.stopping, "collect"),
+                name="chai-collect",
                 daemon=True,
                 context=Context(),
-            )
-            for kind in ("collect",)
+            ),
+            threading.Thread(
+                target=self._update_loop,
+                args=(self.stopping,),
+                name="chai-updates",
+                daemon=True,
+                context=Context(),
+            ),
         ]
         for thread in self.threads:
             thread.start()
@@ -129,6 +136,15 @@ class Worker:
                 # Checked on every cycle; a failure is recorded, never raised.
                 backups.run_if_due(self.workspace.db)
             self.beat = time.monotonic()
+            stopping.wait(15)
+
+    def _update_loop(self, stopping):
+        """A slow release check must not delay collection, retention or backups."""
+        while not stopping.is_set():
+            try:
+                updates.look(self.workspace, stopping=stopping)
+            except Exception:
+                LOG.exception("Could not check for a new version of chai.")
             stopping.wait(15)
 
     def _loop(self, owner, stopping, kind):
