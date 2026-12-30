@@ -1,4 +1,4 @@
-"""One local update at a time, with progress that survives the server restart."""
+"""Changes to this installation from a browser on the same computer."""
 
 import fcntl
 import os
@@ -14,6 +14,7 @@ from .. import __version__, updates
 from ..actors import current_actor
 from ..errors import DomainError, conflict
 from ..local_address import NAME
+from . import at_login
 from .background import busy
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -83,6 +84,51 @@ def local(ws, request):
         and not os.getenv("CHAI_PUBLIC_URL")
         and ws.auth.session(request) is not None
     )
+
+
+def in_container():
+    """A container's login folder does not start applications on the desktop."""
+    return bool(os.getenv("container")) or any(
+        Path(marker).exists()
+        for marker in ("/.dockerenv", "/run/.containerenv", "/run/systemd/container")
+    )
+
+
+def login_entry(ws, url, on):
+    """Check that the desktop can use this service's settings before offering the switch."""
+    if in_container():
+        raise DomainError(409, "at_login", "Run chai outside the container.")
+    if not getattr(ws, "update_control", None):
+        raise DomainError(
+            409, "at_login", "Stop the foreground run, then start chai with uv run chai."
+        )
+    database = ws.db.path
+    try:
+        # Turning it on already checks the launch settings in change().
+        if on is not True:
+            at_login.prepare(database=database, url=url)
+        if on is not None:
+            at_login.change(on, database=database, url=url)
+        state = at_login.read()
+        if state == "other":
+            return {"on": False, "message": at_login.OTHER}
+        return {"on": state == "on"}
+    except at_login.Invalid as error:
+        raise DomainError(409, "at_login", str(error)) from None
+    except at_login.Blocked:
+        raise DomainError(409, "at_login", "Check your existing login item for chai.") from None
+    except OSError:
+        action = "check" if on is None else "save"
+        raise DomainError(500, "at_login", f"Could not {action}. Check the login item.") from None
+
+
+def login(ws, request, on=None):
+    """Use only the actual local listener, never a URL supplied by the page."""
+    if not local(ws, request):
+        raise DomainError(403, "at_login", "Open chai directly on the computer running it.")
+    host, port = request.scope["server"]
+    address = "[::1]" if host == "::1" else "127.0.0.1"
+    return login_entry(ws, f"http://{address}:{port}", on)
 
 
 def native(root):

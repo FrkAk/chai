@@ -277,9 +277,9 @@ for (const remote of [false, true]) {
   });
 }
 
-test("the demo never reads update settings", async ({ page }) => {
+test("the demo never reads update or login settings", async ({ page }) => {
   const requests: string[] = [];
-  await page.route("**/api/v1/updates**", (route) => {
+  await page.route(/\/api\/v1\/(updates|at-login)\b/, (route) => {
     requests.push(route.request().url());
     return route.abort();
   });
