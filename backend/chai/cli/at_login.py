@@ -22,8 +22,11 @@ def add_parser(subparsers):
 def state():
     """Report the same entry the dashboard can change."""
     try:
-        if at_login.read() is None:
+        choice = at_login.read()
+        if choice == "off":
             return "Start at login: off"
+        if choice == "other":
+            return at_login.OTHER
     except at_login.Blocked as error:
         return f"Start at login: {error}"
     return f"Start at login: on. Log: {chai_home(create=False) / 'login.log'}"
@@ -47,7 +50,7 @@ def run(args) -> int:
         return 0
     print(
         f"Chai starts at your next login, without opening a browser. The file for it is {at_login.place()}.\n"
-        "Turn it off before moving the chai folder. After a move or a Node update, run this again.\n"
+        "Run this again after you move the chai folder or update Node.\n"
         "To turn it off, run uv run chai at-login off"
     )
     return 0
