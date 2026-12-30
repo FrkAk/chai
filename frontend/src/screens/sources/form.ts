@@ -50,7 +50,9 @@ export function detectBoard(
   const parts = parsed.pathname.split("/").filter(Boolean);
   if (
     host === "www.google.com" &&
-    /^\/about\/careers\/applications\/jobs(?:\/results)?\/?$/.test(parsed.pathname)
+    /^\/about\/careers\/applications\/jobs(?:\/results)?\/?$/.test(
+      parsed.pathname,
+    )
   )
     return { kind: "google_careers", board: "Google" };
   const suffix = (end: string, kind: string) =>
