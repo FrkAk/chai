@@ -368,6 +368,9 @@ test("job checks leave out edited work until the person confirms it", async ({
   await page.reload();
   await yes(job).click();
   await expect(yes(job)).toHaveCount(0);
+  await expect
+    .poll(async () => (await entryByTitle(page, title)).verified)
+    .toBe(true);
   await review(page, "entry", await entryByTitle(page, title), {
     verified: false,
   });
@@ -633,7 +636,7 @@ test("skills taken out name the entries that wait for a check, also after Undo",
   await expect(job).toContainText("Splicing");
   await yes(job).click();
   await expect(yes(job)).toHaveCount(0);
-  expect(await goes(page)).toContain("Splicing");
+  await expect.poll(() => goes(page)).toContain("Splicing");
 });
 
 test("a line whose yes is taken back says what that means for job checks", async ({
@@ -678,7 +681,7 @@ test("the slip asks for no yes to words that another window added to a job", asy
   await expect(job).toContainText("Rigging");
   await yes(job).click();
   await expect(yes(job)).toHaveCount(0);
-  expect(await goes(page)).toMatch(/Rigging[^]*Sews sails/);
+  await expect.poll(() => goes(page)).toMatch(/Rigging[^]*Sews sails/);
 });
 
 test("an old CV without an employer is named when it is added", async ({
