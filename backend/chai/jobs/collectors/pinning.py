@@ -11,7 +11,9 @@ sessions and disables environment proxies on them.
 """
 
 import errno
+import io
 import ipaddress
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -22,6 +24,18 @@ from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
 from ...addresses import clean_address, is_web_address
 from ...errors import DomainError
+
+# A 64 MiB listing needs about 108 seconds at 5 Mbit/s.
+TRANSFER_SECONDS = 120
+
+
+def remaining(deadline, timeout=None):
+    """Keep the idle timeout, shortening it as the whole transfer runs out of time."""
+    left = deadline - time.monotonic()
+    # curl takes whole milliseconds and interprets zero as no limit.
+    if left < 0.001:
+        raise DomainError(502, "source_unavailable", "The site took too long. Try again later.")
+    return min(timeout, left) if timeout is not None else left
 
 
 def feed_url(url: str) -> str:
@@ -49,11 +63,46 @@ def no_route(error):
     return False
 
 
-def _pinned_pools(resolve):
+class _TimedReader(io.RawIOBase):
+    """Limit each socket read underneath the buffering of HTTP headers and bodies."""
+
+    def __init__(self, raw, sock, deadline):
+        """Keep the original file responsible for socket ownership."""
+        self.raw, self.sock, self.deadline = raw, sock, deadline
+        self.timeout = sock.gettimeout()
+
+    def readable(self):
+        """Allow the HTTP response to read this stream."""
+        return True
+
+    def readinto(self, buffer):
+        """Charge even a single byte towards the same deadline."""
+        self.sock.settimeout(remaining(self.deadline, self.timeout))
+        return self.raw.readinto(buffer)
+
+    def close(self):
+        """Release the underlying socket file when the response closes."""
+        self.raw.close()
+        super().close()
+
+
+def _pinned_pools(adapter):
+    """Bind the two connection types to their session's resolver and transfer deadline."""
+
     class Pinned:
+        def response_class(self, sock, *args, **kwargs):
+            """Install the deadline before the first status line is read."""
+            response = super().response_class(sock, *args, **kwargs)
+            response.fp = io.BufferedReader(
+                _TimedReader(response.fp.detach(), sock, adapter.deadline)
+            )
+            return response
+
         def _new_conn(self):
+            """Try each public address using the time left for this transfer."""
             host, failure = self._dns_host, None
-            for address in resolve(host, self.port):
+            for address in adapter.resolve(host, self.port):
+                self.timeout = remaining(adapter.deadline, self.timeout)
                 # Dial the checked address; `host` stays the TLS/Host identity.
                 self._dns_host = address
                 try:
@@ -84,13 +133,23 @@ def _pinned_pools(resolve):
 class PinnedAdapter(HTTPAdapter):
     """A requests adapter whose every new connection uses a checked address."""
 
-    def __init__(self, resolve, **kwargs):
-        self.resolve = resolve
+    def __init__(self, resolve, deadline, **kwargs):
+        """Use this session's checked addresses and the deadline of its current request."""
+        self.resolve, self.deadline = resolve, deadline
         super().__init__(**kwargs)
 
     def init_poolmanager(self, *args, **kwargs):
+        """Apply the same checks to both plain and encrypted connections."""
         super().init_poolmanager(*args, **kwargs)
-        self.poolmanager.pool_classes_by_scheme = _pinned_pools(self.resolve)
+        self.poolmanager.pool_classes_by_scheme = _pinned_pools(self)
+
+    def build_response(self, req, resp):
+        """Requests reads redirect bodies to prepare Response.next even with redirects off."""
+        response = super().build_response(req, resp)
+        if response.is_redirect:
+            response.close()
+            response._content = b""
+        return response
 
 
 def curl_resolve_entry(url, resolve):
@@ -110,7 +169,7 @@ def curl_resolve_entry(url, resolve):
     return None
 
 
-def pin_session(session, url, resolve, *, is_curl):
+def pin_session(session, url, resolve, *, is_curl, deadline):
     """Pin the session's next request to `url`; raises when the host is refused."""
     if is_curl:
         from curl_cffi import CurlOpt
@@ -121,10 +180,12 @@ def pin_session(session, url, resolve, *, is_curl):
         session.curl_options.pop(CurlOpt.RESOLVE, None)
         if entry:
             session.curl_options[CurlOpt.RESOLVE] = [entry]
-    elif hasattr(session, "mount") and not isinstance(
-        session.adapters.get("https://"), PinnedAdapter
-    ):
+    elif hasattr(session, "mount"):
         # requests resolves when it opens a connection; the adapter checks there.
-        adapter = PinnedAdapter(resolve)
-        session.mount("https://", adapter)
-        session.mount("http://", adapter)
+        adapter = session.adapters.get("https://")
+        if isinstance(adapter, PinnedAdapter):
+            adapter.deadline = deadline
+        else:
+            adapter = PinnedAdapter(resolve, deadline)
+            session.mount("https://", adapter)
+            session.mount("http://", adapter)

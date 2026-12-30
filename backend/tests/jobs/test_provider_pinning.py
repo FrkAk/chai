@@ -1,6 +1,9 @@
 """Public fetches and provider sessions (requests, curl) connect only to the checked address."""
 
+import gzip
 import socket
+import time
+from unittest.mock import Mock
 
 import httpcore
 import httpx
@@ -14,6 +17,7 @@ from chai.jobs.collectors.pinning import PinnedAdapter, curl_resolve_entry
 from chai.jobs.collectors.policy import ProviderPatch
 from chai.jobs.discovery import DiscoveryService, network
 from discovery_fixtures import mock_http, open_gate, patch_discovery, synthetic_resolver
+from doubles import Clock
 
 
 @pytest.fixture
@@ -76,6 +80,162 @@ def test_every_address_of_a_site_must_be_public(monkeypatch):
     with pytest.raises(DomainError) as refused:
         network.public_addresses("jobs.example.org", 443)
     assert refused.value.code == "private_url"
+
+
+@pytest.mark.parametrize("stage", ["headers", "body", "redirect"])
+def test_slow_reads_share_one_deadline_and_leave_the_gate_usable(gate, monkeypatch, stage):
+    """Keep receiving data within the idle timeout, including after TLS and redirects."""
+    clock = Clock()
+    monkeypatch.setattr(time, "monotonic", clock)
+    synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"] * 8})
+    headers = b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n"
+    if stage == "headers":
+        parts = [b"HTTP/1.1 200 OK\r\nX-Test: "] + [b"x"] * 6 + [b"\r\nContent-Length: 0\r\n\r\n"]
+    elif stage == "body":
+        parts = [headers] + [b"x"] * 8
+    else:
+        redirect = b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\n\r\n"
+        parts = [redirect, headers] + [b"x"] * 4 + [b"xxxx"]
+
+    def read(max_bytes, timeout):
+        """A fragment takes 19 seconds unless the remaining time is shorter."""
+        if timeout < 19:
+            clock.advance(timeout)
+            raise httpcore.ReadTimeout
+        clock.advance(19)
+        return parts.pop(0)
+
+    stream = Mock()
+    stream.start_tls.return_value = stream
+    stream.get_extra_info.return_value = None
+    stream.read.side_effect = read
+    monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", Mock(return_value=stream))
+    url = "https://example.org/jobs"
+    with pytest.raises(DomainError) as refused:
+        if stage == "headers":
+            network.fetch_public_get(url, budget=gate.http_budget("manual"), maximum=100)
+        else:
+            gate.fetch_bytes(url)
+    assert refused.value.code == "source_unavailable"
+    assert clock.elapsed == 120
+    stream.read.side_effect = None
+    stream.read.return_value = headers + b"finished"
+    assert gate.fetch_bytes(url) == b"finished"
+
+
+def test_requests_deadline_applies_inside_a_buffered_header(gate, local_server, monkeypatch):
+    """Even a single line can take several reads, and the next request gets its own limit."""
+    clock = Clock()
+    port = local_server.server_address[1]
+    monkeypatch.setattr(time, "monotonic", clock)
+    patch_discovery(monkeypatch, "is_public_address", lambda address: address == "127.0.0.1")
+    receive = socket.socket.recv_into
+
+    def slow(sock, buffer, *args):
+        """Only slow the client side and simulate one byte every fourteen seconds."""
+        if sock.getpeername()[1] != port:
+            return receive(sock, buffer, *args)
+        if sock.gettimeout() < 14:
+            clock.advance(sock.gettimeout())
+            raise TimeoutError
+        clock.advance(14)
+        return receive(sock, buffer, 1)
+
+    url = f"http://127.0.0.1:{port}/jobs"
+    with session_for(gate, RequestsRotating) as session:
+        with monkeypatch.context() as stalled, pytest.raises(requests.ReadTimeout):
+            stalled.setattr(socket.socket, "recv_into", slow)
+            session.get(url)
+        assert clock.elapsed == 120
+        assert session.get(url).content == b"internal"
+
+
+def test_requests_does_not_read_the_page_behind_a_redirect(gate, local_server, monkeypatch):
+    """Only the gate follows Location, without loading the body used for Response.next."""
+    patch_discovery(monkeypatch, "is_public_address", lambda address: address == "127.0.0.1")
+    local_server.redirect = "/next"
+    read = requests.Response.iter_content
+
+    def content(response, *args, **kwargs):
+        """Read only the final answer."""
+        assert not response.is_redirect
+        return read(response, *args, **kwargs)
+
+    monkeypatch.setattr(requests.Response, "iter_content", content)
+    with session_for(gate, RequestsRotating) as session:
+        url = f"http://127.0.0.1:{local_server.server_address[1]}/start"
+        assert session.get(url).content == b"internal"
+
+
+def test_requests_refuses_stacked_encodings_before_reading(gate, monkeypatch):
+    """Keep the chunk limit on every step that expands the answer."""
+    synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"]})
+    response = Mock(status_code=200, headers={"content-encoding": "gzip, gzip"})
+    budget = gate.http_budget("manual")
+    with pytest.raises(DomainError) as refused:
+        budget.request(Mock(return_value=response), "GET", "https://example.org/jobs")
+    assert refused.value.code == "source_encoding"
+    response.iter_content.assert_not_called()
+    response.close.assert_called_once()
+
+
+def test_curl_keeps_its_shorter_timeout_and_stops_before_it_rounds_to_zero(gate, monkeypatch):
+    """Include time spent waiting for the provider between hops, with no unlimited send."""
+    clock = Clock()
+    monkeypatch.setattr(time, "monotonic", clock)
+    synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"] * 6})
+    limits = []
+
+    def redirect(self, method, url, **kwargs):
+        """Leave two seconds, then less than one millisecond, for the next hop."""
+        limits.append(kwargs["timeout"])
+        clock.advance(118 if len(limits) == 1 else 1.9995)
+        return httpx.Response(302, headers={"location": "/next"})
+
+    monkeypatch.setattr(curl_requests.Session, "request", redirect)
+    with session_for(gate, TLSRotating) as session, pytest.raises(DomainError) as refused:
+        session.get("https://example.org/jobs")
+    assert refused.value.code == "source_unavailable"
+    assert limits == [15, 2]
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_gzip_is_unpacked_in_bounded_pieces(gate, monkeypatch, cut):
+    """Stop a large expansion at the page limit, including a careers page preview."""
+    data = gzip.compress(b"a" * 250000)
+    synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"]})
+
+    def send(request):
+        """Return one small wire chunk, leaving decoding to the client."""
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter([data]))
+
+    mock_http(monkeypatch, send)
+    original = network.zlib.decompressobj
+
+    class Checked:
+        """Require a bound at zlib, before the decoded bytes reach the size check."""
+
+        def __init__(self, *args, **kwargs):
+            """Delegate to the original decoder."""
+            self.decoder = original(*args, **kwargs)
+
+        def decompress(self, chunk, max_length=0):
+            """Never allow an unbounded allocation."""
+            assert 0 < max_length <= 65536
+            return self.decoder.decompress(chunk, max_length)
+
+        def __getattr__(self, name):
+            """Keep all other zlib behavior."""
+            return getattr(self.decoder, name)
+
+    monkeypatch.setattr(network.zlib, "decompressobj", Checked)
+    args = {"budget": gate.http_budget("manual"), "maximum": 70000}
+    if cut:
+        assert network.fetch_bytes("https://example.org/jobs", cut=True, **args) == b"a" * 70000
+    else:
+        with pytest.raises(DomainError) as refused:
+            network.fetch_bytes("https://example.org/jobs", **args)
+        assert refused.value.code == "source_too_large"
 
 
 @pytest.mark.parametrize(

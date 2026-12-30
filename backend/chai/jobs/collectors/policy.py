@@ -30,7 +30,7 @@ from ...errors import DomainError, missing, providers_closed
 from ...store import events
 from ...store.operations import COLLECTING, withdrawal
 from .catalog import COMPANY_KINDS
-from .pinning import feed_url, no_route, pin_session
+from .pinning import TRANSFER_SECONDS, feed_url, no_route, pin_session, remaining
 
 REQUEST_BATCH_SIZE = 40
 # The longest pause a server's Retry-After imposes; a longer one is read as a day.
@@ -706,8 +706,10 @@ class ProviderBudget:
         plain_read = method.upper() == "GET" and all(
             kwargs.get(key) is None for key in ("data", "json", "files", "content", "multipart")
         )
+        deadline = time.monotonic() + TRANSFER_SECONDS
         for _ in range(6):
             self.require_open()
+            remaining(deadline)
             if self.validate_url:
                 self.validate_url(current)
             self.before(method, current)
@@ -730,7 +732,10 @@ class ProviderBudget:
             kwargs["content_callback" if is_curl else "stream"] = receive if is_curl else True
             try:
                 if self.resolve_host and owner is not None:
-                    pin_session(owner, current, self.resolve_host, is_curl=is_curl)
+                    pin_session(
+                        owner, current, self.resolve_host, is_curl=is_curl, deadline=deadline
+                    )
+                kwargs["timeout"] = remaining(deadline, kwargs.get("timeout"))
                 response = send(method, current, **kwargs)
             except Exception as error:
                 self.check_connection(error)
@@ -778,6 +783,11 @@ class ProviderBudget:
                 response.content = bytes(content)
             else:
                 try:
+                    # urllib3 bounds a single decoder, but not every intermediate decoding.
+                    if "," in response.headers.get("content-encoding", ""):
+                        raise DomainError(
+                            422, "source_encoding", "Chai cannot read this page's compression."
+                        )
                     for chunk in response.iter_content(chunk_size=65536):
                         self._check_active()
                         if len(content) + len(chunk) > 8 * 1024 * 1024:

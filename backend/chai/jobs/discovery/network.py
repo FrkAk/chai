@@ -18,7 +18,7 @@ import httpx
 from ... import __version__
 from ...addresses import is_web_address
 from ...errors import DomainError
-from ..collectors.pinning import feed_url, no_route
+from ..collectors.pinning import TRANSFER_SECONDS, feed_url, no_route, remaining
 from ..collectors.policy import ProviderBudget, check_redirect, retry_after
 
 PRODUCT_TOKEN = "chai"
@@ -90,6 +90,39 @@ def public_addresses(host: str, port: int) -> list[str]:
     return addresses
 
 
+class _TimedStream(httpcore.NetworkStream):
+    """Keep the original deadline through TLS, partial headers and every body read."""
+
+    def __init__(self, stream, deadline):
+        """Wrap one checked connection, including one reused for a redirect."""
+        self.stream, self.deadline = stream, deadline
+
+    def read(self, max_bytes, timeout=None):
+        """Limit each read even when no complete header or chunk has arrived."""
+        return self.stream.read(max_bytes, timeout=remaining(self.deadline, timeout))
+
+    def write(self, buffer, timeout=None):
+        """Only spend what is left on the request."""
+        self.stream.write(buffer, timeout=remaining(self.deadline, timeout))
+
+    def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+        """Keep the deadline on the encrypted stream."""
+        self.stream = self.stream.start_tls(
+            ssl_context=ssl_context,
+            server_hostname=server_hostname,
+            timeout=remaining(self.deadline, timeout),
+        )
+        return self
+
+    def get_extra_info(self, info):
+        """Leave protocol selection and connection reuse to the transport."""
+        return self.stream.get_extra_info(info)
+
+    def close(self):
+        """Close the current stream."""
+        self.stream.close()
+
+
 class PublicNetworkBackend(httpcore.SyncBackend):
     """Connect only to the public addresses checked for this connection.
 
@@ -101,6 +134,7 @@ class PublicNetworkBackend(httpcore.SyncBackend):
     def __init__(self, budget: ProviderBudget | None = None):
         """Keep the one-hop budget for checks at DNS and dial time."""
         self.budget = budget
+        self.deadline = time.monotonic() + TRANSFER_SECONDS
 
     def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         """Recheck the gate before resolving and before each candidate address."""
@@ -111,7 +145,10 @@ class PublicNetworkBackend(httpcore.SyncBackend):
             if self.budget is not None:
                 self.budget.require_active()
             try:
-                return super().connect_tcp(address, port, timeout, local_address, socket_options)
+                stream = super().connect_tcp(
+                    address, port, remaining(self.deadline, timeout), local_address, socket_options
+                )
+                return _TimedStream(stream, self.deadline)
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as error:
                 # A missing IPv6 route must not hide that the site itself refused.
                 if failure is None or no_route(failure):
@@ -141,7 +178,10 @@ def _client(transport: PublicTransport | None) -> httpx.Client:
         timeout=httpx.Timeout(20, connect=8),
         follow_redirects=False,
         trust_env=False,
-        headers={"User-Agent": f"{PRODUCT_TOKEN}/{__version__} (job archive)"},
+        headers={
+            "User-Agent": f"{PRODUCT_TOKEN}/{__version__} (job archive)",
+            "Accept-Encoding": "gzip, identity",
+        },
         transport=transport,
     )
 
@@ -191,26 +231,34 @@ def _stream_feed(response: httpx.Response, maximum: int, consume: Callable[[byte
     )
     if any("next" in match[1].strip("\"' ").lower().split() for match in relations):
         raise DomainError(422, "source_partial", "The site sent an incomplete list of jobs.")
+    expanded = 0
+    for data in _decoded_chunks(response, maximum):
+        expanded += len(data)
+        check_listing_size(expanded, maximum)
+        consume(data)
+
+
+def _decoded_chunks(response: httpx.Response, maximum: int) -> Iterable[bytes]:
+    """Decode only the requested encodings, limiting gzip before it allocates output."""
     encoding = response.headers.get("content-encoding", "identity").strip().lower()
     if encoding not in ("gzip", "identity"):
         raise DomainError(422, "source_encoding", "Chai cannot read this feed's compression.")
-    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
-    wire = expanded = 0
-    chunks = (
-        (response.content,) if response.is_stream_consumed else response.iter_raw(chunk_size=65536)
-    )
+    if response.is_stream_consumed:
+        yield response.content
+        return
+    if encoding == "identity":
+        yield from response.iter_raw()
+        return
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    wire = 0
     try:
-        for chunk in chunks:
+        for chunk in response.iter_raw():
             wire += len(chunk)
             check_listing_size(wire, maximum)
             while chunk:
-                data = decoder.decompress(chunk, 65536) if decoder else chunk
-                expanded += len(data)
-                check_listing_size(expanded, maximum)
+                data = decoder.decompress(chunk, 65536)
                 if data:
-                    consume(data)
-                if not decoder:
-                    break
+                    yield data
                 if decoder.unused_data:
                     raise DomainError(
                         422, "source_partial", "The site sent more than one compressed job list."
@@ -218,7 +266,7 @@ def _stream_feed(response: httpx.Response, maximum: int, consume: Callable[[byte
                 chunk = decoder.unconsumed_tail
     except zlib.error:
         raise DomainError(422, "source_encoding", "The site sent a damaged job list.") from None
-    if decoder and not decoder.eof:
+    if not decoder.eof:
         raise DomainError(422, "source_partial", "The site did not send one complete job list.")
 
 
@@ -434,7 +482,10 @@ def fetch_bytes(
                         continue
                     response.raise_for_status()
                     content = _bounded_content(
-                        response.iter_bytes(), maximum, f"{maximum // (1024 * 1024)} MB", cut
+                        _decoded_chunks(response, maximum),
+                        maximum,
+                        f"{maximum // (1024 * 1024)} MB",
+                        cut,
                     )
                     if budget and budget.provider == "arbeitsagentur":
                         from .resolution import _CareersPage
