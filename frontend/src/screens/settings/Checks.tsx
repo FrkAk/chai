@@ -16,6 +16,7 @@ import { Over } from "../../ui/Over";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
 import { useSlip } from "../../ui/Slip";
+import { Startup } from "../ai/Startup";
 import { Get } from "../ai/Get";
 import { planWords, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { atTime } from "../sources/waiting";
@@ -441,6 +442,9 @@ export function Running({
   const covers = harness && data.background;
   return (
     <>
+      {given && !data.enabled && ai.ready && (
+        <Startup id={given} program={ai.programs.data?.[given]} />
+      )}
       <Status
         data={data}
         ai={ai}

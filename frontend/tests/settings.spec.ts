@@ -2773,10 +2773,39 @@ test("Antigravity names what starts with each job check before the owner allows 
   });
 });
 
+test("Turn on shows what starts with Antigravity even when the email is unchanged", async ({
+  page,
+}) => {
+  const current = antigravity({
+    login_version: "b".repeat(64),
+    startup: { hooks: ["AfterTool"], servers: [], plugins: [] },
+  });
+  await showAi(page, { antigravity: current });
+  await showChecks(page, "off", {
+    harness: "antigravity",
+    account: current.account,
+    background: true,
+  });
+  await go(page, "settings?section=preparation");
+  const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
+  await expect(turnOn).toBeEnabled();
+  await expect(page.getByText(/hook “AfterTool”/)).toBeVisible();
+  const sent = page.waitForRequest(
+    (r) => r.method() === "PATCH" && r.url().endsWith("/matching"),
+  );
+  await turnOn.press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    allowed: true,
+    login_version: current.login_version,
+  });
+});
+
 test("Antigravity lists labels, keeps a missing choice visible and sends only the model name", async ({
   page,
 }) => {
-  await showAi(page, { antigravity: antigravity() });
+  const programs = await showAi(page, {
+    antigravity: antigravity({ models: null }),
+  });
   const checks = await showChecks(page, "off");
   checks.models.antigravity = "old-model";
   const changes: unknown[] = [];
@@ -2787,9 +2816,19 @@ test("Antigravity lists labels, keeps a missing choice visible and sends only th
     checks.models.antigravity = body.model;
     return route.fulfill({ json: checks });
   });
-  await go(page, "settings?section=preparation");
   const models = page.getByRole("region", { name: "Model", exact: true });
   const choice = models.getByLabel("Model for Checking new jobs, Antigravity");
+  await go(page, "settings?section=preparation");
+  await expect(choice).toHaveValue("old-model");
+  await expect(models).not.toContainText("no longer listed");
+  programs.antigravity.models = {
+    "gemini-helium-medium": "Gemini Helium (Medium)",
+  };
+  await page.reload();
+  await expect(choice).toHaveValue("old-model");
+  await expect(models).not.toContainText("no longer listed");
+  programs.antigravity = antigravity();
+  await page.reload();
   await expect(choice).toHaveValue("old-model");
   await expect(models).toContainText(
     "This model is no longer listed. Choose another.",
@@ -2810,7 +2849,7 @@ test("Antigravity lists labels, keeps a missing choice visible and sends only th
   await fitsViewport(page);
 });
 
-test("Antigravity explains how to sign in and when more models appear", async ({
+test("Antigravity explains how to sign in and when more models may appear", async ({
   page,
 }) => {
   const programs = await showAi(page, { antigravity: program("signed_out") });
@@ -2823,7 +2862,7 @@ test("Antigravity explains how to sign in and when more models appear", async ({
   await page.getByRole("button", { name: "Look again" }).press("Enter");
   await expect(
     page.getByText(
-      /Other models appear once you allow Antigravity to check jobs or look up companies/,
+      /Other models may appear after you allow Antigravity to check jobs or look up companies/,
     ),
   ).toBeVisible();
   await readWhatGoes(page);

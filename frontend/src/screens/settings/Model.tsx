@@ -95,7 +95,8 @@ function Choices({
           ))}
           {!listed && <option value={OTHER}>Another one…</option>}
         </Select>
-        {missing && (
+        {/* A failed listing can still return the default alone. */}
+        {missing && choices.size > 1 && (
           <p role="status">This model is no longer listed. Choose another.</p>
         )}
         {now.other && (

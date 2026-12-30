@@ -78,7 +78,7 @@ export const DETAILS = {
     },
     starts: "Antigravity may start each run with",
     moreModels:
-      "Other models appear once you allow Antigravity to check jobs or look up companies.",
+      "Other models may appear after you allow Antigravity to check jobs or look up companies.",
   },
 } satisfies Record<Provider, object>;
 

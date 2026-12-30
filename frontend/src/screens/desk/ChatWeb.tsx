@@ -114,7 +114,7 @@ export function Disclosure({
           "Chai could not read the account."
         )}
       </p>
-      {!shown.code && account && !shown.allowed && (
+      {!shown.code && account && (!shown.allowed || !!shown.target) && (
         <Startup id={provider} program={program} />
       )}
       {shown.code && (

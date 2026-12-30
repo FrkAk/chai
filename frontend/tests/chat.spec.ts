@@ -590,6 +590,29 @@ test("the checker appears under only the draft with a recorded second read", asy
   );
 });
 
+test("a second look shows what starts with Antigravity under the existing talk permission", async ({
+  page,
+}) => {
+  const { open, talk, messages, button, programs, preview } = await setup(page);
+  programs.antigravity = antigravity();
+  const reply = draft();
+  reply.provider = "antigravity";
+  reply.parts[0].looked = false;
+  talk.messages = [message(1, question), reply];
+  preview.allowed = true;
+  preview.account = {
+    email: "reader@example.org",
+    login_version: programs.antigravity.login_version!,
+    workspace_digest: "w".repeat(64),
+  };
+  preview.model = "gemini-helium-medium";
+  preview.effort = null;
+  await open();
+  await button("Look again").click();
+  await expect(button("Check again")).toBeVisible();
+  await expect(messages).toContainText("hook “BeforeTool”");
+});
+
 test("a second look has its own preview, Stop and marks, leaving a complete draft available", async ({
   page,
 }) => {
