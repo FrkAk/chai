@@ -56,7 +56,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 10
+    assert SourceDirectory.model_validate(directory).revision == 11
     item, *employers = directory["items"]
     assert Counter(entry["kind"] for entry in employers) == {
         "greenhouse": 38,
@@ -66,19 +66,20 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "dvinci": 12,
         "successfactors": 4,
         "softgarden": 2,
+        "workable": 3,
     }
     assert Counter(entry["country"] for entry in employers) == {
         "DE": 157,
-        "GB": 3,
+        "GB": 5,
         "NL": 13,
         "IE": 10,
-        "TR": 16,
+        "TR": 17,
     }
     terms_by_site = {row["site"]: row for row in service.source_schemas()["terms"]}
     for entry in employers:
         assert entry["industries"]
-        if entry["kind"] == "softgarden":
-            assert entry["terms"] == terms_by_site["softgarden"]
+        if entry["kind"] in ("softgarden", "workable"):
+            assert entry["terms"] == terms_by_site[entry["kind"]]
             assert entry["schedule"] == {"kind": "interval", "minutes": 60}
         else:
             assert entry["config"]["board"] in entry["provenance"]
@@ -121,8 +122,8 @@ def test_a_change_of_the_list_needs_a_new_revision():
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        10,
-        "3264a2bdb06488ba591e930996d0005f7a57b8716b1ca6d645b58fbba295f761",
+        11,
+        "876d67083799dd6be96ed164cee1e59e6478cb3b823b5f060b14e7aa19eb6b5c",
     )
 
 
