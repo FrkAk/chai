@@ -905,6 +905,15 @@ def test_a_saved_draft_prints_again_without_a_question_and_links_to_a_manual_upl
     from chai.store.operations import restore_database
     from document_fixtures import pdf_revision, text_pdf
 
+    printer = tmp_path / "printer"
+    printer.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "output = next(arg for arg in sys.argv if arg.startswith('--print-to-pdf='))\n"
+        "Path(output.split('=', 1)[1]).write_bytes(Path(__file__).with_suffix('.pdf').read_bytes())\n"
+    )
+    printer.chmod(0o755)
     path, answer, _ = desk
     ws = app.state.workspace
     clis("codex", {"stdout": codex(answer)["stdout"]}, login=CODEX)
@@ -925,12 +934,42 @@ def test_a_saved_draft_prints_again_without_a_question_and_links_to_a_manual_upl
         ws.db.execute("UPDATE preparation_runs SET state='running',code=NULL,step='making_pdf'")
         cut = http.get(path).json()
         assert cut["code"] == "restarted" and cut["can_make_pdf"]
-        change = {"run_id": failure["id"]}
-        http.post(path + "/change", json=change).raise_for_status()
+        rejected = cut
+        with monkeypatch.context() as unusable:
+            unusable.setenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", str(printer))
+            for pdf, code in (
+                (b"", "pdf_failed"),
+                (b"%PDF-1.7", "pdf_failed"),
+                (text_pdf(), "pdf_failed"),
+                (text_pdf("Other version"), "pdf_text_mismatch"),
+            ):
+                printer.with_suffix(".pdf").write_bytes(pdf)
+                http.post(path + "/change", json={"run_id": rejected["id"]}).raise_for_status()
+                rejected = finished(http, path)
+                assert rejected["code"] == code and rejected["can_make_pdf"]
+                assert rejected["page"] == failure["page"] and rejected["document_id"] is None
+        http.post(path + "/change", json={"run_id": rejected["id"]}).raise_for_status()
         result = finished(http, path)
         assert result["ad_changed"] and result["state"] == "review" and not result["uses_ai"]
         assert not result["reopened"]
         assert result["page"] == failure["page"] and len(clis.runs("codex")) == 1
+        edit = {
+            "run_id": result["id"],
+            "expected_version": result["draft_version"],
+            "line_id": result["page"]["summary"]["id"],
+            "words": "I coordinated departures.",
+        }
+        with monkeypatch.context() as mismatch:
+            mismatch.setenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", str(printer))
+            refused = http.post(path + "/line", json=edit)
+        assert refused.status_code == 409
+        assert refused.json()["error"] == {
+            "code": "pdf_text_mismatch",
+            "status": 409,
+            "message": "The PDF does not match the text of your CV. Your previous PDF is kept.",
+            "details": None,
+        }
+        assert http.get(path).json() == result
         doc = ws.documents.get_document(result["document_id"])
         app_id = doc["application_id"]
         manual = pdf_revision(ws.documents, http.put, app_id, data=text_pdf("Other version"))
@@ -1139,5 +1178,6 @@ def test_pdf_failures_log_only_the_kind(caplog):
     """The service can tell a failed print from a mismatch without logging the CV."""
     for reason in ("browser_missing", "browser_failed", "no_output", "text_layer"):
         reply = {"code": "pdf_failed", "reason": reason, "details": ["Lea"]}
-        assert writing._reply(json.dumps(reply)) == reply
+        code = "pdf_text_mismatch" if reason == "text_layer" else "pdf_failed"
+        assert writing._reply(json.dumps(reply))["code"] == code
     assert caplog.messages == ["CV PDF failed (browser)."] * 3 + ["CV PDF failed (text_layer)."]

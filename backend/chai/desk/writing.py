@@ -230,11 +230,13 @@ def _change_line(page, body):
 
 
 def _reply(raw):
-    """Log the failure kind without quoting the child's reply or any missing text."""
+    """Distinguish a text mismatch and log only the failure kind."""
     reply = json.loads(raw)
     if reply.get("code") == "pdf_failed":
         kind = "text_layer" if reply.get("reason") == "text_layer" else "browser"
         logging.getLogger(__name__).warning("CV PDF failed (%s).", kind)
+        if kind == "text_layer":
+            reply["code"] = "pdf_text_mismatch"
     return reply
 
 
@@ -263,6 +265,12 @@ async def edit_line(ws, application_id, body, request):
             try:
                 async with run_child(row["provider"], encode(payload).encode(), "write") as child:
                     reply = _reply(await asyncio.wait_for(child.stdout.readline(), 300))
+                if reply.get("code") == "pdf_text_mismatch":
+                    raise DomainError(
+                        409,
+                        "pdf_text_mismatch",
+                        f"The PDF does not match the text of your CV. {kept}",
+                    )
                 if reply.get("code") == "missing_glyph":
                     raise DomainError(
                         409,
@@ -544,6 +552,7 @@ async def _message(ws, child, run_id, generation):
                 "no_heading",
                 "missing_glyph",
                 "pdf_failed",
+                "pdf_text_mismatch",
                 "login_check_failed",
             ):
                 # Keep which way the program failed to give an answer.

@@ -231,7 +231,9 @@ def test_the_text_layer_check_names_what_the_pdf_lacks(state):
     payload = sources("en").payload
     payload["projects"] = [{"name": "Timetable Checker", "bullets": ["Wrote the GTFS parser"]}]
     assert missing_text(rendered.pdf, payload) == ["Wrote the GTFS parser"]
-    assert missing_text(b"%PDF-1.7 broken", payload) == ["the PDF has no readable text"]
+    with pytest.raises(RenderFailed) as failed:
+        missing_text(b"%PDF-1.7 broken", payload)
+    assert failed.value.reason == "no_output"
 
 
 def test_missing_award_fields_and_skill_lines_are_reported():
