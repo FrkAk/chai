@@ -938,7 +938,10 @@ export const screens: Screen[] = [
       });
       await page.reload();
       await page
-        .getByLabel("Model for Everything else, Codex")
+        .getByText("Other harnesses on this computer", { exact: true })
+        .click();
+      await page
+        .getByLabel("Model for CVs, skills, chat and search suggestions, Codex")
         .selectOption("Another one…");
     },
   },

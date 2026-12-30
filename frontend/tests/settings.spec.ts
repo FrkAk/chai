@@ -2176,6 +2176,9 @@ test("AI offers to check jobs with the saved model until I ask once", async ({
   });
   await page.reload();
   const models = page.getByRole("region", { name: "Model and effort" });
+  await expect(
+    models.getByText("Other harnesses on this computer"),
+  ).toHaveCount(0);
   const button = models.getByRole("button", { name: "Check again" });
   await models
     .getByLabel("Model for Checking new jobs, Codex")
@@ -2204,6 +2207,27 @@ test("AI offers to check jobs with the saved model until I ask once", async ({
   await page.reload();
   await expect(models).toBeVisible();
   await expect(button).toHaveCount(0);
+});
+
+test("the chosen harness stays first when it is signed out", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program(), codex: program("signed_out") });
+  await showChecks(page, "pending_login", { harness: "codex" });
+  await go(page, "settings?section=preparation");
+  const models = page.getByRole("region", { name: "Model and effort" });
+  await expect(
+    models.getByLabel("Model for Checking new jobs, Codex"),
+  ).toBeVisible();
+  await expect(
+    models.getByLabel("Model for Everything else, Codex"),
+  ).toBeVisible();
+  await models
+    .getByText("Other harnesses on this computer", { exact: true })
+    .press("Enter");
+  await expect(
+    models.getByRole("columnheader", { name: "Claude Code" }),
+  ).toBeVisible();
 });
 
 test("choices for new jobs survive reload without allowing a harness", async ({
@@ -2297,18 +2321,35 @@ test("AI: a model and an effort are kept for each kind of work", async ({
   await choice("Effort for Checking new jobs, Claude Code").selectOption("Low");
   await choice("Model for Everything else, Claude Code").selectOption("Opus");
   await choice("Effort for Everything else, Claude Code").selectOption("High");
-  const codex = choice("Model for Everything else, Codex");
+  const fold = checks.getByText("Other harnesses on this computer", {
+    exact: true,
+  });
+  const work = "CVs, skills, chat and search suggestions";
+  const codex = choice(`Model for ${work}, Codex`);
+  await expect(fold).toBeVisible();
+  await expect(codex).toBeHidden();
+  await fold.press("Enter");
   await expect(codex.locator("option:checked")).toHaveText(
     "Sol, chai’s choice",
   );
   await expect(
-    choice("Effort for Everything else, Codex").locator("option:checked"),
+    choice(`Effort for ${work}, Codex`).locator("option:checked"),
   ).toHaveText("Medium, chai’s choice");
   await codex.selectOption("Another one…");
   const named = checks.getByLabel("Name of the model");
+  const unsaved = checks.getByText(
+    "Other harnesses on this computer (unsaved changes)",
+    { exact: true },
+  );
+  await unsaved.press("Enter");
+  await expect(named).toBeHidden();
+  await save.click();
+  await expect(named).toBeFocused();
   await named.fill("example-model");
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
+  await unsaved.press("Enter");
+  await expect(named).toBeHidden();
   await save.click();
   await expect(slip(page)).toContainText(
     "Kept. The next check uses Sonnet with low effort.",
@@ -2327,6 +2368,7 @@ test("AI: a model and an effort are kept for each kind of work", async ({
 
   // A name that is not in the list is shown, never as chai’s choice.
   await page.reload();
+  await fold.press("Enter");
   await expect(codex.locator("option:checked")).toHaveText("Another one…");
   await expect(named).toHaveValue("example-model");
   await codex.selectOption("Sol, chai’s choice");
@@ -2347,7 +2389,12 @@ test("AI: what is chosen and not saved stays while another AI is looked at, and 
   });
   await page.reload();
   const checks = checksOf(page);
-  const effort = checks.getByLabel("Effort for Everything else, Codex");
+  await checks
+    .getByText("Other harnesses on this computer", { exact: true })
+    .press("Enter");
+  const effort = checks.getByLabel(
+    "Effort for CVs, skills, chat and search suggestions, Codex",
+  );
   await effort.selectOption("High");
   await checks.getByRole("button", { name: "Change" }).click();
   await expect(effort).toHaveValue("high");
@@ -2359,7 +2406,9 @@ test("AI: what is chosen and not saved stays while another AI is looked at, and 
   await expect(
     checks.getByRole("heading", { name: "Let it check new jobs" }),
   ).toHaveCount(0);
-  await expect(effort).toHaveValue("high");
+  await expect(
+    checks.getByLabel("Effort for Everything else, Codex"),
+  ).toHaveValue("high");
 
   const sent = page.waitForRequest(
     (request) =>
