@@ -1,11 +1,5 @@
-import { CAPTURE_CHANNEL } from "../scripts/capture.mjs";
 import { test, expect } from "./fixtures";
 import { go } from "./session";
-
-// Playwright's default headless shell calls every page installable, so this file
-// runs in a whole browser. WebKit has no way to ask and leaves the file out
-// (playwright.config.ts).
-test.use({ channel: CAPTURE_CHANNEL });
 
 test("a browser finds nothing that stops it from installing chai", async ({
   page,

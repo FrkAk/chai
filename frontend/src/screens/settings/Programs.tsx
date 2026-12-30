@@ -441,7 +441,7 @@ export default function Programs() {
         />
         <Panel group="client" value={client} className="stack">
           <Code>{connectSnippet(client, origin)}</Code>
-          <p>{CLIENT_CHECK[client]}</p>
+          <p className="client-check">{CLIENT_CHECK[client]}</p>
         </Panel>
         <p>
           A script uses the same key at{" "}

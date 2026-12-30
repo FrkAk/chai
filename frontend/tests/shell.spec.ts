@@ -136,44 +136,44 @@ const manyJobs = (page: Page) =>
     await route.fulfill({ response, json });
   });
 
-test("the header says what the AI does now, in one row at every width", async ({
-  page,
-}) => {
-  test.skip(isPhone(page), "It sets every width itself.");
-  await manyJobs(page);
-  const lastMinute = new Date();
-  lastMinute.setHours(23, 59, 0, 0);
-  const tenDays = new Date(Date.now() + 10 * 24 * 3_600_000).toISOString();
-  const checks = await showChecks(page, "judging", CHECKING);
-  const saved = page.getByRole("banner").getByText("Saved on this computer");
-  for (const [name, now] of [
-    ["Claude is checking new jobs. 12 are waiting", {}],
-    [
-      "Codex is finding names for searches",
-      { runs: [{ purpose: "propose_searches", program: "codex" }] },
-    ],
-    [
-      "Claude limit reached. Tries again at 23:59",
-      {
-        state: "pending_quota",
-        resume_at: lastMinute.toISOString(),
-        runs: [],
-      },
-    ],
-    [
-      `Claude limit reached. Tries again on ${nearTime(tenDays)}`,
-      { resume_at: tenDays },
-    ],
-    [
-      "Claude is paused. Until chai looks for jobs again",
-      { state: "automation_paused" },
-    ],
-    [
-      "Claude needs you. It does not show the sign-in you allowed.",
-      { state: "account_changed" },
-    ],
-  ] as const) {
-    Object.assign(checks, now);
+const lastMinute = new Date();
+lastMinute.setHours(23, 59, 0, 0);
+const tenDays = new Date(Date.now() + 10 * 24 * 3_600_000).toISOString();
+for (const [activity, name, now] of [
+  ["checking jobs", "Claude is checking new jobs. 12 are waiting", CHECKING],
+  [
+    "finding names",
+    "Codex is finding names for searches",
+    { ...CHECKING, runs: [{ purpose: "propose_searches", program: "codex" }] },
+  ],
+  [
+    "waiting until tonight",
+    "Claude limit reached. Tries again at 23:59",
+    { state: "pending_quota", resume_at: lastMinute.toISOString() },
+  ],
+  [
+    "waiting for another day",
+    `Claude limit reached. Tries again on ${nearTime(tenDays)}`,
+    { state: "pending_quota", resume_at: tenDays },
+  ],
+  [
+    "paused",
+    "Claude is paused. Until chai looks for jobs again",
+    { state: "automation_paused" },
+  ],
+  [
+    "asking for help",
+    "Claude needs you. It does not show the sign-in you allowed.",
+    { state: "account_changed" },
+  ],
+] satisfies [string, string, typeof CHECKING][])
+  test(`the header says what the AI does now, in one row at every width: ${activity}`, async ({
+    page,
+  }) => {
+    test.skip(isPhone(page), "It sets every width itself.");
+    await manyJobs(page);
+    await showChecks(page, "judging", now);
+    const saved = page.getByRole("banner").getByText("Saved on this computer");
     await page.reload();
     await expect(aiNow(page)).toHaveAccessibleName(name);
     // Only what the person has to do stands out.
@@ -232,8 +232,7 @@ test("the header says what the AI does now, in one row at every width", async ({
         );
       });
     }
-  }
-});
+  });
 
 test("with larger letters and more room between them nothing in the header overlaps", async ({
   page,
