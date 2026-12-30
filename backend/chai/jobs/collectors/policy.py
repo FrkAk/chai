@@ -703,6 +703,9 @@ class ProviderBudget:
         owner = getattr(send, "__self__", None)
         is_curl = any(cls.__module__.startswith("curl_cffi") for cls in type(owner).__mro__)
         current = feed_url(url)
+        plain_read = method.upper() == "GET" and all(
+            kwargs.get(key) is None for key in ("data", "json", "files", "content", "multipart")
+        )
         for _ in range(6):
             self.require_open()
             if self.validate_url:
@@ -754,7 +757,14 @@ class ProviderBudget:
             ):
                 response.close()
                 target = feed_url(urljoin(current, response.headers["location"]))
-                check_redirect(current, target)
+                move = (
+                    plain_read
+                    and urlsplit(target).scheme == "https"
+                    and urlsplit(current).hostname != urlsplit(target).hostname
+                    and self.provider != "manual"
+                    and provider_for_url(current) == self.provider == provider_for_url(target)
+                )
+                check_redirect(current, target, allow_move=move)
                 current = target
                 kwargs.pop("params", None)
                 if response.status_code == 303 or (

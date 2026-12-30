@@ -223,6 +223,80 @@ def test_portal_uses_one_ascii_host_and_keeps_searches_there(gate, monkeypatch, 
     assert set(lookups) == {host}
 
 
+@pytest.mark.parametrize("session_class", [RequestsRotating, TLSRotating])
+def test_detail_redirect_keeps_browser_headers_and_scopes_cookies(
+    gate, monkeypatch, session_class, local_server
+):
+    """Both hosts get the same browser headers. Only the first gets its cookie."""
+    open_gate(gate, "linkedin")
+    hosts = ["www.linkedin.com", "de.linkedin.com"]
+    port = local_server.server_address[1]
+    local_server.redirect = f"https://de.linkedin.com:{port}/jobs/view/1"
+    patch_discovery(monkeypatch, "is_public_address", lambda address: address == "127.0.0.1")
+    lookups = synthetic_resolver(monkeypatch, {host: ["127.0.0.1"] * 2 for host in hosts})
+    received = []
+    handler = local_server.RequestHandlerClass.do_GET
+
+    def record(self):
+        """Read the headers that arrived at the local server."""
+        received.append(
+            tuple(self.headers.get(k) for k in ("User-Agent", "Accept-Language", "Cookie"))
+        )
+        handler(self)
+
+    client = curl_requests if session_class is TLSRotating else requests
+    request = client.Session.request
+
+    def send(self, method, url, **kwargs):
+        """Use the plain loopback server after the gate checks and pins each HTTPS hop."""
+        host = hosts[len(received)]
+        assert url.startswith(f"https://{host}:{port}/") and not kwargs["allow_redirects"]
+        if session_class is TLSRotating:
+            assert self.curl_options[CurlOpt.RESOLVE] == [f"{host}:{port}:127.0.0.1"]
+        else:
+            assert isinstance(self.adapters["http://"], PinnedAdapter)
+        return request(self, method, url.replace("https:", "http:", 1), **kwargs)
+
+    monkeypatch.setattr(local_server.RequestHandlerClass, "do_GET", record)
+    monkeypatch.setattr(client.Session, "request", send)
+    with session_class() as session:
+        session.transport = gate.http_budget("linkedin")
+        session.headers.update({"User-Agent": "Example Browser", "Accept-Language": "de"})
+        session.cookies.set("session", "first", domain=hosts[0])
+        assert session.get(f"https://www.linkedin.com:{port}/start").content == b"internal"
+        assert session.transport.requests == 2
+    assert local_server.seen == [(hosts[0], "/start"), (hosts[1], "/jobs/view/1")]
+    assert lookups == [hosts[0], hosts[0], hosts[1], hosts[1]]
+    assert received == [("Example Browser", "de", "session=first"), ("Example Browser", "de", None)]
+
+
+@pytest.mark.parametrize(
+    "target, method, kwargs",
+    [
+        ("https://de.linkedin.com", "GET", {"json": {}}),
+        ("https://de.linkedin.com", "POST", {"data": "query"}),
+        ("https://notlinkedin.com", "GET", {}),
+        ("https://www.indeed.com", "GET", {}),
+        ("http://de.linkedin.com", "GET", {}),
+    ],
+)
+def test_only_plain_reads_can_move_to_another_secure_host_of_the_provider(
+    gate, monkeypatch, target, method, kwargs
+):
+    """Stop before looking up or charging a refused destination."""
+    lookups = synthetic_resolver(monkeypatch, {"www.linkedin.com": ["93.184.216.34"]})
+    budget = gate.http_budget("linkedin")
+
+    def redirect(method, url, **kwargs):
+        """Stand in for the first portal response."""
+        return httpx.Response(307, headers={"Location": target + "/jobs/view/1"})
+
+    with pytest.raises(DomainError) as refused:
+        budget.request(redirect, method, "https://www.linkedin.com/jobs/view/1", **kwargs)
+    assert refused.value.code == "provider_redirect"
+    assert lookups == ["www.linkedin.com"] and budget.requests == 1
+
+
 @pytest.mark.parametrize("status", [307, 308])
 def test_board_redirect_keeps_body_and_validators_at_the_first_site(gate, monkeypatch, status):
     """A public page can move, but its saved headers and search body stay behind."""
