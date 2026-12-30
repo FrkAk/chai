@@ -1,5 +1,6 @@
 """Scheduled local backups, pre-upgrade copies and the owner's access to them."""
 
+import asyncio
 import errno
 import hashlib
 import json
@@ -14,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -467,25 +469,53 @@ def test_restore_and_restart_keep_the_saved_settings_and_their_version(app, tmp_
     assert restarted.state.workspace.db.all(unread) == before
 
 
-async def test_only_one_restore_can_receive_a_backup(app):
-    """Two requests can pass the HTTP maintenance check before either starts reading."""
+@pytest.mark.parametrize(
+    ("data", "status", "code"),
+    [(b"SQLite format 3\x00", 503, "restoring"), (b"invalid", 422, "backup_format")],
+)
+async def test_an_upload_leaves_another_restore_in_charge(app, data, status, code):
+    """An exchange starts while this request is still receiving its backup."""
     workspace = app.state.workspace
 
-    async def second():
-        """Send an invalid file if the second request gets as far as reading."""
-        yield b"invalid"
+    async def stream():
+        """Finish this upload during the other exchange."""
+        yield data
+        workspace.maintenance = True
 
-    async def first():
-        """Try another restore before the first file arrives."""
-        with pytest.raises(DomainError) as refused:
-            await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=second))
-        assert refused.value.code == "restoring"
-        assert workspace.maintenance
-        yield b"invalid"
+    with pytest.raises(DomainError) as refused:
+        await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=stream))
+    assert (refused.value.status, refused.value.code) == (status, code)
+    assert workspace.maintenance
+    assert not list(workspace.db.path.parent.glob(".chai-temp-restore-*.sqlite"))
 
-    with pytest.raises(DomainError) as invalid:
-        await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=first))
-    assert invalid.value.code == "backup_format"
+
+async def test_a_late_upload_cannot_replace_changes_after_a_restore(app, owner_session):
+    """The dashboard stays open during an upload and a completed restore ends its session."""
+    workspace = app.state.workspace
+    cookie, csrf = owner_session
+    path = "/api/v1/backup/restore"
+    async with (
+        asyncio.timeout(10),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=BASE_URL,
+            cookies={app.state.auth.cookie: cookie},
+            headers={"X-CSRF-Token": csrf},
+        ) as client,
+    ):
+        backup = (await client.get("/api/v1/backup")).content
+
+        async def late():
+            """Pause after one chunk until the other restore and a new edit finish."""
+            yield backup[:20]
+            assert (await client.get("/api/v1/auth/session")).status_code == 200
+            assert (await client.post(path, content=backup)).status_code == 200
+            workspace.ingest_job({"title": "Synthetic engineer", "posting": "Build."})
+            yield backup[20:]
+
+        response = await client.post(path, content=late())
+    assert response.status_code == 401
+    assert workspace.list_jobs()["total"] == 1
     assert not workspace.maintenance
 
 

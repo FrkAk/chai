@@ -755,9 +755,6 @@ def backup_file_for(workspace):
 
 async def restore_upload(workspace, request):
     """Receive a raw SQLite upload within the restore limit and restore it."""
-    # Several requests can pass the HTTP check before one reaches this point.
-    if workspace.maintenance:
-        raise DomainError(503, "restoring", "A workspace restore is in progress. Retry shortly.")
     # Refuse before writing anything when the declared size cannot fit.
     status = storage_status(workspace.db)
     limit = status["restore_limit_bytes"]
@@ -766,15 +763,7 @@ async def restore_upload(workspace, request):
         raise backup_too_large(int(declared), status)
     name = workspace.db.temp_file("restore")
 
-    def release():
-        """Reopen only after the upload and exchange are both over."""
-        # A failed rollback leaves the restore's marker, and the workspace stays closed
-        # until a restart recovers it.
-        workspace.maintenance = os.path.lexists(restoring_marker(workspace.db))
-        workspace.db.remove_temp(name)
-
     count = 0
-    workspace.maintenance = True
     try:
         with open(name, "wb") as upload:  # noqa: ASYNC230 - local temp file, bounded chunks
             async for chunk in request.stream():
@@ -786,8 +775,14 @@ async def restore_upload(workspace, request):
             header = check_file.read(16)
         if header != b"SQLite format 3\x00":
             raise DomainError(422, "backup_format", "Choose a chai backup file.")
+        # Uploads can overlap. Claim the exchange without yielding the event loop.
+        if workspace.maintenance:
+            raise DomainError(
+                503, "restoring", "A workspace restore is in progress. Retry shortly."
+            )
+        workspace.maintenance = True
     except BaseException:
-        release()
+        workspace.db.remove_temp(name)
         raise
 
     def exchange():
@@ -806,6 +801,8 @@ async def restore_upload(workspace, request):
                 422, "backup_format", "Chai could not read this backup. Choose another chai backup."
             )
         finally:
-            release()
+            # A failed rollback leaves the workspace closed until a restart recovers it.
+            workspace.maintenance = os.path.lexists(restoring_marker(workspace.db))
+            workspace.db.remove_temp(name)
 
     return await asyncio.shield(asyncio.to_thread(exchange))
