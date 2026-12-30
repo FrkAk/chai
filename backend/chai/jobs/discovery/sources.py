@@ -577,7 +577,7 @@ class SourceOperations:
             adapter = COMPANY_ADAPTERS.get(source["kind"])
             count = source["config"].get("max_results", 100)
             count = min(count, 3) if preview else count
-            if source["kind"] in ("dvinci", "successfactors", "softgarden"):
+            if source["kind"] in ("dvinci", "successfactors", "softgarden", "google_careers"):
                 listing = 2  # robots.txt and the listing.
             elif source["kind"] == "arbeitnow":
                 listing = 1 if preview else config["max_pages"]  # one request a page
@@ -630,6 +630,11 @@ class SourceOperations:
                     diagnostic.update(
                         skipped_ads=skipped,
                         message=f"Chai could not read {skipped} {ads} on this list.",
+                    )
+                if source["kind"] == "google_careers" and (attempt.get("on_list") or 0) > 20:
+                    note = "Chai reads the first 20 ads. Narrow the search on Google Careers by title or city."
+                    diagnostic["message"] = " ".join(
+                        filter(None, (diagnostic.get("message"), note))
                     )
                 diagnostics.append(diagnostic)
             except DomainError as error:
