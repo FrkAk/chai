@@ -166,6 +166,7 @@ def test_a_start_keeps_the_answer_about_what_stands_under_in_short(
 ):
     """What goes is what was shown, and the next CV asks only about other words."""
     monkeypatch.setattr(browser, "blocked", lambda: None)
+    monkeypatch.setenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", str(clis.folder / "missing"))
     path, answer, _ = desk
     ws = app.state.workspace
     ws.db.execute("UPDATE knowledge SET narrative='Ran the night desk.' WHERE kind='experience'")
@@ -181,7 +182,7 @@ def test_a_start_keeps_the_answer_about_what_stands_under_in_short(
         wish = {"language": body["language"], "wish": body["wish"]}
         shown = http.post(path + "/preview", json=wish | said).json()
         http.post(path, json=body | said | {"digest": shown["digest"]}).raise_for_status()
-        finished(http, path)
+        assert finished(http, path)["code"] == "pdf_failed"
         first, *more = clis.runs("claude")
         assert first["prompt"] == shown["sent"] and "Ran the night desk." in first["prompt"]
         assert more == []
