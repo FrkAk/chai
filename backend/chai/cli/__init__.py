@@ -11,10 +11,10 @@ import argparse
 import sys
 
 from .. import __version__
-from . import at_login, dashboard, match, search, start, status
+from . import at_login, dashboard, match, search, start, status, update
 from .client import DEFAULT_URL, Failure, MissingHome
 
-COMMANDS = (start, at_login, dashboard, status, search, match)
+COMMANDS = (start, at_login, dashboard, status, update, search, match)
 
 
 def main(argv: list[str] | None = None) -> int:

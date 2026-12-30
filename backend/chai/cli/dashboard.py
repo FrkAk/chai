@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from ..home import chai_home
-from ..web.build import prepare
+from ..web.build import prepare, starting
 from .client import UNREACHABLE, USAGE, Client, Failure, loopback
 
 
@@ -46,6 +46,7 @@ def add_parser(subparsers):
     return parser
 
 
+@starting()
 def run(args) -> int:
     """Print the address of a running chai, or serve one at ``CHAI_URL``."""
     with Client(timeout=2) as client:
