@@ -5,6 +5,7 @@ trusted. Only the rendered text goes to the program.
 """
 
 import json
+from collections import Counter
 from secrets import token_hex
 from typing import NamedTuple
 
@@ -55,11 +56,12 @@ def _records(conn, private):
     require_owner("read the Profile conversation")
     targets, wishes, profile = {}, [], []
 
+    numbers = Counter()
+
     def label(target):
-        """Keep ids local. Removing a neighbor cannot move its label onto another fact."""
-        key = target.kind[0].upper() + fingerprint(target._asdict())[:12]
-        if key in targets:
-            conflict()
+        """Short labels belong to this preview alone. Keep the revision map local."""
+        numbers[target.kind] += 1
+        key = target.kind[0].upper() + str(numbers[target.kind])
         targets[key] = target
         return key
 
@@ -122,13 +124,12 @@ def _records(conn, private):
 def resolve(conn, expected):
     """Resolve the chosen labels again before saving, including each fact's parent version."""
     current, *_ = _records(conn, private_words(conn))
-    for label, target in expected.items():
-        if label not in current or current[label] != target:
-            conflict()
-    return {label: current[label] for label in expected}
+    if not set(expected.values()).issubset(current.values()):
+        conflict()
+    return expected
 
 
-def preview(conn, text, *, template, demands):
+def preview(conn, text, *, template, demands, marker=None, answering=None):
     """Fill the marked template with this snapshot and the unmet points from profile_demands."""
     private = private_words(conn)
     targets, wishes, profile, unchecked = _records(conn, private)
@@ -142,7 +143,7 @@ def preview(conn, text, *, template, demands):
     rows = chats.messages(conn, None)
     talk, messages = [], {}
     for person, reply in zip(rows[::2], rows[1::2], strict=True):
-        if not chats.delivery(person):
+        if reply["id"] == answering or not chats.delivery(person):
             continue
         # A later answer may repeat anything in the earlier conversation.
         parts = json.loads(reply["parts"])
@@ -167,7 +168,7 @@ def preview(conn, text, *, template, demands):
         before, after = template.split("{demands}\n")
         template = before.rsplit("{marker}", 1)[0] + after
     prompt = template.format(
-        marker="PROFILE-" + token_hex(16),
+        marker="PROFILE-" + (marker or token_hex(16)),
         wishes="\n".join(wishes),
         profile="\n".join(profile),
         demands=demands,

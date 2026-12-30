@@ -38,7 +38,7 @@ def prepare(
 ):
     """Prepare a single invocation after preflight and the empty directory check."""
     events = []
-    limits = {}
+    limits = {"on_sent": on_sent}
     if model:
         # Else Claude Code quietly takes another model than the one the person was shown.
         variables["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] = "1"

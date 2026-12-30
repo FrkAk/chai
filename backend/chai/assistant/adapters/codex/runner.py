@@ -37,7 +37,7 @@ def chat(body, ready, folder, send, schema):
                 result["proposal"]["text"], object_pairs_hook=unique_keys
             )
         except ValueError, RecursionError, TypeError:
-            return {"code": "unusable_answer"}
+            return {"code": "schema_rejected" if body.get("profile_chat") else "unusable_answer"}
     return result
 
 

@@ -203,6 +203,11 @@ def _prepare(ws, conn, key, request, body, account, code=None):
 
 async def preview(ws, key, body, request):
     """Show current material even when the program cannot take a message."""
+    return await preview_for(ws, request, body, _prepare, key)
+
+
+async def preview_for(ws, request, body, prepare, *args):
+    """Both chats still show their text when a harness is unavailable."""
     answer.local(request)
     account = code = None
     try:
@@ -216,7 +221,7 @@ async def preview(ws, key, body, request):
         """Close the read transaction before returning to the event loop."""
         with ws.db.connect() as conn:
             conn.execute("BEGIN")
-            return _prepare(ws, conn, key, request, body, account, code)[0]
+            return prepare(ws, conn, *args, request, body, account, code)[0]
 
     return await asyncio.to_thread(build)
 

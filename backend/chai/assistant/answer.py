@@ -131,6 +131,11 @@ class Answer:
             return "The check stopped."
         return failure(self._program, self._code) if self._code else None
 
+    @property
+    def outcome(self):
+        """The final state and safe error code of a private structured answer."""
+        return self._state, self._code
+
     def stop(self):
         """Ask the supervisor to end this answer at the next permission check."""
         self._stop = True
@@ -178,6 +183,7 @@ class Answer:
         check,
         background=False,
         checking=False,
+        profile=False,
         on_sent=None,
     ):
         """Send an approved prompt once. The request body must already have been read.
@@ -227,6 +233,8 @@ class Answer:
                     "sent": sent,
                     "checking": checking,
                 }
+                if profile:
+                    data["profile_chat"] = True
                 if run.program == "antigravity":
                     if not isinstance(account, dict) or not account.get("login_version"):
                         raise DomainError(
@@ -248,7 +256,7 @@ class Answer:
                 if "code" in reply:
                     code = reply["code"]
                     self._publish("failed", code if code in ANSWER_CODES else known_code(code))
-                elif checking:
+                elif checking or profile:
                     proposal = reply["proposal"]
                     self._publish("complete")
                     return proposal

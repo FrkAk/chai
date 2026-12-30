@@ -437,7 +437,10 @@ for line in sys.stdin:
             routing["chatgptAccountId"]="workspace-2"
     elif method=="turn/start":
         assert p["threadId"]=="T" and p["effort"]=="low"
-        if scenario=="draft" and "outputSchema" in p:
+        if scenario=="profile":
+            assert p["outputSchema"]["required"]==["changes","reply","question"]
+            assert "1 Person: I use SQL." in p["input"][0]["text"]
+        elif scenario=="draft" and "outputSchema" in p:
             assert p["outputSchema"]["required"]==["sentences"]
             assert "1 My draft." in p["input"][0]["text"]
         else:
@@ -481,6 +484,8 @@ for line in sys.stdin:
         if scenario=="tool":
             notify("item/started",turnId="U",item={"id":"tool","type":"webSearch"})
         text = "x"*65537 if scenario=="oversized" else "Final"
+        if scenario=="profile":
+            text = json.dumps({"changes": [], "reply": "Which project?", "question": None})
         if scenario=="draft":
             text = "<draft>My draft.</draft>"
             if "outputSchema" in p:

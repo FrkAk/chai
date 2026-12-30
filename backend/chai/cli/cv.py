@@ -67,9 +67,10 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
             exact=body.get("exact_login", False),
         )
 
+    receipt = schema is None or body.get("profile_chat")
     login = check()
     if login["state"] == "signed_in":
-        print("check" if schema is None else "ready", flush=True)
+        print("check" if receipt else "ready", flush=True)
         if not ready.wait(timeout):
             return {"code": "timeout"}
         # Antigravity rechecks the full grant in prepare, after any model listing.
@@ -99,7 +100,7 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
         searches=body.get("searches"),
         notice=body.get("notice"),
         on_text=on_text,
-        on_sent=(lambda: print("started", flush=True)) if schema is None else None,
+        on_sent=(lambda: print("started", flush=True)) if receipt else None,
         timeout=limit,
     )
     # A line of its own, so an answer that chai cannot use is counted too.
