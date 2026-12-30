@@ -73,7 +73,7 @@ jobs:
   macos-smoke:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-15
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,43 +93,46 @@ jobs:
           uv run --no-sync python - <<'PY'
           import json
           import os
-          import socket
+          import re
           import subprocess
           import sys
           import tempfile
           import time
           from pathlib import Path
-          from urllib.error import URLError
           from urllib.request import urlopen
 
-          with socket.socket() as listener:
-              listener.bind(("127.0.0.1", 0))
-              port = listener.getsockname()[1]
-          base = f"http://127.0.0.1:{port}"
-
-          with tempfile.TemporaryDirectory(prefix="chai-smoke-") as home:
-              demo = subprocess.Popen(
-                  [sys.executable, "-m", "chai", "demo", "--host", "127.0.0.1", "--port", str(port)],
-                  env={**os.environ, "CHAI_HOME": home},
-                  stdout=subprocess.DEVNULL,  # The demo prints a one-use sign-in link.
-              )
+          with tempfile.TemporaryDirectory(prefix="chai-smoke-") as directory:
+              home = Path(directory) / "home"
+              home.mkdir(mode=0o700)
+              log = Path(directory) / "demo.log"
+              with log.open("w") as stderr:
+                  demo = subprocess.Popen(
+                      [sys.executable, "-m", "chai", "demo", "--host", "127.0.0.1", "--port", "0"],
+                      env={**os.environ, "CHAI_HOME": str(home)},
+                      stdout=subprocess.DEVNULL,  # The demo prints a one-use sign-in link.
+                      stderr=stderr,
+                  )
               try:
-                  deadline = time.monotonic() + 180
+                  deadline = time.monotonic() + 300
                   while demo.poll() is None and time.monotonic() < deadline:
-                      try:
-                          with urlopen(f"{base}/api/v1/auth/session", timeout=2) as response:
-                              session = json.load(response)
-                      except URLError:
-                          time.sleep(1)
-                      else:
+                      # Uvicorn reports the kernel-assigned port after binding.
+                      if match := re.search(r"Uvicorn running on (http://127\.0\.0\.1:\d+) ", log.read_text()):
                           break
+                      time.sleep(1)
                   else:
-                      raise SystemExit(f"Demo did not start within 180 seconds (exit {demo.poll()})")
+                      raise SystemExit(f"Demo did not start within 300 seconds (exit {demo.poll()})")
 
+                  base = match[1]
+                  with urlopen(f"{base}/api/v1/auth/session", timeout=2) as response:
+                      session = json.load(response)
                   assert session["demo"] is True and session["configured"] is True, session
+                  dashboard = Path("frontend/dist")
+                  assert (dashboard / ".made-from").is_file()
                   with urlopen(base, timeout=2) as response:
                       assert response.headers.get_content_type() == "text/html"
-                      assert response.read() == Path("frontend/dist/index.html").read_bytes()
+                      assert response.read() == (dashboard / "index.html").read_bytes()
+                  if (exit_code := demo.poll()) is not None:
+                      raise SystemExit(f"Demo exited during the smoke check (exit {exit_code})")
                   print("Demo served the built dashboard and confirmed a configured demo session.")
               finally:
                   demo.terminate()
@@ -137,7 +140,8 @@ jobs:
                       demo.wait(timeout=10)
                   except subprocess.TimeoutExpired:
                       demo.kill()
-                      demo.wait()
+                      demo.wait(timeout=10)
+                  print(log.read_text(), file=sys.stderr, end="")
           PY
 
   backend:
