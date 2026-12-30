@@ -22,7 +22,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directories: [/frontend, /frontend/tools/openapi]
+    directory: /frontend
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
     open-pull-requests-limit: 1
