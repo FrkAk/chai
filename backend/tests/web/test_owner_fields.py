@@ -68,9 +68,9 @@ def application(workspace, start):
 
 
 def sent_state(workspace, application_id):
-    """What a refused change must leave as it was: version, stage and applied_at."""
+    """What a refused change must leave as it was."""
     record = workspace.get_application(application_id)
-    return record["version"], record["stage"], record["applied_at"]
+    return record["version"], record["stage"], record["outcome"], record["applied_at"]
 
 
 @pytest.mark.parametrize(
@@ -80,6 +80,11 @@ def sent_state(workspace, application_id):
         ("shortlisted", {"stage": "applied", "applied_on": "2026-01-05"}),
         ("shortlisted", {"stage": "interview"}),
         ("shortlisted", {"stage": "closed", "outcome": "accepted"}),
+        ("shortlisted", {"stage": "applied", "applied_on": None}),
+        ("shortlisted", {"stage": "interview", "applied_on": None}),
+        ("shortlisted", {"stage": "offer", "applied_on": None}),
+        ("shortlisted", {"stage": "closed", "outcome": "accepted", "applied_on": None}),
+        ("closed unsent", {"outcome": "accepted"}),
         ("applied", {"applied_on": "2026-01-06"}),
         ("applied", {"stage": "shortlisted"}),
         ("applied without its day", {"stage": "shortlisted"}),
@@ -90,6 +95,11 @@ def sent_state(workspace, application_id):
         "applied_on",
         "shortlisted to interview",
         "accept unsent",
+        "applied without a day",
+        "interview without a day",
+        "offer without a day",
+        "accept without a day",
+        "accept a closed application",
         "another sent day",
         "undo applied",
         "undo without its day",
@@ -125,6 +135,8 @@ def test_only_the_owner_changes_whether_and_when_an_application_was_sent(
     # The owner's session and an owner token make the same change.
     response = rest(mcp, session, "PATCH", f"/applications/{target['id']}", patch)
     assert response.status_code == 200, response.text
+    if "applied_at" in patch and patch["applied_at"] is None:
+        assert response.json()["applied_at"] is None
     again = application(workspace, start)
     item = {"application_id": again["id"], **change}
     batch = rest(mcp, owner_token, "PATCH", "/applications/batch", {"items": [item]}).json()

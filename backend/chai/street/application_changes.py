@@ -217,19 +217,15 @@ class ApplicationChanges:
                 )
             if "required_documents" in changes:
                 changes["required_documents"] = canonical_documents(changes["required_documents"])
-            if (
-                (
-                    status in {"applied", "interview", "offer"}
-                    or (status == "closed" and changes["outcome"] == "accepted")
-                )
-                and status != row["status"]
-                and not row["applied_at"]
-                and "applied_at" not in changes
-            ):
+            stamp = not row["applied_at"] and (
+                (status != row["status"] and status in {"applied", "interview", "offer"})
+                or (changes["outcome"] == "accepted" and row["outcome"] != "accepted")
+            )
+            if stamp and status != row["status"] and "applied_at" not in changes:
                 # The stamp Applied: the time defaults to now and stays editable.
                 changes["applied_at"] = now()
             sent = changes.get("applied_at", row["applied_at"])
-            if sent != row["applied_at"]:
+            if stamp or sent != row["applied_at"]:
                 require_owner("mark an application applied or change when it was sent")
                 if sent:
                     c.execute(
