@@ -3,6 +3,7 @@
 import asyncio
 import fcntl
 import json
+import logging
 import sqlite3
 
 from .. import ai_runs
@@ -228,6 +229,17 @@ def _change_line(page, body):
         raise DomainError(422, "words", "Keep up to eight competencies. Take one out first.")
 
 
+def _reply(raw):
+    """Distinguish a text mismatch and log only the failure kind."""
+    reply = json.loads(raw)
+    if reply.get("code") == "pdf_failed":
+        kind = "text_layer" if reply.get("reason") == "text_layer" else "browser"
+        logging.getLogger(__name__).warning("CV PDF failed (%s).", kind)
+        if kind == "text_layer":
+            reply["code"] = "pdf_text_mismatch"
+    return reply
+
+
 async def edit_line(ws, application_id, body, request):
     """Render without holding a transaction. Keep the previous PDF if anything changes."""
     require_local(request)
@@ -252,7 +264,13 @@ async def edit_line(ws, application_id, body, request):
         with run_folder("write") as folder:
             try:
                 async with run_child(row["provider"], encode(payload).encode(), "write") as child:
-                    reply = json.loads(await asyncio.wait_for(child.stdout.readline(), 300))
+                    reply = _reply(await asyncio.wait_for(child.stdout.readline(), 300))
+                if reply.get("code") == "pdf_text_mismatch":
+                    raise DomainError(
+                        409,
+                        "pdf_text_mismatch",
+                        f"The PDF does not match the text of your CV. {kept}",
+                    )
                 if reply.get("code") == "missing_glyph":
                     raise DomainError(
                         409,
@@ -513,7 +531,7 @@ async def _message(ws, child, run_id, generation):
         raw = task.result()
         if raw == b"ready\n":
             return None
-        reply = json.loads(raw)
+        reply = _reply(raw)
         if "used" in reply:
             await asyncio.to_thread(ws.helper.end, "make_cv", reply["used"])
             return await _message(ws, child, run_id, generation)
@@ -534,6 +552,7 @@ async def _message(ws, child, run_id, generation):
                 "no_heading",
                 "missing_glyph",
                 "pdf_failed",
+                "pdf_text_mismatch",
                 "login_check_failed",
             ):
                 # Keep which way the program failed to give an answer.

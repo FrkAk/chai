@@ -159,6 +159,12 @@ function Checking({
   const { say } = useSlip();
   const done = total - left.length;
   const [question] = left;
+  // The first fact takes a press at once. Later presses may belong to older words.
+  const press = usePress(
+    question &&
+      `${question.fact.id} ${question.fact.version} ${question.record.entry.version}`,
+    false,
+  );
 
   if (!question) return <Done total={total} only={only} records={records} />;
   return (
@@ -177,6 +183,7 @@ function Checking({
         next={done > 0 || later.length > 0}
         count={`Fact ${done + 1} of ${total}`}
         answers={answers}
+        press={press}
         onLater={
           left.length > 1
             ? () =>
@@ -270,12 +277,14 @@ function One({
   next,
   count,
   answers,
+  press,
   onLater,
 }: {
   question: Question;
   next: boolean;
   count: string;
   answers: ReturnType<typeof useAnswers>;
+  press: ReturnType<typeof usePress>;
   onLater?: () => void;
 }) {
   const { fact, record, where, text } = question;
@@ -298,8 +307,6 @@ function One({
   }>();
   const { answer, review, told, busy, trouble } = answers;
 
-  // Other words from another window have to be read first too.
-  const press = usePress(`${fact.version} ${entry.version}`);
   useLayoutEffect(() => {
     // Reading goes on at the next fact, also without a pointer.
     if (next && document.activeElement === document.body)

@@ -45,6 +45,10 @@ part. You are responsible for what you send in.
 
 ## Check a change
 
+New package versions in a pull request must be at least seven days old. For an urgent
+security fix, list the exact package and version in `scripts/check_package_age.py` and
+explain the exception in the pull request.
+
 ```bash
 uv sync --locked
 npm --prefix frontend ci
@@ -81,7 +85,7 @@ with your own SSH or GPG key before making your first commit.
 - Update the guide or skill that describes what you changed.
 
 Mark the pull request ready to start CI. It runs all checks, including the browser tests,
-printing CVs and checking the installed wheel. The browser tests run in eight parts with two
+printing CVs and checking the installed wheel. The browser tests run in twelve parts with two
 workers each. The checks do not run again after the merge.
 
 ## Release a version
