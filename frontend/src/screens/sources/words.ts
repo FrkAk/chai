@@ -158,6 +158,14 @@ function notComplete(check: { partial?: unknown; counts?: unknown }) {
   const counts = (check.counts ?? {}) as Record<string, unknown>;
   const without = number(counts.unavailable_descriptions);
   const skipped = number(counts.skipped_ads);
+  const firstPage = number(counts.first_page_limit);
+  if (firstPage)
+    return (
+      ` Chai reads the first ${firstPage} ads. Narrow the search on Google Careers by title or city.` +
+      (skipped
+        ? ` Chai could not read ${plural(skipped, "ad")} on this list.`
+        : "")
+    );
   if (skipped)
     return ` The list is incomplete because chai could not read ${plural(skipped, "ad")}.`;
   const listed = number(counts.listed);

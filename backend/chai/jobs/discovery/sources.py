@@ -34,6 +34,7 @@ from ..collectors import (
     sites as sites_collector,
 )
 from ..collectors.catalog import COMPANY_ADAPTERS
+from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
 from ..collectors.policy import (
     PROVIDERS,
     ProviderDeferred,
@@ -631,10 +632,9 @@ class SourceOperations:
                         skipped_ads=skipped,
                         message=f"Chai could not read {skipped} {ads} on this list.",
                     )
-                if source["kind"] == "google_careers" and (attempt.get("on_list") or 0) > 20:
-                    note = "Chai reads the first 20 ads. Narrow the search on Google Careers by title or city."
+                if source["kind"] == "google_careers" and attempt.get("candidate_capped"):
                     diagnostic["message"] = " ".join(
-                        filter(None, (diagnostic.get("message"), note))
+                        filter(None, (diagnostic.get("message"), GOOGLE_PAGE_NOTICE))
                     )
                 diagnostics.append(diagnostic)
             except DomainError as error:

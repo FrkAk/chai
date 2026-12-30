@@ -97,7 +97,10 @@ def test_partial_results_and_other_searches_do_not_mark_jobs_gone(collection, si
     assert preview["on_list"] == 31 and preview["read"] == 20
     assert not preview["whole_list"]
     assert "first 20 ads" in preview["diagnostics"][0]["message"]
-    assert check(service, source)["result"]["created"] == 20
+    task = check(service, source)
+    assert task["result"]["created"] == 20
+    assert preview["diagnostics"][0]["message"] in task["result"]["diagnostics"][0]["warnings"]
+    assert service.read_source(source["id"])["last_run"]["counts"]["first_page_limit"] == 20
     damaged = role(24)
     damaged[3] = damaged[4] = damaged[10] = None
     answers[LIST] = page([role(23), damaged])
@@ -147,3 +150,53 @@ def test_robots_and_an_individual_ad_never_open_the_listing(collection, site):
     preview = service.preview_source(SourceTest(url=LIST))
     assert "does not allow" in preview["diagnostics"][0]["message"]
     assert calls == [ROBOTS]
+
+
+@pytest.mark.parametrize("part", ["unstructured text", [None, {"markup": "changed"}], []])
+def test_a_malformed_section_leaves_the_saved_description_intact(collection, site, part):
+    """Keep reading the other ads without replacing an earlier whole ad."""
+    workspace, service = collection
+    answers, _ = site
+    source = service.create_source(SourceCreate(name="Tin Kettle", url=LIST))
+    assert check(service, source)["result"]["created"] == 2
+    job = next(job for job in workspace.list_jobs()["items"] if job["url"].endswith("/1"))
+    saved = workspace.get_job(job["id"])
+    damaged = role(1)
+    damaged[3] = part
+    answers[LIST] = page([damaged, role(3)])
+    task = check(service, source)
+    assert task["result"]["created"] == task["result"]["skipped_ads"] == 1
+    assert workspace.get_job(saved["id"])["posting"] == saved["posting"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_saved_title_slug_and_the_collected_number_name_the_same_job(collection, site, legacy):
+    """Exact Google IDs join current and older URL-only archives."""
+    workspace, service = collection
+    answers, _ = site
+    url = ORIGIN + RESULTS
+    saved = workspace.ingest_job(
+        {"title": "Kitchen Planner", "url": url + "1-kitchen-planner", "posting": "Plan meals."}
+    )
+    # Keep a nearby number distinct, even with the same title.
+    workspace.ingest_job(
+        {"title": "Kitchen Planner", "url": url + "12-kitchen-planner", "posting": "Plan meals."}
+    )
+    if legacy:
+        workspace.db.execute(
+            "DELETE FROM job_identities WHERE identity=? AND job_id=?",
+            ("google_careers:google:1", saved["id"]),
+        )
+        workspace.db.execute(
+            "UPDATE postings SET identity=? WHERE job_id=?",
+            ("url:" + saved["url"], saved["id"]),
+        )
+    answers[LIST] = page([role(1)])
+    source = service.create_source(SourceCreate(name="Tin Kettle", url=LIST))
+    task = check(service, source)
+    assert task["result"]["created"] == 0 and task["result"]["existing"] == 1
+    assert workspace.list_jobs()["total"] == 2
+    identity = workspace.db.one(
+        "SELECT job_id FROM job_identities WHERE identity='google_careers:google:1'"
+    )
+    assert identity["job_id"] == saved["id"]

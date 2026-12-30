@@ -12,6 +12,10 @@ ORIGIN = "https://www.google.com"
 APPLICATIONS = "/about/careers/applications/"
 JOBS = APPLICATIONS + "jobs"
 RESULTS = JOBS + "/results/"
+PAGE_SIZE = 20
+PAGE_NOTICE = (
+    f"Chai reads the first {PAGE_SIZE} ads. Narrow the search on Google Careers by title or city."
+)
 FILTERS = frozenset(
     [
         "q",
@@ -111,8 +115,8 @@ def listing(body, text, places):
         not isinstance(entries, list)
         or type(total) is not int
         or total < 0
-        or size != 20
-        or len(entries) != min(total, 20)
+        or size != PAGE_SIZE
+        or len(entries) != min(total, PAGE_SIZE)
     ):
         raise unreadable()
     rows = {}
@@ -129,15 +133,7 @@ def listing(body, text, places):
             or not isinstance(offices, (list, type(None)))
         ):
             continue
-        posting = "\n\n".join(
-            text(part[1])
-            for index in (18, 10, 4, 3, 15, 19)
-            if index < len(entry)
-            and isinstance(part := entry[index], list)
-            and len(part) > 1
-            and isinstance(part[1], str)
-            and part[1].strip()
-        )
+        posting = description(entry, text)
         if not any(char.isalnum() for char in posting):
             continue
         locations = [
@@ -157,6 +153,20 @@ def listing(body, text, places):
     if entries and not rows:
         raise unreadable()
     return list(rows.values()), total, len(entries) - len(rows)
+
+
+def description(entry, text):
+    """Return no text if any supplied description section has a damaged wrapper."""
+    sections = []
+    for index in (18, 10, 4, 3, 15, 19):
+        if index >= len(entry) or entry[index] is None:
+            continue
+        part = entry[index]
+        if not isinstance(part, list) or len(part) < 2 or not isinstance(part[1], str):
+            return ""
+        if part[1].strip():
+            sections.append(text(part[1]))
+    return "\n\n".join(sections)
 
 
 def published_at(value):

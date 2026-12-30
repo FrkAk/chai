@@ -749,7 +749,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         rows, total, skipped = google_careers.listing(response(url), text, places)
         if skipped:
             source["skipped_ads"] = skipped
-        if total > 20:
+        if total > google_careers.PAGE_SIZE:
             source["candidate_capped"] = True
         for row, identity in select(
             rows,
