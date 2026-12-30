@@ -494,3 +494,23 @@ def fetch_bytes(
         "source_redirect",
         "This address leads through too many pages. Copy the final address from your browser.",
     )
+
+
+def grounding_location(token: str, timeout: float) -> str | None:
+    """Ask Google for one search result's address without visiting the destination."""
+    from ...web_lines import source_url
+
+    if timeout <= 0 or not re.fullmatch(r"[a-zA-Z0-9_-]{1,2048}={0,2}", token):
+        return None
+    address = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/" + token
+    try:
+        with (
+            _client(PublicTransport()) as client,
+            client.stream("HEAD", address, timeout=min(timeout, 4)) as response,
+        ):
+            locations = response.headers.get_list("location")
+            if response.has_redirect_location and len(locations) == 1 and source_url(locations[0]):
+                return locations[0]
+    except httpx.HTTPError, httpx.InvalidURL, DomainError, OSError:
+        pass
+    return None

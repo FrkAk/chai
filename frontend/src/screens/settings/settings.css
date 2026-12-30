@@ -27,6 +27,9 @@
   .ai-use thead th:not(:first-child) {
     width: 31%;
   }
+  .ai-use thead th:nth-child(2):last-child {
+    width: 62%;
+  }
   .ai-use tbody :is(th, td) {
     vertical-align: baseline;
   }
@@ -40,7 +43,7 @@
     margin-top: 8px;
   }
   @container app (max-width: 699px) {
-    /* The name of the program stays: there may be two of these tables. */
+    /* The name of the program stays: there may be several tables. */
     .ai-use thead,
     .ai-use thead tr {
       display: block;
@@ -58,6 +61,9 @@
       grid-template-columns: 96px 1fr;
       align-items: baseline;
       padding: 4px 0;
+    }
+    .ai-use td:nth-child(2):last-child {
+      display: block;
     }
     .ai-use td::before {
       content: attr(data-name);

@@ -9,7 +9,7 @@ over REST. An agent works with the same data over MCP.
 | `backend/chai/career/` | The person's facts, wording and preferences, reading them from a CV, and what an agent may read of them (`outgoing.py`, `background.py`) |
 | `backend/chai/desk/` | Papers: revisions, files and their text (`documents/`), and the CV made for one job |
 | `backend/chai/street/` | Applications: stages, replies, notes, history, statistics |
-| `backend/chai/assistant/` | Finding and starting Claude Code or Codex, and serving `skills/` |
+| `backend/chai/assistant/` | Finding and starting Claude Code, Codex or Antigravity, and serving `skills/` |
 | `backend/chai/store/` | The database: layout, transactions, change log, backup, restore |
 | `backend/chai/web/` | HTTP, sign-in, MCP, building the dashboard before a start (`build.py`), and one function per operation in `interfaces/` |
 | `backend/chai/cli/` | The `chai` command. It runs outside the service |

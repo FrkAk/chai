@@ -3,8 +3,8 @@
 import json
 
 from ..assistant.cv_run import TIMEOUT
+from ..assistant.harness import runner_for
 from ..home import chai_home
-from . import codex_answer
 from .cv import ask, receive
 
 
@@ -23,10 +23,8 @@ def main():
 
         schema = SCHEMA
     folder = chai_home() / "runs" / "answer"
-    if body["provider"] == "codex":
-        if schema:
-            body["schema"] = json.loads(schema.read_text())
-        result = codex_answer.ask(body, ready, folder, send)
+    if chat := getattr(runner_for(body["provider"]), "chat", None):
+        result = chat(body, ready, folder, send, schema)
     else:
         result = ask(body, ready, folder, body["sent"], schema, TIMEOUT, on_text=send)
     print(json.dumps(result), flush=True)

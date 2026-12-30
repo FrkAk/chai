@@ -5,6 +5,7 @@ import { test, expect, type Locator, type Page } from "./fixtures";
 import { startServer, type Server } from "./server";
 import { fakeDirectory, inRecovery, MANY } from "./directory";
 import {
+  antigravity,
   agreed,
   program,
   readWhatGoes,
@@ -2962,4 +2963,28 @@ test.describe("a new workspace", () => {
     );
     await expect(sheet(page)).not.toContainText("before you check them");
   });
+});
+
+test("Antigravity alone is selected before any permission is given", async ({
+  page,
+}) => {
+  const sent = await permissions(page);
+  await showAi(page, { antigravity: antigravity() });
+  await go(page, "setup?step=ai");
+  const first = sheet(page);
+  await expect(
+    first.getByRole("radio", { name: /^Antigravity, by Google/ }),
+  ).toBeChecked();
+  await expect(first.getByRole("radio")).toHaveCount(2);
+  await expect(first.getByRole("link", { name: /^Get / })).toHaveCount(2);
+  await expect(first).toContainText(
+    "Gemini Helium (Medium) for job checks and everything else.",
+  );
+  await expect(first).not.toContainText(/effort|Google stores/);
+  await fitsViewport(page);
+  await first
+    .getByRole("button", { name: "Go on", exact: true })
+    .press("Enter");
+  await expect(current(page)).toHaveText("Your CV");
+  expect(sent).toEqual([]);
 });

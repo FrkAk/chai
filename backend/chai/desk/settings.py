@@ -23,8 +23,7 @@ class PreparationInput(Choice):
     )
     harness: Harness | None = Field(
         default=None,
-        description="Choose claude (Claude Code), codex (Codex) or null to clear the choice. "
-        "Omit to keep it.",
+        description="Choose a harness or null to clear the choice. Omit to keep it.",
     )
 
     @model_validator(mode="after")
@@ -55,6 +54,7 @@ def read(workspace, request):
 
 def update(workspace, body, request=None):
     """Save the program, its model and its effort independently of job checks."""
+    workspace.ai.check_model(body, workspace.demo)
     with workspace.db.transaction() as conn:
         check_owner(workspace, conn, request, "manage preparation")
         current = _read(conn)

@@ -17,10 +17,11 @@ that fails without the repair.
   is in the folder of the code it covers.
 - Take workspaces, clients, tokens and the clock from `backend/tests/conftest.py`, and data from
   the `*_fixtures.py` files. Each test gets its own copy of the database.
-- Replace the transport to a job site (`patch_discovery`), and use a fake harness for Claude Code
-  and Codex. No test needs the network, an account or a model.
+- Replace the transport to a job site (`patch_discovery`), and use a fake harness for Claude Code,
+  Codex or Antigravity. No test needs the network, an account or a model.
 - `-m performance` checks time limits on a large workspace. `-m renderer` prints CVs with
-  Chrome or Chromium. [Start](../../docs/start.md) shows how to install a browser for chai.
+  Chrome or Chromium. Install one on your system, since the renderer tests do not find the
+  browser Chai downloads.
 - `backend/tests/corpus/` holds invented people, CVs and ads with the expected result. The
   READMEs in its folders explain the format.
 

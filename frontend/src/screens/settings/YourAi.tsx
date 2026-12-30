@@ -4,6 +4,7 @@ import { onceGone } from "../../shell/Main";
 import { part } from "../../shell/part";
 import { href, useRoute } from "../../shell/router";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { DETAILS, isDemo } from "../ai/programs";
 import { Ask } from "./Ask";
 import { Running } from "./Checks";
 import { useAutomation } from "./gate";
@@ -41,6 +42,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   const saving = useSave(data, (change) => {
     // A limit that is saved leaves alone what is being chosen meanwhile.
     if (change.enabled === undefined) return;
+    if (change.provider === "antigravity" && change.allowed) ai.refresh(false);
     login.reset();
     ai.pick(undefined);
     setChanging(false);
@@ -87,11 +89,13 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   return (
     <div className="stack xl" ref={top} tabIndex={-1}>
       <Recovery on="ai" />
+      {ai.programs.data?.antigravity.cleanup_warning && (
+        <p role="status">{DETAILS.antigravity.cleanup}</p>
+      )}
       {!running && (
         <p className="lede">
           AI can read new ads and tell you which ones fit, and why. It never
-          applies and never writes to anyone. Chai uses a harness such as Claude
-          Code or Codex.
+          applies and never writes to anyone. Chai uses your own harness.
         </p>
       )}
       {(running || data.before_start) && (
@@ -150,7 +154,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           {used}
         </>
       )}
-      {ai.programs.isFetched && ai.programs.data?.claude.state !== "demo" && (
+      {ai.programs.isFetched && !isDemo(ai.programs.data) && (
         <Companies ai={ai} />
       )}
     </div>

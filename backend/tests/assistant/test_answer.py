@@ -12,8 +12,8 @@ from assistant.test_helper import until
 from assistant.test_preparation_harness import result, stream, tool_call
 from chai.actors import OWNER, acting_as
 from chai.ai_runs import AiRun
-from chai.assistant import detection, harness
-from chai.assistant.answer import Answer, codex_account
+from chai.assistant import detection, execution, harness
+from chai.assistant.answer import Answer, preview
 from chai.assistant.helper import Helper
 from chai.errors import DomainError
 from chai.home import chai_home
@@ -288,7 +288,7 @@ def test_a_partial_character_or_oversized_text_is_not_an_answer(tmp_path, clis, 
     part = delta(half if where == "delta" else "Fine")
     end = final(half if where == "final" else TEXT)
     if where == "size":
-        part = delta("ü" * (harness.ANSWER_BYTES // 2 + 1))
+        part = delta("ü" * (execution.ANSWER_BYTES // 2 + 1))
     clis("claude", {"stdout": [json.dumps(part), json.dumps(end)]}, login=LOGIN)
     work = tmp_path / "empty"
     work.mkdir()
@@ -699,7 +699,7 @@ async def test_codex_previews_the_workspace_without_a_turn_and_keeps_proxies_pri
     monkeypatch.setenv("no_proxy", "localhost")
     received = server(page, "notices")
     with acting_as(OWNER):
-        approved = await codex_account(page.ws, page.request)
+        approved = await preview(page.ws, page.request, "codex")
     assert approved == APPROVED
     assert "thread/start" not in received.read_text()
     assert "turn/start" not in received.read_text()
@@ -724,7 +724,7 @@ async def test_only_a_local_owner_can_preview_a_readable_account(page, reason):
     if reason == "unsigned":
         page.request.cookies.clear()
     with acting_as(OWNER), pytest.raises(DomainError) as fault:
-        await codex_account(page.ws, page.request)
+        await preview(page.ws, page.request, "codex")
     assert (
         fault.value.code
         == {
@@ -736,3 +736,37 @@ async def test_only_a_local_owner_can_preview_a_readable_account(page, reason):
     assert "CV" not in str(fault.value) and ACCOUNT not in str(fault.value)
     assert received.exists() == (reason == "offline")
     assert not counted(page.ws, "make_cv")
+
+
+async def test_exact_workspace_does_not_select_codex_chat(page, monkeypatch, capsys):
+    """An ordinary adapter can require a workspace comparison without using Codex."""
+    from chai.assistant import answer
+    from chai.assistant.adapters import SERVICES
+    from chai.cli import answer as child
+
+    def unexpected(*args, **kwargs):
+        """Neither the Codex preview nor its turn belongs to this provider."""
+        pytest.fail("unexpected Codex handler")
+
+    def probe(name, *, details):
+        """Only the chosen program may be probed."""
+        assert name == "third" and details
+        return {"state": "signed_in", "account": ACCOUNT}
+
+    def ask(body, ready, folder, prompt, schema, timeout, *, on_text):
+        """Only the ordinary turn may receive the question."""
+        assert body["provider"] == "third" and prompt == QUESTION
+        return {"proposal": {"text": TEXT}}
+
+    monkeypatch.setitem(SERVICES, "third", SimpleNamespace(EXACT_WORKSPACE=True))
+    monkeypatch.setitem(harness.RUNNERS, "third", SimpleNamespace())
+    monkeypatch.setattr(SERVICES["codex"], "preview", unexpected)
+    monkeypatch.setattr(harness.RUNNERS["codex"], "chat", unexpected)
+    monkeypatch.setattr(detection, "probe", probe)
+    monkeypatch.setattr(child, "ask", ask)
+    monkeypatch.setattr(child, "receive", lambda: ({"provider": "third", "sent": QUESTION}, None))
+    with acting_as(OWNER):
+        assert await answer.preview(page.ws, page.request, "third") == ACCOUNT
+        await answer.check_workspace(page.ws, page.request, "third", ACCOUNT)
+    child.main()
+    assert json.loads(capsys.readouterr().out) == {"proposal": {"text": TEXT}}

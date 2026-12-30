@@ -1,20 +1,18 @@
 """Ask a local subscription about its limits, without starting a model turn."""
 
 import fcntl
-import json
 import math
-import re
 import sqlite3
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
-from ..common import encode, now, unique_keys
+from ..common import now
 from ..home import chai_home, run_folder
 from ..jobs.judging import settings
 from ..jobs.judging.settings import Plan, Window
 from ..models import Harness
 from . import detection
-from .process import execute
+from .adapters import service
 
 # Leave time for the matching command's 20-second HTTP timeout.
 TIMEOUT = 10
@@ -32,43 +30,18 @@ READ_ERRORS = (
 
 def _windows(program, answer, stamp) -> Plan | None:
     """Keep only account windows. Each can be absent or malformed independently."""
-    if program == "claude":
-        if answer["rate_limits_available"] is not True:
-            return None
-        limits = answer["rate_limits"]
-        keys = ("five_hour", "seven_day")
-    else:
-        limits = answer["rateLimits"]
-        if limits.get("limitId") not in (None, "codex"):
-            return None
-        keys = ("primary", "secondary")
-
+    adapter = service(program)
     windows, unreadable = [], set()
-    for key in keys:
-        item = limits.get(key)
+    for minutes, item in adapter.windows(answer):
         if item is None:
             continue
-        if program == "claude":
-            minutes = 300 if key == "five_hour" else 7 * settings.DAY
-        else:
-            minutes = item.get("windowDurationMins") if isinstance(item, dict) else None
-            if type(minutes) is not int or minutes <= 0:
-                # Codex may put either kind first. Without a duration neither is ruled out.
-                unreadable.update(("short", "long"))
-                continue
-            if minutes > settings.MAX_MONTH:
-                continue  # such as a year: neither short nor long
+        if type(minutes) is not int or minutes <= 0:
+            unreadable.update(("short", "long"))
+            continue
+        if minutes > settings.MAX_MONTH:
+            continue
         try:
-            if program == "claude":
-                used, reset = item["utilization"], item["resets_at"]
-                if reset is not None:
-                    reset = datetime.fromisoformat(reset)
-            else:
-                used, reset = item["usedPercent"], item["resetsAt"]
-                if reset is not None:
-                    if type(reset) is not int:
-                        raise ValueError
-                    reset = datetime.fromtimestamp(reset, UTC)
+            used, reset = adapter.usage(item)
             if type(used) not in (int, float) or not math.isfinite(used):
                 raise ValueError
             window = Window(minutes=minutes, used_percent=min(used, 100), resets_at=reset)
@@ -89,89 +62,12 @@ def _ask(program, login, folder, deadline, stamp):
     executable = detection.find_cli(program)
     if not executable:
         return None
-    if program == "claude":
-        answer, old = _ask_claude(executable, folder, deadline - time.monotonic())
-    elif login["store"] != detection.codex_store():
-        return None
-    else:
-        answer, old = detection.ask_codex(
-            executable,
-            login["store"],
-            folder,
-            deadline - time.monotonic(),
-            "account/rateLimits/read",
-        )
+    answer, old = service(program).ask_plan(executable, login, folder, deadline)
     if answer is not None:
+        if "model" in login:
+            login["group"] = answer["name"]
         return _windows(program, answer, stamp)
     return Plan(state="update_required", read_at=stamp, windows=[]) if old else None
-
-
-def _ask_claude(executable, folder, seconds):
-    """The answer and whether Claude Code is too old for it, keeping stdin open until then."""
-    env = detection.environment("claude")
-    # The broad switch also blocks get_usage, even when set to "0".
-    del env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"]
-    env.update(
-        DISABLE_TELEMETRY="1",
-        DISABLE_ERROR_REPORTING="1",
-        DISABLE_AUTOUPDATER="1",
-        DISABLE_FEEDBACK_COMMAND="1",
-    )
-    args = [
-        "-p",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--restricted",
-        "--safe-mode",
-        "--strict-mcp-config",
-        "--tools",
-        "",
-        "--disable-slash-commands",
-        "--no-session-persistence",
-    ]
-    first = {
-        "type": "control_request",
-        "request_id": "plan",
-        "request": {"subtype": "get_usage", "skip_behaviors": True},
-    }
-    answer = None
-    old = False
-
-    def reply(line):
-        """Ignore everything but the answer to this request."""
-        nonlocal answer, old
-        try:
-            message = json.loads(line.decode(), object_pairs_hook=unique_keys)
-        except ValueError, RecursionError:
-            return None
-        if not isinstance(message, dict) or message.get("type") != "control_response":
-            return None
-        result = message["response"]
-        if result["request_id"] != "plan":
-            return None
-        if result["subtype"] == "success":
-            answer = result["response"]
-        elif result["subtype"] == "error":
-            error = result["error"].casefold()
-            old = "get_usage" in error and bool(
-                re.search(r"unknown|unsupported|unrecognized|not supported", error)
-            )
-        return ""
-
-    result = execute(
-        [executable, *args],
-        env,
-        folder,
-        encode(first) + "\n",
-        seconds,
-        limit=65536,
-        reply=reply,
-    )
-    # The control reply can be complete even when the program exits with an error.
-    return answer, old or bool(result and result[0] and detection.unknown_option(result[2]))
 
 
 def _read(ws, program, permission, deadline):
@@ -191,6 +87,8 @@ def _read(ws, program, permission, deadline):
             return unknown
         data = ws.get_settings("ai_plan")["data"]
         saved = data.get(program)
+        if saved and saved.get("model") != allowed.get("model"):
+            saved = None
         attempted = datetime.fromisoformat(saved["attempt"]) if saved else None
         if attempted and stamp - timedelta(minutes=15) < attempted <= stamp:
             if saved["grant"] != allowed["id"]:
@@ -206,9 +104,13 @@ def _read(ws, program, permission, deadline):
             "attempt": stamp.isoformat(),
             "state": "unknown",
         }
+        if "model" in allowed:
+            entry["model"] = allowed["model"]
         # A failed refresh must not erase a limit whose reset is still ahead.
         if attempted and attempted <= stamp and saved["grant"] == allowed["id"] and "last" in saved:
             entry["last"] = saved["last"]
+            if "group" in saved:
+                entry["group"] = saved["group"]
         data[program] = entry
         ws.set_settings("ai_plan", data)
     with run_folder("plan") as folder:
@@ -228,7 +130,18 @@ def _read(ws, program, permission, deadline):
             result = Plan(state="update_required", read_at=stamp, windows=[])
         elif login["state"] == "signed_in" and time.monotonic() < deadline:
             try:
+                if "model" in allowed:
+                    login.update(model=allowed["model"], workspace=allowed.get("workspace"))
                 result = _ask(program, login, folder, deadline, stamp)
+                if program == "antigravity" and result and result.state == "known":
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return missed
+                    fresh = detection.probe(
+                        program, account=settings.login_of(allowed), timeout=min(5, left)
+                    )
+                    if fresh["state"] != "signed_in":
+                        return missed
             except READ_ERRORS:
                 return missed
         else:
@@ -237,6 +150,9 @@ def _read(ws, program, permission, deadline):
         if grant() != allowed:
             return unknown
         if result:
+            if "group" in login and entry.get("group") != login["group"]:
+                entry.pop("last", None)
+                entry["group"] = login["group"]
             entry["state"] = result.state
             if result.state == "known":
                 if "last" in entry:

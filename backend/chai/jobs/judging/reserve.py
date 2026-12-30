@@ -66,7 +66,7 @@ class PlanLimit(BaseModel):
     stops_at: int = Field(description="The percent used at which checks stop by themselves.")
     goes_past: bool = Field(description="Whether the person let checks go on past stops_at.")
     answer: Reply | None
-    version: int = Field(description="Send it with an answer. It is 0 before the first one.")
+    version: int = Field(description="Send this version with the answer to this limit.")
 
 
 class PlanLimits(BaseModel):
@@ -116,7 +116,7 @@ def is_refilled(window, saved):
     return window.used_percent <= saved["step"] - REFILL
 
 
-def limit_view(kind, window, saved, stamp, enabled):
+def limit_view(kind, window, saved, stamp, enabled, initial):
     """One limit as the person sees it, from its last reading and the standing answer."""
     known = window is not None and counts(kind, window, stamp)
     stopped = saved is not None and saved["answer"] == "stop"
@@ -142,11 +142,11 @@ def limit_view(kind, window, saved, stamp, enabled):
         "stops_at": STOP_AT[kind],
         "goes_past": goes_past,
         "answer": saved["answer"] if passed else None,
-        "version": saved["version"] if saved else 0,
+        "version": saved["version"] if saved else initial,
     }
 
 
-def limits_view(plan, answers, stamp, enabled):
+def limits_view(plan, answers, stamp, enabled, initial):
     """Both limits and the one that holds longest, or None while nothing is known of the plan.
 
     While the checks are not ``enabled``, no limit asks or holds.
@@ -155,7 +155,7 @@ def limits_view(plan, answers, stamp, enabled):
     if plan is None and not stopped:
         return None
     view = {
-        kind: limit_view(kind, plan and getattr(plan, kind), saved, stamp, enabled)
+        kind: limit_view(kind, plan and getattr(plan, kind), saved, stamp, enabled, initial)
         if plan is None or getattr(plan, f"has_{kind}") or kind in stopped
         else None
         for kind, saved in answers.items()

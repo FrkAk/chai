@@ -27,7 +27,7 @@ from chai.home import chai_home
 from chai.jobs import search_proposal
 from chai.web.app import create_app
 from cli.test_cli import closed_port
-from cli.test_match import UNREPORTED, USED, claude, clis, codex, counted, fill_plan  # noqa: F401
+from cli.test_match import UNREPORTED, USED, antigravity, claude, clis, codex, counted, fill_plan  # noqa: F401
 from preparation_fixtures import career_entry
 from proposal_fixtures import PEOPLE, describe, search, searches
 
@@ -47,6 +47,7 @@ def nurse(app, clis, owner_token):  # noqa: F811
     describe(app, PEOPLE["nurse"])
     clis("claude", claude(ANSWER), login=LOGIN)
     clis("codex", {"stdout": codex(ANSWER)["stdout"]}, login=CODEX)
+    clis("antigravity", antigravity(ANSWER))
     return clis
 
 
@@ -71,7 +72,9 @@ def allow(http, provider="claude", **changes):
         "account": login["account"],
         "login_version": login.get("login_version"),
         "model": chosen["models"][provider] or chosen["defaults"]["models"][provider],
-        "effort": chosen["efforts"][provider] or chosen["defaults"]["effort"],
+        "effort": None
+        if provider == "antigravity"
+        else chosen["efforts"][provider] or chosen["defaults"]["effort"],
         "allow_once": True,
         "digest": shown["digest"],
     }
@@ -91,7 +94,7 @@ def wish(app, text):
     preferences.update_preferences("looking_for", update)
 
 
-@pytest.mark.parametrize("name", ["claude", "codex"])
+@pytest.mark.parametrize("name", ["claude", "codex", "antigravity"])
 def test_the_allowed_text_brings_a_proposal_and_no_source(app, http, nurse, name, caplog):
     """The program reads exactly what was shown, without tools, and nothing is searched."""
     caplog.set_level("INFO")
@@ -121,6 +124,8 @@ def test_the_allowed_text_brings_a_proposal_and_no_source(app, http, nurse, name
     if name == "claude":
         assert seen["argv"][seen["argv"].index("--tools") + 1] == ""
         assert seen["argv"][-4:] == ["--model", "opus", "--effort", "low"]
+    elif name == "antigravity":
+        assert "gemini-helium-medium" in seen["argv"] and "--effort" not in seen["argv"]
     else:
         assert seen["argv"][-5:] == ["-m", "gpt-6.2-sol", "--effort", "medium", "-"]
     assert http.get("/api/v1/sources").json()["total"] == 0
@@ -128,7 +133,7 @@ def test_the_allowed_text_brings_a_proposal_and_no_source(app, http, nurse, name
     [event] = app.state.workspace.db.all("SELECT payload FROM events WHERE kind='searches_asked'")
     assert json.loads(event["payload"]) == {"run_id": run["id"], "provider": name}
     assert not (chai_home() / "runs/propose").exists()
-    used = {"claude": USED, "codex": UNREPORTED}[name]
+    used = {"claude": USED, "codex": UNREPORTED, "antigravity": UNREPORTED}[name]
     assert counted(app.state.workspace, "propose_searches") == {name: used}
 
 

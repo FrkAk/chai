@@ -3,12 +3,13 @@
 import json
 import re
 
-from .. import __version__
-from ..assistant import detection, harness
-from ..assistant.cv_run import TIMEOUT
-from ..assistant.process import execute
-from ..common import encode, unique_keys
-from ..jobs.judging import account_digest
+from .... import __version__
+from ....common import encode, unique_keys
+from ....jobs.judging import account_digest
+from ... import detection, execution
+from ...cv_run import TIMEOUT
+from ...process import execute
+from .. import codex
 
 # These report changed state, not the identity currently selected for inference.
 RECHECK = {
@@ -24,13 +25,13 @@ RECHECK = {
 def _command(executable, folder):
     """Pin the login and routing before startup, keeping logs disposable."""
     settings = [
-        detection.codex_store(),
+        codex.codex_store(),
         'model_provider="openai"',
         'openai_base_url=""',
         'chatgpt_base_url="https://chatgpt.com/backend-api"',
         'web_search="disabled"',
         'history.persistence="none"',
-        *detection.CODEX_UNTRACKED,
+        *codex.CODEX_UNTRACKED,
         "feedback.enabled=false",
         "check_for_update_on_startup=false",
         "plugins._default.enabled=false",
@@ -83,7 +84,7 @@ def _identity(result):
     email = account.get("email")
     name = account.get("workspaceName")
     user = result.get("userId")
-    workspace = detection.codex_workspace(result)
+    workspace = codex.codex_workspace(result)
     if (
         not email
         or ((routing is not None or name is not None) and not workspace)
@@ -108,7 +109,7 @@ class Turn:
         """Keep the text private until the last permission check."""
         self.body, self.ready, self.send = body, ready, send
         self.pending = self.thread = self.turn = self.item = None
-        self.remaining = harness.ANSWER_BYTES
+        self.remaining = execution.ANSWER_BYTES
         self.final = self.usage = None
         self.code = "isolation_failed"
         self.preview = None
@@ -291,7 +292,7 @@ class Turn:
             return None
         if method == "thread/tokenUsage/updated":
             counts = params["tokenUsage"]["total"]
-            self.usage = harness.token_counts(
+            self.usage = execution.token_counts(
                 counts.get("inputTokens"),
                 cached=counts.get("cachedInputTokens", 0),
                 output=counts.get("outputTokens"),
@@ -306,7 +307,7 @@ class Turn:
             elif self.item and item["id"] == self.item:
                 self.item = None
                 text = item["text"]
-                if item.get("phase") in (None, "final_answer") and harness.answer_text(text):
+                if item.get("phase") in (None, "final_answer") and execution.answer_text(text):
                     self.final = text
         elif method == "item/agentMessage/delta" and self.item and params["itemId"] == self.item:
             delta = params["delta"]

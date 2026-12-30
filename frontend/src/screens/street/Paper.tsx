@@ -73,7 +73,7 @@ function NotChecked({ total }: { total: number }) {
       )}
       <p>
         {checking ||
-          "Chai can check new jobs against what you look for, with your own Claude Code or Codex."}
+          "Chai can check new jobs against what you look for, with your own harness."}
       </p>
       {!checking && (
         <a

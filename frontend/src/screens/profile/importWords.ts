@@ -5,6 +5,7 @@ import {
   CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
+  DETAILS,
   PROGRAMS,
   type Failure,
   type Provider,
@@ -63,6 +64,7 @@ export function readRefused(
         help: "Sign in, then try again.",
       };
     case "account_changed":
+      if (provider === "antigravity") return DETAILS.antigravity.changed;
       return {
         what: `${name} does not show the sign-in you allowed.`,
         help: "Nothing was sent. Look at the account, then allow it again.",

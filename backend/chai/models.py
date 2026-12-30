@@ -17,7 +17,7 @@ from .addresses import clean_address, is_web_address
 from .common import visible_text
 from .dates import day_zone
 
-Harness = Literal["claude", "codex"]
+Harness = Literal["claude", "codex", "antigravity"]
 Language = Annotated[str, Field(max_length=300, pattern=r"^[^\r\n]*\S[^\r\n]*$")]
 # A name that programs read and filter by: stored without unseen characters.
 SeenName = Annotated[

@@ -178,7 +178,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
     workspace.auth, workspace.career, workspace.documents = auth, career, documents
     workspace.events, workspace.preferences, workspace.stats = events, preferences, stats
     workspace.skills = skills
-    workspace.ai = Detection()
+    workspace.ai = Detection(workspace)
     workspace.context = ContextService(workspace)
     bind_mcp(mcp, workspace)
     register_prompts(mcp, skills)

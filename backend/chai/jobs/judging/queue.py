@@ -165,7 +165,9 @@ def report(workspace, value: MatchingReport):
                 return {"state": value.state}
             del history["handouts"][value.job_id]
         # The run used its tokens, whatever the owner has changed since.
-        if any(job_id == value.job_id for _, job_id in history["started"]):
+        if value.state != "account_changed" and any(
+            job_id == value.job_id for _, job_id in history["started"]
+        ):
             count(conn, "check_job", value.harness, value.usage)
         data, version, _ = settings.gate(workspace, conn)
         changed = value.state == "account_changed"
@@ -176,32 +178,6 @@ def report(workspace, value: MatchingReport):
         ):
             if value.handout:
                 conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
-            return {"state": value.state}
-        if changed:
-            # A yes from before the mismatch must not approve a different sign-in.
-            conn.execute(
-                "UPDATE settings SET version=version+1,updated_at=? WHERE key='matching'", (stamp,)
-            )
-            events.record(
-                conn,
-                "matching_updated",
-                ("settings", "matching"),
-                {
-                    "fields": ["changed_permission"],
-                    "provider": value.harness,
-                    "version": version + 1,
-                },
-            )
-            history["changed_permission"] = value.permission
-            conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
-            # The runner can notice the switch before the next plan refresh.
-            key = f"$.{value.harness}"
-            conn.execute(
-                "UPDATE settings SET data=json_set(json_remove(data,?),?,'unknown'),"
-                "version=version+1,updated_at=? WHERE key='ai_plan' "
-                "AND json_type(data,?) IS NOT NULL",
-                (key + ".last", key + ".state", stamp, key + ".last"),
-            )
             return {"state": value.state}
         previous = history["reports"].get(value.harness)
         state, _ = settings.reported_wait(previous, stamp)
@@ -244,6 +220,7 @@ def report(workspace, value: MatchingReport):
                     "model_unavailable",
                     "cli_missing",
                     "unsent",
+                    "account_changed",
                 )
                 and not (wish and wish["refused"])
                 and history["overtaken"].get(value.job_id) != last[0]
@@ -260,6 +237,32 @@ def report(workspace, value: MatchingReport):
             elif wish:
                 # The retry gave no reason. An earlier refusal still stops automatic retries.
                 events.record(conn, "job_check_failed", job_id=value.job_id)
+        if changed:
+            # A yes from before the mismatch must not approve a different sign-in.
+            conn.execute(
+                "UPDATE settings SET version=version+1,updated_at=? WHERE key='matching'", (stamp,)
+            )
+            events.record(
+                conn,
+                "matching_updated",
+                ("settings", "matching"),
+                {
+                    "fields": ["changed_permission"],
+                    "provider": value.harness,
+                    "version": version + 1,
+                },
+            )
+            history["changed_permission"] = value.permission
+            conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
+            # The runner can notice the switch before the next plan refresh.
+            key = f"$.{value.harness}"
+            conn.execute(
+                "UPDATE settings SET data=json_set(json_remove(data,?),?,'unknown'),"
+                "version=version+1,updated_at=? WHERE key='ai_plan' "
+                "AND json_type(data,?) IS NOT NULL",
+                (key + ".last", key + ".state", stamp, key + ".last"),
+            )
+            return {"state": value.state}
         if value.state == "unsent":  # says nothing of the CLI
             conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
             return {"state": value.state}

@@ -21,11 +21,22 @@ class RunDefaults(BaseModel):
     """What a run uses for each choice the person left open."""
 
     models: dict[Harness, str]
-    effort: Effort
+    effort: Effort = Field(
+        description="Default for Claude Code and Codex. Antigravity takes no separate effort."
+    )
 
 
-CHECK_DEFAULTS = RunDefaults(models={"claude": "sonnet", "codex": "gpt-6.1-terra"}, effort="medium")
-OTHER_DEFAULTS = RunDefaults(models={"claude": "opus", "codex": "gpt-6.2-sol"}, effort="medium")
+CHECK_DEFAULTS = RunDefaults(
+    models={"claude": "sonnet", "codex": "gpt-6.1-terra", "antigravity": "gemini-helium-medium"},
+    effort="medium",
+)
+OTHER_DEFAULTS = RunDefaults(
+    models={"claude": "opus", "codex": "gpt-6.2-sol", "antigravity": "gemini-helium-medium"},
+    effort="medium",
+)
+
+
+WEB_OVERRIDES = {"codex": ("gpt-6-luna", None)}
 
 
 class AiRun(BaseModel):
@@ -63,6 +74,8 @@ class Choice(Input):
                 raise ValueError(f"Omit {field} to keep its value.")
         if self.model_fields_set & {"model", "effort"} and not self.provider:
             raise ValueError("Choose a provider for the model or the effort.")
+        if self.provider == "antigravity" and self.effort:
+            raise ValueError("Choose the effort as part of the Antigravity model.")
         return self
 
 
@@ -101,8 +114,8 @@ def choice(conn, purpose: Purpose, program: Harness | None) -> tuple[str | None,
     if program is None:
         return None, None
     # Codex supplies its own web tool. The writing model may reject that tool's schema.
-    if purpose == "web_search" and program == "codex":
-        return "gpt-6-luna", None
+    if purpose == "web_search" and program in WEB_OVERRIDES:
+        return WEB_OVERRIDES[program]
     checks = purpose == "check_job"
     defaults = CHECK_DEFAULTS if checks else OTHER_DEFAULTS
     key = "matching" if checks else "preparation"
@@ -110,10 +123,12 @@ def choice(conn, purpose: Purpose, program: Harness | None) -> tuple[str | None,
     return effective(json.loads(row[0]) if row else {}, program, defaults)
 
 
-def effective(data, program: Harness, defaults: RunDefaults) -> tuple[str, Effort]:
+def effective(data, program: Harness, defaults: RunDefaults) -> tuple[str, Effort | None]:
     """Resolve the saved settings or the ones about to be saved with a permission."""
     chosen = choices(data)
     model = chosen["models"][program] or defaults.models[program]
+    if program == "antigravity":
+        return model, None
     return model, chosen["efforts"][program] or defaults.effort
 
 

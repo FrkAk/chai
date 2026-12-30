@@ -10,6 +10,8 @@ import { firstAi, keepFirstAi } from "../ai/firstAi";
 import {
   problemOf,
   PROGRAMS,
+  PROVIDERS,
+  isDemo,
   usesOf,
   usesWords,
   type Provider,
@@ -51,10 +53,14 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
   );
   const [tried, setTried] = useState(false);
   const found = ai.programs.data;
-  const demo = found?.claude.state === "demo";
+  const demo = isDemo(found);
   /** Whether there is one to choose at all. */
   const some = !!found && !demo && (!ai.elsewhere || !!data.harness);
   const id = some && ai.ready ? ai.chosen : null;
+  const sameModel =
+    id === "antigravity" &&
+    rest.data &&
+    usesOf(data, id).model === usesOf(rest.data, id).model;
 
   /** Keep what was picked and go on. */
   function submit(event: FormEvent) {
@@ -78,7 +84,7 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
           Chai did not answer. Nothing is sent.
         </Trouble>
       ) : demo ? (
-        <Problem {...problemOf("claude", "demo")} />
+        <Problem {...problemOf(PROVIDERS[0], "demo")} />
       ) : !some ? (
         <NoneHere ai={ai} />
       ) : (
@@ -92,11 +98,14 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
           />
           {id && (
             <p>
-              {PROGRAMS[id].name} uses {usesWords(id, usesOf(data, id))} for job
-              checks.{" "}
-              {rest.data &&
-                `For everything else it uses ${usesWords(id, usesOf(rest.data, id))}. `}
-              You can change the model and effort any time in Settings under AI.
+              {PROGRAMS[id].name} uses{" "}
+              {usesWords(id, usesOf(data, id), found[id])} for job checks
+              {sameModel && " and everything else"}.{" "}
+              {!sameModel &&
+                rest.data &&
+                `For everything else it uses ${usesWords(id, usesOf(rest.data, id), found[id])}. `}
+              You can change the model{id !== "antigravity" && " and effort"}{" "}
+              any time in Settings under AI.
             </p>
           )}
           {!ai.none && <Employer />}
@@ -150,10 +159,7 @@ export default function YourAi() {
         <h1 className="ch-sign" tabIndex={-1}>
           Which AI may chai ask?
         </h1>
-        <p>
-          Chai has no AI of its own. It uses a harness on {thisComputer()}, such
-          as Claude Code or Codex.
-        </p>
+        <p>Chai has no AI of its own. It uses a harness on {thisComputer()}.</p>
       </div>
       {data ? (
         <Asked data={data} stale={isError} />

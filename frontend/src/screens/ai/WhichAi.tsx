@@ -14,8 +14,11 @@ import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
 import { thisComputer } from "../../ui/computer";
 import { firstAi } from "./firstAi";
+import { Get } from "./Get";
+import { Startup } from "./Startup";
 import {
   chooseAi,
+  DETAILS,
   HINT,
   notReady,
   planWords,
@@ -62,37 +65,61 @@ export function AiList({
   value,
   onPick,
   none,
+  status = true,
 }: {
   label: string;
-  /** How they stand; left out where chai cannot see it. */
-  programs?: Schema<"AIPrograms">;
+  programs: Schema<"AIPrograms"> | undefined;
+  /** Company searches show the account beside the permission. */
+  status?: boolean;
   value: Provider | "none" | null;
   onPick: (one: Provider | "none") => void;
   /** Whether to offer none at all. */
   none?: boolean;
 }) {
+  const missing = PROVIDERS.filter(
+    (id) => programs?.[id].state === "not_installed",
+  );
   return (
-    <Choice<Provider | "none">
-      label={label}
-      value={value}
-      onChange={onPick}
-      options={[
-        ...PROVIDERS.map((id) => ({
-          value: id,
-          label: `${PROGRAMS[id].name}, by ${PROGRAMS[id].company}`,
-          hint: programs && <Hint id={id} program={programs[id]} />,
-        })),
-        ...(none
-          ? [
-              {
-                value: "none" as const,
-                label: "No AI for now",
-                hint: "You sort new jobs yourself",
-              },
-            ]
-          : []),
-      ]}
-    />
+    <>
+      <Choice<Provider | "none">
+        label={label}
+        value={value}
+        onChange={onPick}
+        options={[
+          ...PROVIDERS.filter((id) => !missing.includes(id)).map((id) => ({
+            value: id,
+            label: `${PROGRAMS[id].name}, by ${PROGRAMS[id].company}`,
+            hint: status && programs && <Hint id={id} program={programs[id]} />,
+          })),
+          ...(none
+            ? [
+                {
+                  value: "none" as const,
+                  label: "No AI for now",
+                  hint: "You sort new jobs yourself",
+                },
+              ]
+            : []),
+        ]}
+      />
+      {missing.length > 0 && (
+        <div
+          className="ch-acts ch-soft"
+          role="group"
+          aria-label={HINT.not_installed}
+        >
+          <span
+            aria-hidden="true"
+            className={missing.length > 1 ? "no-phone" : undefined}
+          >
+            {HINT.not_installed}
+          </span>
+          {missing.map((id) => (
+            <Get key={id} id={id} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -210,7 +237,7 @@ type Which = ReturnType<typeof useWhichAi>;
 
 /** Why each of them cannot be asked, and what helps. */
 export function Missing({
-  ai: { missing, moved, now, programs },
+  ai: { missing, moved, now, programs, usable },
 }: {
   ai: Which;
 }) {
@@ -220,19 +247,27 @@ export function Missing({
         <strong>Chai could not look for them.</strong> Look again in a moment.
       </p>
     );
-  return missing.map((one) => {
+  const absent = missing.filter((id) => programs[id].state === "not_installed");
+  const problems = missing.map((one) => {
+    if (!usable.length && programs[one].state === "not_installed") return null;
     const { name } = PROGRAMS[one];
     const { what, help } =
       notReady(programs[one], one) ??
       (moved === "account"
         ? {
-            what: `${name} does not show the same account any more.`,
-            help: "Pick it again if chai may ask this account.",
+            what:
+              one === "antigravity"
+                ? DETAILS.antigravity.changed.what
+                : `${name} does not show the same account any more.`,
+            help:
+              one === "antigravity"
+                ? "Pick it again to review what starts with each run."
+                : "Pick it again if chai may ask this account.",
           }
         : moved === "choice"
           ? {
               what: `Your choice for ${name} has changed.`,
-              help: `It uses ${usesWords(one, now!)} now. Look again before you allow it.`,
+              help: `It uses ${usesWords(one, now!, now)} now. Look again before you allow it.`,
             }
           : {
               what: `Your instructions for ${name} have changed.`,
@@ -244,6 +279,18 @@ export function Missing({
       </p>
     );
   });
+  return (
+    <>
+      {problems}
+      {!usable.length && absent.length > 0 && (
+        <div className="ch-acts">
+          {absent.map((id) => (
+            <Get key={id} id={id} />
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** What the page says while there is no AI to be asked. */
@@ -254,8 +301,8 @@ export function NoAi({ ai }: { ai: Which }) {
       <>
         <h2 className="ch-sign">Chai needs AI for this</h2>
         <p>
-          Chai has none of its own. It asks Claude Code or Codex on{" "}
-          {thisComputer()}, with the plan you already have.
+          Chai has none of its own. It asks a harness on {thisComputer()}, with
+          the plan you already have.
         </p>
         <Missing ai={ai} />
       </>
@@ -318,7 +365,7 @@ export function PickAi({ ai, label }: { ai: Which; label: string }) {
       )}
       {provider && program && (
         <p className="ch-soft">
-          It uses {usesWords(provider, program)}.{" "}
+          It uses {usesWords(provider, program, program)}.{" "}
           <a
             className="ch-link"
             href={href("settings", {}, { section: "preparation" })}
@@ -328,6 +375,7 @@ export function PickAi({ ai, label }: { ai: Which; label: string }) {
           .
         </p>
       )}
+      {provider && <Startup id={provider} program={program} />}
       {provider === ai.harness &&
         program?.account &&
         allowed &&

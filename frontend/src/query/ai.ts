@@ -10,7 +10,7 @@ const programsKey = ["ai", "programs"] as const;
 const readAi = (refresh: boolean, signal: AbortSignal) =>
   call(api.GET("/api/v1/ai", { params: { query: { refresh } }, signal }));
 
-/** Claude Code and Codex on the computer chai runs on, and who is signed in. */
+/** The harnesses on the computer chai runs on, and who is signed in. */
 export function useAi(enabled: boolean) {
   return useQuery({
     enabled,

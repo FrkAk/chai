@@ -29,7 +29,7 @@ from chai.errors import DomainError
 from chai.home import chai_home
 from chai.web.app import create_app
 from chai.workspace import Workspace
-from cli.test_match import UNREPORTED, USED, claude, clis, codex, counted  # noqa: F401
+from cli.test_match import UNREPORTED, USED, antigravity, claude, clis, codex, counted  # noqa: F401
 from preparation_fixtures import CONTACT_MARKERS, PROFILE, career_entry, highlight
 
 LOGIN = test_cv_run.LOGIN | {"version": "2.1.0"}
@@ -101,7 +101,9 @@ def press(http, path, provider="claude"):
         "account": login["account"],
         "login_version": login.get("login_version"),
         "model": chosen["models"][provider] or chosen["defaults"]["models"][provider],
-        "effort": chosen["efforts"][provider] or chosen["defaults"]["effort"],
+        "effort": None
+        if provider == "antigravity"
+        else chosen["efforts"][provider] or chosen["defaults"]["effort"],
         "language": "en",
         "allow_once": True,
         "digest": preview["digest"],
@@ -363,7 +365,7 @@ def test_no_start_takes_away_a_cv_that_waits(app, desk, clis, owner_token):  # n
         assert finished(http, path)["state"] == "failed"
 
 
-@pytest.mark.parametrize("name", ["claude", "codex"])
+@pytest.mark.parametrize("name", ["claude", "codex", "antigravity"])
 def test_an_unusable_answer_and_one_disclosure(
     app,
     desk,
@@ -377,11 +379,9 @@ def test_an_unusable_answer_and_one_disclosure(
     monkeypatch.setattr(browser, "blocked", lambda: None)
     path, answer, _ = desk
     answer["jobs"][0]["entry"] = "9"
-    clis(
-        name,
-        claude(answer) if name == "claude" else {"stdout": codex(answer)["stdout"]},
-        login=LOGIN if name == "claude" else CODEX,
-    )
+    clis("claude", claude(answer), login=LOGIN)
+    clis("codex", {"stdout": codex(answer)["stdout"]}, login=CODEX)
+    clis("antigravity", antigravity(answer))
     with native(app) as url:
         with httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
             chosen = {"provider": "claude", "effort": "high"}
@@ -402,10 +402,14 @@ def test_an_unusable_answer_and_one_disclosure(
     assert "What they want for this CV: Focus on routes.\n" in seen["prompt"]
     if name == "claude":
         assert seen["argv"][-4:] == ["--model", "opus", "--effort", "high"]
+    elif name == "antigravity":
+        assert "gemini-helium-medium" in seen["argv"] and "--effort" not in seen["argv"]
     else:
         assert seen["argv"][-5:] == ["-m", "gpt-6.2-sol", "--effort", "medium", "-"]
     ws = Workspace(app.state.workspace.db.path)
-    assert counted(ws, "make_cv") == {name: {"claude": USED, "codex": UNREPORTED}[name]}
+    assert counted(ws, "make_cv") == {
+        name: {"claude": USED, "codex": UNREPORTED, "antigravity": UNREPORTED}[name]
+    }
     rows = ws.db.all("SELECT id FROM knowledge UNION ALL SELECT id FROM claims")
     assert rows and not any(row["id"] in seen["prompt"] for row in rows)
     assert "skill:" not in seen["prompt"]

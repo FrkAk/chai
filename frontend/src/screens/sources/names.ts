@@ -9,6 +9,7 @@ import {
   CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
+  DETAILS,
   PROGRAMS,
   type Failure,
 } from "../ai/programs.ts";
@@ -219,6 +220,7 @@ export function whyNot({ code, reset, provider }: Proposal): Failure {
         help: "Sign in, then ask again.",
       };
     case "account_changed":
+      if (provider === "antigravity") return DETAILS.antigravity.changed;
       return {
         what: `${name} does not show the sign-in you allowed.`,
         help: "Look at the account, then ask again.",

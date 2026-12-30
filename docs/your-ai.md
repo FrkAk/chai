@@ -1,20 +1,23 @@
-# Claude Code and Codex
+# Claude Code, Codex and Antigravity
 
-Chai uses your Claude or ChatGPT account through Claude Code or Codex, the harness that runs the agent. No API key
+Chai uses your account in Claude Code, Codex or Antigravity, the harness that runs the agent. No API key
 needed. Each job check counts toward your plan limit.
 
 By default, Codex checks jobs with Terra and writes with Sol. Company and chat web searches use Luna.
 Claude Code starts with Sonnet for job checks and Opus for the rest. Effort starts at medium except for Codex web searches.
 To use less of your plan, choose Luna or Haiku for job checks in Settings.
+For Antigravity, chai starts with Gemini Helium at medium effort. Other models may appear after you allow
+Antigravity to check jobs or look up companies.
 If the model or effort changes, chai asks again before the next search or message.
 
 Without a supported sign-in, sort jobs yourself and add PDFs.
 
 ## Turn it on
 
-1. Install [Claude Code](https://code.claude.com/docs/en/overview) or
-   [Codex](https://developers.openai.com/codex/cli).
-2. Sign in, in a terminal: `claude auth login` or `codex login`.
+1. Install [Claude Code](https://code.claude.com/docs/en/overview),
+   [Codex](https://developers.openai.com/codex/cli) or
+   [Antigravity's command line](https://antigravity.google/docs/getting-started/?tab=cli).
+2. Sign in, in a terminal: `claude auth login`, `codex login` or `agy login`.
 3. In **First steps**, or in **Settings** after you start, choose one and check the account under **See what goes**.
    In **Review**, untick any lines you want to keep here. **Back to review** keeps your choice until
    you leave the page. In First steps, **Start search and checks** or **Start job checks** gives permission.
@@ -30,7 +33,7 @@ counts toward your daily limit because Codex may have received the ad.
 
 ## What it gets
 
-| When | What goes to Anthropic or OpenAI | When chai asks you |
+| When | What goes to Anthropic, OpenAI or Google | When chai asks you |
 |---|---|---|
 | Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once, until turned off |
 | Company search | Company name, city, careers address | Once, under **Company searches** in **Settings**, until stopped |
@@ -53,6 +56,12 @@ If you edit or remove a ticked line, it stays out until you allow it again.
 
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
+
+Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai
+lists those it finds, or says that it could not see them.
+After the run chai deletes its own Antigravity conversation from this computer, and warns you if it may remain.
+Google [stores what Antigravity gets](https://antigravity.google/terms/) and uses it to improve its products.
+People who work for Google may read it. You can change the use in Antigravity's settings.
 
 ## It can be wrong
 

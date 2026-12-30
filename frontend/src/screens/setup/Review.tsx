@@ -1,6 +1,6 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useState } from "react";
-import { api, call, type Schema } from "../../api/client";
+import { api, ApiError, call, type Schema } from "../../api/client";
 import { usePreferences } from "../../query/preferences";
 import { shellKeys, useMatching } from "../../query/shell";
 import { loaded } from "../../shell/Broken";
@@ -12,6 +12,7 @@ import { Trouble, Waiting } from "../../ui/Trouble";
 import { useEntries, useHighlights, useProfile } from "../profile/data";
 import { firstAi, forgetFirstAi, keepFirstAi } from "../ai/firstAi";
 import {
+  DETAILS,
   PROGRAMS,
   problemOf,
   reported,
@@ -223,16 +224,28 @@ function Choices({
     reported(login.account);
   const may = connected && described;
   const busy = update.isPending || review.isFetching;
+  const current = id && ai.programs.data?.[id];
+  const changedLogin =
+    id === "antigravity"
+      ? login?.state !== current?.state ||
+        login?.login_version !== current?.login_version
+      : login !== current;
   const changed =
-    update.error?.message ||
+    (id === "antigravity" &&
+    update.error instanceof ApiError &&
+    update.error.code === "account_changed"
+      ? DETAILS.antigravity.changed.what
+      : update.error?.message) ||
     (live.isError || !review.data || review.isError
       ? "Chai could not read your choices again."
       : !sameSites(seen, start) || !sameSites(seen, live.data?.before_start)
         ? "Your sites changed."
         : checks.version !== live.data?.version
           ? "Your job check settings changed."
-          : id && !unread && login && login !== ai.programs.data?.[id]
-            ? "Your sign-in changed."
+          : id && !unread && login && changedLogin
+            ? id === "antigravity"
+              ? DETAILS.antigravity.changed.what
+              : "Your sign-in changed."
             : difference(seen, review.data));
   const program = id && PROGRAMS[id];
   const action = !may
@@ -338,7 +351,7 @@ function Choices({
               {connected ? (
                 <>
                   <p>
-                    {program.name} · {usesWords(id, usesOf(checks, id))}
+                    {program.name} · {usesWords(id, usesOf(checks, id), login)}
                   </p>
                   <p>
                     <bdi>{reported(login.account)}</bdi>

@@ -2,7 +2,8 @@ import { useRef, type ReactNode } from "react";
 import { Button } from "../../ui/Button";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
-import { problemOf, PROGRAMS, type Provider } from "../ai/programs";
+import { Get } from "../ai/Get";
+import { DETAILS, problemOf, PROGRAMS, type Provider } from "../ai/programs";
 import { addsInstructions, needsSignIn } from "./ai";
 import type { Chosen } from "./useYourAi";
 
@@ -70,20 +71,6 @@ export function Problem({
   );
 }
 
-/** The page of a program that says how to install it. */
-export function Get({ id }: { id: Provider }) {
-  return (
-    <a
-      className="ch-link"
-      href={PROGRAMS[id].install}
-      target="_blank"
-      rel="noreferrer"
-    >
-      Get {PROGRAMS[id].name}
-    </a>
-  );
-}
-
 export function LookAgain({ ai }: { ai: Chosen }) {
   return (
     <Button busy={ai.looking && "Looking"} onClick={ai.look}>
@@ -123,8 +110,8 @@ export function Sharing({ id, ai }: { id: Provider; ai: Chosen }) {
         "What you look for and rule out, as you wrote it, and the languages you speak",
         "What you have done, from your profile: your jobs, projects, skills, studies and languages",
         "Up to 8 of your earlier decisions, with your reasons",
-        ...(id === "codex" && addsInstructions(ai.programs.data?.codex)
-          ? ["Your own instructions for Codex (AGENTS.md), if you have any"]
+        ...(DETAILS[id].instructions && addsInstructions(ai.programs.data?.[id])
+          ? [DETAILS[id].instructions]
           : []),
       ]}
       stays={[

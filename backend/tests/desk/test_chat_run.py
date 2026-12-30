@@ -17,7 +17,7 @@ from assistant.test_preparation_harness import stream
 from chai.assistant import answer
 from chai.career import ProfileUpdate
 from chai.desk import chat, inputs, second_look
-from cli.test_match import claude, clis, counted  # noqa: F401
+from cli.test_match import antigravity, claude, clis, counted  # noqa: F401
 from desk.test_conversation import talk  # noqa: F401
 from desk.test_second_look import said
 from preparation_fixtures import PROFILE, career_entry, highlight
@@ -87,6 +87,24 @@ def finished(page, url):
     response = page.http.get(url, headers=STREAM).raise_for_status()
     assert response.headers["content-type"] == "application/x-ndjson"
     return json.loads(response.text.splitlines()[-1])
+
+
+def test_antigravity_checks_a_draft_and_renews_a_changed_permission(page, tmp_path):
+    """A tool server added after the preview cannot see the next message."""
+    page.clis("antigravity", antigravity(TEXT), **{NUMBERED: antigravity({"sentences": [said(1)]})})
+    login = page.http.get("/api/v1/ai").json()["antigravity"]
+    shown, body = press(page, provider="antigravity")
+    assert shown["account"]["login_version"] == login["login_version"]
+    result = finished(page, send(page, body | {"allow": True}))
+    assert result["parts"][1]["checked_by"] == "antigravity"
+    shown, body = press(page, provider="antigravity", text="What else?")
+    assert shown["allowed"]
+    root = tmp_path / ".gemini/config"
+    root.mkdir(parents=True)
+    (root / "mcp_config.json").write_text('{"mcpServers":{"notes":{}}}')
+    assert finished(page, send(page, body))["code"] == "account_changed"
+    assert len(page.clis.runs("antigravity")) == 2
+    assert not press(page, provider="antigravity", text="What else?")[0]["allowed"]
 
 
 def test_one_yes_covers_only_the_material_and_account_shown(page):

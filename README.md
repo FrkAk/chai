@@ -11,13 +11,13 @@ It runs on your own computer, and you use it in your browser: [start it](#start)
 ## What it does for you
 
 - **Finds jobs early.** While it runs, chai looks for new ads on company pages and job sites throughout the day. You can add the careers page of a company you like or a search for "AI engineer" in your city.
-- **Says why a job fits.** You write what you look for and what you rule out. Claude Code or Codex can check new ads and answer Fits, Maybe or Doesn't fit, with the reason.
+- **Says why a job fits.** You write what you look for and what you rule out. Claude Code, Codex or Antigravity can check new ads and answer Fits, Maybe or Doesn't fit, with the reason.
 - **Tells you about the employer.** If you allow it, an agent searches the web for what is known about a company and shows its sources.
 - **Makes a true CV.** When you want to apply, an agent writes the CV for that job from the facts you have checked. Open a line to see the facts behind it, change what you like, and read the PDF before you use it.
 - **Helps with their form.** Paste a question from the application form, and an agent helps you answer it from your facts. You copy the answer yourself.
 - **Keeps track.** Each application has a building on your street, with its papers, dates and answers.
 
-**No API key needed.** Chai uses your own Claude or ChatGPT account through Claude Code or Codex. Job checks count toward your plan limit and pause when much of it is used. You can change the [model and effort](docs/your-ai.md) in Settings. Without a subscription, you sort the jobs yourself and add your own CV as a PDF.
+**No API key needed.** Chai uses your account in Claude Code (Anthropic), Codex (OpenAI) or Antigravity (Google). Job checks count toward your plan limit and pause when much of it is used. You can change the [model and effort](docs/your-ai.md) in Settings. Without a supported sign-in, you sort the jobs yourself and add your own CV as a PDF.
 
 <p>
 <img alt="An ad in Jobs, with the words that show why it fits" src="docs/images/job-fits.png">
@@ -52,7 +52,7 @@ The first start installs and builds what chai needs, which takes a few minutes. 
 
 ## What stays yours
 
-Your [profile](docs/profile.md), CVs, jobs and applications are in one folder on your computer. Text goes to Anthropic or OpenAI only after you allow it, and chai shows you first what is sent. See [what goes](docs/your-ai.md). A [connected agent or script](docs/your-harness.md) can read more.
+Your [profile](docs/profile.md), CVs, jobs and applications are in one folder on your computer. Text goes to Anthropic, OpenAI or Google only after you allow it, and chai shows you first what is sent. See [what goes](docs/your-ai.md). A [connected agent or script](docs/your-harness.md) can read more.
 
 Chai never applies for you and never writes to an employer. You send each application yourself.
 

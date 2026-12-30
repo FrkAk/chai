@@ -204,6 +204,8 @@ def plan_grant(workspace, conn, program, permission):
         return None
     history = runtime(conn, now())
     if history is not None and history["changed_permission"] != grant["id"]:
+        if program == "antigravity":
+            return grant | {"model": choice(conn, "check_job", program)[0]}
         return grant
     return None
 
@@ -305,6 +307,7 @@ class PlanReading(NamedTuple):
     long: DatedWindow | None
     has_short: bool
     has_long: bool
+    group: str | None = None
 
 
 def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
@@ -318,7 +321,7 @@ def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
     stamp = datetime.fromisoformat(now())
     try:
         entry = json.loads(row[0])[program]
-        if entry["grant"] != grant["id"]:
+        if entry["grant"] != grant["id"] or entry.get("model") != grant.get("model"):
             return None
         last = Plan.model_validate(entry["last"]).current(stamp)
     except KeyError, TypeError, ValueError, OverflowError, RecursionError:
@@ -338,6 +341,7 @@ def last_plan(workspace, conn, program: Harness) -> PlanReading | None:
         long=limits.get("long"),
         has_short="short" in present,
         has_long="long" in present,
+        group=entry.get("group"),
     )
 
 
@@ -651,16 +655,22 @@ def _runner(workspace, history, stamp):
 def _answers(history, grant, plan, stamp):
     """What the person said about each limit, as far as it holds for its window now."""
     saved = history["answers"].get(grant["provider"], {})
-    account = account_key(grant)
+    account = account_key(grant, plan)
     return {
         kind: reserve.standing_answer(saved.get(kind), account, plan and getattr(plan, kind), stamp)
         for kind in ("short", "long")
     }
 
 
-def account_key(grant):
+def account_key(grant, plan=None):
     """Tell the accounts of a program apart without keeping a name beyond its permission."""
-    return account_digest(grant["provider"], login_of(grant)) if grant["account"] else None
+    if not grant["account"]:
+        return None
+    # Changing startup settings does not replenish a Google account’s plan.
+    key = grant["account"] if grant["provider"] == "antigravity" else login_of(grant)
+    if plan and plan.group:
+        key = encode([key, plan.group])
+    return account_digest(grant["provider"], key)
 
 
 def login_of(grant):
@@ -699,12 +709,19 @@ def end_answers(workspace, program):
             conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
 
 
+def _initial_version(grant, plan):
+    """Bind the first answer to the account and group within JavaScript's exact integer range."""
+    return int(account_key(grant, plan)[:13], 16) if plan and plan.group else 0
+
+
 def _limits(workspace, conn, history, grant, stamp, enabled):
     """What is known of the allowed program's plan and which limit holds the checks."""
     if not grant or history is None:
         return None
     plan = last_plan(workspace, conn, grant["provider"])
-    return reserve.limits_view(plan, _answers(history, grant, plan, stamp), stamp, enabled)
+    return reserve.limits_view(
+        plan, _answers(history, grant, plan, stamp), stamp, enabled, _initial_version(grant, plan)
+    )
 
 
 def plan_held(workspace, conn, program):
@@ -956,6 +973,11 @@ def update(workspace, request, value: MatchingUpdate):
             raise DomainError(
                 409, "account_changed", "Check the signed-in account again before you start."
             )
+    if provider == "antigravity" and value.allowed and not value.login_version:
+        raise DomainError(
+            409, "account_changed", "Check the Antigravity account and startup settings again."
+        )
+    workspace.ai.check_model(value, workspace.demo, login if value.login_version else None)
     with withdrawal(workspace.db), workspace.db.transaction() as conn:
         check_owner(workspace, conn, request, "manage automatic job judging")
         data, version, generation = _load(conn)
@@ -1005,7 +1027,7 @@ def update(workspace, request, value: MatchingUpdate):
         fields += choose(data, value)
         if not value.login_version:
             place = workspace.ai.workspace(provider, value.account)
-            if value.allowed and provider == "codex" and place:
+            if value.allowed and place and workspace.ai.exact_workspace(provider):
                 raise DomainError(
                     409, "account_changed", "Read the account and send its login_version."
                 )
@@ -1014,7 +1036,7 @@ def update(workspace, request, value: MatchingUpdate):
             grant and (runtime(conn, stamp) or {}).get("changed_permission") == grant["id"]
         )
         known = grant.get("workspace")
-        fresh = bool(value.login_version and value.agreed)
+        fresh = bool(value.login_version and (value.agreed or provider == "antigravity"))
         # Only a fresh yes to another known workspace can move the permission on this email.
         same_login = (
             grant
@@ -1140,7 +1162,7 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
         history = runtime(conn, stamp)
         data = _load(conn)[0]
         grant, kind = data["allowed"], value.limit
-        window = saved = None
+        plan = window = saved = None
         if history and grant.get("provider") == value.program:
             plan = last_plan(workspace, conn, value.program)
             window = plan and getattr(plan, kind)
@@ -1149,7 +1171,9 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
         if saved and saved["answer"] == "go_on":
             said["step"] = max(value.step, saved["step"])  # no step is asked about twice
         if saved is None or said != {name: saved[name] for name in said}:
-            shown = reserve.limit_view(kind, window, saved, stamp, data["enabled"])
+            shown = reserve.limit_view(
+                kind, window, saved, stamp, data["enabled"], _initial_version(grant, plan)
+            )
             until, version = shown["until"], shown["version"]
             if window:
                 reset = window.ends if window.resets_at else None
@@ -1167,7 +1191,7 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
                     details={"id": kind, "current_version": version},
                 )
             history["answers"].setdefault(value.program, {})[kind] = said | {
-                "account": account_key(grant),
+                "account": account_key(grant, plan),
                 "minutes": shown["minutes"],
                 "resets_at": reset,
                 "until": reset or until,

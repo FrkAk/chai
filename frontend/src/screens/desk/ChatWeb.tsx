@@ -5,7 +5,8 @@ import { inert } from "../../ui/format";
 import { hostOf } from "../../ui/host";
 import { GoesAndStays } from "../../ui/Sheet";
 import { SiteLink } from "../../ui/SiteLink";
-import { PROGRAMS, usesWords, type Provider } from "../ai/programs";
+import { Startup } from "../ai/Startup";
+import { DETAILS, PROGRAMS, usesWords, type Provider } from "../ai/programs";
 
 /** Only reported pages get links. The answer itself is always plain text. */
 export function Sources({ message }: { message: Schema<"ChatMessage"> }) {
@@ -75,10 +76,12 @@ export function Search({
 /** What the person agrees to, including the second request for a draft. */
 export function Disclosure({
   shown,
+  program,
   provider,
   change,
   busy,
 }: {
+  program?: Schema<"AIProgram">;
   shown: Schema<"ChatPreview"> & { target?: unknown };
   change?: () => void;
   busy: boolean;
@@ -98,7 +101,7 @@ export function Disclosure({
           : "May chai send this to " + company + "?"}
       </h2>
       <p>
-        {name} uses {usesWords(provider, shown)}.{" "}
+        {name} uses {usesWords(provider, shown, program)}.{" "}
         {signedIn ? (
           <>
             Signed in as{" "}
@@ -111,6 +114,9 @@ export function Disclosure({
           "Chai could not read the account."
         )}
       </p>
+      {!shown.code && account && (!shown.allowed || !!shown.target) && (
+        <Startup id={provider} program={program} />
+      )}
       {shown.code && (
         <p role="alert">
           {shown.code === "busy"
@@ -132,13 +138,17 @@ export function Disclosure({
           </div>
           <p>
             For missing facts about the employer, {name} can use{" "}
-            {usesWords(provider, {
-              model: shown.search_model,
-              effort: shown.search_effort,
-            })}{" "}
+            {usesWords(
+              provider,
+              {
+                model: shown.search_model,
+                effort: shown.search_effort,
+              },
+              program,
+            )}{" "}
             to search with the company, job title, attached question and this
             message. Chai removes known contacts. Search words can reach other
-            sites. {provider === "codex" && "Codex uses saved pages."}
+            sites. {DETAILS[provider].chatSearch}
           </p>
           {shown.search && !shown.allowed && !shown.code && shown.account && (
             <p>Allow and send covers this talk and web searches in it.</p>

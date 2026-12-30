@@ -69,11 +69,22 @@ def allow(url, owner, cli, model, looking_for, ruled_out, spoken_languages=()):
         if spoken_languages:
             body = {"expected_version": 0, "spoken_languages": spoken_languages}
             http.patch("/settings", json=body).raise_for_status()
+        if cli == "antigravity":
+            login = http.get("/ai").raise_for_status().json()[cli]
+            if (
+                login["state"] != "signed_in"
+                or login["startup"] is None
+                or any(login["startup"].values())
+            ):
+                raise SystemExit(
+                    "Measurements need Antigravity signed in without startup components."
+                )
+            matching.update(account=login["account"], login_version=login["login_version"])
         read = http.get("/career/background").raise_for_status().json()["person_version"]
         matching["agreed"] = {
             "person_version": read,
             "model": model or CHECK_DEFAULTS.models[cli],
-            "effort": CHECK_DEFAULTS.effort,
+            "effort": None if cli == "antigravity" else CHECK_DEFAULTS.effort,
         }
         http.patch("/matching", json=matching).raise_for_status()
 
@@ -97,10 +108,17 @@ def judge(cli, model, run, person, todo):
             os.environ["CHAI_TOKEN"] = auth.create_token("Runner", scope="matching")["token"]
             with Client() as client:
                 for _ in todo:
-                    login, asked = harness.preflight(cli), time.time()
-                    if login.outcome != "success":
-                        raise SystemExit(login.detail)
                     check = client.post("/matching/next", match.Next, {}).root
+                    login = (
+                        harness.preflight(
+                            cli, permission=check.permission, account_digest=check.account_digest
+                        )
+                        if cli == "antigravity"
+                        else harness.preflight(cli)
+                    )
+                    if login.outcome != "success":
+                        raise SystemExit(login.detail or login.outcome)
+                    asked = time.time()
                     task = client.post(
                         "/matching/next", match.Next, {"ready": check.permission}
                     ).root
@@ -193,7 +211,8 @@ def plan(parser, args):
             if (run, key) not in done:
                 people.setdefault((run, key.split("/")[0]), {})[key] = job
     calls = sum(map(len, people.values()))
-    print(f"{calls} calls to {args.cli}, model {model}, {CHECK_DEFAULTS.effort} effort.")
+    effort = "" if args.cli == "antigravity" else f", {CHECK_DEFAULTS.effort} effort"
+    print(f"{calls} calls to {args.cli}, model {model}{effort}.")
     return people
 
 

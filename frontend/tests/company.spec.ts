@@ -1,7 +1,7 @@
 import { goTimed, job } from "./ads";
 import { companySearch, notice, webProfile } from "./company";
 import { expect, test, type Page } from "./fixtures";
-import { agreed, program } from "./matching";
+import { antigravity, agreed, program } from "./matching";
 import {
   call,
   comeBack,
@@ -84,12 +84,13 @@ test("check the sign-in here even when only company searches use Codex", async (
   await go(page, "settings?section=preparation");
   const section = page.getByRole("region", { name: "Company searches" });
   await section.getByText("Choose a harness").click();
-  await section.getByRole("radio", { name: /^Codex/ }).check();
+  await expect(section.getByRole("radio", { name: /^Codex/ })).toHaveCount(0);
   await expect(section.getByRole("link", { name: "Get Codex" })).toBeVisible();
   await expect(section).not.toContainText("Sign in");
   const check = section.getByRole("button", { name: "Look again" });
   programs.codex = program("signed_out");
   await check.press("Enter");
+  await section.getByRole("radio", { name: /^Codex/ }).check();
   await expect(section).toContainText("Codex is signed out");
   await expect(section).toContainText("codex login");
   programs.codex = program();
@@ -794,4 +795,27 @@ test("a queued company search waits on the job and in Settings even while paused
     await expect(settings).not.toContainText(/is running|No companies are due/);
     if (!available) await expect(settings).toContainText("resume chai");
   }
+});
+
+test("Antigravity shows what starts with a company search and keeps its own permission", async ({
+  page,
+}) => {
+  const { programs, data, writes } = await companySearch(page);
+  programs.antigravity = antigravity();
+  data.model = "gemini-helium-high";
+  await go(page, "settings?section=preparation");
+  const section = page.getByRole("region", { name: "Company searches" });
+  await section.getByText("Choose a harness").click();
+  await section.getByRole("radio", { name: /^Antigravity/ }).check();
+  await expect(section).toContainText("Antigravity · Gemini Helium (High)");
+  await expect(section).toContainText("tool server “Notes”");
+  await section
+    .getByRole("button", { name: "Allow company searches" })
+    .press("Enter");
+  await expect(section).toContainText("Company searches are on.");
+  await expect(section).not.toContainText("Google stores");
+  expect(writes[0]).toMatchObject({
+    provider: "antigravity",
+    login_version: programs.antigravity.login_version,
+  });
 });

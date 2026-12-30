@@ -9,7 +9,7 @@ Read [Start](start.md) first.
 | Make a CV and a letter for a job | [Desk](cv-and-letter.md) |
 | Get new jobs and see which ones fit | [Jobs](jobs.md) |
 | Bring in my old CV and check my facts | [Profile](profile.md) |
-| Turn AI on, and know what it gets | [Claude Code and Codex](your-ai.md) |
+| Turn AI on, and know what it gets | [Claude Code, Codex and Antigravity](your-ai.md) |
 | Back up, move, update or remove chai, or start again without my password | [Your data](your-data.md) |
 | Let an agent or a script work in chai | [Your own harness](your-harness.md) |
 

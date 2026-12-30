@@ -13,7 +13,7 @@ import { EditSheet } from "./EditSheet";
 import { newDraft } from "./entry";
 import { failure } from "./failure";
 import { keepEntry, useForm } from "./save";
-import { onlyChecked } from "./StaysOut";
+import { onlyChecked } from "./display";
 
 const SKILLS_DRAFT = "cv-skills";
 interface SkillsDraft {

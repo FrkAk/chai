@@ -36,7 +36,7 @@ export const settings = {
     path: "settings",
     title: "Settings",
     words:
-      "account password look theme ai claude codex harnesses programs connections scripts api agents keys tokens your data backup restore job sites version advanced",
+      "account password look theme ai claude codex antigravity google harnesses programs connections scripts api agents keys tokens your data backup restore job sites version advanced",
     place: "more",
     load: () => import("../../screens/settings/Settings"),
   },

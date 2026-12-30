@@ -86,6 +86,10 @@ def measure(name, cli, model):
             login = http.get("/api/v1/ai").raise_for_status().json()[cli]
             if login["state"] != "signed_in":
                 raise SystemExit(f"{cli} is not signed in.")
+            if cli == "antigravity" and (
+                login["startup"] is None or any(login["startup"].values())
+            ):
+                raise SystemExit("Measurements need Antigravity without startup components.")
             if login["adds_global_instructions"]:
                 raise SystemExit(f"{cli} would add its global instructions to the text.")
             chosen = {"provider": cli, "model": model}
@@ -96,7 +100,7 @@ def measure(name, cli, model):
                 "account": login["account"],
                 "login_version": login.get("login_version"),
                 "model": model,
-                "effort": OTHER_DEFAULTS.effort,
+                "effort": None if cli == "antigravity" else OTHER_DEFAULTS.effort,
                 "allow_once": True,
             }
             started = time.monotonic()
@@ -126,7 +130,7 @@ def main():
     """Ask for the people the file does not hold yet, and stop at the first failed run."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("output", type=Path)
-    parser.add_argument("--cli", choices=("claude", "codex"), default="codex")
+    parser.add_argument("--cli", choices=tuple(OTHER_DEFAULTS.models), default="codex")
     parser.add_argument("--model", help="chai’s model for search suggestions if left out")
     parser.add_argument("--people", nargs="+", choices=PEOPLE, default=list(PEOPLE))
     parser.add_argument("--yes", action="store_true")

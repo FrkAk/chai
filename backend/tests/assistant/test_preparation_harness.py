@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 
 from chai.assistant import detection, harness
+from chai.assistant.adapters import codex
+from chai.assistant.adapters.codex import runner as codex_runner
 from chai.cli import match
 from chai.desk.fresh import SCHEMA, Answer, Words
 from desk.test_fresh import answer
@@ -1008,8 +1010,8 @@ def test_codex_global_instructions_are_separate_from_project_files(tmp_path, mon
     skill = folder / "skills" / "example"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("---\nname: example\ndescription: Synthetic\n---\n")
-    args = harness._codex_arguments(
-        executable, SCHEMA, work / "unused", None, None, detection.codex_store()
+    args = codex_runner._codex_arguments(
+        executable, SCHEMA, work / "unused", None, None, codex.codex_store()
     )
     config = args[args.index("-c") : -1]
     result = subprocess.run(
@@ -1148,3 +1150,29 @@ def test_only_codex_gets_the_linux_keyring_bus(places, monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/tmp/synthetic/")
     assert detection.environment("claude")["CLAUDE_CONFIG_DIR"] == "/tmp/synthetic/"
     assert not bus.keys() & detection.environment("codex").keys()
+
+
+def test_only_public_programs_have_service_and_runner_adapters(monkeypatch, tmp_path):
+    """Unknown keys must never reach discovery, a sign-in probe or a prompt."""
+    from typing import get_args
+
+    from chai.assistant.adapters import SERVICES
+    from chai.models import Harness
+    from chai.web.responses import AIPrograms
+
+    assert (
+        tuple(SERVICES)
+        == tuple(harness.RUNNERS)
+        == get_args(Harness)
+        == tuple(AIPrograms.model_fields)
+    )
+
+    def unexpected(*args, **kwargs):
+        """No command may be looked up for an unrecognized program."""
+        pytest.fail("unknown harness reached discovery")
+
+    monkeypatch.setattr(detection, "find_cli", unexpected)
+    with pytest.raises(ValueError, match="Unknown harness"):
+        detection.probe("unknown")
+    with pytest.raises(ValueError, match="Unknown harness"):
+        harness.run("unknown", run_dir=tmp_path, prompt="Question", schema_path=None)

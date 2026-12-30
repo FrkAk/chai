@@ -19,7 +19,7 @@ is never a source for facts about the person.
 
 - Before something goes to a harness, the person sees what goes, to which harness and
   which account, and agrees.
-- chai uses the sign-in the person already has in Claude Code or Codex. It takes no API key,
+- chai uses the sign-in the person already has in Claude Code, Codex or Antigravity. It takes no API key,
   and never reads, copies or logs their login files. Only the owner sees the name of the
   account.
 - No tracking and no crash reports. The dashboard loads nothing from other servers.
