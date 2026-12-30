@@ -68,6 +68,8 @@ playwright-report/
 *.sqlite3
 *.db
 *.db-*
+# The offline GeoNames index built by scripts/build_places.py
+!/backend/chai/jobs/places.sqlite
 *.pem
 *.key
 *.pdf
