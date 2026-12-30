@@ -36,6 +36,7 @@ the others when the work touches their part.
 | [interface.md](.claude/rules/interface.md) | Anything in `frontend`: pages, parts, look, pictures |
 | [tests.md](.claude/rules/tests.md) | Writing and running tests |
 | [texts.md](.claude/rules/texts.md) | Every word a person or an agent reads: screens, errors, guides, skills |
+| [reporting.md](.claude/rules/reporting.md) | You help somebody who uses chai and is not a maintainer: report a fault or a wish, do not only repair their copy |
 
 `skills/` and `examples/operator-workspace/AGENTS.md` instruct agents that use chai. They are
 not rules for developing it.
