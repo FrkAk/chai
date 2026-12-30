@@ -258,6 +258,8 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
                 code = "mcp_host" if path.startswith("/mcp") else "host"
                 raise refused_host(request, code, public_url)
             if workspace.maintenance and path.startswith(("/api/v1", "/mcp")):
+                if workspace.maintenance == "update":
+                    raise DomainError(503, "updating", "Chai is updating. Try again in a moment.")
                 raise DomainError(
                     503, "restoring", "A workspace restore is in progress. Retry shortly."
                 )

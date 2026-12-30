@@ -58,6 +58,22 @@ const more = (page: Page, item: string) =>
 const CLIMATE = "Synthetic: climate and energy tech";
 const SECOND = "Synthetic: second line";
 
+test("the spoken languages lead to the levels in Profile", async ({ page }) => {
+  await go(page, "preferences");
+  const spoken = page.getByRole("region", { name: "Languages I speak" });
+  await spoken
+    .getByRole("link", { name: "Write your levels in Profile" })
+    .click();
+  const languages = page.getByRole("region", {
+    name: "Languages",
+    exact: true,
+  });
+  await expect(languages.getByRole("heading")).toBeFocused();
+  await expect(
+    languages.getByRole("button", { name: "Add a language" }),
+  ).toBeInViewport();
+});
+
 test("sentences are added, changed, moved and taken out", async ({ page }) => {
   await go(page, "preferences");
   await expect(sentence(page)).toHaveCount(0);

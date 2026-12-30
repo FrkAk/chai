@@ -24,7 +24,7 @@ ERROR_CODES = {
     409: "conflict: the record changed (details.current_version and details.id, or details.current_kept_at and details.id for the undo of a Keep); job_not_hidden: only a new job marked as not relevant can be kept; also constraint, application_has_work and similar rule conflicts; providers_closed: a demo workspace contacts no job site and starts no preparation run; recovery_required: after a restore or a replaced database no job site is contacted, and after an unproven stop no agent token's request reaches one, until the owner goes on with the data, and every recovery holds preparation; automation_paused: the owner paused every request to a job site and CV preparation; a demo, recovery or pause also blocks granting permission for automatic job judging.",
     413: "request_size or file_size: the body or file is over its limit.",
     422: "validation: details lists {field, message, type} per invalid field; other codes name a rule, such as blocked_site: an address on a job site whose terms forbid automated reading.",
-    429: "rate_limited: the shared provider gate is waiting; details.retry_after_seconds and the Retry-After header give the wait.",
+    429: "Request delayed: chai or a job site can limit visits. The code names the reason, such as provider_interval. See details.provider and details.next_run_at when available. For a GitHub update check, rate_limited gives the wait in details.retry_after_seconds and the Retry-After header.",
 }
 
 

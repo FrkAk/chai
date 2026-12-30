@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from html import escape
 
 from .proposal import compile_payload, stored
@@ -10,12 +11,13 @@ from .snapshot import Facts
 # Keep copied text consistent with the punctuation on saved PDFs.
 ASCII_PRINT = str.maketrans(
     {
+        "\u2011": "-",
         "\u2014": "-",
         "\u2013": "-",
         **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'),
         **dict.fromkeys("\u2018\u2019\u201a\u201b", "'"),
         "\u2026": "...",
-        **dict.fromkeys("\u200b\u200c\u200d\u2060\ufeff", ""),
+        **dict.fromkeys("\u00ad\u061c\u200b\u200c\u200d\u200e\u200f\u2060\ufeff", ""),
         "\u00a0": " ",
         "\u2192": " to ",
         "\u2190": " from ",
@@ -49,8 +51,11 @@ def punctuation(value: str) -> str:
 
 def printed(value: str, *, html: bool = False) -> str:
     """Render emphasis for print or plain text, keeping literal underscores in addresses."""
+    # The documents package imports copy_from while loading revisions.
+    from .documents.text import plain_letters
+
     # Strong tags create word boundaries before the printer looks for italics.
-    text = punctuation(value)
+    text = unicodedata.normalize("NFC", plain_letters(punctuation(value)))
     if html:
         text = escape(text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>" if html else r"\000\1\000", text)
@@ -66,6 +71,15 @@ def printed(value: str, *, html: bool = False) -> str:
 
     text = re.sub(r"(?<![\w/\\])_([^_\s](?:[^_\n]*[^_\s])?)_(?![\w/\\])", italic, text)
     return " ".join(text.replace("\0", "").split())
+
+
+def skill_line(group: dict, *, html: bool = False) -> str:
+    """Keep emphasis inside each skill and its category."""
+    items = group["items"]
+    if isinstance(items, str):
+        items = [items]
+    prefix = printed(group["category"], html=html) + ": " if group.get("category") else ""
+    return prefix + ", ".join(printed(item, html=html) for item in items)
 
 
 def plain_text(payload: dict) -> str:
@@ -111,5 +125,5 @@ def plain_text(payload: dict) -> str:
         else:
             lines = [entry((item["title"], item["org"], item["year"])) for item in payload[key]]
         section(key, lines)
-    section("skills", [printed(", ".join(group["items"])) for group in payload["skills"]])
+    section("skills", [skill_line(group) for group in payload["skills"]])
     return "\n\n".join(filter(None, sections))

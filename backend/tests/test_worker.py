@@ -1063,6 +1063,7 @@ def test_stop_releases_the_lease_and_a_restart_uses_a_new_owner(tmp_path, monkey
         assert [thread.name for thread in first_threads] == [
             "chai-scheduler",
             "chai-collect",
+            "chai-updates",
         ]
         assert entered.wait(10)
         assert row(service, task["id"])["lease_owner"] == first_owner

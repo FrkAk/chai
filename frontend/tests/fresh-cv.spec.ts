@@ -793,20 +793,66 @@ test("a CV that is too long says so, and one without its PDF is printed again", 
   await page.getByRole("button", { name: "Take out this line" }).click();
   await expect(use).toBeEnabled();
   await expect(page.getByText("Taken out:")).toBeVisible();
+  await page.route(`**/applications/${id}/cv/line`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "pdf_text_mismatch",
+          message:
+            "The PDF does not match the text of your CV. Your previous PDF is kept.",
+        },
+      },
+    }),
+  );
+  await page.getByText(draft.page.summary.words, { exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Change this line" });
+  const words = "I planned the drivers’ routes.";
+  await field.fill(words);
+  await page.getByRole("button", { name: "Save line" }).click();
+  await expect(
+    page.getByText(
+      "The PDF does not match the text of your CV. Your previous PDF is kept.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(field).toHaveValue(words);
   shown.now = run(id, { ...failed, code: "no_heading" });
   await page.reload();
   await expect(page.getByText(/no job, project or degree/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Start again" })).toBeVisible();
   await expect(print).toHaveCount(0);
-  shown.now = run(id, { ...failed, code: "pdf_failed", can_make_pdf: true });
-  await page.reload();
-  await expect(page.getByText("The text is kept.")).toBeVisible();
-  const sent = page.waitForRequest(/\/cv\/change$/);
   await page.route(`**/applications/${id}/cv/change`, (route) =>
     route.fulfill({ json: run(id, { step: "making_pdf", uses_ai: false }) }),
   );
-  await print.click();
-  expect((await sent).postDataJSON()).toMatchObject({ run_id: "run-1" });
+  /** Both failures can retry the saved draft without another question. */
+  async function retry() {
+    const sent = page.waitForRequest(/\/cv\/change$/);
+    await print.click();
+    expect((await sent).postDataJSON()).toMatchObject({ run_id: "run-1" });
+  }
+  shown.now = run(id, { ...failed, code: "pdf_failed", can_make_pdf: true });
+  await page.reload();
+  await expect(page.getByText(/Try the small browser/)).toBeVisible();
+  await retry();
+  shown.now = run(id, {
+    ...failed,
+    code: "pdf_text_mismatch",
+    can_make_pdf: true,
+  });
+  await page.reload();
+  await expect(
+    page.getByText("The PDF does not match the text of your CV."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("The text is kept. Start again, or add your own PDF."),
+  ).toBeVisible();
+  await expect(page.getByText(/Try the small browser/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start again" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Add my own PDF" }),
+  ).toBeVisible();
+  await retry();
 });
 
 /** Show a stored CV with the page needed to edit it. */

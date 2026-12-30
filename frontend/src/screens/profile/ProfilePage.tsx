@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Main } from "../../shell/Main";
-import { href } from "../../shell/router";
+import { href, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { peekDraft } from "../../ui/drafts";
 import { Fact as State } from "../../ui/Marks";
@@ -55,6 +55,14 @@ function jump(id: string) {
 /** Profile: everything the person has done, once. */
 export default function ProfilePage() {
   const { cv, failed, trying, retry } = useCv();
+  const toLanguages = useRoute().query.get("part") === "languages";
+  const ready = !!cv;
+  useEffect(() => {
+    if (!ready || !toLanguages) return;
+    // The shell scrolls to the top and focuses the page on navigation.
+    const frame = requestAnimationFrame(() => jump("languages"));
+    return () => cancelAnimationFrame(frame);
+  }, [ready, toLanguages]);
   if (!cv)
     return (
       <Main>
@@ -77,7 +85,11 @@ export default function ProfilePage() {
     );
 
   const { name, headline, summary } = cv.profile;
-  if (!cv.records.length && ![name, headline, summary].some((it) => it.trim()))
+  if (
+    !toLanguages &&
+    !cv.records.length &&
+    ![name, headline, summary].some((it) => it.trim())
+  )
     return (
       <Main>
         <Editing {...cv}>

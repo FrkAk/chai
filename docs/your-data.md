@@ -6,6 +6,9 @@ applications, papers and backups. The files are not encrypted, so protect your c
 You need no account for chai, and it sends no usage numbers. It opens the sites you choose as sources and the addresses
 you paste. If you allow it, it also uses [Claude Code, Codex or Antigravity](your-ai.md).
 
+Chai checks GitHub daily for updates unless you turn this off in Settings. GitHub sees your IP address but gets
+no job search data.
+
 ## When your computer stops
 
 After a power cut or a restart, run
@@ -22,7 +25,8 @@ computer, so they are gone if it breaks or is stolen.
 Press **Download a backup** in **Settings › Your data** now and then, and keep the file somewhere else. It holds
 everything, also your papers and sign-in data, and is not encrypted.
 
-**Restore a backup** replaces all that is in chai now. Your password stays the one you have now. Afterwards:
+**Restore a backup** replaces your job search data. Your password and your choice about daily update checks stay
+as they are. Afterwards:
 
 1. Look at your jobs and applications, then press **Go on with this data**.
 2. Turn your sources on, and confirm the reviewed sources again.
@@ -33,10 +37,21 @@ To move to another computer, download a backup, install chai there and restore i
 
 ## Get a new version
 
-Run this in the chai folder:
+Press **Update now** on Street or in Settings. Chai downloads the update from GitHub, npm and PyPI, saves a backup and
+restarts.
+
+To update by hand, first run `uv run chai stop` in the chai folder.
+
+If you installed chai before version 0.1.1, run these once in the chai folder:
 
 ```bash
-uv run chai stop
+git fetch
+git switch stable
+```
+
+Run this in the chai folder to get the newest release:
+
+```bash
 git pull
 uv run chai
 ```

@@ -72,12 +72,16 @@ Ads can fool an agent. Read the ad and sources **At this employer**.
 Daily checks start at 150, up to 1,000.
 Street shows how many ads are waiting for a first check.
 Chai skips ads older than 14 days during automatic checks.
-Titles from First steps or **Names of your work** come first, others every fifth turn.
+On your computer, chai looks for words from your job titles and profile in new ads and usually checks the closest matches first.
+Every fifth automatic check can go to the oldest waiting ad or a random one.
 When an ad, your wishes or your profile change, checking a job again uses another check.
 Promising jobs come first.
 Under **AI** in **Settings**, you can see how many checks count against your limit for the last 24 hours
 and change the model, effort and daily limit. If your plan does not include
 a model, choose another there. If the harness does not recognize the effort option, update it.
+
+The harness you chose for job checks is shown first. A harness allowed to run company searches
+also stays in view. Open **Other harnesses on this computer** for the rest.
 
 **Model and effort** offers to check jobs again when you change the model or chai changes its
 default. Press

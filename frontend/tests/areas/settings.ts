@@ -16,7 +16,7 @@ import {
 import { answerPlaces, MANY_PLACES } from "../places";
 import { proposal, running, showProposals } from "../proposals";
 import { answerAt, call, go } from "../session";
-import { SAMPLE_CV, type Address, type Screen } from "./screen";
+import { SAMPLE_CV, updateScreens, type Address, type Screen } from "./screen";
 
 // The browser-test server collects nothing, so a failing source and the answer to
 // Test are given by a route.
@@ -938,7 +938,10 @@ export const screens: Screen[] = [
       });
       await page.reload();
       await page
-        .getByLabel("Model for Everything else, Codex")
+        .getByText("Other harnesses on this computer", { exact: true })
+        .click();
+      await page
+        .getByLabel("Model for CVs, skills, chat and search suggestions, Codex")
         .selectOption("Another one…");
     },
   },
@@ -1033,4 +1036,5 @@ export const screens: Screen[] = [
     },
   },
   { name: "settings-advanced", route: "settings?section=advanced" },
+  ...updateScreens("settings"),
 ];

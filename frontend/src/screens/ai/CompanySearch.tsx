@@ -60,6 +60,7 @@ export function useLookup(query: { job_id?: string; provider?: Provider }) {
   const data = read.data;
   return {
     data,
+    isFetched: read.isFetched,
     maySearch: data?.allowed && !needsPermission(data.code),
     checkLogin:
       !!data?.code &&

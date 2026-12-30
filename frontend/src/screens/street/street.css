@@ -1,5 +1,8 @@
 /* Street: what is on the page besides the shared parts. */
 @layer screens {
+  .street[hidden] {
+    display: none;
+  }
   /* The person stands before the lot they went to, 3.75 of their widths apart. */
   .walkway .you {
     transform: translateX(calc(var(--lot) * 375%));

@@ -91,8 +91,8 @@ test("confirming a line needs no language and can be undone", async ({
 }) => {
   await page.goto("/");
   await check(page, SENIOR);
+  await expect(yes(page)).toBeVisible();
   await expect(page.getByText("Written in", { exact: false })).toHaveCount(0);
-  await read(page);
   await yes(page).click();
   await told(page, "Checked.");
   expect((await linesOf(page, SENIOR))[3]).toMatchObject({

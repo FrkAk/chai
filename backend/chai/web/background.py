@@ -1,10 +1,12 @@
 """One detached server. Only its private local socket accepts a stop request."""
 
 import asyncio
+import json
 import logging
 import os
 import secrets
 import socket
+import sqlite3
 import sys
 import time
 from contextlib import ExitStack, chdir
@@ -52,6 +54,34 @@ async def serve(listener, control, database):
         await _serve(listener, control, database, lock, held.close)
 
 
+def busy(workspace):
+    """Include a job already handed out and a CV between writing and printing."""
+    from ..assistant.helper import owned_runs
+    from ..common import now
+    from ..jobs.judging.settings import running, runtime
+
+    helper = workspace.helper
+    if workspace.maintenance or owned_runs(helper):
+        return True
+    if helper and (helper.reading or helper.running or helper.answers):
+        return True
+    with workspace.db.connect() as conn:
+        stamp = now()
+        history = runtime(conn, stamp)
+        return history is None or bool(running(history, stamp))
+
+
+def update_backup(db):
+    """Keep a verified copy outside scheduled rotation, listed with pre-upgrade copies."""
+    from ..store.db import utc_stamp, write_verified_copy
+
+    key = secrets.token_hex(10)
+    target = db.path.with_name(f"{db.path.stem}.pre-update-{key}-{utc_stamp()}.sqlite")
+    with db.connect() as conn:
+        write_verified_copy(conn, db.path.with_name(f".chai-temp-backup-{key}.sqlite"), target)
+    return str(target)
+
+
 async def _serve(listener, control, database, lock, unlock):
     """Own the control socket for the life of this HTTP listener."""
     import uvicorn
@@ -73,6 +103,35 @@ async def _serve(listener, control, database, lock, unlock):
     server = Server(config)
     since = now()
     stopped = asyncio.Event()
+    workspace = app.state.workspace
+    workspace.update_control = control
+
+    async def for_update(request):
+        """Check again on the event loop just before closing the workspace to new work."""
+        if not server.started or server.should_exit or "CHAI_FRONTEND" in os.environ:
+            return None
+        if busy(workspace):
+            return "busy"
+        if request == b"update-check\n":
+            # The first start has already set the password. Neither credential runs the service.
+            settings = {
+                key: value
+                for key, value in os.environ.items()
+                if key.startswith("CHAI_") and key not in {"CHAI_PASSWORD", "CHAI_TOKEN"}
+            }
+            root = Path(__file__).resolve().parents[3]
+            return json.dumps([since, str(root), str(database), os.getcwd(), settings])
+        if request == f"update-backup {since}\n".encode():
+            try:
+                return json.dumps(await asyncio.to_thread(update_backup, workspace.db))
+            except OSError, sqlite3.Error:
+                return "failed"
+        if request == f"update-stop {since}\n".encode():
+            if server.server_state.tasks:
+                return "busy"
+            workspace.maintenance = "update"
+            return "stopped"
+        return None
 
     async def command(reader, writer):
         """Keep the one-time code in memory and leave shutdown to uvicorn."""
@@ -80,11 +139,13 @@ async def _serve(listener, control, database, lock, unlock):
             async with asyncio.timeout(2):
                 request = await reader.readline()
             reply = since
-            if request == b"stop\n":
-                server.should_exit = True
-                workspace = app.state.workspace
+            if request.startswith(b"update-"):
+                reply = await for_update(request)
+                if reply is None:
+                    return
+            elif request == b"stop\n":
                 helper = workspace.helper
-                if workspace.maintenance:
+                if workspace.maintenance and workspace.maintenance != "update":
                     reply = "restore"
                 elif helper and (helper.reading or helper.writing):
                     reply = "cv"
@@ -92,13 +153,15 @@ async def _serve(listener, control, database, lock, unlock):
                     reply = "searches"
                 elif server.server_state.tasks:
                     reply = "request"
-                await stopped.wait()
-                if not workspace.db.closed:
-                    return  # the lock stays until this process ends
             elif not server.started or server.should_exit:
                 return
             elif request == b"start\n":
                 reply = f"/start/{link.issue()}" if app.state.auth.setup_code else ""
+            if request == b"stop\n" or reply == "stopped":
+                server.should_exit = True
+                await stopped.wait()
+                if not workspace.db.closed:
+                    return  # the lock stays until this process ends
             writer.write(f"{reply}\n".encode())
             await writer.drain()
         finally:

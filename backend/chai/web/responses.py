@@ -1683,6 +1683,20 @@ class BackupList(Out):
     schedule: BackupSchedule
 
 
+class UpdateStatus(BaseModel):
+    running: str
+    installation: Literal["ready", "preparing", "backup", "restarting", "failed"] | None = None
+    daily: bool
+    version: int
+    checked_at: str | None
+    failed: bool
+    current: bool
+    available: str | None
+    notice: bool
+    release_url: str | None
+    guide_url: str
+
+
 class CVJob(BaseModel):
     title: str
     company: str

@@ -29,9 +29,20 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
+          permission-workflows: write
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: env.CONFIGURED == 'true'
+        id: release
         with:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Advance stable to the release commit
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+        run: >-
+          gh api --hostname github.com --method PATCH --silent
+          "repos/$GITHUB_REPOSITORY/git/refs/heads/stable"
+          --raw-field "sha=$RELEASE_SHA" --field force=false

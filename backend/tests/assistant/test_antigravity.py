@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -354,6 +355,88 @@ def test_stop_and_timeout_end_every_child(local, tmp_path, hang):
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
     assert not (brain / ID).exists() and (brain / OTHER).exists()
+
+
+@pytest.mark.parametrize("when", ["after_create", "before_write"])
+def test_stop_during_record_creation_still_cleans_its_conversation(
+    local, tmp_path, monkeypatch, when
+):
+    """Stop at a precise point in the claim without leaving the conversation behind."""
+    run, brain = local
+    pending = f"antigravity-{ID}.pending"
+    open_file = Path.open
+    flock = conversations.fcntl.flock
+
+    def stop_after_create(path, *args, **kwargs):
+        """Stop after the file exists but before its handle reaches the caller."""
+        file = open_file(path, *args, **kwargs)
+        if path.name == pending and args == ("xb",):
+            try:
+                signal.raise_signal(signal.SIGTERM)
+            except KeyboardInterrupt:
+                file.close()
+                raise
+        return file
+
+    def stop_before_write(file, operation):
+        """Stop after locking the empty record, just before its content is written."""
+        flock(file, operation)
+        if getattr(file, "name", "").endswith(pending):
+            signal.raise_signal(signal.SIGTERM)
+
+    if when == "after_create":
+        monkeypatch.setattr(Path, "open", stop_after_create)
+    else:
+        monkeypatch.setattr(conversations.fcntl, "flock", stop_before_write)
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            run(INIT, RESULT)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert (tmp_path / "cleaned").read_text().splitlines() == [ID]
+    assert not (brain / ID).exists() and (brain / OTHER).exists()
+    assert not (chai_home() / pending).exists()
+
+
+@pytest.mark.parametrize("created", [False, True], ids=["missing", "empty"])
+def test_failed_cleanup_after_stop_in_claim_is_retried(local, tmp_path, monkeypatch, created):
+    """The next successful cleanup retries the interrupted ID before clearing the warning."""
+    run, _ = local
+    pending = chai_home() / f"antigravity-{ID}.pending"
+    open_file = Path.open
+
+    def stop_in_claim(path, *args, **kwargs):
+        """Stop on either side of creating the empty pending file."""
+        if path == pending and args == ("xb",):
+            if created:
+                open_file(path, *args, **kwargs).close()
+            signal.raise_signal(signal.SIGTERM)
+        return open_file(path, *args, **kwargs)
+
+    with monkeypatch.context() as claim:
+        claim.setattr(Path, "open", stop_in_claim)
+        previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                run(INIT, RESULT, failure=1)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+
+    cleaned = tmp_path / "cleaned"
+    assert cleaned.read_text().splitlines() == [ID]
+    assert detection.probe("antigravity", details=True)["cleanup_warning"]
+    (tmp_path / "scenario").write_text("{}")
+    conversations.cleanup(
+        OTHER,
+        conversations.remember(OTHER),
+        str(tmp_path / "agy"),
+        detection.environment("antigravity"),
+        tmp_path,
+    )
+    assert cleaned.read_text().splitlines() == [ID, OTHER, ID]
+    assert not pending.exists()
+    assert not detection.probe("antigravity", details=True)["cleanup_warning"]
 
 
 def test_failed_retry_keeps_the_warning(local, tmp_path, monkeypatch):

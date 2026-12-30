@@ -7,13 +7,13 @@ import socket
 import subprocess
 import sys
 import time
-from contextlib import chdir, suppress
+from contextlib import chdir, nullcontext, suppress
 from pathlib import Path
 
 from .. import __version__
 from ..common import frontend_dir
 from ..home import chai_home
-from ..web.build import prepare
+from ..web.build import prepare, starting
 from .client import UNREACHABLE, USAGE, Client, Failure, MissingHome
 from .dashboard import database_path, private_home
 
@@ -73,7 +73,7 @@ def command(path, action, *, deadline=None):
         if deadline:
             sock.settimeout(max(0.001, deadline - time.monotonic()))
         with sock.makefile() as response:
-            line = response.readline(100)
+            line = response.readline(65536)
         if deadline and not line.endswith("\n"):
             raise TimeoutError
         return line.rstrip("\n") if line else None
@@ -114,17 +114,24 @@ def running(client):
     )
 
 
-def launch(client, path, database):
+def launch(client, path, database, **options):
     """Reserve the port before touching the workspace and wait for both listeners."""
+    return wait_for_start(spawn(client, path, database, **options), client, path)
+
+
+def spawn(client, path, database, *, env=None, cwd=None):
+    """Keep the process handle so an update can distinguish an exit from a slow start."""
     if not (frontend_dir() / "index.html").is_file():
         raise Failure("Build the dashboard with npm --prefix frontend run build.", USAGE)
     host = client.address.host
     family = socket.AF_INET6 if host == "::1" else socket.AF_INET
     with socket.create_server((host, client.address.port or 80), family=family) as listener:
         fd = listener.fileno()
-        child = subprocess.Popen(
+        return subprocess.Popen(
             # -P: load no module from the folder the command was typed in.
             [sys.executable, "-P", "-m", "chai.web.background", path, str(fd), database],
+            env=env,
+            cwd=cwd,
             pass_fds=(fd,),
             start_new_session=True,
             stdin=subprocess.DEVNULL,
@@ -132,6 +139,10 @@ def launch(client, path, database):
             stderr=subprocess.DEVNULL,
             umask=0o077,
         )
+
+
+def wait_for_start(child, client, path):
+    """Wait for both listeners without interrupting an upgrade that takes longer."""
     deadline = time.monotonic() + 30
     while child.poll() is None and time.monotonic() < deadline:
         reply = command(path, "start")
@@ -220,7 +231,7 @@ def stop(client, path):
 
 def run(args) -> int:
     """Start by default. A stop never sends a signal to a recorded PID."""
-    with Client(timeout=2) as client:
+    with nullcontext() if args.stop else starting(), Client(timeout=2) as client:
         path = control_path(client.address)
         if path is None:
             raise Failure("Set CHAI_URL to an http:// address on this machine.", USAGE)
