@@ -273,8 +273,8 @@ function List({
       </div>
       {own && checks && !holdOf(checks) && (
         <p className="intro">
-          {nameOf(checks)} checks up to {formatNumber(checks.daily_limit)} a day
-          by default.
+          {nameOf(checks)} checks up to {formatNumber(checks.daily_limit)} a
+          day, unless you let it go on.
         </p>
       )}
       <Foot find={find} setFiltering={setFiltering} />

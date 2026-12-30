@@ -945,7 +945,7 @@ test("the daily stop can go on in the header or Settings", async ({ page }) => {
   await go(page, "jobs?verdict=unchecked");
   await page.reload();
   await expect(
-    page.getByText("Claude checks up to 150 a day by default."),
+    page.getByText("Claude checks up to 150 a day, unless you let it go on."),
   ).toBeVisible();
   await expect(
     page.getByText("You reached 300 checks in a day.", { exact: true }),
