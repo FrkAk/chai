@@ -40,5 +40,6 @@ Only the newest version gets repairs.
 - **Orders in an ad.** Chai marks what strangers wrote as data and leaves out hidden text. An agent
   can still be fooled, so check what it wrote. A connected agent can also still search the job
   sites chai knows and follow companies there. The sites see the search words and the
-  company's name, and an agent that is fooled chooses these.
+  company's name, and an agent that is fooled chooses these. It may also open the page of an ad
+  with its own browser. Chai cannot check that address or slow down those visits.
 - **An open port.** Before you open chai to other devices, put it behind HTTPS.
