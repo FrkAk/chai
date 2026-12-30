@@ -35,7 +35,7 @@ You need Linux or macOS, Git, [uv](https://docs.astral.sh/uv/) and [Node 26](htt
 <!-- quick-start: the same command as in docs/start.md (test_docs.py) -->
 
 ```bash
-git clone https://github.com/FrkAk/chai.git && cd chai && uv run chai
+git clone --branch stable https://github.com/FrkAk/chai.git && cd chai && uv run chai
 ```
 
 The first start installs and builds what chai needs, which takes a few minutes. Then your browser opens.

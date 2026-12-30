@@ -7,6 +7,7 @@ import io
 import json
 import re
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -15,7 +16,7 @@ from pypdf import PdfReader
 
 from ..assistant.browser import browser_path
 from ..assistant.process import execute
-from .cv_text import printed, punctuation
+from .cv_text import printed, skill_line
 from .documents.pdf import pdf_text
 from .headings import SECTIONS
 from .page import selection
@@ -203,12 +204,10 @@ def _body(sources: Sources) -> str:
                 line = ", ".join(text(item[k]) for k in ("title", "org", "year") if item.get(k))
             rows.append(f'<div class="row">{line}</div>')
         section(key, rows)
-    rows = []
-    for group in payload.get("skills", []):
-        items = group["items"]
-        prefix = text(group["category"]) + ": " if group.get("category") else ""
-        line = text(items) if isinstance(items, str) else ", ".join(map(text, items))
-        rows.append(f'<div class="row">{prefix}{line}</div>')
+    rows = [
+        f'<div class="row">{skill_line(group, html=True)}</div>'
+        for group in payload.get("skills", [])
+    ]
     section("skills", rows)
     if consent := payload.get("consent"):
         parts.append(f'<div class="section">{text(consent)}</div>')
@@ -238,17 +237,19 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     """Payload text the PDF's text layer lacks, and placeholders it prints that the payload has not.
 
     Compares text as the PDF prints it, with whitespace collapsed, since the PDF breaks lines.
+    Raises RenderFailed if no text can be read or the font could not print some characters.
     """
     text = pdf_text(pdf)
     if text is None:
-        return ["the PDF has no readable text"]
+        raise RenderFailed("no_output", "The browser could not print a PDF with readable text.")
     # Chromium prints a missing glyph as glyph zero, even outside the sections checked below.
     if "\x00" in text or "\ufffd" in text:
         raise RenderFailed("missing_glyph", "The PDF fonts cannot print some characters.")
 
-    def printed(value: str) -> str:
-        """``value`` as the PDF's text layer gives it, with whitespace collapsed."""
-        return " ".join(re.sub(r"[*_\ufe0e\ufe0f]", "", punctuation(value)).split())
+    def pattern(value: str) -> str:
+        """A line break can replace a space or split a word. A space cannot split a word."""
+        words = re.sub(r"[\ufe0e\ufe0f]", "", value).split()
+        return r"[ \n]".join(r"\n?".join(map(re.escape, word)) for word in words)
 
     candidate = payload["candidate"]
     fields = {
@@ -284,13 +285,16 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
             *role["bullets"],
         ]
 
-    lines = "\n" + "\n".join(filter(None, map(printed, text.splitlines()))) + "\n"
-    flat = lines.replace("\n", " ")
+    text = re.sub(r"[\ufe0e\ufe0f]", "", unicodedata.normalize("NFC", text))
+    rows = (" ".join(line.split()) for line in text.splitlines())
+    lines = "\n" + "\n".join(filter(None, rows)) + "\n"
     sections = DEFAULT_HEADINGS | payload.get("sections", {})
+    if payload.get("summary_heading"):
+        sections["summary"] = payload["summary_heading"]
 
-    def heading(key: str) -> str:
-        """Section titles occupy a line of their own, while body text can wrap."""
-        return f"\n{printed(sections[key])}\n"
+    def heading(key: str) -> re.Pattern[str]:
+        """A wrapped title still starts and ends on lines of its own."""
+        return re.compile(f"\n{pattern(printed(sections[key]))}\n")
 
     missing = []
     # A project called Skills cannot stand in for the heading, even at the end of the PDF.
@@ -298,26 +302,23 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     for key, values in fields.items():
         if not payload.get(key):
             continue
-        if key != "candidate":
-            marker = heading(key)
-            position = lines.find(marker, end)
-            if position != -1:
-                end = position + len(marker) - 1
+        if key != "candidate" and (key != "summary" or payload.get("summary_heading")):
+            if marker := heading(key).search(lines, end):
+                end = marker.end() - 1
             elif key in ("volunteering", "other"):
                 missing.append(sections[key])
         for value in values:
             if not value:
                 continue
-            fragment = printed(value)
-            position = flat.find(fragment, end)
-            if position == -1:
-                missing.append(value)
+            match = re.compile(pattern(printed(value))).search(lines, end)
+            if match:
+                end = match.end()
             else:
-                end = position + len(fragment)
+                missing.append(value)
 
     tail = lines[end:]
     skills = payload.get("skills")
-    consent = printed(payload.get("consent") or "")
+    consent = payload.get("consent")
 
     def check_section(key: str, body: str | None, expected: str, items: list[str]) -> None:
         """Compare a whole section and name any missing items on a mismatch."""
@@ -325,16 +326,16 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         if body is None:
             missing.extend([title, *items])
             return
-        actual = printed(body)
-        whole = printed(expected)
+        actual = body.strip()
+        whole = pattern(expected)
         if consent and (key == "skills" or not skills):
-            whole += " " + consent
-        if actual == whole:
+            whole += r"[ \n]" + pattern(printed(consent))
+        if re.fullmatch(whole, actual):
             return
         absent = [
             item
             for item in items
-            if not re.search(rf"(?<!\S){re.escape(printed(item))}(?=,?(?:\s|$))", actual)
+            if not re.search(rf"(?<!\S){pattern(printed(item))}(?=,?(?:\s|$))", actual)
         ]
         missing.extend(absent or [f"Expected {title} to read {expected}."])
 
@@ -344,31 +345,28 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
             cells = (award["title"], award.get("org"), award.get("year"))
             row = [str(value) for value in cells if value]
             values.extend(row)
-            rows.append(", ".join(row))
+            rows.append(", ".join(map(printed, row)))
         expected = " ".join(rows)
-        _, marker, body = tail.partition(heading("awards"))
-        if marker and skills:
+        marker = heading("awards").search(tail)
+        body = tail[marker.end() :] if marker else None
+        if body is not None and skills:
             # An award may itself be named Skills.
             tail = "\n" + body
-            whole = printed(expected)
-            boundary = len(whole) + 1 if body.replace("\n", " ").startswith(whole) else 0
-            if not tail.startswith(heading("skills"), boundary):
-                boundary = tail.find(heading("skills"))
-            if boundary != -1:
-                body, tail = tail[:boundary], tail[boundary:]
-        check_section("awards", body if marker else None, expected, values)
+            match = re.match(pattern(expected), body)
+            title = heading("skills")
+            boundary = (match and title.match(tail, match.end() + 1)) or title.search(tail)
+            if boundary:
+                body, tail = tail[: boundary.start()], tail[boundary.start() :]
+        check_section("awards", body, expected, values)
 
     if skills:
         rows, items = [], []
         for skill in skills:
             row = skill["items"]
-            if isinstance(row, str):
-                row = [row]
-            prefix = f"{skill['category']}: " if skill.get("category") else ""
-            rows.append(prefix + ", ".join(row))
-            items.extend(row)
-        _, marker, body = tail.partition(heading("skills"))
-        check_section("skills", body if marker else None, " ".join(rows), items)
+            rows.append(skill_line(skill))
+            items.extend([row] if isinstance(row, str) else row)
+        marker = heading("skills").search(tail)
+        check_section("skills", tail[marker.end() :] if marker else None, " ".join(rows), items)
     # What a template prints for a value it did not get.
     placeholders = ("{{", "undefined", "NaN")
     written = json.dumps(payload, ensure_ascii=False)

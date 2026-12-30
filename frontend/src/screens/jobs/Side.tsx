@@ -1,5 +1,6 @@
-import { Suspense, lazy, type ReactNode, type RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { usePreferences } from "../../query/preferences";
+import { part } from "../../shell/part";
 import { href } from "../../shell/router";
 import { formatNumber, plural } from "../../ui/format";
 import { Button, CloseButton, TextButton } from "../../ui/Button";
@@ -12,12 +13,10 @@ import { useVisits } from "./data";
 import { NO_INTERNET, inSentences, nextCheck, triesAgain } from "./model";
 import type { Find } from "./useFind";
 
-const Filters = lazy(() => import("./Filters"));
 /** The fields to filter by, once they are here. */
-const Fields = ({ find }: { find: Find }) => (
-  <Suspense fallback={<Waiting>Opening the filters</Waiting>}>
-    <Filters find={find} />
-  </Suspense>
+const Fields = part(
+  () => import("./Filters"),
+  <Waiting>Opening the filters</Waiting>,
 );
 
 /** What is not read yet, in the place of a count. */
