@@ -20,7 +20,7 @@ that fails without the repair.
 - Replace the transport to a job site (`patch_discovery`), and use a fake harness for Claude Code
   and Codex. No test needs the network, an account or a model.
 - `-m performance` checks time limits on a large workspace. `-m renderer` prints CVs with
-  Chrome or Chromium. Install one on your system, since the renderer tests do not look for the
+  Chrome or Chromium. Install one on your system, since the renderer tests do not find the
   browser Chai downloads.
 - `backend/tests/corpus/` holds invented people, CVs and ads with the expected result. The
   READMEs in its folders explain the format.
