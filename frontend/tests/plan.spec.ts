@@ -11,10 +11,12 @@ import {
 import {
   answerAt,
   call,
+  comeBack,
   findings,
   go,
   heading,
   isPhone,
+  judgedJobs,
   settled,
 } from "./session";
 
@@ -870,19 +872,24 @@ test("the plan question names Antigravity and sends the answer to that harness",
 });
 
 test("the daily stop can go on in the header or Settings", async ({ page }) => {
+  await judgedJobs(page);
   const reply = await showChecks(page, "daily_limit", {
     daily_more: "1:0:150",
     used_today: 150,
     resume_at: at(11, 1),
-    plan: HELD,
   });
   await showAi(page, { claude: program() });
   const versions: string[] = [];
   await page.route("**/api/v1/matching/daily-more", async (route) => {
     versions.push(route.request().postDataJSON().expected_version);
-    reply.state = "judging";
+    reply.state = "quota_reserved";
     reply.daily_more = null;
-    reply.plan = null;
+    reply.plan = {
+      held_by: "short",
+      short: hours({ until: at(18, 1) }),
+      long: null,
+    };
+    reply.resume_at = reply.plan.short!.until;
     await route.fulfill({ json: reply });
   });
   const button = page.getByRole("button", { name: "Go on", exact: true });
@@ -899,6 +906,10 @@ test("the daily stop can go on in the header or Settings", async ({ page }) => {
     .first()
     .click();
   await expect(button).toHaveCount(0);
+  Object.assign(reply, { daily_more: "next-day", resume_at: at(11, 2) });
+  await page.clock.fastForward(86_400_000);
+  await comeBack(page);
+  await expect(button).toHaveCount(1);
   await go(page, "settings");
   await settled(page);
   await expect(
@@ -916,18 +927,36 @@ test("the daily stop can go on in the header or Settings", async ({ page }) => {
   ).toHaveAttribute("max", "5000");
   await button.click();
   await expect(button).toHaveCount(0);
-  expect(versions).toEqual(["1:0:150"]);
+  expect(versions).toEqual(["next-day"]);
   Object.assign(reply, {
-    daily_more: "1:1:300",
     used_today: 300,
     state: "daily_limit",
+    daily_more: null,
+    resume_at: at(11, 2),
   });
-  await go(page, "jobs");
+  await go(page, "settings");
   await page.reload();
+  await expect(
+    page.getByText(
+      "It goes on by itself tomorrow at 11:00. New jobs wait in Not checked.",
+    ),
+  ).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await go(page, "jobs?verdict=unchecked");
+  await page.reload();
+  await expect(
+    page.getByText("Claude checks up to 150 a day by default."),
+  ).toBeVisible();
   await expect(
     page.getByText("You reached 300 checks in a day.", { exact: true }),
   ).toBeVisible();
-  await button.click();
   await expect(button).toHaveCount(0);
-  expect(versions).toEqual(["1:0:150", "1:1:300"]);
+  Object.assign(reply, { daily_more: "after-reserve", plan: null });
+  await comeBack(page);
+  await button.click();
+  await expect(question).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Go on, the Claude limit/ }),
+  ).toBeVisible();
+  expect(versions).toEqual(["next-day", "after-reserve"]);
 });

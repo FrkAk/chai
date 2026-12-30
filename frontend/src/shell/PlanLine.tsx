@@ -12,6 +12,7 @@ import {
   askedOf,
   dailyQuestion,
   dailyStop,
+  onceMore,
   outcome,
   question,
   type LimitKind,
@@ -39,6 +40,7 @@ const Answers = lazy(() =>
 interface Opened {
   page: string;
   limit: LimitKind | null;
+  daily: boolean;
   /** Whether the checks were stopped: the buttons mean something else then. */
   holds?: boolean;
   /** The last question before, which nobody needs to hear again. */
@@ -61,11 +63,13 @@ export function PlanLine() {
   );
   const page = `${id}:${params.id ?? ""}`;
 
-  if (checks && opened?.page !== page) {
+  const dailyStopNow = checks?.state === "daily_limit" && checks.waiting > 0;
+  if (checks && (opened?.page !== page || opened.daily !== dailyStopNow)) {
     const late = !opened && pageInUse();
     const limit = late || id === "application" ? null : askedOf(checks);
     setOpened({
       page,
+      daily: dailyStopNow,
       limit,
       holds: limit ? checks.plan![limit]!.holds : undefined,
       heard: last.asked,
@@ -96,8 +100,10 @@ export function PlanLine() {
   if (limit && !said && opened!.heard !== last.asked)
     setOpened({ ...opened!, heard: last.asked });
 
-  const daily = checks?.daily_more;
-  if (checks && daily) {
+  if (checks && dailyStopNow) {
+    const daily = checks.daily_more ?? checks.resume_at;
+    const time =
+      checks.resume_at && onceMore(checks.resume_at, new Date(), true);
     if (
       id === "application" ||
       (id === "settings" &&
@@ -109,14 +115,23 @@ export function PlanLine() {
       <Line
         status={
           <>
-            <strong>{dailyStop(checks)}.</strong> {dailyQuestion(checks)}
+            <strong>{dailyStop(checks)}.</strong>{" "}
+            {checks.daily_more
+              ? dailyQuestion(checks)
+              : time && `It goes on by itself ${time}.`}
           </>
         }
       >
-        <DailyMore key={daily} version={daily} onLost={focusPage} />
+        {checks.daily_more && (
+          <DailyMore
+            key={checks.daily_more}
+            version={checks.daily_more}
+            onLost={focusPage}
+          />
+        )}
         <TextButton
           onClick={() => {
-            close(daily);
+            close(daily ?? undefined);
             focusPage();
           }}
         >
