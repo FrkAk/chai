@@ -19,7 +19,7 @@ from ...errors import DomainError
 from ...home import home_missing
 from ...store import backups
 from ...store.db import SCHEMA_VERSION
-from ...store.operations import backup_file_for, restore_upload, withdrawal
+from ...store.operations import backup_file_for, restore_upload
 from ...store.snapshots import RecordsResponse, export_records
 from ..auth import MAX_AGE
 from .operation import API_PREFIX, capability_entries
@@ -219,8 +219,7 @@ def register_transport(app, router, public_url):
         sign-in, API token and pending link ends, and the workspace starts in recovery.
         """
         require_owner("restore a backup")
-        with withdrawal(workspace.db):
-            return await restore_upload(workspace, request.headers, request.stream())
+        return await restore_upload(workspace, request)
 
     @router.get(
         API_PREFIX + "/backups/{name}",
