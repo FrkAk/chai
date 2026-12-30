@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Schema } from "../../api/client";
 import { useDismissUpdate } from "../../query/updates";
+import { pageInUse } from "../../shell/Main";
 import { TextButton } from "../../ui/Button";
 import { useOffline } from "../../ui/Frame";
 import { useSlip } from "../../ui/Slip";
@@ -39,13 +40,15 @@ export function Update({
   );
 }
 
-/** Keep the first layout for this visit, even after a poll or dismissal. */
+/** Wait for the first answer. A null decision keeps the notice away for this visit. */
 export function UpdateNotice({
   initial,
 }: {
-  initial?: Schema<"UpdateStatus">;
+  initial?: Schema<"UpdateStatus"> | null;
 }) {
-  const [data] = useState(initial);
+  const [data, setData] = useState(initial);
+  if (data === undefined && initial !== undefined)
+    setData(pageInUse() ? null : initial);
   const { say } = useSlip();
   const hide = useDismissUpdate();
   const offline = useOffline();
