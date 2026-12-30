@@ -8,14 +8,14 @@ import { DETAILS, isDemo } from "../ai/programs";
 import { Ask } from "./Ask";
 import { Running } from "./Checks";
 import { useAutomation } from "./gate";
-import type { Typed } from "./Model";
+import type { Typed } from "./ModelChoice";
 import { PlanNow } from "./PlanNow";
 import { Recovery } from "./Recovery";
 import { Used } from "./Used";
 import { useChoice, useSave, useShownLogin, type Checks } from "./useYourAi";
 
 const Companies = part(() => import("./Companies"), null);
-const Model = part(() => import("./Model"), null);
+const Model = part(() => import("./ModelChoice"), null);
 
 /** The page, once it is known how the checks stand. */
 function Loaded({ data, stale }: { data: Checks; stale: boolean }) {

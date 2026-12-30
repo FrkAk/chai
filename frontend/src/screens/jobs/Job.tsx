@@ -409,7 +409,7 @@ function Opened({
 }) {
   const offline = useOffline();
   // Nobody waits for a sheet once it is asked for.
-  useEffect(() => void import("./Sheets"), []);
+  useEffect(() => void import("./JobSheets"), []);
   const { verdict } = job;
   // The words somebody looks for belong to this job, not to the one opened next.
   const [sought, seek] = useState({ job: "", quote: "" });
