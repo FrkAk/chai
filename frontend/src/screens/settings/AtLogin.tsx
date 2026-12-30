@@ -57,7 +57,7 @@ export function AtLogin({ review = false }: { review?: boolean }) {
       : read.error
         ? "Could not check. Reload the page."
         : error
-          ? "No answer from Chai. The switch shows how it is set."
+          ? "No answer from Chai. Reload the page to see how it is set."
           : null;
   return (
     <Row

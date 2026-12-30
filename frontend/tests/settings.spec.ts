@@ -1607,7 +1607,8 @@ test("Start chai at login can take over from another copy", async ({
   await expect(page.getByText(message)).toHaveCount(0);
 });
 
-const missedLogin = "No answer from Chai. The switch shows how it is set.";
+const missedLogin =
+  "No answer from Chai. Reload the page to see how it is set.";
 
 test("Start chai at login follows the command on focus and after a missed answer", async ({
   page,
