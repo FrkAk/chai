@@ -15,7 +15,7 @@ export const settings = {
     words: "directory catalogue",
     place: "jobs",
     parent: "sources",
-    load: () => import("../../screens/sources/Reviewed"),
+    load: () => import("../../screens/sources/ReviewedSources"),
   },
   source: {
     path: "sources/add",
@@ -30,7 +30,7 @@ export const settings = {
     words: "search job titles",
     place: "jobs",
     parent: "sources",
-    load: () => import("../../screens/sources/Names"),
+    load: () => import("../../screens/sources/JobTitles"),
   },
   settings: {
     path: "settings",
