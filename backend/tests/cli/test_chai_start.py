@@ -35,7 +35,7 @@ def address():
 
 
 @pytest.fixture
-def local(tmp_path):
+def local(tmp_path, offline_python):
     """Run each command in its own session, with no inherited chai settings."""
     folder = tmp_path / "space here"
     folder.mkdir()
@@ -44,6 +44,7 @@ def local(tmp_path):
     browser.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> links\n')
     browser.chmod(0o700)
     env = {
+        "PYTHONPATH": offline_python,
         "PATH": os.environ["PATH"],
         "HOME": str(tmp_path),
         "CHAI_HOME": str(folder / "chai"),
@@ -621,10 +622,13 @@ runpy.run_module(sys.argv.pop(1), run_name="__main__")
     ("module", "interrupts"),
     [("chai.web.background", 1), ("chai.web.background", 2), ("chai", 2), ("chai", 4)],
 )
-def test_the_folder_stays_locked_until_the_last_write_ends(tmp_path, module, interrupts):
+def test_the_folder_stays_locked_until_the_last_write_ends(
+    tmp_path, module, interrupts, offline_python
+):
     """However often a person interrupts it, chai keeps the folder while a job is saved."""
     database, port = tmp_path / "chai.sqlite", address().split(":")[-1]
     env = {"PATH": os.environ["PATH"], "CHAI_HOME": str(tmp_path), "CHAI_AI_HELPER": "off"}
+    env["PYTHONPATH"] = offline_python
 
     def saved():
         """Count what is committed."""

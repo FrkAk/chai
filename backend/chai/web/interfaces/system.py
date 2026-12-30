@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import Request, Response
 from pydantic import Field
 
-from ... import ai_runs
+from ... import ai_runs, updates
 from ...assistant import plan
 from ...common import now
 from ...desk import settings as preparation
@@ -23,11 +23,45 @@ from ..responses import (
     Preparation,
     Token,
     TokenList,
+    UpdateStatus,
 )
 from .core import with_curl
 from .operation import OWNER, WS, operation
 
 DOWNLOADS = {"backup": "chai-backup.sqlite", "export": "chai-export.json"}
+
+
+class UpdateChoice(Input):
+    daily: bool = Field(strict=True)
+    expected_version: int = Field(ge=0)
+
+
+class UpdateDismissal(Input):
+    version: str = Field(max_length=32)
+
+
+@operation("GET /updates", access=OWNER, tags=["owner"])
+def updates_get(ws: WS) -> UpdateStatus:
+    """Read the owner's choice and the last result without contacting GitHub."""
+    return updates.read(ws)
+
+
+@operation("PATCH /updates", access=OWNER, tags=["owner"])
+def updates_choose(ws: WS, body: UpdateChoice) -> UpdateStatus:
+    """Choose whether chai may ask GitHub about new versions once a day."""
+    return updates.choose(ws, body.daily, body.expected_version)
+
+
+@operation("POST /updates/look", access=OWNER, open_world=True, tags=["owner"])
+def updates_look(ws: WS) -> UpdateStatus:
+    """Ask GitHub about a new version once without changing the daily choice."""
+    return updates.look(ws, manual=True)
+
+
+@operation("POST /updates/dismiss", access=OWNER, tags=["owner"])
+def updates_dismiss(ws: WS, body: UpdateDismissal) -> UpdateStatus:
+    """Hide the notice for this version only."""
+    return updates.dismiss(ws, body.version)
 
 
 class PasswordInput(Input):

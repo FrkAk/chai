@@ -46,6 +46,7 @@ def test_the_printed_schema_validates_and_documents_every_operation(capsys):
         schema["components"]["schemas"]["ErrorBody"]["properties"]
     )
     assert "conflict" in error["description"] and "transfer_used" in error["description"]
+    assert "provider_interval" in error["description"] and "rate_limited" in error["description"]
     # A create whose body names a parent documents its 404, as does a transport route.
     for operation_id in ("documents_create", "highlights_create", "notes_create", "files_upload"):
         assert "404" in by_id[operation_id]["responses"], operation_id
