@@ -1,11 +1,9 @@
 """Batch reads and writes of jobs and applications, as an agent works: many records per call.
 
 Reads take up to 20 ids and report the ids they did not find. Writes take items
-that each succeed or fail on their own (``common.run_items``). Triage, stage and
-replies need no version: they are reversible and guarded by the same rules as one
-change (one non-Closed application per job, a reply sets the stage, no
-Shortlisted after a reply); an application's other fields need the version read. A write's result per item is small: the record's id,
-version and the fields the server derived.
+that each succeed or fail on their own (``common.run_items``). Triage, stage changes
+and new replies need no version. Correcting or removing a reply needs the
+application's current version.
 """
 
 from ..common import run_items
@@ -106,12 +104,7 @@ class BatchOperations:
         return _found(read, value.ids)
 
     def create_applications(self, value: ApplicationsCreate):
-        """Start an application per job; a job's open application is returned, not doubled.
-
-        Shortlisting a job already started its application: then the item's
-        required_documents, priority, deadline, questions, requirements and salary are set
-        on it while it is Shortlisted (``created`` false).
-        """
+        """Start one application per job or fill an untouched, empty one from a shortlist."""
         fields = {
             "required_documents",
             "priority",
@@ -127,12 +120,13 @@ class BatchOperations:
             except DomainError as error:
                 if error.code != "application_in_progress":
                     raise
-                existing, stage = error.details["application_id"], error.details["stage"]
+                existing = error.details["application_id"]
+            application = self.get_application(existing, compact_job=True)
             given = item.model_dump(exclude_unset=True, include=fields)
-            if given and stage == "shortlisted":
-                application = self.update_application(existing, ApplicationFields(**given))
-            else:
-                application = self.get_application(existing, compact_job=True)
+            if given and application["empty"] and application["version"] == 1:
+                application = self.update_application(
+                    existing, ApplicationPatch(expected_version=1, **given)
+                )
             return _application_echo(application, created=False)
 
         return run_items(self.db, value.items, lambda item: None, apply)
@@ -156,8 +150,9 @@ class BatchOperations:
                 changes["reply"] = ReplyChange(
                     id=item.reply_fix.reply_id, remove=item.reply_fix.delete, **fix
                 )
-            # Field changes carry the version read; stage and replies are guarded by rules.
-            change = ApplicationPatch if item.expected_version else ApplicationFields
+            change = (
+                ApplicationPatch if item.expected_version or item.reply_fix else ApplicationFields
+            )
             application = self.update_application(item.application_id, change(**changes))
             last = application.get("last_reply") or {}
             return _application_echo(application, last_reply=last.get("kind"))

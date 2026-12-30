@@ -219,6 +219,7 @@ def test_applications_create_and_update_in_batches(app, mcp):
                 "items": [
                     {
                         "application_id": new["id"],
+                        "expected_version": read["version"],
                         "reply_fix": {"reply_id": read["replies"][0]["id"], "delete": True},
                     }
                 ]
@@ -231,6 +232,60 @@ def test_applications_create_and_update_in_batches(app, mcp):
         "applications_update", {"items": [{"application_id": new["id"], "ready": True}]}
     )
     assert error["code"] == "validation"
+
+
+def test_batch_start_keeps_existing_work_and_fields_the_owner_cleared(app, mcp):
+    """Only a new, empty application from a shortlist can take the start fields."""
+    workspace = app.state.workspace
+    first, second = jobs(app, 2)
+    planned = workspace.create_application({"job_id": first["id"], "priority": 1})
+    workspace.set_triage(second["id"], "shortlisted", second["version"])
+    plot = workspace.list_applications(job_id=second["id"])["items"][0]
+    question = {"id": "notice", "label": "Notice period"}
+    edited = workspace.update_application(
+        plot["id"], {"expected_version": plot["version"], "questions": [question]}
+    )
+    cleared = workspace.update_application(
+        plot["id"], {"expected_version": edited["version"], "questions": []}
+    )
+    assert cleared["empty"]
+    starts = [
+        {"job_id": first["id"], "priority": 2},
+        {"job_id": second["id"], "questions": [question]},
+    ]
+    results = ok(mcp.call("applications_create", {"items": starts}))["items"]
+    for result, current in zip(results, (planned, cleared), strict=True):
+        assert result["result"]["created"] is False
+        assert (result["id"], result["version"]) == (current["id"], current["version"])
+    assert workspace.get_application(planned["id"])["priority"] == 1
+    assert workspace.get_application(cleared["id"])["questions"] == []
+
+
+def test_reply_corrections_and_removals_need_the_current_application_version(app, mcp):
+    """A later note survives a missing or stale version, even in a mixed batch."""
+    workspace = app.state.workspace
+    (job,) = jobs(app, 1)
+    application = workspace.create_application({"job_id": job["id"]})
+    key = application["id"]
+    sent = workspace.update_application(
+        key, {"expected_version": application["version"], "stage": "applied"}
+    )
+    recorded = workspace.update_application(
+        key, {"expected_version": sent["version"], "reply": {"kind": "other"}}
+    )
+    reply_id = recorded["last_reply"]["id"]
+    current = workspace.update_application(
+        key, {"expected_version": recorded["version"], "reply": {"id": reply_id, "note": "Monday."}}
+    )
+    changes = [
+        {"application_id": key, "reply_fix": {"reply_id": reply_id, **fix}, **version}
+        for version in ({}, {"expected_version": recorded["version"]})
+        for fix in ({"note": "Tuesday."}, {"delete": True})
+    ]
+    results = ok(mcp.call("applications_update", {"items": changes}))["items"]
+    assert [item["error"]["status"] for item in results] == [422, 422, 409, 409]
+    after = workspace.get_application(key)
+    assert after["version"] == current["version"] and after["replies"][0]["note"] == "Monday."
 
 
 def test_application_fields_change_only_with_the_version_read(app, mcp):
@@ -258,7 +313,7 @@ def test_application_fields_change_only_with_the_version_read(app, mcp):
     assert fresh["items"][0]["ok"] and fresh["items"][0]["result"]["missing"][-1].startswith(
         "requirement:"
     )
-    # Stage and replies stay version-free.
+    # Stage changes and new replies stay version-free.
     closing = {"application_id": application["id"], "stage": "closed", "outcome": "not_pursued"}
     moved = ok(mcp.call("applications_update", {"items": [closing]}))
     assert moved["items"][0]["result"]["stage"] == "closed"

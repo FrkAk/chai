@@ -78,7 +78,7 @@ export interface paths {
     put?: never;
     /**
      * Start applications for up to 50 jobs (stage Shortlisted; shortlists the job).
-     * A job's open application is returned (created false) and takes the item's fields while Shortlisted. Never sends anything.
+     * Returns the open application (created false). Fills only an empty, unedited one from a shortlist. Never sends anything.
      */
     post: operations["applications_create"];
     delete?: never;
@@ -2671,7 +2671,7 @@ export interface components {
       concluded_on?: string | null;
       deadline?: string | null;
       /**
-       * The version read; required for reminders, priority, deadline, documents, requirements, questions, answers or salary.
+       * Application version required for reply_fix, reminders, priority, deadline, documents, requirements, questions, answers or salary.
        */
       expected_version?: number | null;
       outcome?: "accepted" | "rejected" | "not_pursued" | "no_response" | null;

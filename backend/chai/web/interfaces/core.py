@@ -414,8 +414,8 @@ def applications_get(ws: WS, query: Q[ApplicationIds]) -> ApplicationBatch:
 def applications_create(ws: WS, body: ApplicationsCreate) -> BatchResult:
     """Start applications for up to 50 jobs (stage Shortlisted; shortlists the job).
 
-    A job's open application is returned (created false) and takes the item's fields while
-    Shortlisted. Never sends anything.
+    Returns the open application (created false). Fills only an empty, unedited one
+    from a shortlist. Never sends anything.
     """
     return ws.create_applications(body)
 
