@@ -150,5 +150,6 @@ jobs:
       # The combined result can say success when a shard never got a runner.
       - name: All browser shards passed
         env:
+          RESULT: ${{ needs.browser.result }}
           PASSED: ${{ join(needs.browser.outputs.*, ' ') }}
-        run: test "$PASSED" = "passed passed passed passed"
+        run: test "$RESULT $PASSED" = "success passed passed passed passed"
