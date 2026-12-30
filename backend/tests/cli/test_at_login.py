@@ -105,7 +105,7 @@ def test_every_setting_of_the_service_is_kept_or_left_out_on_purpose():
 
 
 def test_the_login_starts_the_same_chai_without_a_browser(
-    login, tmp_path, monkeypatch, owned_database, capsys
+    login, tmp_path, monkeypatch, owned_database, capsys, offline_python
 ):
     """Run what the system would run, with nothing but a home."""
     database = tmp_path / "chai.sqlite"
@@ -126,7 +126,9 @@ def test_the_login_starts_the_same_chai_without_a_browser(
         monkeypatch.setenv(name, str(value))
     assert main(["at-login", "on"]) == 0
     command = ["/bin/sh", "-c", argument(at_login.place().read_text())]
-    done = subprocess.run(command, env={"HOME": str(login)}, check=False, timeout=45)
+    done = subprocess.run(
+        command, env={"HOME": str(login), "PYTHONPATH": offline_python}, check=False, timeout=45
+    )
     log = (login / "chai/login.log").read_text()
     try:
         assert done.returncode == 0 and "Chai is running at" in log, log

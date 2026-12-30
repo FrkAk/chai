@@ -686,7 +686,7 @@ def test_dashboard_never_starts_chai_for_another_machine(monkeypatch, chai):
     assert err == f"chai: Nothing answers at {url}. Start chai on that machine.\n"
 
 
-def test_dashboard_starts_chai_where_nothing_answers(tmp_path):
+def test_dashboard_starts_chai_where_nothing_answers(tmp_path, offline_python):
     """The installed command runs the service at CHAI_URL, printing the setup code,
     until Ctrl+C stops it as it stops `python -m chai`: gracefully, with status 0."""
     url = f"http://127.0.0.1:{closed_port()}"
@@ -700,6 +700,7 @@ def test_dashboard_starts_chai_where_nothing_answers(tmp_path):
             },
             "CHAI_URL": url,
             "CHAI_FRONTEND": str(tmp_path),
+            "PYTHONPATH": offline_python,
         },
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

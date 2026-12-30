@@ -2078,6 +2078,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/updates": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Read the owner's choice and the last result without contacting GitHub.
+     * Read the owner's choice and the last result without contacting GitHub.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["updates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Choose whether chai may ask GitHub about new versions once a day.
+     * Choose whether chai may ask GitHub about new versions once a day.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    patch: operations["updates_choose"];
+    trace?: never;
+  };
+  "/api/v1/updates/dismiss": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Hide the notice for this version only.
+     * Hide the notice for this version only.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["updates_dismiss"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/updates/look": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Ask GitHub about a new version once without changing the daily choice.
+     * Ask GitHub about a new version once without changing the daily choice.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["updates_look"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/workspace": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -3983,7 +4040,7 @@ export interface components {
       title?: string | null;
     };
     /**
-     * Every error response. Codes by status: 401 unauthorized: sign in or send a valid bearer token; token_expired: the token is past its expires_at; token_ended: a restore or recovery ended it (also transfer_token, transfer_expired, transfer_used: a grant works once). 403 forbidden: an agent token on an owner-only operation or change (the stamp Applied, approving or starring highlights, merging jobs, collection on, matching and preparation settings), or a runner operation without its matching token; scope: the token's scope does not list the operation (details.scope, details.operation); csrf: a browser write without its X-CSRF-Token header. 404 not_found: the record or route does not exist, including a record the body names (application_id, career_id...). 409 conflict: the record changed (details.current_version and details.id, or details.current_kept_at and details.id for the undo of a Keep); job_not_hidden: only a new job marked as not relevant can be kept; also constraint, application_has_work and similar rule conflicts; providers_closed: a demo workspace contacts no job site and starts no preparation run; recovery_required: after a restore or a replaced database no job site is contacted, and after an unproven stop no agent token's request reaches one, until the owner goes on with the data, and every recovery holds preparation; automation_paused: the owner paused every request to a job site and CV preparation; a demo, recovery or pause also blocks granting permission for automatic job judging. 413 request_size or file_size: the body or file is over its limit. 422 validation: details lists {field, message, type} per invalid field; other codes name a rule, such as blocked_site: an address on a job site whose terms forbid automated reading. 429 rate_limited: the shared provider gate is waiting; details.retry_after_seconds and the Retry-After header give the wait.
+     * Every error response. Codes by status: 401 unauthorized: sign in or send a valid bearer token; token_expired: the token is past its expires_at; token_ended: a restore or recovery ended it (also transfer_token, transfer_expired, transfer_used: a grant works once). 403 forbidden: an agent token on an owner-only operation or change (the stamp Applied, approving or starring highlights, merging jobs, collection on, matching and preparation settings), or a runner operation without its matching token; scope: the token's scope does not list the operation (details.scope, details.operation); csrf: a browser write without its X-CSRF-Token header. 404 not_found: the record or route does not exist, including a record the body names (application_id, career_id...). 409 conflict: the record changed (details.current_version and details.id, or details.current_kept_at and details.id for the undo of a Keep); job_not_hidden: only a new job marked as not relevant can be kept; also constraint, application_has_work and similar rule conflicts; providers_closed: a demo workspace contacts no job site and starts no preparation run; recovery_required: after a restore or a replaced database no job site is contacted, and after an unproven stop no agent token's request reaches one, until the owner goes on with the data, and every recovery holds preparation; automation_paused: the owner paused every request to a job site and CV preparation; a demo, recovery or pause also blocks granting permission for automatic job judging. 413 request_size or file_size: the body or file is over its limit. 422 validation: details lists {field, message, type} per invalid field; other codes name a rule, such as blocked_site: an address on a job site whose terms forbid automated reading. 429 Request delayed: chai or a job site can limit visits. The code names the reason, such as provider_interval. See details.provider and details.next_run_at when available. For a GitHub update check, rate_limited gives the wait in details.retry_after_seconds and the Retry-After header.
      */
     Error: { error: components["schemas"]["ErrorBody"] };
     ErrorBody: {
@@ -6960,6 +7017,19 @@ export interface components {
       count: number;
       fields: Array<"only_with_pay" | "employment" | "work_mode" | "requires">;
     } & Record<string, unknown>;
+    UpdateChoice: { daily: boolean; expected_version: number };
+    UpdateDismissal: { version: string };
+    UpdateStatus: {
+      available: string | null;
+      checked_at: string | null;
+      current: boolean;
+      daily: boolean;
+      failed: boolean;
+      guide_url: string;
+      notice: boolean;
+      release_url: string | null;
+      version: number;
+    };
     UploadReservation: {
       /**
        * @default "application/octet-stream"
@@ -10568,7 +10638,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -11588,7 +11658,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -13643,7 +13713,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -13700,7 +13770,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -13757,7 +13827,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14053,7 +14123,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14383,7 +14453,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14476,7 +14546,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14644,7 +14714,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14713,7 +14783,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -14825,7 +14895,7 @@ export interface operations {
         content: { "application/json": components["schemas"]["Error"] };
       };
       /**
-       * rate_limited
+       * Request delayed
        */
       429: {
         headers: Record<string, unknown>;
@@ -15328,6 +15398,202 @@ export interface operations {
       200: {
         headers: Record<string, unknown>;
         content: { "application/json": unknown };
+      };
+    };
+  };
+  updates_get: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["UpdateStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  updates_choose: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["UpdateChoice"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["UpdateStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  updates_dismiss: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["UpdateDismissal"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["UpdateStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  updates_look: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["UpdateStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * Request delayed
+       */
+      429: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
       };
     };
   };
