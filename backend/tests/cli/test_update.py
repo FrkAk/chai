@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
@@ -110,12 +111,13 @@ def test_a_local_change_is_never_an_update_target(clone, tmp_path, change):
         file.write_text("mine")
         if change == "staged":
             git(root, "add", "pyproject.toml")
-    with pytest.raises(Failure):
+    with pytest.raises(Failure) as failure:
         old = update.checkout()
         new, _ = update.release(tmp_path / "download", old)
         update.ready(old, new)
     assert git(root, "rev-parse", "HEAD") == clone.old
     if change not in ("branch", "origin"):
+        assert "folder has changes" in str(failure.value)
         assert file.read_text() == "mine"
 
 
@@ -128,8 +130,10 @@ def test_only_a_newer_release_on_stable_can_move_the_clone(clone, tmp_path, chan
         monkeypatch.setattr(update, "__version__", "0.1.1")
     if change == "unreachable":
         monkeypatch.setattr(update, "REPOSITORY", str(tmp_path / "absent"))
-    with pytest.raises(Failure):
+    with pytest.raises(Failure) as failure:
         update.release(tmp_path / "download", "0" * 40 if change == "diverged" else clone.old)
+    if change == "unreachable":
+        assert "GitHub" in str(failure.value) and "connection" in str(failure.value)
     assert git(clone.root, "rev-parse", "HEAD") == clone.old
 
 
@@ -160,12 +164,13 @@ def test_busy_includes_a_reserved_run_a_cv_and_a_job_already_out(workspace):
 
 def script(file, text):
     """Stand in for an installed tool using the test interpreter."""
-    file.write_text(f"#!{sys.executable}\n" + text)
+    # Stand-ins must not import chai through the server's offline sitecustomize.
+    file.write_text(f"#!{sys.executable} -S\n" + text)
     file.chmod(0o700)
 
 
 @pytest.fixture
-def installed(clone, tmp_path, owned_database):
+def installed(clone, tmp_path, owned_database, offline_python):
     """Install chai's real command and server with stand-ins for package downloads only."""
     root = clone.root
     package = root / "backend/chai"
@@ -250,7 +255,7 @@ sys.exit(1)
         "DATABASE": str(database),
         "BROKEN": str(tools / "broken"),
         "UV_PROJECT_ENVIRONMENT": str(root / ".venv"),
-        "PYTHONPATH": f"{root / 'backend'}:{Path(httpx.__file__).parents[1]}",
+        "PYTHONPATH": f"{offline_python}:{root / 'backend'}:{Path(httpx.__file__).parents[1]}",
     }
     subprocess.run(["uv", "sync"], env=env, cwd=root, check=True, timeout=5)
 
@@ -301,6 +306,8 @@ def test_the_switch_keeps_the_workspace_and_recovers_only_before_a_write(
     backups = list(tmp_path.glob("this database.pre-update-*.sqlite"))
     if fault in ("build", "download"):
         assert not backups and "prepare" in output
+        if fault == "download":
+            assert "uv version" in output
     else:
         [backup] = backups
         assert str(backup) in output and backup.stat().st_mode & 0o777 == 0o600
@@ -319,6 +326,23 @@ def test_the_switch_keeps_the_workspace_and_recovers_only_before_a_write(
         assert client.get("/").text == ("new" if changed else "old")
     if fault in ("sync", "start"):
         assert "previous chai is running again" in output
+
+
+def test_rollback_keeps_the_database_and_backup_in_a_cache_directory(clone, installed):
+    """Only compiled Python files belong to rollback, even beside a custom workspace."""
+    cli, env = installed
+    cli("stop")
+    cache = clone.root / "backend/chai/__pycache__"
+    cache.mkdir(exist_ok=True)
+    database = cache / "work.sqlite"
+    shutil.copyfile(env["DATABASE"], database)
+    cli("start", "--no-browser", "--database", str(database))
+    output = cli("update", expected=1, FAULT="sync")
+    assert "previous chai is running again" in output
+    [backup] = cache.glob("work.pre-update-*.sqlite")
+    assert str(backup) in output
+    with httpx.Client(base_url=env["CHAI_URL"], trust_env=False, timeout=3) as browser:
+        assert browser.get("/api/v1/auth/session").json()["configured"]
 
 
 @pytest.mark.parametrize("node,npm", [("v24.1.0", "11.1.0"), ("v26.1.0", "10.1.0")])
@@ -444,14 +468,16 @@ def test_a_failed_switch_only_reverts_a_clean_exact_release_after_exit(
     monkeypatch.setattr(update.start, "wait_for_start", slow)
     database = tmp_path / "database"
     database.write_text("unchanged")
-    with pytest.raises(Failure):
+    with pytest.raises(Failure) as failure:
         update.switch(None, None, database, folder, clone.old, new, version, root, {})
     if fault in ("edited", "alive"):
         assert not launches and git(root, "rev-parse", "HEAD") == new
         if fault == "edited":
             assert (root / "pyproject.toml").read_text() == "mine"
     else:
-        assert len(launches) == 1 and git(root, "rev-parse", "HEAD") == clone.old
+        assert len(launches) == 1 and git(root, "rev-parse", "HEAD") == clone.old, str(
+            failure.value
+        )
         if fault == "bytecode":
             assert (module.parent / "nested/__pycache__").is_dir()
         assert (root / "frontend/dist/marker").read_text() == "old"
@@ -668,3 +694,66 @@ def test_package_tools_use_the_named_clone(installed, tmp_path):
         npm_config_prefix=str(tmp_path),
         npm_config_global="true",
     )
+
+
+@pytest.mark.parametrize("offer,fault", [("0.1.1", ""), ("0.1.1", "sync"), ("0.1.2", "")])
+def test_local_owner_can_follow_a_detached_update_across_the_stop(
+    clone, installed, tmp_path, offline_python, offer, fault
+):
+    """Use a real signed session, the normal command and a local-only publisher."""
+    cli, env = installed
+    cli("stop")
+    with (Path(offline_python) / "sitecustomize.py").open("a") as setup:
+        setup.write(f"from chai.cli import update\nupdate.REPOSITORY = {str(clone.source)!r}\n")
+    with closing(sqlite3.connect(env["DATABASE"])) as db, db:
+        db.execute(
+            "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES('update_check',?,1,?)",
+            (json.dumps({"latest": offer}), now()),
+        )
+    cli("start", "--no-browser", "--database", env["DATABASE"], FAULT=fault)
+    url = env["CHAI_URL"]
+    endpoint = "/api/v1/updates"
+    with httpx.Client(base_url=url, timeout=3, trust_env=False, headers={"Origin": url}) as browser:
+        session = browser.post("/api/v1/auth/login", json={"password": "synthetic-password"}).json()
+        browser.headers["X-CSRF-Token"] = session["csrf_token"]
+
+        def status():
+            """Read a fresh answer with the original cookie."""
+            response = browser.get(endpoint)
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        assert status()["installation"] == "ready"
+        note = clone.root / "my-change"
+        note.touch()
+        assert "installation" not in status()
+        note.unlink()
+        for version in ("0.1.0", offer, offer):
+            answer = browser.post(endpoint + "/now", json={"version": version})
+            if version == "0.1.0":
+                assert answer.status_code == 409
+            else:
+                assert answer.status_code == 200, answer.text
+                assert answer.json()["installation"] == "preparing"
+        # Wait on the command itself. A stream of requests can prevent a safe stop.
+        deadline = time.monotonic() + 35
+        with next(Path(env["CHAI_HOME"]).glob("*.update")).open("rb") as progress:
+            while time.monotonic() < deadline:
+                try:
+                    fcntl.flock(progress, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.1)
+            assert progress.read() == (b"R" if offer == "0.1.1" else b"P") + offer.encode()
+        log = next(Path(env["CHAI_HOME"]).glob("*.update.log")).read_text()
+        assert time.monotonic() < deadline, log
+        assert "Getting the release from GitHub" in log
+        assert ("Saving a backup." in log) == (offer == "0.1.1")
+        assert ("Restarting chai." in log) == (offer == "0.1.1")
+        success = not fault and offer == "0.1.1"
+        assert status()["running"] == ("0.1.1" if success else "0.1.0"), log
+        assert browser.get("/").text == ("new" if success else "old")
+        assert len(list(tmp_path.glob("*.pre-update-*.sqlite"))) == int(offer == "0.1.1")
+        if not success:
+            assert status()["installation"] == "failed"
+            assert ("previous chai" if fault else "version changed") in log, log

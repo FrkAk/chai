@@ -104,6 +104,7 @@ async def _serve(listener, control, database, lock, unlock):
     since = now()
     stopped = asyncio.Event()
     workspace = app.state.workspace
+    workspace.update_control = control
 
     async def for_update(request):
         """Check again on the event loop just before closing the workspace to new work."""

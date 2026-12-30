@@ -12,7 +12,6 @@ import { useChoice } from "../../ui/look";
 import { Waiting } from "../../ui/Trouble";
 import { useLocalDay } from "../../ui/useLocalDay";
 import { StartLink } from "../sources/StartNotice";
-import { UpdateNotice } from "./Update";
 import {
   deskHref,
   languageOf,
@@ -172,9 +171,6 @@ function MyStreet() {
       />
       <Main>
         <h1 className="unseen">Street</h1>
-        {!demo && (
-          <UpdateNotice initial={empty ? null : apps && updates.data} />
-        )}
         <div className="cols street" hidden={opening}>
           {picked ? (
             <Picked

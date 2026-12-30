@@ -304,3 +304,13 @@ if (typeof window !== "undefined") {
       event.preventDefault();
   });
 }
+
+/** After a restart, only reload into the workspace that requested the update. */
+export async function sameWorkspace() {
+  const session = (await call(
+    api.GET("/api/v1/auth/session", { signal: AbortSignal.timeout(5000) }),
+  )) as { authenticated?: boolean; workspace?: string };
+  return (
+    !!signedIn && !!session.authenticated && session.workspace === signedIn
+  );
+}

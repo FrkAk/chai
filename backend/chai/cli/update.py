@@ -17,18 +17,18 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .. import __version__
-from ..web import build
+from ..web import build, installation
+from ..web.installation import BUSY, DIRTY
 from . import start
 from .client import UNAUTHORIZED, Client, Failure
 from .dashboard import private_home
 
 ROOT = Path(__file__).resolve().parents[3]
 REPOSITORY = "https://github.com/FrkAk/chai.git"
-DIRTY = "This folder has changes. Save them elsewhere or use a clean stable clone."
 
 
 def add_parser(subparsers):
-    """Offer updates only at the terminal."""
+    """Describe the update command at the terminal."""
     return subparsers.add_parser(
         "update",
         help="back up and restart the background chai with the newest stable release",
@@ -60,18 +60,10 @@ def tool(*args, folder=None, timeout=30, data=""):
 
 def checkout():
     """Require the ordinary local installation with no pending Git changes."""
-    if tool("git", "branch", "--show-current") != "stable":
-        raise Failure("Use a clone of chai on the stable branch.")
-    origin = tool("git", "remote", "get-url", "origin").removesuffix(".git")
-    if origin not in (
-        "https://github.com/FrkAk/chai",
-        "git@github.com:FrkAk/chai",
-        "ssh://git@github.com/FrkAk/chai",
-    ):
-        raise Failure("Use a stable clone from https://github.com/FrkAk/chai.")
-    if tool("git", "status", "--porcelain", "--untracked-files=normal"):
-        raise Failure(DIRTY)
-    return tool("git", "rev-parse", "--verify", "HEAD")
+    try:
+        return installation.checkout(ROOT)
+    except ValueError as error:
+        raise Failure(str(error)) from None
 
 
 def release(folder, old):
@@ -136,7 +128,7 @@ def ready(old, new, folder=None):
             raise Failure(DIRTY)
 
 
-def prepare(folder, old):
+def prepare(folder, old, target=None):
     """Warm uv's cache and finish the dashboard without using the live environment or dist."""
     try:
         node = tool("node", "--version")
@@ -153,15 +145,21 @@ def prepare(folder, old):
         ) from None
     print("Getting the release from GitHub and packages from npm and PyPI.", flush=True)
     new, version = release(folder, old)
+    if target and version != target:
+        raise Failure("The available version changed. Check Settings again.")
     ready(old, new, folder)
     try:
         build.build_dashboard("npm", folder / "frontend")
         if not (folder / "frontend/dist/index.html").is_file():
             raise FileNotFoundError
         tool("uv", "sync", "--locked", folder=folder, timeout=600)
-    except OSError, Failure:
+    except Failure:
         raise Failure(
-            "Could not prepare the update. Check your connection and free space, then try again."
+            "Could not prepare Python packages. Check your uv version, connection and free space."
+        ) from None
+    except OSError:
+        raise Failure(
+            "Could not prepare the dashboard. Check your connection and free space, then try again."
         ) from None
     return new, version
 
@@ -175,7 +173,7 @@ def request(path, action, timeout=5):
             raise Failure("Chai did not answer. Check uv run chai status and try again.") from None
         reply = None
     if reply == "busy":
-        raise Failure("Chai is busy. Wait for the current work to finish, then try again.")
+        raise Failure(BUSY)
     if action.startswith("update-stop ") and reply != "stopped":
         raise Failure("Chai did not confirm the stop.")
     if not reply:
@@ -259,8 +257,10 @@ def switch(client, path, database, folder, old, new, version, cwd, env):
             package = ROOT / "backend/chai"
             if package.resolve() == package:
                 for cache in package.rglob("__pycache__"):
-                    if not cache.is_symlink() and cache.is_dir():
-                        shutil.rmtree(cache)
+                    if cache.is_dir(follow_symlinks=False):
+                        for bytecode in cache.glob("*.pyc"):
+                            if bytecode.is_file(follow_symlinks=False):
+                                bytecode.unlink(missing_ok=True)
         try:
             start.launch(client, path, database, cwd=cwd, env=env)
         except Failure:
@@ -272,7 +272,7 @@ def switch(client, path, database, folder, old, new, version, cwd, env):
         raise Failure(f"{reason} The previous chai is running again.") from None
 
 
-def update(client, path, folder):
+def update(client, path, folder, progress=None):
     """Tie both checks, the verified copy and the stop to the same background run."""
     old = checkout()
     health = start.running(client)
@@ -285,24 +285,25 @@ def update(client, path, folder):
     since, root, database, cwd, settings = json.loads(request(path, "update-check"))
     if Path(root) != ROOT:
         raise Failure("Run uv run chai update in the folder that started chai.")
-    for item in (ROOT / ".venv", ROOT / "frontend/dist"):
-        if (
-            item.resolve() != item
-            or Path(database).is_relative_to(item)
-            or path.is_relative_to(item)
-        ):
-            raise Failure(
-                "Keep the workspace outside the dashboard and Python folders before updating."
-            )
+    if not installation.separate(ROOT, Path(database), path):
+        raise Failure(
+            "Keep the workspace outside the dashboard and Python folders before updating."
+        )
     env = {key: value for key, value in os.environ.items() if not key.startswith("CHAI_")}
     env.update({key: value for key, value in settings.items() if key.startswith("CHAI_")})
-    new, version = prepare(folder, old)
+    if progress is None:
+        new, version = prepare(folder, old)
+    else:
+        new, version = prepare(folder, old, os.pread(progress, 40, 1).decode())
+        os.pwrite(progress, b"B", 0)
     print("Saving a backup.", flush=True)
     reply = request(path, f"update-backup {since}", 300)
     if reply == "failed":
         raise Failure("Could not save the backup. Check free space and try again.")
     backup = json.loads(reply)
     ready(old, new, folder)
+    if progress is not None:
+        os.pwrite(progress, b"R", 0)
     print(f"Backup saved at {backup}. Restarting chai.", flush=True)
     with ExitStack() as stack:
         # A terminal interrupt between stopping and starting would leave chai down.
@@ -327,15 +328,11 @@ def displaced(folder):
     return (folder / ".venv").exists() or (folder / "dist").exists()
 
 
-def run(args) -> int:
+def run(args, *, progress=None) -> int:
     """Allow one local update of this clone at a time."""
     if os.environ.get("CHAI_TOKEN"):
         raise Failure("Run chai update locally without CHAI_TOKEN.", UNAUTHORIZED)
-    if (
-        "CHAI_FRONTEND" in os.environ
-        or Path(sys.prefix) != ROOT / ".venv"
-        or not (ROOT / ".git").is_dir()
-    ):
+    if not installation.native(ROOT):
         raise Failure("Run uv run chai update in a stable clone with its own dashboard.")
     with Client(timeout=2) as client, ExitStack() as stack:
         path = start.control_path(client.address)
@@ -349,7 +346,7 @@ def run(args) -> int:
             work = Path(tempfile.mkdtemp(dir=ROOT / ".git"))
             complete = False
             try:
-                result = update(client, path, work / "release")
+                result = update(client, path, work / "release", progress)
                 complete = True
                 return result
             finally:
@@ -361,3 +358,11 @@ def run(args) -> int:
             ) from None
         except (OSError, ValueError, KeyError) as error:
             raise Failure(f"Could not update chai. Check uv run chai status. {error}") from None
+
+
+def detached():
+    """The browser start inherits a locked progress file until this command exits."""
+    try:
+        run(None, progress=int(sys.argv[1]))
+    except Failure as error:
+        raise SystemExit(str(error)) from None

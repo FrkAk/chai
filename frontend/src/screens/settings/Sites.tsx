@@ -261,11 +261,9 @@ function Updates() {
           </Button>
         }
       >
-        <div role="status">
+        <div role="status" className={data.available ? "stack s" : undefined}>
           {data.available ? (
-            <div className="ch-acts">
-              <Update data={data} />
-            </div>
+            <Update data={data} />
           ) : (
             data.current &&
             data.checked_at &&

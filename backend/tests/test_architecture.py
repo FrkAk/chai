@@ -39,7 +39,7 @@ RUNNER = {
         for path in PACKAGE.glob("assistant/adapters/*/runner.py")
     ),
 }
-# The one service module that starts a process: chai's own command, which runs outside.
+# Only fixed commands leave the service, including the local checkout check and update.
 HELPER = "assistant/helper.py"
 PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}
 # The look whether the port is free on ::1, the CLI's REST client, the server listener and
@@ -145,6 +145,12 @@ def runtime_uses(name, tree):
         # The detector and runner share process-group cleanup. test_cli pins the probes.
         if name == "assistant/process.py" and module == "subprocess" and member in PROCESS_IMPORTS:
             continue
+        if (
+            name == "web/installation.py"
+            and module == "subprocess"
+            and member in {"Popen", "run", "DEVNULL", "STDOUT", "SubprocessError"}
+        ):
+            continue
         if within(module, banned):
             found.append((name, module))
     for node in ast.walk(tree):
@@ -214,6 +220,24 @@ def test_the_helper_starts_nothing_but_chai():
                 "RUNS[name]",
             ],
         )
+    ]
+
+
+def test_installation_only_checks_git_and_starts_the_update_command():
+    """The selected release never becomes a command argument."""
+    tree = ast.parse((PACKAGE / "web/installation.py").read_text())
+    assert sorted(
+        (node.func.id, ast.unparse(node.args[0]))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"Popen", "run"}
+    ) == [
+        (
+            "Popen",
+            "[sys.executable, '-P', '-c', 'from chai.cli.update import detached; detached()', str(fd)]",
+        ),
+        ("run", "['git', *args]"),
     ]
 
 

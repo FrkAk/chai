@@ -13,6 +13,7 @@ from ...common import now
 from ...desk import settings as preparation
 from ...models import Harness, Input
 from ...store import backups
+from .. import installation
 from ..responses import (
     AIPrograms,
     Automation,
@@ -36,32 +37,38 @@ class UpdateChoice(Input):
     expected_version: int = Field(ge=0)
 
 
-class UpdateDismissal(Input):
+class UpdateVersion(Input):
     version: str = Field(max_length=32)
 
 
 @operation("GET /updates", access=OWNER, tags=["owner"])
-def updates_get(ws: WS) -> UpdateStatus:
+def updates_get(ws: WS, request: Request) -> UpdateStatus:
     """Read the owner's choice and the last result without contacting GitHub."""
-    return updates.read(ws)
+    return installation.status(ws, request, updates.read(ws))
 
 
 @operation("PATCH /updates", access=OWNER, tags=["owner"])
-def updates_choose(ws: WS, body: UpdateChoice) -> UpdateStatus:
+def updates_choose(ws: WS, request: Request, body: UpdateChoice) -> UpdateStatus:
     """Choose whether chai may ask GitHub about new versions once a day."""
-    return updates.choose(ws, body.daily, body.expected_version)
+    return installation.status(ws, request, updates.choose(ws, body.daily, body.expected_version))
 
 
 @operation("POST /updates/look", access=OWNER, open_world=True, tags=["owner"])
-def updates_look(ws: WS) -> UpdateStatus:
+def updates_look(ws: WS, request: Request) -> UpdateStatus:
     """Ask GitHub about a new version once without changing the daily choice."""
-    return updates.look(ws, manual=True)
+    return installation.status(ws, request, updates.look(ws, manual=True))
 
 
 @operation("POST /updates/dismiss", access=OWNER, tags=["owner"])
-def updates_dismiss(ws: WS, body: UpdateDismissal) -> UpdateStatus:
+def updates_dismiss(ws: WS, request: Request, body: UpdateVersion) -> UpdateStatus:
     """Hide the notice for this version only."""
-    return updates.dismiss(ws, body.version)
+    return installation.status(ws, request, updates.dismiss(ws, body.version))
+
+
+@operation("POST /updates/now", access=OWNER, open_world=True, tags=["owner"])
+def updates_now(ws: WS, request: Request, body: UpdateVersion) -> UpdateStatus:
+    """Start the offered update from a signed-in browser on this computer."""
+    return installation.install(ws, request, body.version)
 
 
 class PasswordInput(Input):

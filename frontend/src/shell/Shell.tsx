@@ -14,6 +14,7 @@ import { isModKey, isTyping, plainKey } from "../ui/keys";
 import { Slips } from "../ui/Slip";
 import { ShellContext, type ShellApi } from "./context";
 import { Lines } from "./Lines";
+import { UpdateLine } from "./UpdateLine";
 import { focusPage } from "./Main";
 import { href, navigate, useRoute } from "./router";
 import { match, ROUTES } from "./routes";
@@ -208,6 +209,11 @@ export function Shell({
           onAdd={shell.addJob}
         />
         <Lines demo={demo} />
+        {!demo && (
+          <UpdateLine
+            street={route.id === "street" && !!waiting.applications}
+          />
+        )}
         <Screen id={route.id} pageKey={pageKey} />
         <Dock
           places={[

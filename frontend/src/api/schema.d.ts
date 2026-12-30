@@ -2135,6 +2135,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/updates/now": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Start the offered update from a signed-in browser on this computer.
+     * Start the offered update from a signed-in browser on this computer.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["updates_now"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/workspace": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -7018,7 +7035,6 @@ export interface components {
       fields: Array<"only_with_pay" | "employment" | "work_mode" | "requires">;
     } & Record<string, unknown>;
     UpdateChoice: { daily: boolean; expected_version: number };
-    UpdateDismissal: { version: string };
     UpdateStatus: {
       available: string | null;
       checked_at: string | null;
@@ -7026,10 +7042,14 @@ export interface components {
       daily: boolean;
       failed: boolean;
       guide_url: string;
+      installation?:
+        "ready" | "preparing" | "backup" | "restarting" | "failed" | null;
       notice: boolean;
       release_url: string | null;
+      running: string;
       version: number;
     };
+    UpdateVersion: { version: string };
     UploadReservation: {
       /**
        * @default "application/octet-stream"
@@ -15495,7 +15515,7 @@ export interface operations {
   updates_dismiss: {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     requestBody: {
-      content: { "application/json": components["schemas"]["UpdateDismissal"] };
+      content: { "application/json": components["schemas"]["UpdateVersion"] };
     };
     responses: {
       /**
@@ -15545,6 +15565,63 @@ export interface operations {
   updates_look: {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["UpdateStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * Request delayed
+       */
+      429: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  updates_now: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["UpdateVersion"] };
+    };
     responses: {
       /**
        * Successful Response

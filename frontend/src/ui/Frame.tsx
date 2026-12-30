@@ -134,16 +134,34 @@ export function Dock({
   );
 }
 
-/** One line under the header, for the whole page. `old`: how old the page is. */
+/** A changing status stays mounted for screen readers and keeps its place above the page. */
 export function Line({
   old,
+  status,
+  quiet,
   children,
 }: {
   old?: boolean;
+  status?: ReactNode;
+  quiet?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={old ? "ch-line old" : "ch-line"} role="status">
+    <div
+      ref={(box) => {
+        if (box)
+          box.style.minHeight = status
+            ? `${box.getBoundingClientRect().height}px`
+            : "";
+      }}
+      className={status === null ? undefined : old ? "ch-line old" : "ch-line"}
+      role={status === undefined ? "status" : undefined}
+    >
+      {status !== undefined && (
+        <span role="status" aria-live={quiet ? "off" : "polite"}>
+          {status}
+        </span>
+      )}
       {children}
     </div>
   );

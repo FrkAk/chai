@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
-import { answerAt, go, settled } from "./session";
+import { HELD, showChecks } from "./matching";
+import { answerAt, go, isPhone, settled } from "./session";
 import { showUpdate } from "./areas/screen";
 
 test("Not now hides the Street notice and keeps the release in Settings", async ({
@@ -18,11 +19,12 @@ test("Not now hides the Street notice and keeps the release in Settings", async 
   const picture = await page
     .getByRole("region", { name: "Your street" })
     .boundingBox();
-  const line = await notice.boundingBox();
-  const note = page.locator(".ch-note");
-  const before = await note.boundingBox();
-  expect(line!.y).toBeGreaterThanOrEqual(picture!.y + picture!.height);
-  expect(line!.y + line!.height).toBeLessThan(before!.y);
+  const line = page.locator(".ch-line").filter({ has: notice });
+  const box = (await line.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(picture!.y);
+  const header = (await page.locator(".ch-top").boundingBox())!;
+  expect(box.y).toBeCloseTo(header.y + header.height, 0);
+  await expect(line.getByRole("status")).toHaveAttribute("aria-live", "polite");
   await expect(page.getByRole("link", { name: "What's new" })).toHaveAttribute(
     "href",
     data.release_url!,
@@ -32,34 +34,33 @@ test("Not now hides the Street notice and keeps the release in Settings", async 
   ).toHaveAttribute("href", data.guide_url);
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(notice).toBeHidden();
-  await settled(page);
-  expect((await note.boundingBox())!.y).toBe(before!.y);
+  await expect(page.locator("#content")).toBeFocused();
+  await expect(line).toHaveCount(0);
   await go(page, "settings?section=advanced");
   await expect(notice).toBeVisible();
 });
 
-for (const slow of ["updates", "applications"]) {
+for (const slow of ["updates", "matching"]) {
   test(`an untouched Street shows the release after a slow ${slow} answer`, async ({
     page,
   }) => {
     await showUpdate(page);
     const drawn = Promise.withResolvers<void>();
     await page.route(
-      (url) =>
-        url.pathname === `/api/v1/${slow}` &&
-        (slow === "updates" || url.searchParams.get("sort") === "oldest"),
+      `**/api/v1/${slow}`,
       async (route) => {
-        await drawn.promise;
+        await Promise.all([
+          drawn.promise,
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]);
         await route.fallback();
       },
       { times: 1 },
     );
     await go(page, "today");
     await expect(page.locator(".ch-note")).toBeVisible();
-    const notice = page.getByText("Chai 0.1.2 is available.");
-    await expect(notice).toHaveCount(0);
     drawn.resolve();
-    await expect(notice).toBeVisible();
+    await expect(page.getByText("Chai 0.1.2 is available.")).toBeVisible();
   });
 }
 
@@ -105,6 +106,39 @@ for (const action of ["scroll", "type", "focus"]) {
     await expect(notice).toBeVisible();
   });
 }
+
+test("the plan comes first and a phone waits until the next visit to offer chai", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const checks = await showChecks(page, "quota_reserved", { plan: HELD });
+  (await showUpdate(page)).installation = "ready";
+  await go(page, "today");
+  const plan = page.locator(".ch-line").filter({ hasText: "Claude limit" });
+  const offer = page.locator(".ch-line").filter({ hasText: "Chai 0.1.2" });
+  await expect(plan).toBeVisible();
+  await settled(page);
+  await expect(offer).toHaveCount(isPhone(page) ? 0 : 1);
+  if (!isPhone(page)) {
+    expect((await plan.boundingBox())!.height).toBe(
+      (await offer.boundingBox())!.height,
+    );
+    await expect(offer.getByRole("status")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  }
+  checks.plan = null;
+  await page.clock.fastForward(31000);
+  await expect(plan).toBeHidden();
+  await expect(offer).toHaveCount(isPhone(page) ? 0 : 1);
+  await go(page, "jobs");
+  await go(page, "today");
+  await expect(offer.getByRole("status")).toHaveAttribute(
+    "aria-live",
+    isPhone(page) ? "polite" : "off",
+  );
+});
 
 test("Look now works with daily checks off and distinguishes an answer from a failure", async ({
   page,
@@ -262,4 +296,209 @@ test("the demo never reads update settings", async ({ page }) => {
     await expect(page.getByRole("button", { name: "Look now" })).toHaveCount(0);
   }
   expect(requests).toEqual([]);
+});
+
+for (const hash of ["today", "settings?section=advanced"]) {
+  test(`one press in ${hash} waits through the restart and returns to this page`, async ({
+    page,
+  }) => {
+    const data = await showUpdate(page);
+    data.installation = "ready";
+    let starts = 0;
+    await page.route("**/updates/now", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ version: "0.1.2" });
+      starts++;
+      data.installation = "preparing";
+      return route.fulfill({ json: data });
+    });
+    await go(page, hash);
+    const url = page.url();
+    const update = page.getByRole("button", { name: "Update now" });
+    await expect(page.getByRole("link", { name: "How to update" })).toHaveCount(
+      0,
+    );
+    const street = hash === "today";
+    const line = page.locator(".ch-line").filter({ hasText: /0\.1\.2/ });
+    await expect(update).toHaveClass(street ? "ch-link" : "ch-btn");
+    if (street)
+      await expect(line).toContainText(
+        "Chai 0.1.2 is available. The update saves a backup and restarts chai.",
+      );
+    else
+      await expect(
+        page.getByText(
+          "Chai gets the new version from GitHub, npm and PyPI, saves a backup and restarts.",
+        ),
+      ).toBeVisible();
+    const before = street && (await line.boundingBox())!.height;
+    await update.click();
+    await expect(page.getByText(/Getting chai 0.1.2 ready/)).toBeVisible();
+    await expect(update).toBeHidden();
+    await expect(line).toHaveCount(1);
+    if (street) expect((await line.boundingBox())!.height).toBe(before);
+    data.installation = "backup";
+    await expect(page.getByText(/Saving a backup/)).toBeVisible();
+    await page.route(
+      "**/api/v1/updates",
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 },
+    );
+    await expect(page.getByText("Waiting for chai to answer.")).toBeVisible();
+    await expect(page.getByText(/Chai is restarting/)).toBeHidden();
+    data.installation = "restarting";
+    await expect(page.getByText(/Chai is restarting/)).toBeVisible();
+    if (hash === "today") {
+      await page.keyboard.press("n");
+      await page
+        .getByLabel("Its address, or its whole text")
+        .fill("A job still being written");
+    }
+    data.available = data.release_url = data.installation = null;
+    data.notice = false;
+    data.running = "0.1.2";
+    if (hash === "today") {
+      await expect(page.getByText(/Finish editing/)).toBeAttached();
+      await expect(
+        page.getByLabel("Its address, or its whole text"),
+      ).toHaveValue("A job still being written");
+      await page.keyboard.press("Escape");
+    }
+    await expect(page.getByText("Chai 0.1.2 is running.")).toBeVisible({
+      timeout: 10000,
+    });
+    expect(page.url()).toBe(url);
+    expect(starts).toBe(1);
+    if (hash === "today") {
+      await page.keyboard.press("n");
+      await expect(
+        page.getByLabel("Its address, or its whole text"),
+      ).toHaveValue("A job still being written");
+    }
+  });
+}
+
+test("busy work refuses the press and a failed update names the running version", async ({
+  page,
+}) => {
+  const data = await showUpdate(page);
+  data.installation = "ready";
+  const message =
+    "Chai is busy. Wait for the current work to finish, then try again.";
+  await page.route(
+    "**/updates/now",
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: { code: "conflict", message } },
+      }),
+    { times: 1 },
+  );
+  await go(page, "today");
+  const button = page.getByRole("button", { name: "Update now" });
+  await button.click();
+  await expect(page.getByText(message)).toBeVisible();
+  await page.route("**/updates/now", (route) => {
+    data.installation = "preparing";
+    return route.fulfill({ json: data });
+  });
+  await button.click();
+  await expect(page.getByText(/Getting chai 0.1.2 ready/)).toBeVisible();
+  data.installation = "failed";
+  await expect(page.locator(".ch-line").getByRole("status")).toHaveText(
+    "Could not update to 0.1.2. Chai 0.1.1 is still running. To try again and see why, run uv run chai update in the chai folder.",
+  );
+  await expect(page.getByRole("link", { name: "What's new" })).toHaveCount(0);
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(page.getByText(/Getting chai 0.1.2 ready/)).toBeVisible();
+  await go(page, "jobs");
+  data.installation = "failed";
+  await expect(
+    page.getByText(
+      "Could not update chai. Chai 0.1.1 is still running. Settings has more.",
+    ),
+  ).toBeVisible();
+});
+
+test("an invalid site interval waits for correction before an update reloads Settings", async ({
+  page,
+}) => {
+  const data = await showUpdate(page);
+  data.installation = "ready";
+  await page.route("**/updates/now", (route) => {
+    data.installation = "preparing";
+    return route.fulfill({ json: data });
+  });
+  await go(page, "settings?section=advanced");
+  const seconds = page.getByLabel("Seconds for LinkedIn");
+  await seconds.fill("4200");
+  await page.getByRole("button", { name: "Update now" }).click();
+  await expect(seconds).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText(/Getting chai 0.1.2 ready/)).toBeVisible();
+  data.available = data.release_url = data.installation = null;
+  data.running = "0.1.2";
+  data.notice = false;
+  await expect(page.getByText(/Finish editing/)).toBeVisible();
+  await settled(page);
+  await page.waitForResponse("**/api/v1/auth/session");
+  await expect(seconds).toHaveValue("4200");
+  await seconds.press("Escape");
+  await expect(seconds).not.toHaveAttribute("aria-invalid", "true");
+  await seconds.blur();
+  await expect(page.getByText("Chai 0.1.2 is running.")).toBeVisible();
+});
+
+test("a second update takes over while an edit holds the first reload", async ({
+  page,
+}) => {
+  const data = await showUpdate(page);
+  data.installation = "preparing";
+  await go(page, "settings?section=advanced");
+  const seconds = page.getByLabel("Seconds for LinkedIn");
+  await seconds.fill("4200");
+  await seconds.blur();
+  await expect(page.getByText(/Getting chai 0.1.2 ready/)).toBeVisible();
+  data.running = "0.1.2";
+  data.available = "0.1.3";
+  data.installation = "ready";
+  await expect(
+    page.getByText("Chai 0.1.2 is ready. Finish editing to reload."),
+  ).toBeVisible();
+  await page.route("**/updates/now", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ version: "0.1.3" });
+    data.installation = "preparing";
+    return route.fulfill({ json: data });
+  });
+  await page.getByRole("button", { name: "Update now" }).click();
+  await expect(page.getByText(/Getting chai 0.1.3 ready/)).toBeVisible();
+  data.running = "0.1.3";
+  data.available = data.release_url = data.installation = null;
+  data.notice = false;
+  await expect(
+    page.getByText("Chai 0.1.3 is ready. Finish editing to reload."),
+  ).toBeVisible();
+  await expect(seconds).toHaveValue("4200");
+  await seconds.press("Escape");
+  await seconds.blur();
+  await expect(page.getByText("Chai 0.1.3 is running.")).toBeVisible();
+});
+
+test("waiting for the update lock or session does not ask anyone to finish editing", async ({
+  page,
+}) => {
+  const data = await showUpdate(page);
+  data.installation = "restarting";
+  data.running = "0.1.2";
+  await go(page, "today");
+  const ready = page.getByText("Chai 0.1.2 is ready. This page will reload.");
+  await expect(ready).toBeVisible();
+  await page.route("**/api/v1/auth/session", (route) => route.abort());
+  data.available = data.release_url = data.installation = null;
+  data.notice = false;
+  await page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/auth/session"),
+  );
+  await expect(ready).toBeVisible();
+  await page.unroute("**/api/v1/auth/session");
+  await expect(page.getByText("Chai 0.1.2 is running.")).toBeVisible();
 });
