@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.1.2](https://github.com/FrkAk/chai/compare/v0.1.1...v0.1.2) (2026-12-30)
+
+
+### Features
+
+* **settings:** start chai at login with a switch ([#42](https://github.com/FrkAk/chai/issues/42)) ([171a2c4](https://github.com/FrkAk/chai/commit/171a2c45932d4f24da80ce6cbc9f4feae59c7c36))
+* **sources:** add andrena objects and Wall ([#56](https://github.com/FrkAk/chai/issues/56)) ([ea2c9a1](https://github.com/FrkAk/chai/commit/ea2c9a14a56750e87e90851f0871ce12aaf8b7a0))
+* **sources:** add employers in Amsterdam, Dublin, İstanbul and Ankara ([#36](https://github.com/FrkAk/chai/issues/36)) ([0ee69d4](https://github.com/FrkAk/chai/commit/0ee69d40c4d87ed5bd5496c80a600028dc09b249))
+* **sources:** add four employers, the first in the United Kingdom ([#51](https://github.com/FrkAk/chai/issues/51)) ([5cd4777](https://github.com/FrkAk/chai/commit/5cd47775d55a4a569998329b20cfe66ef20df270))
+* **sources:** let the reviewed employers cover several countries ([#34](https://github.com/FrkAk/chai/issues/34)) ([66d3e0d](https://github.com/FrkAk/chai/commit/66d3e0db4b7a1d2ee7079ef4f80b3f37b419562b))
+* **sources:** read the jobs of employers on Softgarden ([#54](https://github.com/FrkAk/chai/issues/54)) ([337cd87](https://github.com/FrkAk/chai/commit/337cd870bbd9f31e18df67bdfc486ca17a68e084))
+
+
+### Bug Fixes
+
+* **applications:** keep newer changes when an agent works from an older version ([#49](https://github.com/FrkAk/chai/issues/49)) ([3c55a70](https://github.com/FrkAk/chai/commit/3c55a70749949ee5b5a9da6ae0e9196a94612e31))
+* **applications:** let only the owner say that an application was sent ([#39](https://github.com/FrkAk/chai/issues/39)) ([158e58c](https://github.com/FrkAk/chai/commit/158e58cb3127992e24cf267e8437b63661a6cdd4))
+* **backup:** run one restore at a time ([#41](https://github.com/FrkAk/chai/issues/41)) ([769fd42](https://github.com/FrkAk/chai/commit/769fd4205f59a7a96a17a6bf23d169cfe2fd0c9e))
+* **cli:** keep passwords out of the file that starts chai at login ([#38](https://github.com/FrkAk/chai/issues/38)) ([79ab732](https://github.com/FrkAk/chai/commit/79ab73284c307908ba22a320beed3caf55d8b271))
+* **dashboard:** build on a Mac at the first launch ([#53](https://github.com/FrkAk/chai/issues/53)) ([4d92d9d](https://github.com/FrkAk/chai/commit/4d92d9d90c426e84b5426e190d6e7e3c757ea30a))
+* **desk:** keep "Ask in the chat" in its place while the CV loads ([#48](https://github.com/FrkAk/chai/issues/48)) ([a5cb29a](https://github.com/FrkAk/chai/commit/a5cb29aab2f5a747c16d2ba958c97b7246a338b1))
+* **documents:** read a LaTeX file within fixed limits ([#44](https://github.com/FrkAk/chai/issues/44)) ([1b4490a](https://github.com/FrkAk/chai/commit/1b4490a2d3a59cb449f1d985010ef887ff9204c3))
+* **export:** include the chats in the JSON download ([#46](https://github.com/FrkAk/chai/issues/46)) ([8dc75e0](https://github.com/FrkAk/chai/commit/8dc75e0c8e2902ab178dee1f5b6a8be62f428bc8))
+* **mcp:** mark what the error of a tool says as data ([#40](https://github.com/FrkAk/chai/issues/40)) ([26bafed](https://github.com/FrkAk/chai/commit/26bafed0e112cf4944babe0f6a36e20695a1f888))
+* **sources:** give every answer of a job site a time limit ([#50](https://github.com/FrkAk/chai/issues/50)) ([c5a573d](https://github.com/FrkAk/chai/commit/c5a573d09055f46d2eb413e56ca7d4de83e10df9))
+* **sources:** keep a search on the job site it was sent to ([#45](https://github.com/FrkAk/chai/issues/45)) ([e516c53](https://github.com/FrkAk/chai/commit/e516c53f3ec56722e99bddfa2ec8c6b73ae54e27))
+
+
+### Documentation
+
+* say that a connected agent may open the page of an ad itself ([#43](https://github.com/FrkAk/chai/issues/43)) ([745bcba](https://github.com/FrkAk/chai/commit/745bcbaa0b2257b8ff5d349d40a767654fe0ca96))
+
 ## [0.1.1](https://github.com/FrkAk/chai/compare/v0.1.0...v0.1.1) (2026-12-30)
 
 
