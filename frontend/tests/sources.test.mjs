@@ -9,7 +9,7 @@ const { ApiError } = await import("../src/api/client.ts");
 const { ago } = await import("../src/ui/format.ts");
 const settings = await import("../src/screens/settings/model.ts");
 const sourceForm = await import("../src/screens/sources/form.ts");
-const { fitWords, readWords, testWords } =
+const { checkWords, fitWords, readWords, standing, testWords } =
   await import("../src/screens/sources/words.ts");
 
 const NOW = new Date(2026, 10, 14, 12, 0);
@@ -26,6 +26,25 @@ const source = (overrides = {}) => ({
   filters: {},
   schedule: {},
   ...overrides,
+});
+
+test("Google's first-page advice stays with the saved source and its check", () => {
+  const check = {
+    state: "succeeded",
+    partial: true,
+    counts: { received: 20, created: 4, first_page_limit: 20, skipped_ads: 1 },
+    finished_at: hoursAgo(1).toISOString(),
+  };
+  const notice =
+    "Chai reads the first 20 ads. Narrow the search on Google Careers by title or city.";
+  assert.ok(checkWords(check).includes(notice));
+  assert.ok(
+    standing(
+      source({ kind: "google_careers", last_run: check }),
+      {},
+      NOW,
+    ).line.includes(notice),
+  );
 });
 
 test("one interval for every source, or none when they differ", () => {

@@ -14,7 +14,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from functools import cache
 from typing import Annotated
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from xml.parsers import expat
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
@@ -550,7 +550,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # These flags come from the listing, even when the detail read is skipped.
             for field in ("is_remote", "workplace_type", "hybrid", "remote_status"):
                 previous.pop(field, None)
-        if kind not in ("successfactors", "softgarden"):
+        if kind not in ("successfactors", "softgarden", "google_careers"):
             posting = text(str(posting or ""))
         if not any(character.isalnum() for character in posting):
             posting = ""
@@ -741,6 +741,37 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=row.get("published_at"),
                 application_deadline=row.get("close_at"),
             )
+    elif kind == "google_careers":
+        from . import google_careers
+
+        request = google_careers.read
+        url = google_careers.search_url(config["url"])
+        rows, total, skipped = google_careers.listing(response(url), text, places)
+        if skipped:
+            source["skipped_ads"] = skipped
+        if total > google_careers.PAGE_SIZE:
+            source["candidate_capped"] = True
+        for row, identity in select(
+            rows,
+            lambda r: r["title"],
+            lambda r: r["location"],
+            total=total,
+            flags=lambda r: {"is_remote": r["remote"]},
+        ):
+            add(
+                row,
+                identity,
+                row["title"],
+                google_careers.ORIGIN + google_careers.RESULTS + identity,
+                row["location"],
+                row["posting"],
+                company=row["company"],
+                published_at=row["published_at"],
+                is_remote=row["remote"],
+            )
+        # A filtered search cannot establish absence from Google's whole board.
+        if any(key != "sort_by" for key, _ in parse_qsl(urlsplit(url).query)):
+            source["listed_keys"] = None
     elif kind == "softgarden" and board.endswith(".career.softgarden.de"):
         from ..discovery.network import MAX_LISTING_BYTES
         from . import softgarden

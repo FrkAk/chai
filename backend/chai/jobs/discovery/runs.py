@@ -13,6 +13,7 @@ from ...errors import DomainError, conflict
 from ...store import events
 from ...store.operations import CONFIRMATION, withdrawal
 from ..collectors import sites as sites_collector
+from ..collectors.google_careers import PAGE_SIZE as GOOGLE_PAGE_SIZE
 from ..collectors.policy import ProviderPatch
 from ..judging import cancel_handouts
 from ..scheduling import next_due
@@ -328,6 +329,12 @@ class RunOperations:
         record["task_ids"] = [task["id"] for task in decoded]
         if skipped := sum(task["result"].get("skipped_ads", 0) for task in decoded):
             record["counts"]["skipped_ads"] = skipped
+        if any(
+            task["payload"].get("provider") == "google_careers"
+            and task["result"].get("candidate_capped")
+            for task in decoded
+        ):
+            record["counts"]["first_page_limit"] = GOOGLE_PAGE_SIZE
         record["started_at"] = min(
             (task["result"]["started_at"] for task in decoded if task["result"].get("started_at")),
             default=None,

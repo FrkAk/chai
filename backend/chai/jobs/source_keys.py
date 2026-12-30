@@ -5,6 +5,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..addresses import is_web_address
+from .collectors.google_careers import RESULTS
 
 
 def _vacancy_route(fragment):
@@ -64,6 +65,10 @@ def posting_identity(url):
         return f"lever:{parts[0]}:{parts[1]}"
     if host == "jobs.ashbyhq.com" and len(parts) >= 2:
         return f"ashby:{parts[0]}:{parts[1]}"
+    if p.scheme == "https" and p.netloc.lower() in ("www.google.com", "www.google.com:443"):
+        match = re.fullmatch(re.escape(RESULTS) + r"([0-9]{1,25})(?:-[\w%.-]+)?/?", p.path)
+        if match:
+            return f"google_careers:google:{match[1]}"
     return "url:" + normalize_url(url) if url else None
 
 
