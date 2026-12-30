@@ -4307,14 +4307,24 @@ test("the interview day and offer stay drafts across tabs, width and polling", a
   expect((await read(page, app.id)).stage).toBe("applied");
 });
 
-for (const [stage, desk] of [
-  ["quiet", "an application still waiting for a reply"],
-  ["interview", "an interview"],
-  ["offer", "an offer"],
-  ["accepted", "an accepted offer"],
-  ["rejected", "an application they turned down"],
+for (const [desk, stages] of [
+  ["while waiting for a reply", [["quiet", "No word for 60 days"]]],
+  [
+    "after an interview and an offer",
+    [
+      ["interview", "No time yet"],
+      ["offer", "They made an offer"],
+    ],
+  ],
+  [
+    "after accepting an offer and after a rejection",
+    [
+      ["accepted", "You took this job"],
+      ["rejected", /They said no.*after an interview/],
+    ],
+  ],
 ] as const)
-  test(`large letters and the dock leave the actions in reach for ${desk}`, async ({
+  test(`large letters and the dock leave the actions in reach ${desk}`, async ({
     page,
   }) => {
     test.skip(!isPhone(page), "The dock belongs to narrow windows.");
@@ -4323,43 +4333,51 @@ for (const [stage, desk] of [
       stage: "applied",
       appliedDaysAgo: 60,
     });
+    if (stages[0][0] === "accepted") {
+      await elsewhere(page, app.id, { reply: { kind: "interview" } });
+      await elsewhere(page, app.id, { reply: { kind: "offer" } });
+    }
     await goTimed(page, `applications/${app.id}`);
     await largeType(page);
-    if (stage !== "quiet") {
-      await elsewhere(
-        page,
-        app.id,
-        stage === "accepted" || stage === "rejected"
-          ? { stage: "closed", outcome: stage }
-          : { reply: { kind: stage } },
-      );
-      await polled(page);
-      await settled(page);
-    }
-    for (const width of [320, 700, 1100, 1680]) {
-      await page.setViewportSize({ width, height: 640 });
-      await settled(page);
-      await fitsViewport(page);
-      if (width >= 800) continue;
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.getByRole("main").focus();
-      const last = sheet(page, "What you sent").getByRole("button", {
-        name: "Download the CV",
-      });
-      const dock = (await page.locator(".ch-dock").boundingBox())!;
-      const goal = await last.elementHandle();
-      for (let i = 0; i < 60; i++) {
-        await page.keyboard.press("Tab");
-        // One question for each press: there are some 300 of them.
-        const { bottom, done } = await page.evaluate((goal) => {
-          const at = document.activeElement!;
-          const { bottom } = at.getBoundingClientRect();
-          return { bottom, done: at === goal };
-        }, goal);
-        expect(bottom, stage + " " + width).toBeLessThanOrEqual(dock.y);
-        if (done) break;
+    for (const [stage, words] of stages) {
+      if (stage !== "quiet") {
+        await elsewhere(
+          page,
+          app.id,
+          stage === "accepted" || stage === "rejected"
+            ? { stage: "closed", outcome: stage }
+            : { reply: { kind: stage } },
+        );
+        await polled(page);
       }
-      await expect(last).toBeFocused();
+      await expect(
+        page.getByText(words).filter({ visible: true }).first(),
+      ).toBeVisible();
+      for (const width of [320, 700, 1100, 1680]) {
+        await page.setViewportSize({ width, height: 640 });
+        await settled(page);
+        await fitsViewport(page);
+        if (width >= 800) continue;
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.getByRole("main").focus();
+        const last = sheet(page, "What you sent").getByRole("button", {
+          name: "Download the CV",
+        });
+        const dock = (await page.locator(".ch-dock").boundingBox())!;
+        const goal = await last.elementHandle();
+        for (let i = 0; i < 60; i++) {
+          await page.keyboard.press("Tab");
+          // One question for each press: there are some 300 of them.
+          const { bottom, done } = await page.evaluate((goal) => {
+            const at = document.activeElement!;
+            const { bottom } = at.getBoundingClientRect();
+            return { bottom, done: at === goal };
+          }, goal);
+          expect(bottom, stage + " " + width).toBeLessThanOrEqual(dock.y);
+          if (done) break;
+        }
+        await expect(last).toBeFocused();
+      }
     }
   });
 

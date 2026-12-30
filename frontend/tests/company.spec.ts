@@ -494,7 +494,9 @@ test("a company search shows what goes, then reports nothing found or a plan lim
   state.profile = { ...webProfile(), program: "codex", lines: [] };
   state.data.digest = "d".repeat(64);
   state.data.running = null;
-  await poll(page);
+  // Let the running search poll before the employer’s regular refresh.
+  await settled(page);
+  await page.clock.fastForward(2_000);
   await expect(section).toContainText("Codex found nothing on the web");
   await expect(section).not.toContainText("Open the source");
   const again = section.getByRole("button", { name: "Look again" });
@@ -505,7 +507,8 @@ test("a company search shows what goes, then reports nothing found or a plan lim
   state.data.digest = "e".repeat(64);
   state.data.running = null;
   state.data.code = "pending_quota";
-  await poll(page);
+  await settled(page);
+  await page.clock.fastForward(2_000);
   await expect(section).toContainText(
     "last company search reached the plan limit",
   );

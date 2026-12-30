@@ -274,24 +274,13 @@ test("walking along the street moves the buildings and says which are in view", 
   await expect(line).toContainText("looking at 1 to ");
 });
 
-test("walking back from the first building shows the end of the street", async ({
+test("walking around the end of the street brings the first building back", async ({
   page,
 }) => {
   const { street } = await openStreet(page);
   await page.getByRole("button", { name: "Walk back" }).click();
   await expect(street.last()).toBeInViewport();
-});
-
-test("walking on from the end of the street brings back the first building", async ({
-  page,
-}) => {
-  const { street } = await openStreet(page);
-  await page
-    .locator(".walkway")
-    .evaluate((walkway) =>
-      walkway.scrollTo({ left: walkway.scrollWidth, behavior: "instant" }),
-    );
-  await expect(street.first()).not.toBeInViewport();
+  await arrived(page);
   await page.getByRole("button", { name: "Walk along the street" }).click();
   await expect(street.first()).toBeInViewport();
 });

@@ -28,6 +28,7 @@ import {
   oldLine,
   stopAnswering,
   themes,
+  useTheme,
   poll,
 } from "./session";
 
@@ -962,45 +963,54 @@ test("in the first steps, titles without a search lead back to where chai looks"
 });
 
 const long = "Accountant-for-international-payroll-".repeat(6);
-for (const [state, now, words] of [
-  ["before asking", null, "Or type them yourself"],
-  ["while a search is running", running(), "is looking for names"],
-  [
-    "after a search times out",
-    proposal({ state: "failed", code: "timeout" }),
-    "Ask again",
-  ],
-  [
-    "with old suggestions and long names",
-    proposal({
-      outdated: true,
-      searches: [proposed("s-9", long, long), ...SEARCHES],
-    }),
-    "Which of these",
-  ],
-] as const)
-  test(`Names of your work fits and can be read ${state}`, async ({ page }) => {
-    await showProposals(page, now);
-    for (const theme of themes()) {
-      await page.emulateMedia({ colorScheme: theme });
-      await page.goto("about:blank");
-      await go(page, "sources/names");
-      await expect(page.getByText(words).first()).toBeVisible();
-      expect(await findings(page), theme).toEqual([]);
-      await fitsViewport(page);
-    }
-  });
+for (const theme of ["light", "dark"] as const)
+  test.describe(`saved ${theme} theme`, () => {
+    test.beforeEach(async ({ page }) => {
+      test.skip(
+        !themes().includes(theme),
+        "The dark theme runs on chromium only.",
+      );
+      await page.emulateMedia({
+        colorScheme: theme === "light" ? "dark" : "light",
+      });
+      await useTheme(page, theme);
+    });
+    for (const [state, now, words] of [
+      ["before asking", null, "Or type them yourself"],
+      ["while a search is running", running(), "is looking for names"],
+      [
+        "after a search times out",
+        proposal({ state: "failed", code: "timeout" }),
+        "Ask again",
+      ],
+      [
+        "with old suggestions and long names",
+        proposal({
+          outdated: true,
+          searches: [proposed("s-9", long, long), ...SEARCHES],
+        }),
+        "Which of these",
+      ],
+    ] as const)
+      test(`Names of your work fits and can be read ${state}`, async ({
+        page,
+      }) => {
+        await showProposals(page, now);
+        await go(page, "sources/names");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.getByText(words).first()).toBeVisible();
+        expect(await findings(page)).toEqual([]);
+        await fitsViewport(page);
+      });
 
-test("the permission to search for names can be read with the text open", async ({
-  page,
-}) => {
-  await showProposals(page);
-  for (const theme of themes()) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("about:blank");
-    await go(page, "sources/names");
-    await press(page, "Find names of my work");
-    await permission(page).getByText("Show the text chai sends").click();
-    expect(await findings(page), theme).toEqual([]);
-  }
-});
+    test("the permission to search for names can be read with the text open", async ({
+      page,
+    }) => {
+      await showProposals(page);
+      await go(page, "sources/names");
+      await press(page, "Find names of my work");
+      await permission(page).getByText("Show the text chai sends").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      expect(await findings(page)).toEqual([]);
+    });
+  });
