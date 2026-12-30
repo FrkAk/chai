@@ -20,6 +20,24 @@ SOURCES = (*PACKAGES, "index.html", "public", "src", "tsconfig.json", "vite.conf
 MADE_FROM = ".made-from"
 
 
+@contextmanager
+def starting():
+    """Share the checkout with other starts but exclude an update through startup."""
+    git = FRONTEND.parent / ".git"
+    if not git.is_dir():
+        yield
+        return
+    lock = os.open(git, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("Wait for the update to finish before starting chai.") from None
+        yield
+    finally:
+        os.close(lock)
+
+
 def prepare():
     """Install and build what is missing or old. Return whether anything was.
 
@@ -144,10 +162,7 @@ def _dashboard(npm):
         flush=True,
     )
     try:
-        if not _current(FRONTEND / "node_modules", PACKAGES):
-            _install(npm, FRONTEND)
-        with _replacing(FRONTEND / "dist", SOURCES) as new:
-            _run([npm, "run", "build", "--", "--outDir", str(new)], FRONTEND, 10)
+        build_dashboard(npm, FRONTEND)
     except OSError as error:
         # A package can be missing although npm said it was done. The next start installs again.
         # Another account can own the folder. Then nothing changes there.
@@ -165,6 +180,15 @@ def _dashboard(npm):
         )
 
 
+def build_dashboard(npm, folder):
+    """Build in this checkout only, reporting failure even if an old dashboard exists."""
+    if not _current(folder / "node_modules", PACKAGES):
+        _install(npm, folder)
+    with _replacing(folder / "dist", SOURCES) as new:
+        options = ["--prefix", str(folder), "--no-global"]
+        _run([npm, "run", "build", *options, "--", "--outDir", str(new)], folder, 10)
+
+
 def _install(npm, folder):
     """Give ``folder`` a new node_modules with exactly the packages its lock file names."""
     with _replacing(folder / "node_modules", PACKAGES) as new:
@@ -173,7 +197,7 @@ def _install(npm, folder):
         # Settings such as NODE_ENV=production would leave out what the build needs.
         needed = ["--include=dev", "--include=optional"]
         options = [*needed, "--ignore-scripts", "--no-audit", "--no-fund"]
-        _run([npm, "ci", *options], new.parent, 20)
+        _run([npm, "ci", "--prefix", str(new.parent), "--no-global", *options], new.parent, 20)
 
 
 @contextmanager
