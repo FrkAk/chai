@@ -255,30 +255,32 @@ test("every application on the street has its own building and sign, in the orde
   expect(new Set(sizes)).toEqual(new Set([scale]));
 });
 
-test("walking along the street moves the buildings and says which are in view", async ({
+test("the street starts at the first buildings and the page fits the window", async ({
   page,
 }) => {
-  const { street, shown } = await openStreet(page);
+  const { shown } = await openStreet(page);
   await fitsViewport(page);
-  await expect(street.first()).toBeInViewport();
-  const line = page.locator(".ch-line");
   const there = isPhone(page) ? 2 : 5;
-  await expect(line).toContainText(
+  await expect(page.locator(".ch-line")).toContainText(
     `You are looking at 1 to ${there} of ${shown.length} buildings.`,
   );
-  await line.getByRole("button", { name: "Walk on" }).click();
-  await expect(line).toContainText(`looking at ${there + 1} to `);
-  await expect(street.first()).not.toBeInViewport();
-  await arrived(page);
-  await line.getByRole("button", { name: "Walk back" }).click();
-  await expect(line).toContainText("looking at 1 to ");
 });
 
 test("walking around the end of the street brings the first building back", async ({
   page,
 }) => {
   const { street } = await openStreet(page);
-  await page.getByRole("button", { name: "Walk back" }).click();
+  await expect(street.first()).toBeInViewport();
+  const line = page.locator(".ch-line");
+  const there = isPhone(page) ? 2 : 5;
+  await line.getByRole("button", { name: "Walk on" }).click();
+  await expect(line).toContainText(`looking at ${there + 1} to `);
+  await expect(street.first()).not.toBeInViewport();
+  await arrived(page);
+  await line.getByRole("button", { name: "Walk back" }).click();
+  await expect(line).toContainText("looking at 1 to ");
+  await arrived(page);
+  await line.getByRole("button", { name: "Walk back" }).click();
   await expect(street.last()).toBeInViewport();
   await arrived(page);
   await page.getByRole("button", { name: "Walk along the street" }).click();
