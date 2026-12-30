@@ -25,10 +25,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: '3.14'
           enable-cache: true
+      # In a pull request checkout, the merge commit's first parent is the base.
+      - name: Check package age
+        if: github.event_name == 'pull_request'
+        run: uv run --no-project --python 3.14 python scripts/check_package_age.py HEAD^1
       - run: uv sync --locked
       - run: uv run ruff check backend scripts
       - run: uv run ruff format --check backend scripts
