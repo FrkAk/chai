@@ -104,8 +104,9 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
   `matching/report` (`test_ai_runs.py`).
 - Start a harness, or the browser that prints a CV, with `execute` in
   `assistant/process.py`. It ends the program and what that started (`test_process.py`).
-- `chai` runs from the checkout as `uv run chai` and uses the REST API. Only `start`, `stop`
-  and `status` also use a private local socket.
+- `chai` runs from the checkout as `uv run chai` and uses the REST API. Only `start`, `stop`,
+  `status` and `update` also use a private local socket. An update checks for work, reads
+  the settings for the restart, asks for a backup and confirms the stop there.
 - `uv run chai`, `chai dashboard` and the demo first install and build what is missing or old
   (`web/build.py`). `python -m chai` alone does not, and with `CHAI_FRONTEND` set none does.
   No start replaces a dashboard that a running chai serves.

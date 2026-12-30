@@ -7,12 +7,13 @@ from typing import Literal
 from fastapi import Request, Response
 from pydantic import Field
 
-from ... import ai_runs
+from ... import ai_runs, updates
 from ...assistant import plan
 from ...common import now
 from ...desk import settings as preparation
 from ...models import Harness, Input
 from ...store import backups
+from .. import installation
 from ..responses import (
     AIPrograms,
     Automation,
@@ -23,11 +24,51 @@ from ..responses import (
     Preparation,
     Token,
     TokenList,
+    UpdateStatus,
 )
 from .core import with_curl
 from .operation import OWNER, WS, operation
 
 DOWNLOADS = {"backup": "chai-backup.sqlite", "export": "chai-export.json"}
+
+
+class UpdateChoice(Input):
+    daily: bool = Field(strict=True)
+    expected_version: int = Field(ge=0)
+
+
+class UpdateVersion(Input):
+    version: str = Field(max_length=32)
+
+
+@operation("GET /updates", access=OWNER, tags=["owner"])
+def updates_get(ws: WS, request: Request) -> UpdateStatus:
+    """Read the owner's choice and the last result without contacting GitHub."""
+    return installation.status(ws, request, updates.read(ws))
+
+
+@operation("PATCH /updates", access=OWNER, tags=["owner"])
+def updates_choose(ws: WS, request: Request, body: UpdateChoice) -> UpdateStatus:
+    """Choose whether chai may ask GitHub about new versions once a day."""
+    return installation.status(ws, request, updates.choose(ws, body.daily, body.expected_version))
+
+
+@operation("POST /updates/look", access=OWNER, open_world=True, tags=["owner"])
+def updates_look(ws: WS, request: Request) -> UpdateStatus:
+    """Ask GitHub about a new version once without changing the daily choice."""
+    return installation.status(ws, request, updates.look(ws, manual=True))
+
+
+@operation("POST /updates/dismiss", access=OWNER, tags=["owner"])
+def updates_dismiss(ws: WS, request: Request, body: UpdateVersion) -> UpdateStatus:
+    """Hide the notice for this version only."""
+    return installation.status(ws, request, updates.dismiss(ws, body.version))
+
+
+@operation("POST /updates/now", access=OWNER, open_world=True, tags=["owner"])
+def updates_now(ws: WS, request: Request, body: UpdateVersion) -> UpdateStatus:
+    """Start the offered update from a signed-in browser on this computer."""
+    return installation.install(ws, request, body.version)
 
 
 class PasswordInput(Input):

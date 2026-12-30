@@ -15,7 +15,7 @@ Chai runs on your own computer, with Linux or macOS, and you use it in your brow
 <!-- quick-start: the same command as in README.md (test_docs.py) -->
 
 ```bash
-git clone https://github.com/FrkAk/chai.git && cd chai && uv run chai
+git clone --branch stable https://github.com/FrkAk/chai.git && cd chai && uv run chai
 ```
 
 The first start installs and builds what chai needs, which takes a few minutes. Then your browser opens.

@@ -128,6 +128,11 @@ OWNER_ONLY_CALLS = {
     "tokens_create": {"json": {"name": "Escalation"}},
     "tokens_revoke": {},
     "backups_list": {},
+    "updates_get": {},
+    "updates_choose": {"json": {"daily": True, "expected_version": 0}},
+    "updates_look": {},
+    "updates_now": {"json": {"version": "0.1.1"}},
+    "updates_dismiss": {"json": {"version": "0.1.1"}},
     "backups_delete": {},
     "career_prepare_import": {"json": {"text": "CV"}},
     "career_read_import": {

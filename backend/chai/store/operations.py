@@ -328,6 +328,8 @@ def _restore_settings(path):
             "matching_runtime",
             "ai_usage",
             "ai_plan",
+            "updates",
+            "update_check",
         }
         for row in rows:
             match row:
@@ -359,8 +361,8 @@ def recover_interrupted_restore(db):
     Nothing such a file holds is trusted: this version's triggers and views replace its
     own, every API token and transfer grant goes (the owner creates new tokens) and the
     generation moves past any left in it. The marker restores the local password,
-    pause, continuity, recovery, judging history and AI usage. An empty marker or empty
-    object leaves the database settings in place. An unreadable marker stops startup.
+    pause, continuity, recovery, judging history, AI usage and update checks. An empty marker
+    leaves other settings in place but stops update checks. An unreadable marker stops startup.
     The marker goes once recovery is committed.
     """
     restoring = restoring_marker(db)
@@ -371,6 +373,9 @@ def recover_interrupted_restore(db):
         own_schema(conn, [row[0] for row in fresh_schema(OBJECTS)])
         if kept is not None:
             keep_settings(conn, kept)
+        else:
+            conn.execute("DELETE FROM settings WHERE key='update_check'")
+            conn.execute(SET_SETTING, ("updates", encode({"daily": False}), now()))
         left = conn.execute(
             f"SELECT max(CAST({GENERATION} AS INTEGER), "
             "coalesce((SELECT max(CAST(generation AS INTEGER)) FROM api_tokens), 0))"
@@ -386,13 +391,13 @@ def keep_settings(conn, kept):
     """Put the installation's own settings rows back over a restored file's.
 
     ``kept`` holds (key, data, version, updated_at) rows. The pause, continuity record,
-    recovery, judging history, AI usage and plan readings belong to this installation,
+    recovery, judging history, AI usage, plan readings and update checks belong to this installation,
     even when absent.
     A backup's password stays only where the installation has none.
     """
     conn.execute(
         "DELETE FROM settings WHERE key IN "
-        "('automation','continuity','recovery','matching_runtime','ai_usage','ai_plan')"
+        "('automation','continuity','recovery','matching_runtime','ai_usage','ai_plan','updates','update_check')"
     )
     conn.executemany(
         "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES(?,?,?,?)", kept
@@ -645,7 +650,7 @@ def _restore_current(workspace, source_path):
                     (row["key"], row["data"], row["version"], row["updated_at"])
                     for row in workspace.db.all(
                         "SELECT * FROM settings WHERE key IN "
-                        "('auth','automation','continuity','recovery','matching_runtime','ai_usage','ai_plan')"
+                        "('auth','automation','continuity','recovery','matching_runtime','ai_usage','ai_plan','updates','update_check')"
                     )
                 ]
                 tokens = workspace.db.all("SELECT * FROM api_tokens")

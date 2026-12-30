@@ -550,6 +550,7 @@ def ready(app, owner_token, clis):  # noqa: F811
         "at": "2026-01-01T00:00:00+00:00",
     }
     ws.set_settings("matching", {"enabled": True, "allowed": grant})
+    ws.set_settings("updates", {"daily": False})
     lines = {"expected_version": 0, "items": [{"text": "Quiet days"}]}
     ws.preferences.update_preferences("looking_for", lines)
     ws.ingest_job({"title": "Fictional role", "posting": "Schichten nur am Tag."})

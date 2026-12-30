@@ -2,8 +2,8 @@
 
 Services never import the interfaces, MCP or FastAPI routing; the core never starts a
 model, browser or TeX runtime, and never imports the modules that run outside it (the
-preparation runner and the chai CLI); only the provider gate builds HTTP clients, and the
-CLI's client of this service's own REST API.
+preparation runner and the chai CLI). HTTP clients are limited to the provider gate,
+the release check and the CLI's client of this service's own REST API.
 """
 
 import ast
@@ -39,12 +39,13 @@ RUNNER = {
         for path in PACKAGE.glob("assistant/adapters/*/runner.py")
     ),
 }
-# The one service module that starts a process: chai's own command, which runs outside.
+# Only fixed commands leave the service, including the local checkout check and update.
 HELPER = "assistant/helper.py"
 PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}
 # The look whether the port is free on ::1, the CLI's REST client, the server listener and
-# its local control socket.
-LOCAL_TRANSPORT = {
+# its local control socket, and the separate request for chai's latest release.
+TRANSPORT = {
+    "updates.py": {"httpx"},
     "local_address.py": {"socket"},
     "cli/client.py": {"httpx"},
     "cli/start.py": {"socket"},
@@ -144,6 +145,12 @@ def runtime_uses(name, tree):
         # The detector and runner share process-group cleanup. test_cli pins the probes.
         if name == "assistant/process.py" and module == "subprocess" and member in PROCESS_IMPORTS:
             continue
+        if (
+            name == "web/installation.py"
+            and module == "subprocess"
+            and member in {"Popen", "run", "DEVNULL", "STDOUT", "SubprocessError"}
+        ):
+            continue
         if within(module, banned):
             found.append((name, module))
     for node in ast.walk(tree):
@@ -216,6 +223,24 @@ def test_the_helper_starts_nothing_but_chai():
     ]
 
 
+def test_installation_only_checks_git_and_starts_the_update_command():
+    """The selected release never becomes a command argument."""
+    tree = ast.parse((PACKAGE / "web/installation.py").read_text())
+    assert sorted(
+        (node.func.id, ast.unparse(node.args[0]))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"Popen", "run"}
+    ) == [
+        (
+            "Popen",
+            "[sys.executable, '-P', '-c', 'from chai.cli.update import detached; detached()', str(fd)]",
+        ),
+        ("run", "['git', *args]"),
+    ]
+
+
 def test_only_the_runner_imports_its_own_modules():
     """A service module importing one would run it inside the service process."""
     runner = {"chai." + name.removesuffix(".py").strip("/").replace("/", ".") for name in RUNNER}
@@ -229,14 +254,14 @@ def test_only_the_runner_imports_its_own_modules():
     assert found == []
 
 
-def test_only_the_provider_gate_builds_http_clients():
-    """Besides the gate, only the CLI's client of the service's own API imports httpx."""
+def test_only_designated_transports_build_http_clients():
+    """Only the gate, release check and local CLI client may import httpx."""
     found = [
         (name, module)
         for name, tree in modules()
         if name not in GATE
         for module, _ in imports(name, tree)
-        if within(module, HTTP_CLIENTS - LOCAL_TRANSPORT.get(name, set()))
+        if within(module, HTTP_CLIENTS - TRANSPORT.get(name, set()))
     ]
     assert found == []
 
@@ -244,7 +269,7 @@ def test_only_the_provider_gate_builds_http_clients():
 def test_local_sockets_only_listen_or_connect_over_unix():
     """The launcher reserves a listener, passes its descriptor and connects over AF_UNIX."""
     for name, tree in modules():
-        if "socket" not in LOCAL_TRANSPORT.get(name, set()):
+        if "socket" not in TRANSPORT.get(name, set()):
             continue
         for node in ast.walk(tree):
             # Keep socket calls identifiable by their qualified names.

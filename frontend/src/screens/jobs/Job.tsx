@@ -295,8 +295,8 @@ function CheckStatus({ job }: { job: Job }) {
       ) : (
         data && (
           <p>
-            {nameOf(data)} reads ads with a title like yours first, then the
-            newest.
+            Chai uses your job titles and profile to choose which new ads to
+            check first.
           </p>
         )
       )}

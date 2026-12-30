@@ -14,7 +14,7 @@ from .errors import DomainError
 from .local_address import PORT, browser_host
 from .store.operations import locked_workspace
 from .web.app import create_app
-from .web.build import prepare, serving
+from .web.build import prepare, serving, starting
 from .web.server import Server, proxy_options
 
 
@@ -51,6 +51,7 @@ def demo_app(directory, port, host="127.0.0.1"):
     return app, "\n".join(lines)
 
 
+@starting()
 def main(argv=None):
     """Run the workspace in the foreground with the options in ``argv`` (default: sys.argv)."""
     parser = argparse.ArgumentParser(description="Run the chai workspace.")

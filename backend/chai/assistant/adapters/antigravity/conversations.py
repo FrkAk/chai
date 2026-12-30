@@ -87,11 +87,16 @@ def _clean(identifier, executable, variables, folder):
 def cleanup(identifier, record, executable, variables, folder):
     """Finish the current run first, then retry at most one abandoned record."""
     try:
+        path = chai_home() / f"antigravity-{identifier}.pending"
+        if identifier and record is None:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+            with os.fdopen(fd, "wb") as pending:
+                os.fchmod(fd, 0o600)
+                pending.write(identifier.encode())
         if not identifier or not _clean(identifier, executable, variables, folder):
-            (chai_home() / "antigravity-warning").touch(mode=0o600)
+            (path.parent / "antigravity-warning").touch(mode=0o600)
             return
-        path = Path(record.name)
-        path.unlink()
+        path.unlink(missing_ok=True)
         for other in path.parent.glob("antigravity-*.pending"):
             old = other.stem.removeprefix("antigravity-")
             if not ID.fullmatch(old):

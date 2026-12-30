@@ -89,7 +89,7 @@ WHERE v.model NOT IN ('',?,?)
  AND {_REFUSAL}->>'background' IS NOT '{{background}}'
 """
 WAITING_SQL = f"""
-SELECT j.id, j.title, v.judged_at, {_REFUSAL} AS refusal, CASE v.verdict WHEN 'fits' THEN 0 WHEN 'maybe' THEN 1
+SELECT j.rowid, j.id, j.content_version, j.title, v.judged_at, {_REFUSAL} AS refusal, CASE v.verdict WHEN 'fits' THEN 0 WHEN 'maybe' THEN 1
  WHEN 'no_fit' THEN 3 ELSE iif({SIGNAL_FILTERS["likely_duplicate"]},4,2) END AS rank
 FROM jobs j LEFT JOIN job_verdicts v ON v.job_id=j.id
 WHERE (v.job_id IS NULL OR {_DUE} {{requested}}) AND {_CHECKABLE_SQL}
@@ -183,7 +183,7 @@ def group_record(name, verdict, ad_day, today, stored, now_told):
 
 
 def waiting_jobs(conn, day, others_first=False, recheck=None):
-    """The jobs to check: in each rank titles close to the wished work first, or the others.
+    """The jobs to check before the runner orders the fresh ads.
 
     Jobs worth a look whose verdict is outdated come first, then the ads nobody judged yet, then
     the hidden ones to judge again and likely copies, whatever their titles. Checks requested for a
@@ -203,7 +203,9 @@ def waiting_jobs(conn, day, others_first=False, recheck=None):
     ]
     close = close_titles(conn)
     if close:
-        waiting.sort(key=lambda job: (job["rank"], close(job["title"]) == others_first))
+        waiting.sort(
+            key=lambda job: (job["rank"], job["rank"] != 2 and close(job["title"]) == others_first)
+        )
     if recheck:
         # Even a close title must wait for fresh ads, including the likely copies.
         waiting.sort(key=lambda job: job["id"] in recheck)

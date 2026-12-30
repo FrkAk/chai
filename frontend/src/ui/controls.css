@@ -250,6 +250,7 @@
   }
   .ch-switch {
     display: inline-flex;
+    min-height: var(--target);
     border: 2px solid var(--ink);
     flex: none;
   }

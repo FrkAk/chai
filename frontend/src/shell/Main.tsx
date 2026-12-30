@@ -1,5 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+/** A late line would move the page under someone already reading or working. */
+export function pageInUse() {
+  return !document.activeElement?.matches("body, #content") || scrollY > 0;
+}
+
 /** Another page was asked for and is not here yet: it takes the focus. */
 let expected = false;
 

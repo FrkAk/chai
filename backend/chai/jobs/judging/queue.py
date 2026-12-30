@@ -90,7 +90,7 @@ def next_job(workspace, ready=None):
         stamp = now()
         history, refresh = _runner(conn, stamp)
         refresh |= settings.learn_reset(workspace, conn, history, stamp)
-        view, pick, grant = settings.status(workspace, conn, history, stamp)
+        view, pick, grant = settings.status(workspace, conn, history, stamp, ready=ready)
         harness = view["harness"]
         permission = grant.get("id")
         if pick and ready != permission:

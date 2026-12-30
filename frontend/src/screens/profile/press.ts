@@ -4,12 +4,16 @@ import { useLayoutEffect, useRef } from "react";
 /** A second press this soon was meant for what stood there before. */
 const READ_MS = 400;
 
-/** Take a press only once `shown` could be read. It names the words on the page. */
-export function usePress(shown: string) {
-  const since = useRef(0);
+/** Guard presses after the words on the page change. */
+export function usePress(shown: string | undefined, guardFirst = true) {
+  const previous = useRef<string>(undefined);
+  const since = useRef(-Infinity);
   useLayoutEffect(() => {
-    since.current = performance.now();
-  }, [shown]);
+    if (shown === undefined || shown === previous.current) return;
+    if (guardFirst || previous.current !== undefined)
+      since.current = performance.now();
+    previous.current = shown;
+  }, [shown, guardFirst]);
   return (run: () => void) => () => {
     if (performance.now() - since.current > READ_MS) run();
   };

@@ -502,7 +502,7 @@ test("jobs without a verdict say what holds the check, and promise nothing", asy
   await page.reload();
   await go(page, `jobs?verdict=unchecked&job=${made.bakery.id}`);
   await expect(note(page)).toContainText(
-    "Claude reads ads with a title like yours first",
+    "Chai uses your job titles and profile to choose which new ads to check first.",
   );
   await expect(note(page)).not.toContainText("in line");
 });
@@ -550,7 +550,7 @@ test("an ad too old for the automatic check does not promise one", async ({
   );
   await go(page, `jobs?verdict=unchecked&job=${recent.id}`);
   await expect(note(page)).toContainText(
-    "Claude reads ads with a title like yours first",
+    "Chai uses your job titles and profile to choose which new ads to check first.",
   );
 });
 
