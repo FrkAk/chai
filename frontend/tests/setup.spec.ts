@@ -2411,9 +2411,6 @@ test.describe("a new workspace", () => {
     await expect(sheet(page)).toContainText("1 fact not checked");
     await sheet(page).getByRole("link", { name: "Check my facts" }).click();
     const yes = page.getByRole("button", { name: "Yes, it is true" });
-    await expect(yes).toBeVisible();
-    // Facts ignores a second press during its first 400 ms.
-    await page.waitForTimeout(450);
     await yes.click();
     await expect(page.getByText("You have checked every fact.")).toBeVisible();
     await back.click();
