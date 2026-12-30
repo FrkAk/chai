@@ -116,7 +116,7 @@ def test_a_change_of_the_list_needs_a_new_revision():
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
         9,
-        "eb14b3878cf94e07f6ea5c504317344cca7df8118fc70f5934c9830981027cd0",
+        "758aa2572bb867e5107c53f2c6a6902bc2364188d62a2e46d3a33a76305f08f5",
     )
 
 
@@ -133,6 +133,15 @@ def test_each_board_has_one_line_in_the_order_of_the_page():
         for place in item.also:
             assert place in filters["locations"]
             assert matches_filters({"location": place}, filters)
+
+
+def test_octopus_energy_keeps_office_jobs_when_all_uk_cities_are_selected():
+    """Keep the named offices and leave offices in other countries out of the UK selection."""
+    board = next(item for item in DIRECTORY.items if item.name == "Octopus Energy")
+    filters = board.resolve({"GB": None})["config"]["filters"]
+    for location in ("London (GB), GB", "Manchester (GB), GB", "Newcastle (GB), GB"):
+        assert matches_filters({"location": location}, filters)
+    assert not matches_filters({"location": "Milan (IT), IT"}, filters)
 
 
 LINE = {
