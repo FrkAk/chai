@@ -13,8 +13,7 @@ from chai.desk.snapshot import Facts
 from chai.models import Question
 
 SET, CASES = {}, {}
-# Drafts written by hand, each with what is invented in it: half are German, and one in each
-# language is all true.
+# Drafts written by hand in English and German, each with a list of any invented claims.
 LOOKS = {}
 
 

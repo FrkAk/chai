@@ -2,7 +2,7 @@
 
     PYTHONPATH=backend/tests uv run python backend/measure/measure_chat.py results.jsonl --cli codex --model MODEL --yes
 
-One call for each talk and each draft, 33 for a round. Without ``--yes`` it only prints how many it
+One call for each talk and each draft, 39 for a round. Without ``--yes`` it only prints how many it
 would make and scores what the file holds. What it holds for this program, model and effort is not
 asked for again. Each answer is written down before it is scored, and the set is tried out before
 the first call. A CLI that would add its own global instructions is not asked, and the first failed
