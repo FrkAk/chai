@@ -14,7 +14,7 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from ..access import GENERATION
+from ..access import GENERATION, check_owner
 from ..common import encode, new_id, now
 from ..errors import DomainError
 from . import events
@@ -582,12 +582,12 @@ def backup_version(source):
         raise DomainError(422, "backup_version", error.message, error.details) from error
 
 
-def restore_database(workspace, source_path):
+def restore_database(workspace, source_path, request=None):
     """Convert an older backup separately so the upload stays unchanged."""
     with closing(upgrade.readonly(source_path)) as source:
         number = backup_version(source)
     if number == upgrade.SCHEMA_VERSION:
-        return _restore_current(workspace, source_path)
+        return _restore_current(workspace, source_path, request)
     upgraded = workspace.db.temp_file("upgrade")
     try:
         try:
@@ -601,14 +601,14 @@ def restore_database(workspace, source_path):
                 "backup_integrity",
                 "Chai could not update this backup for the current version. Choose another backup.",
             ) from error
-        result = _restore_current(workspace, upgraded)
+        result = _restore_current(workspace, upgraded, request)
     finally:
         workspace.db.remove_temp(upgraded)
     compact(workspace.db)
     return result
 
 
-def _restore_current(workspace, source_path):
+def _restore_current(workspace, source_path, request):
     """Verify the exact copy that will replace the workspace."""
     # SQLite can skip CHECK constraints in quick_check on a read-only connection.
     with closing(sqlite3.connect(source_path)) as source:
@@ -646,6 +646,9 @@ def _restore_current(workspace, source_path):
         restoring = restoring_marker(workspace.db)
         try:
             with workspace.db.lock:
+                if request is not None:
+                    with workspace.db.connect() as conn:
+                        check_owner(workspace, conn, request, "restore a backup")
                 kept = [
                     (row["key"], row["data"], row["version"], row["updated_at"])
                     for row in workspace.db.all(
@@ -750,19 +753,31 @@ def backup_file_for(workspace):
     return name
 
 
-async def restore_upload(workspace, headers, chunks):
+async def restore_upload(workspace, request):
     """Receive a raw SQLite upload within the restore limit and restore it."""
+    # Several requests can pass the HTTP check before one reaches this point.
+    if workspace.maintenance:
+        raise DomainError(503, "restoring", "A workspace restore is in progress. Retry shortly.")
     # Refuse before writing anything when the declared size cannot fit.
     status = storage_status(workspace.db)
     limit = status["restore_limit_bytes"]
-    declared = headers.get("content-length", "")
+    declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise backup_too_large(int(declared), status)
     name = workspace.db.temp_file("restore")
+
+    def release():
+        """Reopen only after the upload and exchange are both over."""
+        # A failed rollback leaves the restore's marker, and the workspace stays closed
+        # until a restart recovers it.
+        workspace.maintenance = os.path.lexists(restoring_marker(workspace.db))
+        workspace.db.remove_temp(name)
+
     count = 0
+    workspace.maintenance = True
     try:
         with open(name, "wb") as upload:  # noqa: ASYNC230 - local temp file, bounded chunks
-            async for chunk in chunks:
+            async for chunk in request.stream():
                 count += len(chunk)
                 if count > limit:
                     raise backup_too_large(count, status)
@@ -771,21 +786,26 @@ async def restore_upload(workspace, headers, chunks):
             header = check_file.read(16)
         if header != b"SQLite format 3\x00":
             raise DomainError(422, "backup_format", "Choose a chai backup file.")
-        workspace.maintenance = True
+    except BaseException:
+        release()
+        raise
+
+    def exchange():
+        """The thread owns the file and maintenance even if the request is cancelled."""
         try:
-            result = await asyncio.to_thread(restore_database, workspace, name)
-            with workspace.db.transaction() as conn:
-                events.record(conn, "workspace_restored", ("workspace", "backup"))
-            # Other jobs now: build the duplicate index and missing signals again.
-            workspace.reset_duplicates()
-            workspace.warm_duplicates()
-            return result
+            with withdrawal(workspace.db):
+                result = restore_database(workspace, name, request)
+                with workspace.db.transaction() as conn:
+                    events.record(conn, "workspace_restored", ("workspace", "backup"))
+                # Other jobs now: build the duplicate index and missing signals again.
+                workspace.reset_duplicates()
+                workspace.warm_duplicates()
+                return result
         except sqlite3.DatabaseError:
             raise DomainError(
                 422, "backup_format", "Chai could not read this backup. Choose another chai backup."
             )
-    finally:
-        # A failed rollback leaves the restore's marker, and the workspace stays closed
-        # until a restart recovers it.
-        workspace.maintenance = os.path.lexists(restoring_marker(workspace.db))
-        workspace.db.remove_temp(name)
+        finally:
+            release()
+
+    return await asyncio.shield(asyncio.to_thread(exchange))

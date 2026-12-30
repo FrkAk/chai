@@ -467,6 +467,56 @@ def test_restore_and_restart_keep_the_saved_settings_and_their_version(app, tmp_
     assert restarted.state.workspace.db.all(unread) == before
 
 
+async def test_only_one_restore_can_receive_a_backup(app):
+    """Two requests can pass the HTTP maintenance check before either starts reading."""
+    workspace = app.state.workspace
+
+    async def second():
+        """Send an invalid file if the second request gets as far as reading."""
+        yield b"invalid"
+
+    async def first():
+        """Try another restore before the first file arrives."""
+        with pytest.raises(DomainError) as refused:
+            await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=second))
+        assert refused.value.code == "restoring"
+        assert workspace.maintenance
+        yield b"invalid"
+
+    with pytest.raises(DomainError) as invalid:
+        await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=first))
+    assert invalid.value.code == "backup_format"
+    assert not workspace.maintenance
+
+
+@pytest.mark.parametrize("browser", [True, False])
+def test_restore_rechecks_the_owner_after_validation(
+    app, client, owner_token, monkeypatch, browser
+):
+    """A session or key that ended during validation cannot replace the workspace."""
+    backup = client.get("/api/v1/backup").content
+    workspace = app.state.workspace
+    workspace.ingest_job({"title": "Synthetic engineer", "posting": "Build."})
+    schema = operations.fresh_schema
+
+    def validate(query):
+        """End the request's credential before the exchange."""
+        with acting_as(OWNER):
+            if browser:
+                app.state.auth.logout()
+            else:
+                app.state.auth.revoke_token(owner_token["id"])
+        return schema(query)
+
+    monkeypatch.setattr(operations, "fresh_schema", validate)
+    response = client.post(
+        "/api/v1/backup/restore", content=backup, headers={} if browser else owner_token["headers"]
+    )
+    assert response.status_code == 401
+    assert workspace.list_jobs()["total"] == 1
+    assert not workspace.maintenance
+
+
 def test_a_restore_starts_in_recovery_until_the_owner_completes_it(app, client, tmp_path):
     """After a restore no job site is contacted: sources are off, collect tasks cancelled and
     nothing is claimed. The owner signs in again and reads locally; recovery outlives a
