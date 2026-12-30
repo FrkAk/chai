@@ -38,26 +38,73 @@ test("Not now hides the Street notice and keeps the release in Settings", async 
   await expect(notice).toBeVisible();
 });
 
-test("a late release waits for the next visit to Street", async ({ page }) => {
-  const data = await showUpdate(page);
-  const { promise, resolve } = Promise.withResolvers<void>();
-  await page.route("**/api/v1/updates", async (route) => {
-    await promise;
-    await route.fulfill({ json: data });
+for (const slow of ["updates", "applications"]) {
+  test(`an untouched Street shows the release after a slow ${slow} answer`, async ({
+    page,
+  }) => {
+    await showUpdate(page);
+    const drawn = Promise.withResolvers<void>();
+    await page.route(
+      (url) =>
+        url.pathname === `/api/v1/${slow}` &&
+        (slow === "updates" || url.searchParams.get("sort") === "oldest"),
+      async (route) => {
+        await drawn.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await go(page, "today");
+    await expect(page.locator(".ch-note")).toBeVisible();
+    const notice = page.getByText("Chai 0.1.2 is available.");
+    await expect(notice).toHaveCount(0);
+    drawn.resolve();
+    await expect(notice).toBeVisible();
   });
-  await go(page, "today");
-  const note = page.locator(".ch-note");
-  await expect(note).toBeVisible();
-  const before = await note.boundingBox();
-  resolve();
-  await settled(page);
-  await expect(page.getByText("Chai 0.1.2 is available.")).toHaveCount(0);
-  expect((await note.boundingBox())!.y).toBe(before!.y);
-  await go(page, "settings?section=advanced");
-  await expect(page.getByRole("button", { name: "Look now" })).toBeVisible();
-  await go(page, "today");
-  await expect(page.getByText("Chai 0.1.2 is available.")).toBeVisible();
-});
+}
+
+for (const action of ["scroll", "type", "focus"]) {
+  test(`a late release waits for the next visit after I ${action} on Street`, async ({
+    page,
+  }) => {
+    await showUpdate(page);
+    const answer = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/v1/updates",
+      async (route) => {
+        await answer.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await go(page, "today");
+    const note = page.locator(".ch-note");
+    await expect(note).toBeVisible();
+    await expect(page.getByRole("button", { name: "Walk on" })).toBeVisible();
+    if (action === "scroll") {
+      await page.evaluate(() => scrollTo(0, 100));
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    } else if (action === "type") {
+      await page.keyboard.press("n");
+      await page
+        .getByLabel("Its address, or its whole text")
+        .fill("A job still being written");
+    } else {
+      await page.getByRole("button", { name: "Search", exact: true }).focus();
+    }
+    const before = await note.boundingBox();
+    answer.resolve();
+    await settled(page);
+    const notice = page.getByText("Chai 0.1.2 is available.");
+    await expect(notice).toHaveCount(0);
+    expect((await note.boundingBox())!.y).toBe(before!.y);
+    if (action === "type") await page.keyboard.press("Escape");
+    await go(page, "settings?section=advanced");
+    await expect(notice).toBeVisible();
+    await go(page, "today");
+    await expect(notice).toBeVisible();
+  });
+}
 
 test("Look now works with daily checks off and distinguishes an answer from a failure", async ({
   page,

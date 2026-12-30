@@ -6,7 +6,7 @@ import { TextButton } from "../ui/Button";
 import type Buttons from "./Answers";
 import { answers } from "./Broken";
 import { askedOf, outcome, question, type LimitKind } from "./limit";
-import { focusPage } from "./Main";
+import { focusPage, pageInUse } from "./Main";
 import { useRoute } from "./router";
 
 /** In place of the buttons when their code did not come, as for a page. */
@@ -53,10 +53,7 @@ export function PlanLine() {
   const page = `${id}:${params.id ?? ""}`;
 
   if (checks && opened?.page !== page) {
-    // chai can answer when somebody already types or reads on the first page.
-    const late =
-      !opened &&
-      (!document.activeElement?.matches("body, #content") || scrollY > 0);
+    const late = !opened && pageInUse();
     const limit = late || id === "application" ? null : askedOf(checks);
     setOpened({
       page,

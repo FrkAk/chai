@@ -172,8 +172,8 @@ function MyStreet() {
       />
       <Main>
         <h1 className="unseen">Street</h1>
-        {!opening && !demo && (
-          <UpdateNotice initial={apps?.length ? updates.data : undefined} />
+        {!demo && (
+          <UpdateNotice initial={empty ? null : apps && updates.data} />
         )}
         <div className="cols street" hidden={opening}>
           {picked ? (
