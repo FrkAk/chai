@@ -2643,16 +2643,15 @@ test("how full the plan is stands before what chai used, from one question", asy
     "Automatic checks stop when 30% of the 5 hours or 60% of the week is used, unless you press Go on.",
     "Read at 12:00. Chai asks at most every 15 minutes.",
   ]);
-  const names = await page
-    .getByRole("main")
-    .getByRole("heading", { level: 2 })
-    .allTextContents();
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   // Right below who is allowed, before what can be chosen.
-  expect(names.slice(0, 3)).toEqual([
-    "How much of the plan is used",
-    "What chai used",
-    "Model and effort",
-  ]);
+  await expect
+    .poll(async () => (await headings.allTextContents()).slice(0, 3))
+    .toEqual([
+      "How much of the plan is used",
+      "What chai used",
+      "Model and effort",
+    ]);
   // The header shows the same answer, and nobody asked twice.
   await expect(page.locator(".ai-now > button")).toHaveAccessibleName(
     /5 hours: 12% used, until 18:00/,
