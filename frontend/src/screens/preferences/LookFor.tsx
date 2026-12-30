@@ -8,6 +8,7 @@ import {
   useUnspokenNewJobs,
   type Settings,
 } from "../../query/preferences";
+import { href } from "../../shell/router";
 import { Check, Input } from "../../ui/Field";
 import { plural } from "../../ui/format";
 import { useChoice } from "../../ui/look";
@@ -89,6 +90,12 @@ function Spoken({ settings }: { settings: Settings }) {
           if (!spoken_languages.length) setOnly("no");
         }}
       />
+      <p className="ch-soft">
+        This says which languages you speak, not how well.{" "}
+        <a href={href("profile", {}, { part: "languages" })}>
+          Write your levels in Profile
+        </a>
+      </p>
       {spoken.length > 0 ? (
         <>
           <Check
