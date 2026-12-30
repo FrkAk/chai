@@ -1,11 +1,10 @@
 name: CI
 
-# Ready pull requests, main and manual runs check the same code paths,
-# including Chrome and the browser tests. Drafts wait.
+# Ready pull requests and manual runs check the same code paths, including
+# Chrome and the browser tests. Drafts wait. The main rules only let in a pull
+# request that passed on top of the latest main, so these jobs do not run again after a merge.
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
