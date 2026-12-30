@@ -10,6 +10,8 @@ const PERFORMANCE = "performance.spec.ts";
 const SCREENSHOTS = /(screenshots|pictures)\.spec\.ts$/;
 // Start the browser with a Chromium-only option; WebKit refuses to start.
 const CHROMIUM_ONLY = /(address|install)\.spec\.ts$/;
+// PDF previews and installability checks need full Chromium, not the headless shell.
+const chromium = { browserName: "chromium", channel: "chromium" } as const;
 const desktop = { width: 1440, height: 1000 };
 const mobile = { width: 390, height: 844 };
 // The captures show the application's PDFs, so they run in a browser with a
@@ -36,12 +38,12 @@ export default defineConfig<Options, WorkerOptions>({
     {
       name: "chromium",
       testIgnore: [PERFORMANCE, SCREENSHOTS],
-      use: { browserName: "chromium", viewport: desktop },
+      use: { ...chromium, viewport: desktop },
     },
     {
       name: "chromium-mobile",
       testIgnore: [PERFORMANCE, SCREENSHOTS],
-      use: { browserName: "chromium", viewport: mobile },
+      use: { ...chromium, viewport: mobile },
     },
     {
       name: "webkit",

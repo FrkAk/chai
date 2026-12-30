@@ -69,6 +69,9 @@
   .rules {
     font-weight: 400;
   }
+  .set .client-check {
+    text-wrap: balance;
+  }
   .set .any {
     overflow-wrap: anywhere;
   }
