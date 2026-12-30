@@ -35,7 +35,7 @@ import { useFind, type Find } from "./useFind";
 import "./jobs.css";
 
 const Job = lazy(() => loaded(() => import("./Job")));
-const Sheets = lazy(() => loaded(() => import("./Sheets")));
+const Sheets = lazy(() => loaded(() => import("./JobSheets")));
 const CheckedAgain = part(() => import("./CheckedAgain"), null);
 const Chips = part(() => import("./Chips"), null);
 const JobTable = part(() => import("./Rows"), <Ghosts />);

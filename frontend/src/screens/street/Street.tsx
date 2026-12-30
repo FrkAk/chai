@@ -25,7 +25,7 @@ import "./street.css";
 
 /** The street is whole without them, so nothing says that they did not load. */
 const Cats = lazy(() =>
-  import("./Cats").catch(() => ({ default: () => null })),
+  import("./StreetCats").catch(() => ({ default: () => null })),
 );
 
 /** One place on the street: its picture over its name sign, one button. */
