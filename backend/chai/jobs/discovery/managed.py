@@ -666,6 +666,8 @@ def require_destination(source, method, url):
             f"https://{board.partition('/')[0]}/robots.txt",
             f"https://{board}{LISTINGS[kind]}",
         )
+    elif kind == "softgarden" and board.endswith(".career.softgarden.de"):
+        allowed = url in (f"https://{board}/robots.txt", f"https://{board}/jobs.feed.json")
     elif kind == "softgarden":
         from ..collectors.softgarden import job_number
 

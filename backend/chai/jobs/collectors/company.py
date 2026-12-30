@@ -502,7 +502,11 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if error.code in {"provider_access", "robots_denied"} and kind == "softgarden":
+            if kind == "softgarden" and error.code in {
+                "provider_access",
+                "robots_denied",
+                "source_partial",
+            }:
                 raise
             if isinstance(error, ProviderDeferred):
                 source["collection_error"] = error
@@ -730,6 +734,31 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 job_type=row.get("employment_type_code"),
                 published_at=row.get("published_at"),
                 application_deadline=row.get("close_at"),
+            )
+    elif kind == "softgarden" and board.endswith(".career.softgarden.de"):
+        from ..discovery.network import MAX_LISTING_BYTES
+        from . import softgarden
+
+        base = f"https://{board}"
+        url = base + "/jobs.feed.json"
+        request = softgarden.reader(base, cache, save, maximum=MAX_LISTING_BYTES)
+        try:
+            rows = softgarden.feed(get(url), base, text)
+        except DomainError:
+            cache.pop(answer_key(url), None)
+            raise
+        for row, identity in select(
+            rows, lambda r: r["title"], lambda r: r["location"], lambda r: r["metadata"]
+        ):
+            add(
+                row,
+                identity,
+                row["title"],
+                row["url"],
+                row["location"],
+                row["posting"],
+                company=row["company"],
+                **row["metadata"],
             )
     elif kind == "softgarden":
         from ..fetching import structured_posting

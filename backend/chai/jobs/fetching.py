@@ -181,7 +181,11 @@ def structured_posting(body, *, employer_link=False):
         found = node, text
     if found is None:
         return {}
-    node, text = found
+    return job_posting(*found, employer_link=employer_link)
+
+
+def job_posting(node, text, *, employer_link=False):
+    """Read the fields shared by a JobPosting on an ad page and in a feed."""
     organization = node.get("hiringOrganization")
     link = node.get("url")
     # Only a job-specific employer board URL can join the two copies of an ad.

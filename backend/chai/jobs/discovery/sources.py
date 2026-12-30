@@ -583,6 +583,8 @@ class SourceOperations:
                 listing = 1 if preview else config["max_pages"]  # one request a page
             else:
                 listing = 2 if source["kind"] == "hnhiring" else 1  # the thread, then its comments
+            if source["kind"] == "softgarden" and config["board"].endswith(".career.softgarden.de"):
+                count = 0
             requests = listing + (
                 count if adapter and adapter.description_mode == "separate" else 0
             )

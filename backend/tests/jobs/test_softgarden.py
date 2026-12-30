@@ -9,6 +9,8 @@ import pytest
 from chai.jobs.discovery import SourceCreate, SourceTest
 from discovery_fixtures import mock_http, open_gate
 
+PRO = "https://example.career.softgarden.de"
+FEED = PRO + "/jobs.feed.json"
 HOME = "https://example.softgarden.io"
 LIST = HOME + "/en/vacancies"
 FIRST = HOME + "/job/1/Cook?l=en"
@@ -110,9 +112,18 @@ def test_a_complete_list_reuses_recent_text_and_tracks_missing_jobs(collection, 
 )
 def test_a_partial_or_restricted_list_stops_before_details(collection, site, body):
     """A missing number, count or page cannot close jobs."""
+    workspace, service = collection
     answers, calls = site
+    source = service.create_source(SourceCreate(name="Example", url=LIST))
+    assert check(service, source)["result"]["created"] == 2
+    calls.clear()
     answers[LIST] = httpx.Response(200, html=body)
-    result = collection[1].preview_source(SourceTest(url=LIST))
+    assert check(service, source)["state"] == "failed"
+    assert calls == [HOME + "/robots.txt", LIST]
+    assert workspace.list_jobs()["total"] == 2
+    assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
+    calls.clear()
+    result = service.preview_source(SourceTest(url=LIST))
     assert result["diagnostics"][0]["state"] == "error"
     assert calls == [HOME + "/robots.txt", LIST]
 
@@ -171,7 +182,24 @@ async def test_single_ad_uses_the_same_rules(collection, site):
     assert SECOND not in calls
 
 
-def test_reviewed_board_stays_on_public_jobs_of_one_employer():
+@pytest.mark.parametrize(
+    ("base", "board", "allowed", "refused"),
+    [
+        (
+            HOME,
+            "example",
+            ["/robots.txt", "/de/vacancies", "/job/1/Cook?l=de"],
+            ["https://other.softgarden.io/job/1/Cook"],
+        ),
+        (
+            PRO,
+            "example.career.softgarden.de",
+            ["/robots.txt", "/jobs.feed.json"],
+            [FIRST, PRO + "/jobs/1/Cook/", "https://other.career.softgarden.de/jobs.feed.json"],
+        ),
+    ],
+)
+def test_reviewed_board_stays_on_public_jobs_of_one_employer(base, board, allowed, refused):
     """Only the employer's public list, rules and ad pages belong to this selection."""
     from chai.errors import DomainError
     from chai.jobs.discovery.directory import checked_directory, read_boards
@@ -179,7 +207,7 @@ def test_reviewed_board_stays_on_public_jobs_of_one_employer():
 
     item = {
         "kind": "softgarden",
-        "board": "example",
+        "board": board,
         "name": "Example",
         "cities": ["Berlin"],
         "industries": ["cooking"],
@@ -189,13 +217,131 @@ def test_reviewed_board_stays_on_public_jobs_of_one_employer():
     }
     directory = checked_directory(revision=1, items=read_boards(json.dumps([item])))
     source = directory.items[0].resolve({"DE": ["Berlin"]})
-    for path in ("/robots.txt", "/de/vacancies", "/job/1/Cook?l=de"):
-        require_destination(source, "GET", HOME + path)
-    for url in (
-        HOME + "/apply/1",
-        HOME + "/de/widgets/list",
-        HOME + "/api/jobs",
-        "https://other.softgarden.io/job/1/Cook",
-    ):
+    for path in allowed:
+        require_destination(source, "GET", base + path)
+    for url in (base + "/apply/1", base + "/de/widgets/list", base + "/api/jobs", *refused):
         with pytest.raises(DomainError):
             require_destination(source, "GET", url)
+
+
+def feed(numbers=(1, 2)):
+    """Each feed entry contains one complete JobPosting."""
+    entries = []
+    for number in numbers:
+        item = {
+            "@type": "JobPosting",
+            "identifier": {"value": number},
+            "url": f"{PRO}/jobs/{number}/Cook/",
+            "title": "Cook",
+            "jobLocation": {"address": {"addressLocality": "Berlin" if number == 1 else "Bonn"}},
+            "description": "<p>Plan the weekly menu and prepare lunch.</p>",
+            "hiringOrganization": {"name": "Example Kitchen"},
+            "datePosted": "2026-03-04" if number == 1 else None,
+        }
+        entries.append({"@type": "DataFeedItem", "item": item})
+    return {"@type": "DataFeed", "numberOfItems": len(entries), "dataFeedElement": entries}
+
+
+def test_pro_preview_and_collection_use_only_the_feed(collection, site):
+    """The ad URL identifies the board. No detail page is needed."""
+    _, service = collection
+    answers, calls = site
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    answers[FEED] = httpx.Response(
+        200,
+        headers={"content-encoding": "gzip"},
+        content=iter([gzip.compress(json.dumps(feed()).encode())]),
+    )
+    result = service.preview_source(
+        SourceTest(url=PRO + "/jobs/1/Cook/", filters={"locations": ["Berlin"]})
+    )
+    assert calls == [PRO + "/robots.txt", FEED]
+    assert result["kind"] == "softgarden" and result["listed"] == 1
+    assert result["full_request_estimate"]["total"] == 2
+    (job,) = result["items"]
+    assert job["company"] == "Example Kitchen" and job["location"] == "Berlin"
+    assert job["posting"] == "Plan the weekly menu and prepare lunch."
+    assert job["metadata"]["date_posted"] == "2026-03-04"
+    answers[FEED] = httpx.Response(200, json=feed())
+    source = service.create_source(SourceCreate(name="Example", url=PRO))
+    assert check(service, source)["result"]["created"] == 2
+    answers[FEED] = httpx.Response(200, json=feed([1]))
+    assert check(service, source)["result"]["unlisted"] == 1
+    assert calls == [PRO + "/robots.txt", FEED] * 3
+
+
+@pytest.mark.parametrize(
+    "damage", ["cut", "empty", "duplicate", "missing", "foreign", "tenant", "robots", "blocked"]
+)
+def test_a_partial_pro_feed_cannot_close_a_job(collection, site, damage):
+    """Stop when the rules refuse reading or the feed cannot account for every job."""
+    workspace, service = collection
+    answers, calls = site
+    rules = PRO + "/robots.txt"
+    answers[rules] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    answers[FEED] = httpx.Response(200, json=feed())
+    source = service.create_source(SourceCreate(name="Example", url=PRO))
+    assert check(service, source)["result"]["created"] == 2
+    calls.clear()
+    data = feed([1])
+    if damage == "cut":
+        data["numberOfItems"] = 2
+    elif damage == "empty":
+        data = feed([])
+    elif damage == "duplicate":
+        data = feed([1, 1])
+    elif damage == "missing":
+        del data["dataFeedElement"][0]["item"]["identifier"]
+    elif damage == "foreign":
+        data["dataFeedElement"][0]["item"]["url"] = "https://example.org/jobs/1/Cook/"
+    elif damage == "tenant":
+        data["dataFeedElement"][0]["item"]["url"] = "https://other.softgarden.io/job/1/Cook"
+    elif damage == "robots":
+        answers[rules] = httpx.Response(200, text="User-agent: *\nDisallow: /jobs.feed.json")
+    answers[FEED] = httpx.Response(429) if damage == "blocked" else httpx.Response(200, json=data)
+    result = check(service, source)
+    assert result["state"] != "succeeded"
+    assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
+    assert calls == ([rules] if damage == "robots" else [rules, FEED])
+
+
+def test_pro_feed_can_name_the_same_employers_classic_ads(collection, site):
+    """The feed supplies the whole ad even if the public link uses the older address."""
+    answers, calls = site
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    data = feed([1])
+    data["dataFeedElement"][0]["item"]["url"] = FIRST
+    answers[FEED] = httpx.Response(200, json=data)
+    result = collection[1].preview_source(SourceTest(url=PRO))
+    assert [row["url"] for row in result["items"]] == [FIRST]
+    assert calls == [PRO + "/robots.txt", FEED]
+
+
+@pytest.mark.parametrize("damaged", [LIST, FIRST, FEED], ids=["list", "ad", "feed"])
+@pytest.mark.parametrize("preview", [True, False])
+def test_unreadable_text_gives_the_same_explanation_as_a_short_list(
+    collection, site, damaged, preview
+):
+    """Retrying reads a fresh answer after the site repairs its text."""
+    _, service = collection
+    answers, calls = site
+    url = PRO if damaged == FEED else LIST
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    answers[FEED] = httpx.Response(200, json=feed())
+    good = answers[damaged]
+    answers[damaged] = httpx.Response(200, content=good.content + b"\xff")
+    expected = "Chai could not read the full Softgarden list. Check the address."
+    if preview:
+        result = service.preview_source(SourceTest(url=url))
+        assert result["diagnostics"][0]["message"] == expected
+    else:
+        source = service.create_source(SourceCreate(name="Example", url=url))
+        task = check(service, source)
+        assert task["error"] == expected
+        assert task["state"] == "failed"
+    answers[damaged] = good
+    if preview:
+        assert service.preview_source(SourceTest(url=url))["total"] == 2
+    else:
+        assert check(service, source)["result"]["created"] == 2
+    assert calls.count(damaged) == 2

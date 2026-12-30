@@ -227,6 +227,7 @@ def provider_for_url(value: str) -> str:
         return site[1]
     suffixes = {
         "softgarden.io": "softgarden",
+        "career.softgarden.de": "softgarden",
         "greenhouse.io": "greenhouse",
         "lever.co": "lever",
         "ashbyhq.com": "ashby",

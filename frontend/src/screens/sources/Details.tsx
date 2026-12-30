@@ -105,10 +105,7 @@ function Search({ draft, errors, onChange }: FormProps) {
         {errors.sites && <strong role="alert">{errors.sites}</strong>}
       </div>
       {siteRisks(terms, draft.sites).map((site) => (
-        <p key={site.name}>
-          <strong>Good to know:</strong> {site.note}{" "}
-          {site.url && <Terms site={site} />}
-        </p>
+        <TermsNotice key={site.name} site={site} />
       ))}
       {draft.sites.includes("arbeitsagentur") && draft.location.trim() && (
         <Field label="Radius for Arbeitsagentur">
@@ -160,6 +157,20 @@ function Search({ draft, errors, onChange }: FormProps) {
         </Select>
       </Field>
     </>
+  );
+}
+
+/** Show the terms beside the source they apply to. */
+function TermsNotice({
+  site,
+}: {
+  site: ReturnType<typeof useSiteTerms>[number];
+}) {
+  return (
+    <p>
+      <strong>Good to know:</strong> {site.note}{" "}
+      {site.url && <Terms site={site} />}
+    </p>
   );
 }
 
@@ -227,9 +238,7 @@ function Address({
   return notice ? (
     <>
       {field}
-      <p>
-        {notice.note} <Terms site={notice} />
-      </p>
+      <TermsNotice site={notice} />
     </>
   ) : (
     field

@@ -13,6 +13,13 @@ from ..discovery.resolution import _CareersPage
 from ..discovery.robots import MAX_ROBOTS_BYTES, parse_robots
 
 
+def incomplete_list():
+    """Explain a damaged listing or ad without exposing the site's reply."""
+    return DomainError(
+        422, "source_partial", "Chai could not read the full Softgarden list. Check the address."
+    )
+
+
 def listing_path(url):
     """Keep the language of a vacancy list or a link to one ad."""
     page = urlsplit(url)
@@ -53,8 +60,14 @@ def reader(base, cache, save=None, *, budget=None, maximum=MAX_FEED_BYTES):
                 f"Softgarden returned HTTP {reply.status}. Check the address.",
                 {"http_status": reply.status},
             )
+        try:
+            content = data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise incomplete_list() from error
+        if url == base + "/jobs.feed.json" and content.lstrip().startswith("{"):
+            return bytes(data)
         page = _CareersPage()
-        page.feed(data.decode("utf-8", "replace"))
+        page.feed(content)
         if page.login_title or page.access_check:
             raise DomainError(
                 422, "provider_access", "Softgarden asked for a sign-in or a robot check."
@@ -67,8 +80,9 @@ def reader(base, cache, save=None, *, budget=None, maximum=MAX_FEED_BYTES):
 def job_number(base, url):
     """Only direct links to public ads of this employer."""
     path = unquote(url.partition("?")[0])
-    match = re.fullmatch(re.escape(base) + r"/job/([0-9]+)(?:/[^/?#]*)?", path)
-    if path.rsplit("/", 1)[-1] in (".", ".."):
+    route = "/jobs/" if base.endswith(".career.softgarden.de") else "/job/"
+    match = re.fullmatch(re.escape(base + route) + r"([0-9]+)(?:/[^/?#]*)?/?", path)
+    if path.rstrip("/").rsplit("/", 1)[-1] in (".", ".."):
         return None
     return match[1] if match else None
 
@@ -110,9 +124,52 @@ def vacancies(body, base, language):
             "url": url,
         }
     if not rows or not order or {n.strip() for n in order[1].split(",")} != rows.keys():
-        raise DomainError(
-            422,
-            "source_partial",
-            "Chai could not read the full Softgarden list. Check the address.",
-        )
+        raise incomplete_list()
+    return list(rows.values())
+
+
+def feed(data, base, text):
+    """Account for each distinct posting before accepting a complete Pro feed."""
+    from ..fetching import job_posting
+
+    if not isinstance(data, dict) or data.get("@type") != "DataFeed":
+        raise incomplete_list()
+    entries = data.get("dataFeedElement")
+    if (
+        not isinstance(entries, list)
+        or not entries
+        or type(data.get("numberOfItems")) is not int
+        or data["numberOfItems"] != len(entries)
+    ):
+        raise incomplete_list()
+    # Pro can publish links to the employer's classic board.
+    classic = base.removesuffix(".career.softgarden.de") + ".softgarden.io"
+    rows = {}
+    for entry in entries:
+        node = entry.get("item") if isinstance(entry, dict) else None
+        if not isinstance(node, dict) or node.get("@type") != "JobPosting":
+            raise incomplete_list()
+        url = node.get("url")
+        if not isinstance(url, str):
+            raise incomplete_list()
+        key = job_number(base, url) or job_number(classic, url)
+        identifier = node.get("identifier")
+        if (
+            not key
+            or key in rows
+            or not isinstance(identifier, dict)
+            or str(identifier.get("value")) != key
+        ):
+            raise incomplete_list()
+        description = node.get("description")
+        if not isinstance(description, str):
+            raise incomplete_list()
+        row = job_posting(node, text(description))
+        if (
+            not row["posting"]
+            or not row["title"]
+            or row["metadata"].get("description_complete") is False
+        ):
+            raise incomplete_list()
+        rows[key] = {**row, "id": key, "url": url}
     return list(rows.values())

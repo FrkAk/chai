@@ -61,7 +61,10 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
         slug = board.removeprefix("eu:") if kind == "lever" else board
         if not re.fullmatch(_SLUG, slug):
             raise ValueError("Invalid board name.")
-    elif kind in ("personio", "greenhouse", "softgarden") and not re.fullmatch(_LABEL, board):
+    elif kind == "softgarden":
+        if not re.fullmatch(_LABEL, board.removesuffix(".career.softgarden.de")):
+            raise ValueError("Invalid tenant.")
+    elif kind in ("personio", "greenhouse") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
     if board and (
         (kind in LISTINGS) != board.endswith("/")
@@ -281,6 +284,8 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     else:
         config = DirectoryBoard(board=board, **options)
     key = f"{kind}-{board}"
+    if kind == "softgarden" and board.endswith(".career.softgarden.de"):
+        key = f"softgarden-{hashlib.sha256(board.encode()).hexdigest()}"
     if kind in ("lever", "ashby"):
         destination = destination_board(kind, board, getattr(config, "region", None))
         key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
