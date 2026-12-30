@@ -1,4 +1,4 @@
-"""``chai match``: check the waiting jobs with the owner's own Claude Code or Codex sign-in.
+"""``chai match``: check the waiting jobs with the owner's chosen harness.
 
 The service decides what may leave this machine: ``POST /matching/next`` hands out one
 job at a time, or the reason to wait. Each job gets one CLI run without tools
@@ -81,12 +81,12 @@ def add_parser(subparsers):
     """Add ``chai match`` and its options."""
     parser = subparsers.add_parser(
         "match",
-        help="check new jobs against what you look for with Claude Code or Codex",
+        help="check new jobs against what you look for with Claude Code, Codex or Antigravity",
         description="Check waiting jobs one by one with the CLI chosen in Settings › AI "
         "and your subscription. Each check sends the ad, What I look for and I rule out "
         "as you wrote them, the languages you speak, up to eight earlier decisions and, once "
         "you allow it, facts from your profile without your name, contacts, employers and "
-        "schools to Anthropic or OpenAI. "
+        "schools to Anthropic, OpenAI or Google. "
         f"Chai skips ads over {MAX_AD_AGE_DAYS} days old. For undated ads, "
         "chai counts from the day it first saw them. "
         "Chai checks no more jobs than your daily limit, except one you ask for on its page, "
@@ -512,6 +512,8 @@ def _wait_line(answer, watch, login):
         case "not_allowed":
             return "Allow job checks in Settings › AI."
         case "account_changed":
+            if name == "antigravity":
+                return "Check the Antigravity account and startup settings, then allow checks again in Settings › AI."
             return (
                 f"{cli} does not show the sign-in you allowed. "
                 "Check it and allow checks again in Settings › AI."

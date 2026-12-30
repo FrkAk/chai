@@ -20,9 +20,11 @@ SIGN_IN = "agy login"
 HOME_VARIABLE = None
 PATHS = ()
 AUTH_METHOD = "google_oauth"
-EXACT_WORKSPACE = False
+EXACT_WORKSPACE = True
 NOTICE_ERROR = None
-MESSAGES = {}
+MESSAGES = {
+    "account_changed": "The Antigravity account or startup settings changed. Check both and allow the run again."
+}
 DEFAULT_MODEL = "gemini-helium-medium"
 SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,59}")
 
@@ -72,10 +74,15 @@ def models(stdout):
     return found
 
 
-def _query(executable, args, folder, deadline):
+def _query(executable, args, folder, deadline, approved=None):
     """Share the caller's remaining time across bounded CLI probes."""
     from ... import detection
 
+    components = startup()
+    if (not components or components["servers"] or components["plugins"]) and approved != (
+        components["digest"] if components else "unknown"
+    ):
+        return None
     left = deadline - time.monotonic()
     if left <= 0:
         return None
@@ -84,19 +91,37 @@ def _query(executable, args, folder, deadline):
     )
 
 
+def listed_models(executable, folder, seconds, approved=None):
+    """Keep the universal default if the command cannot give an unambiguous list."""
+    try:
+        result = _query(
+            executable, ["models"], folder, time.monotonic() + min(seconds, 3), approved
+        )
+        if result and not result[0]:
+            return models(result[1])
+    except OSError, ValueError:
+        pass
+    return models("")
+
+
 def finish_login(login, status, executable, store, folder, seconds, details, account):
     """Only an owner asking for details needs the choices and startup disclosure."""
+    if details or account is not None:
+        components = startup()
+        if login["state"] == "signed_in":
+            # Use the same identity in every consent, including a remote job check.
+            login["workspace"] = components.pop("digest") if components is not None else "unknown"
     if details:
-        login["startup"] = startup()
+        login["startup"] = components
         login["cleanup_warning"] = (chai_home() / "antigravity-warning").exists()
         login["models"] = models("")
-        if login["state"] == "signed_in":
-            try:
-                result = _query(executable, ["models"], folder, time.monotonic() + min(seconds, 3))
-                if result and not result[0]:
-                    login["models"] = models(result[1])
-            except OSError, ValueError:
-                pass
+        # Unlike login status, even a model listing starts configured tool servers.
+        if (
+            login["state"] == "signed_in"
+            and components
+            and not (components["servers"] or components["plugins"])
+        ):
+            login["models"] = listed_models(executable, folder, seconds)
     return login
 
 
@@ -104,14 +129,14 @@ def ask_plan(executable, login, folder, deadline):
     """Match the selected label to exactly one reported group, without guessing from a slug."""
     from ... import detection
 
-    listing = _query(executable, ["models"], folder, deadline)
+    listing = _query(executable, ["models"], folder, deadline, login.get("workspace"))
     if not listing or listing[0]:
         return None, False
     label = models(listing[1]).get(login["model"])
     if not label:
         return None, False
     family = re.sub(r" \([^()]+\)$", "", label)
-    result = _query(executable, ["usage", "--json"], folder, deadline)
+    result = _query(executable, ["usage", "--json"], folder, deadline, login.get("workspace"))
     if not result or result[0]:
         return None, bool(result and detection.unknown_option(result[2]))
     report = json.loads(result[1], object_pairs_hook=unique_keys)
@@ -151,7 +176,8 @@ def read_file(name, parent=None):
     """Bound a regular file and refuse pipes and links before reading."""
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
     with os.fdopen(fd, "rb") as file:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise ValueError
         data = file.read(262145)
         if len(data) > 262144:
@@ -201,6 +227,7 @@ def startup():
                     raise ValueError
                 if kind == "hooks" and any(
                     not isinstance(handlers, list)
+                    or not all(isinstance(handler, dict) for handler in handlers)
                     for hook in entries.values()
                     for handlers in hook.values()
                 ):

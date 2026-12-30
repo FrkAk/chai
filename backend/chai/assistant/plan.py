@@ -131,7 +131,7 @@ def _read(ws, program, permission, deadline):
         elif login["state"] == "signed_in" and time.monotonic() < deadline:
             try:
                 if "model" in allowed:
-                    login["model"] = allowed["model"]
+                    login.update(model=allowed["model"], workspace=allowed.get("workspace"))
                 result = _ask(program, login, folder, deadline, stamp)
             except READ_ERRORS:
                 return missed

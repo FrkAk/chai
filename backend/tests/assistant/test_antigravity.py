@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -11,12 +12,12 @@ import httpx
 import pytest
 
 from assistant.test_preparation_harness import places  # noqa: F401
-from chai.assistant import adapters, detection, harness, plan
+from chai.assistant import detection, harness, plan
 from chai.assistant.adapters import antigravity as agy
-from chai.assistant.adapters.antigravity import conversations, runner
+from chai.assistant.adapters.antigravity import conversations
 from chai.home import chai_home
 from chai.jobs.discovery import network
-from chai.jobs.judging import settings
+from chai.jobs.judging import login_version, settings
 
 ID = "00000000-0000-4000-8000-000000000001"
 OTHER = "00000000-0000-4000-8000-000000000002"
@@ -49,14 +50,21 @@ if args == ["--version"]:
 elif args == ["login", "--status"]:
     print("Signed in as person@example.org (Google OAuth).")
 elif args == ["models"]:
-    print("gemini-4-hydrogen-low\\tGemini Hydrogen (Low)")
+    (home/"listed").touch()
+    if data.get("events"):
+        print("retired\\tPreviously listed")
+    if not (home/"retired").exists():
+        print("gemini-4-hydrogen-low\\tGemini Hydrogen (Low)")
 elif args == ["usage","--json"]:
+    (home/"usage-read").touch()
     print(json.dumps(data["usage"]))
 elif args[:3] == ["conversations","clean","--yes"]:
     with (home/"cleaned").open("a") as out:
         print(args[3],file=out)
     sys.exit(data.get("failure",0))
 else:
+    brain = home/".gemini/antigravity-cli/brain"
+    (home/"turn").rename(brain/"00000000-0000-4000-8000-000000000001")
     assert "GEMINI_API_KEY" not in os.environ
     (home/"request").write_text(json.dumps([args,sys.stdin.read()]))
     for event in data["events"]:
@@ -75,25 +83,28 @@ else:
 
 @pytest.fixture
 def local(places, tmp_path, monkeypatch):  # noqa: F811
-    """Only these tests register the adapter, pointing at the synthetic executable."""
+    """Point discovery at the synthetic executable."""
     program = tmp_path / "agy"
     program.write_text(f"#!{sys.executable}\n{FAKE}")
     program.chmod(0o700)
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.setenv("GEMINI_API_KEY", "secret")
-    monkeypatch.setitem(adapters.SERVICES, "antigravity", agy)
-    monkeypatch.setitem(harness.RUNNERS, "antigravity", runner)
-    monkeypatch.setitem(detection.NAMES, "antigravity", agy.NAME)
     brain = tmp_path / ".gemini/antigravity-cli/brain"
     for name in (ID, OTHER):
         (brain / name).mkdir(parents=True)
     (tmp_path / "scenario").write_text("{}")
+
+    info = detection.probe("antigravity", details=True)
+    places["login"] = harness.preflight(
+        "antigravity", permission="antigravity", account_digest=login_version("antigravity", info)
+    )
 
     def run(*events, hang=None, failure=0, **options):
         """Pass events through the real supervisor and harness."""
         (tmp_path / "scenario").write_text(
             json.dumps({"events": events, "hang": hang, "parent": os.getpid(), "failure": failure})
         )
+        (brain / ID).rename(tmp_path / "turn")
         return harness.run("antigravity", prompt="One question", **(places | options))
 
     return run, brain
@@ -171,6 +182,19 @@ def test_ambiguous_listings_are_rejected(data):
     """One exact label belongs to one exact slug."""
     with pytest.raises(ValueError):
         agy.models(data)
+
+
+def test_stale_antigravity_models_cannot_be_chosen_or_sent(local, client, tmp_path):
+    """Keep the saved choice visible if the next listing no longer offers it."""
+    run, _ = local
+    path = "/api/v1/preparation"
+    choice = {"provider": "antigravity", "model": "gemini-4-hydrogen-low"}
+    client.patch(path, json=choice).raise_for_status()
+    (tmp_path / "retired").touch()
+    assert client.patch(path, json=choice).json()["error"]["code"] == "model_unavailable"
+    assert client.get(path).json()["models"]["antigravity"] == choice["model"]
+    assert run(INIT, RESULT, model=choice["model"]).outcome == "model_unavailable"
+    assert not (tmp_path / "request").exists()
 
 
 def test_two_accounts_do_not_establish_a_login():
@@ -314,6 +338,7 @@ def test_failed_cleanup_is_retried_after_the_run(local, tmp_path):
     )
     assert (tmp_path / "cleaned").read_text().splitlines() == [ID, OTHER, ID]
     assert not list(chai_home().glob("antigravity-*.pending"))
+    assert not detection.probe("antigravity", details=True)["cleanup_warning"]
 
 
 def output(brain, text):
@@ -363,7 +388,9 @@ def test_search_uses_only_exact_step_sources(local, monkeypatch, tmp_path):
     )
 
 
-@pytest.mark.parametrize("bad", ["missing", "link", "parent", "oversize", "no section", "active"])
+@pytest.mark.parametrize(
+    "bad", ["missing", "link", "hard link", "parent", "oversize", "no section", "active"]
+)
 def test_missing_or_untrusted_evidence_cannot_prove_an_empty_search(
     local, bad, tmp_path, monkeypatch
 ):
@@ -377,6 +404,8 @@ def test_missing_or_untrusted_evidence_cannot_prove_an_empty_search(
             target = tmp_path / "unrelated"
             source.rename(target)
             source.symlink_to(target)
+        elif bad == "hard link":
+            (tmp_path / "copy").hardlink_to(file)
         elif bad == "oversize":
             file.write_text("a" * 262145 + "\nSources:\n" + LINK)
         elif bad == "no section":
@@ -461,8 +490,70 @@ def test_a_substituted_brain_folder_cannot_remove_another_conversation(local, tm
     (brain / OTHER / "kept").write_text("unrelated")
     run(INIT, RESULT)
     assert (brain / OTHER / "kept").read_text() == "unrelated"
-    assert (tmp_path / "cleaned").read_text().splitlines() == [ID]
+    assert not (tmp_path / "cleaned").exists()
     assert (chai_home() / "antigravity-warning").exists()
+
+
+def test_previous_conversation_is_never_cleaned(local, tmp_path):
+    """An init can name an older conversation even when the result names the new one."""
+    run, brain = local
+    assert run(INIT | {"conversation_id": OTHER}, RESULT).outcome != "success"
+    assert (brain / OTHER).exists() and not (tmp_path / "cleaned").exists()
+
+
+def test_a_locked_pending_record_never_exposes_its_path(local, tmp_path):
+    """A competing run gets neither the ID nor the private folder in its error."""
+    run, brain = local
+    with conversations.remember(ID):
+        result = run(INIT, RESULT)
+        assert (
+            result.outcome != "success"
+            and ID not in result.detail
+            and str(tmp_path) not in result.detail
+        )
+        assert (brain / ID).exists() and not (tmp_path / "cleaned").exists()
+
+
+def test_models_wait_for_permission_when_servers_may_start(local, tmp_path):
+    """An unreadable list or a tool server permits sign-in checks alone."""
+    root = tmp_path / ".gemini/config"
+    root.mkdir(parents=True)
+    (tmp_path / "listed").unlink()
+    hooks = root / "hooks.json"
+    hooks.write_text('{"local":{"Start":[42]}}')
+    assert agy.startup() is None
+    login = detection.probe("antigravity", details=True)
+    assert login["startup"] is None and not (tmp_path / "listed").exists()
+    hooks.unlink()
+    config = root / "mcp_config.json"
+    config.write_text('{"mcpServers":{"notes":{}}}')
+    login = detection.probe("antigravity", details=True)
+    assert login["state"] == "signed_in" and list(login["models"]) == [agy.DEFAULT_MODEL]
+    assert not (tmp_path / "listed").exists()
+    login["model"] = agy.DEFAULT_MODEL
+    (tmp_path / "scenario").write_text('{"usage":{"status":"ERROR"}}')
+    agy.ask_plan(str(tmp_path / "agy"), login, tmp_path, time.monotonic() + 3)
+    (tmp_path / "listed").unlink()
+    (tmp_path / "usage-read").unlink()
+    config.write_text('{"mcpServers":{"new":{}}}')
+    agy.ask_plan(str(tmp_path / "agy"), login, tmp_path, time.monotonic() + 3)
+    assert not (tmp_path / "listed").exists() and not (tmp_path / "usage-read").exists()
+
+
+def test_slow_dns_cannot_hold_the_child_open(local, monkeypatch):
+    """The thread that reaches DNS must not join at interpreter shutdown."""
+    run, brain = local
+    output(brain, "Sources:\n" + LINK)
+    workers = []
+
+    def address(*args):
+        """Record the worker without connecting to a site."""
+        workers.append(threading.current_thread())
+        return SITE
+
+    monkeypatch.setattr(network, "grounding_location", address)
+    run(INIT, step(), RESULT, web=True)
+    assert len(workers) == 1 and workers[0].daemon
 
 
 def test_a_pending_id_needs_its_own_record(local, tmp_path):

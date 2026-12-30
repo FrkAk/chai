@@ -25,7 +25,7 @@ def add_parser(subparsers):
         "--harness",
         choices=tuple(NAMES),
         metavar="CLI",
-        help="check the sign-in of claude or codex instead of the chosen CLI",
+        help="check the sign-in of claude, codex or antigravity instead of the chosen CLI",
     )
     return parser
 
@@ -112,11 +112,13 @@ def run(args) -> int:
         case "not_installed":
             line = f"{name} was not found. {detection.install_hint(ai_cli['harness'])}"
         case "not_chosen":
-            line = "none chosen for document preparation (use --harness claude or --harness codex)"
+            line = (
+                "none chosen for document preparation (use --harness claude, codex or antigravity)"
+            )
         case "owner_token_required":
             line = (
-                "unknown, an agent token cannot read the choice: add --harness claude or "
-                "--harness codex, or use an owner token"
+                "unknown, an agent token cannot read the choice: add --harness claude, "
+                "codex or antigravity, or use an owner token"
             )
         case _:
             line = f"{name or 'unknown'}, sign-in not checked: {ai_cli['detail']}"

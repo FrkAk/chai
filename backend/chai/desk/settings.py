@@ -54,6 +54,7 @@ def read(workspace, request):
 
 def update(workspace, body, request=None):
     """Save the program, its model and its effort independently of job checks."""
+    workspace.ai.check_model(body, workspace.demo)
     with workspace.db.transaction() as conn:
         check_owner(workspace, conn, request, "manage preparation")
         current = _read(conn)

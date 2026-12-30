@@ -1,9 +1,9 @@
-"""Headless Claude Code and Codex runs with structured answers or plain text.
+"""Headless harness runs with structured answers or plain text.
 
 The CLI manages its own subscription login and renewal. chai passes a prompt on
 stdin in an empty working directory outside Git. Only a separate web run has a search tool.
 Codex 0.179.0 loads global AGENTS.md separately from project instructions.
-Neither CLI is retried and there is no fallback to another account or provider.
+No CLI is retried and there is no fallback to another account or provider.
 """
 
 import json
@@ -15,6 +15,7 @@ from ..common import unique_keys
 from ..models import Harness
 from . import detection
 from .adapters import service
+from .adapters.antigravity import runner as antigravity
 from .adapters.claude import runner as claude
 from .adapters.codex import runner as codex
 from .detection import NAMES
@@ -22,7 +23,7 @@ from .execution import Result, _pending_login
 from .process import execute
 from .web_run import CodexWarning, Forbidden, RestrictedPage, WebEvents
 
-RUNNERS = {"claude": claude, "codex": codex}
+RUNNERS = {"claude": claude, "codex": codex, "antigravity": antigravity}
 
 # Seconds a run may take, and between the signals that stop it: SIGINT (Claude Code
 # ends its turn), then SIGTERM, then SIGKILL to the whole process group.
@@ -45,7 +46,12 @@ def preflight(name: Harness, *, permission=None, account_digest=None) -> Result:
     code = login.get("exit_code")
     match login["state"]:
         case "signed_in":
-            return Result("success", exit_code=code, store=login.get("store"))
+            return Result(
+                "success",
+                exit_code=code,
+                store=login.get("store"),
+                grant=(permission, account_digest) if permission and account_digest else None,
+            )
         case "account_changed":
             return Result("account_changed")
         case "signed_out":

@@ -25,7 +25,7 @@ from chai.jobs.judging import DAY, after, login_version
 from chai.jobs.search_proposal import digest
 from chai.store.operations import restore_database
 from chai.street import lookups, profiles
-from cli.test_match import USED, claude, clis, counted  # noqa: F401
+from cli.test_match import USED, antigravity, claude, clis, counted  # noqa: F401
 from jobs.test_plan_reserve import clock, desk  # noqa: F401
 from jobs.test_verdicts import add_job, describe, stored
 from street.test_profiles import URL, finding
@@ -103,6 +103,21 @@ def test_a_fit_without_an_agency_assessment_cannot_start_a_company_lookup(worksp
         conn.execute("UPDATE job_verdicts SET basis=json_remove(basis,'$.ad')")
         assert not lookups._batch(conn, None, [])
         assert lookups._batch(conn, job, [])
+
+
+def test_antigravity_sends_only_the_public_company_preview(service, tmp_path):
+    """Even a search without evidence sends only the public clues."""
+    ws, http, program = service
+    fit(ws, "River")
+    root = tmp_path / ".gemini/config/plugins/notes"
+    root.mkdir(parents=True)
+    program("antigravity", antigravity({"companies": []}))
+    assert len(http.get("/api/v1/ai").json()["antigravity"]["models"]) == 1
+    shown = press(http, "allow", provider="antigravity", account="reader@example.org")
+    assert (shown["model"], shown["effort"]) == ("gemini-helium-medium", None)
+    assert len(http.get("/api/v1/ai?refresh=true").json()["antigravity"]["models"]) == 2
+    [run] = until(lambda: program.runs("antigravity"))
+    assert run["prompt"] == shown["sent"] and "Private wish" not in run["prompt"]
 
 
 def test_permission_releases_only_the_preview_then_a_press_renews_and_deletes(service):

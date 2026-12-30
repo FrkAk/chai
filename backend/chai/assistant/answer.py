@@ -12,7 +12,7 @@ from ..ai_runs import AiRun, held
 from ..common import new_id
 from ..errors import DomainError
 from ..home import chai_home, run_folder
-from ..jobs.judging import login_id
+from ..jobs.judging import login_id, login_version
 from . import detection
 from .adapters import SERVICES, service
 from .cv_run import TIMEOUT, exchange, known_code, require_local
@@ -84,6 +84,12 @@ async def preview(ws, request, program):
     await asyncio.to_thread(_allowed, ws, request)
     login = await asyncio.to_thread(detection.probe, program, details=True)
     if login["state"] == "signed_in" and login.get("account"):
+        if program == "antigravity":
+            return {
+                "email": login["account"],
+                "workspace_digest": login["workspace"],
+                "login_version": login_version(program, login),
+            }
         return login["account"]
     code = known_code(login["state"])
     if code == "unusable_answer":
@@ -221,6 +227,14 @@ class Answer:
                     "sent": sent,
                     "checking": checking,
                 }
+                if run.program == "antigravity":
+                    if not isinstance(account, dict) or not account.get("login_version"):
+                        raise DomainError(
+                            409, "account_changed", failure(run.program, "account_changed")
+                        )
+                    data.update(
+                        permission=run.program, account=account["login_version"], exact_login=True
+                    )
                 async with (
                     asyncio.timeout(60 if checking else TIMEOUT),
                     run_child(run.program, json.dumps(data).encode(), "answer") as child,

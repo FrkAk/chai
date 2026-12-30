@@ -41,6 +41,7 @@ from chai.assistant.answer import Answer, preview
 from chai.assistant.helper import Helper
 from chai.desk import second_look
 from chai.desk.chat import SEARCH, Checked, check, parts, question
+from chai.jobs.judging import login_version
 from chai.web.app import create_app
 from chat_fixtures import CASES, LOOKS, SET, talk, use
 
@@ -124,7 +125,9 @@ async def answered(cli, model, effort, sent):
     run = AiRun(purpose="make_cv", program=cli, model=model, effort=effort)
     answer, first = Answer(), None
     with acting_as(OWNER):
-        if cli == "codex":
+        if cli == "antigravity":
+            account = {"login_version": antigravity_login()}
+        elif cli == "codex":
             account = await preview(ws, request, cli)
         else:
             account = detection.probe(cli, details=True)["account"]
@@ -143,11 +146,25 @@ async def answered(cli, model, effort, sent):
     return last, first, next((hour["make_cv"][cli] for hour in hours), None)
 
 
+def antigravity_login():
+    """Bind the measurement to a signed-in account without startup components."""
+    login = detection.probe("antigravity", details=True)
+    if login["state"] != "signed_in" or login["startup"] is None or any(login["startup"].values()):
+        raise SystemExit("Measurements need Antigravity signed in without startup components.")
+    return login_version("antigravity", login)
+
+
 def looked(cli, model, effort, sent):
     """Ask for the second look, in an empty folder outside Git."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        login = (
+            harness.preflight(cli, permission=cli, account_digest=antigravity_login())
+            if cli == "antigravity"
+            else None
+        )
         result = harness.run(
             cli,
+            login=login,
             run_dir=Path(folder),
             prompt=sent,
             schema_path=second_look.SCHEMA,
@@ -205,17 +222,17 @@ def main():
     """Ask for what the file does not hold yet."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("output", type=Path)
-    parser.add_argument("--cli", choices=("claude", "codex"), default="codex")
+    parser.add_argument("--cli", choices=tuple(OTHER_DEFAULTS.models), default="codex")
     parser.add_argument("--model", help="chai’s chat model if left out")
-    parser.add_argument(
-        "--effort", choices=("low", "medium", "high"), default=OTHER_DEFAULTS.effort
-    )
+    parser.add_argument("--effort", choices=("low", "medium", "high"))
     parser.add_argument(
         "--set", type=Path, help="another file of the shape of backend/tests/corpus/chat.json"
     )
     parser.add_argument("--cases", nargs="+", help="names of talks and drafts, all if left out")
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args()
+    if args.cli == "antigravity" and args.effort:
+        parser.error("Choose the effort as part of the Antigravity model.")
     if args.set:
         use(args.set)
     if unknown := {*(args.cases or [])} - {*CASES, *LOOKS}:
@@ -227,7 +244,7 @@ def main():
     chosen = {
         "cli": args.cli,
         "model": args.model or OTHER_DEFAULTS.models[args.cli],
-        "effort": args.effort,
+        "effort": None if args.cli == "antigravity" else args.effort or OTHER_DEFAULTS.effort,
     }
     rows = [row for row in rows if chosen.items() <= row.items() and row["outcome"] in ANSWERED]
     done = {row["case"] for row in rows}

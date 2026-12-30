@@ -666,7 +666,8 @@ def account_key(grant, plan=None):
     """Tell the accounts of a program apart without keeping a name beyond its permission."""
     if not grant["account"]:
         return None
-    key = login_of(grant)
+    # Changing startup settings does not replenish a Google account’s plan.
+    key = grant["account"] if grant["provider"] == "antigravity" else login_of(grant)
     if plan and plan.group:
         key = encode([key, plan.group])
     return account_digest(grant["provider"], key)
@@ -965,6 +966,11 @@ def update(workspace, request, value: MatchingUpdate):
             raise DomainError(
                 409, "account_changed", "Check the signed-in account again before you start."
             )
+    if provider == "antigravity" and value.allowed and not value.login_version:
+        raise DomainError(
+            409, "account_changed", "Check the Antigravity account and startup settings again."
+        )
+    workspace.ai.check_model(value, workspace.demo, login if value.login_version else None)
     with withdrawal(workspace.db), workspace.db.transaction() as conn:
         check_owner(workspace, conn, request, "manage automatic job judging")
         data, version, generation = _load(conn)
@@ -1023,7 +1029,7 @@ def update(workspace, request, value: MatchingUpdate):
             grant and (runtime(conn, stamp) or {}).get("changed_permission") == grant["id"]
         )
         known = grant.get("workspace")
-        fresh = bool(value.login_version and value.agreed)
+        fresh = bool(value.login_version and (value.agreed or provider == "antigravity"))
         # Only a fresh yes to another known workspace can move the permission on this email.
         same_login = (
             grant

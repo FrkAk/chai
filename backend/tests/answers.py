@@ -20,7 +20,9 @@ def agreed(http, url="", provider="claude"):
     return {
         "person_version": seen["person_version"],
         "model": checks["models"][provider] or checks["defaults"]["models"][provider],
-        "effort": checks["efforts"][provider] or checks["defaults"]["effort"],
+        "effort": None
+        if provider == "antigravity"
+        else checks["efforts"][provider] or checks["defaults"]["effort"],
     }
 
 

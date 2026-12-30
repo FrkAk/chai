@@ -26,6 +26,15 @@ def _directory(*parts):
         yield parent
 
 
+def existing():
+    """Only a name absent before launch can belong to the new turn."""
+    try:
+        with _directory() as brain:
+            return set(os.listdir(brain))
+    except FileNotFoundError:
+        return set()
+
+
 def sources(identifier, index):
     """Only the final Sources section of an observed search is evidence."""
     with _directory(identifier, ".system_generated", "steps", str(index)) as step:
@@ -58,6 +67,8 @@ def remember(identifier):
 
 def _clean(identifier, executable, variables, folder):
     """Remove only this conversation's brain child even when the CLI fails."""
+    with contextlib.suppress(FileNotFoundError), _directory(identifier):
+        pass
     try:
         result = execute(
             [executable, "conversations", "clean", "--yes", identifier],
@@ -97,6 +108,8 @@ def cleanup(identifier, record, executable, variables, folder):
                         if _clean(old, executable, variables, folder):
                             other.unlink()
                         break
+        if not any(path.parent.glob("antigravity-*.pending")):
+            (path.parent / "antigravity-warning").unlink(missing_ok=True)
     except OSError, ValueError:
         with contextlib.suppress(OSError):
             (chai_home() / "antigravity-warning").touch(mode=0o600)

@@ -6,12 +6,11 @@ import shutil
 import time
 from pathlib import Path
 from threading import Lock
-from typing import get_args
 
 from ..actors import require_owner
 from ..errors import DomainError
 from ..home import chai_home
-from ..jobs.judging import login_version, matches_login
+from ..jobs.judging import login_id, login_version, matches_login, settings
 from ..models import Harness
 from .adapters import SERVICES, service
 from .process import execute
@@ -136,7 +135,7 @@ def _empty(state):
 def probe(
     name: Harness, *, details=False, account=None, permission=None, exact=False, timeout=None
 ):
-    """Run only version and sign-in checks. The page has a shorter wait than the runner.
+    """Check the login and, for the owner, the version and available models.
 
     Codex tells its account in a start of its own, which is left out where nobody needs it.
     """
@@ -176,7 +175,12 @@ def probe(
     if (
         account is not None
         and login["state"] == "signed_in"
-        and not matches_login(login, account, permission, exact=exact)
+        and not matches_login(
+            login,
+            account,
+            permission,
+            exact=exact or (name == "antigravity" and permission is not None),
+        )
     ):
         return {"state": "account_changed"}
     return {
@@ -184,14 +188,20 @@ def probe(
         "auth_method": login.get("auth_method"),
         "exit_code": status[0],
         "store": store,
+        **(
+            {"workspace": login.get("workspace")}
+            if name == "antigravity" and account is not None
+            else {}
+        ),
     }
 
 
 class Detection:
     """Share a short-lived result only between owner requests in this workspace."""
 
-    def __init__(self):
+    def __init__(self, ws=None):
         """Begin without an account or a running check."""
+        self.ws = ws
         self.lock = Lock()
         self.checked = None
         self.programs = {}
@@ -216,6 +226,42 @@ class Detection:
         seen = self.programs.get(program, {})
         return seen.get("workspace") if account and seen.get("account") == account else None
 
+    def _allowed_models(self, login):
+        """A saved job or company grant may cover the servers a model listing starts."""
+        ws = self.ws
+        if not ws or ws.maintenance or login["state"] != "signed_in" or not login.get("workspace"):
+            return
+        components = login.get("startup")
+        if components and not (components["servers"] or components["plugins"]):
+            return
+        with ws.db.connect() as conn:
+            if ws.discovery.providers.hold(connection=conn):
+                return
+            jobs = settings.plan_grant(ws, conn, "antigravity", None)
+        companies = ws.get_settings("lookups")["data"]
+        grant = companies.get("grant", {})
+        job_login = jobs and settings.login_of(jobs) == login_id(
+            login["account"], login["workspace"]
+        )
+        company_login = (
+            grant.get("provider") == "antigravity"
+            and companies.get("code") != "account_changed"
+            and login_version(grant["permission"], login) == grant["account"]
+        )
+        if not (job_login or company_login):
+            return
+        if executable := find_cli("antigravity"):
+            login["models"] = service("antigravity").listed_models(
+                executable, chai_home() / "runs", 3, login["workspace"]
+            )
+
+    def check_model(self, value, demo, login=None):
+        """Refuse an override missing from the harness's current list."""
+        if value.provider == "antigravity" and value.model:
+            login = login or self.read(True, demo)[value.provider]
+            if value.model not in (login["models"] or {}):
+                raise DomainError(409, "model_unavailable", "Choose a listed Antigravity model.")
+
     def check_login(self, body):
         """Use one snapshot for the comparison and the login bound to the grant."""
         login = self.programs.get(body.provider, {})
@@ -233,17 +279,15 @@ class Detection:
         """Coalesce concurrent requests, including simultaneous refreshes."""
         require_owner("check local harnesses")
         if demo:
-            return {name: _empty("demo") for name in get_args(Harness)}
+            return {name: _empty("demo") for name in NAMES}
         requested = time.monotonic()
         with self.lock:
             if self.checked is None or requested >= self.checked + (0 if refresh else 30):
-                programs = {
-                    name: probe(name, details=True) if name in SERVICES else _empty("not_installed")
-                    for name in get_args(Harness)
-                }
+                programs = {name: probe(name, details=True) for name in NAMES}
                 for name, program in programs.items():
                     if version := login_version(name, program):
                         program["login_version"] = version
+                self._allowed_models(programs["antigravity"])
                 self.programs = programs
                 self.checked = time.monotonic()
             return self.programs

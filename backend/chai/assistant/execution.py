@@ -40,6 +40,7 @@ class Result:
     usage: dict[str, int] | None = field(default=None, compare=False)
     hold: Outcome | None = None
     store: str | None = field(default=None, compare=False)
+    grant: tuple[str, str] | None = None
     urls: tuple[str, ...] = ()
     searches_complete: bool = False
 

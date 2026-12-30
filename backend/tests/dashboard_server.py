@@ -494,6 +494,7 @@ def main():
         if args.seed:
             print(json.dumps({"session": build(args.seed.resolve())}), flush=True)
             return
+        os.environ.update(HOME=directory, PATH=directory)
         snapshot = args.snapshot and args.snapshot.resolve()
         if snapshot is None:
             snapshot = Path(directory) / "seed" / "snapshot.sqlite"
