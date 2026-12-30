@@ -58,34 +58,32 @@ function potFrom(
       );
 }
 
-/**
- * The upper pot is the limit of some hours and the lower one that of the week.
- * A plan with only one of them has it in the upper pot. They are told apart by
- * their length, as the service does, since a program may give them in any order.
- * What the checks know of a limit, `limits`, comes first, also that it is not
- * known: they act by it, and it is read more often than the plan.
- */
+/** Match each plan reading to the reserve that can be answered. */
+export function planPots(
+  plan: Schema<"Plan"> | undefined,
+  now: Date,
+  limits?: Schema<"PlanLimits"> | null,
+) {
+  const windows = plan?.state === "known" ? plan.windows : [];
+  return (["short", "long"] as const).flatMap((kind) => {
+    const limit = limits?.[kind];
+    if (limit) return [{ kind, pot: potFrom(limit, now) }];
+    const same = windows.filter(({ minutes }) =>
+      kind === "short" ? minutes <= DAY * 1.05 : minutes >= 7 * DAY * 0.95,
+    );
+    // Of two alike, the fuller one ends the work first.
+    const [first] = same.sort((a, b) => b.used_percent - a.used_percent);
+    return first ? [{ kind, pot: potOf(first, plan!.read_at!, now) }] : [];
+  });
+}
+
+/** With just one limit, it is the upper pot. */
 export function pots(
   plan: Schema<"Plan"> | undefined,
   now: Date,
   limits?: Schema<"PlanLimits"> | null,
 ): Pot[] {
   const closed: Pot = { level: "closed" };
-  const windows = plan?.state === "known" ? plan.windows : [];
-  const known = [
-    {
-      limit: limits?.short,
-      same: windows.filter(({ minutes }) => minutes <= DAY * 1.05),
-    },
-    {
-      limit: limits?.long,
-      same: windows.filter(({ minutes }) => minutes >= 7 * DAY * 0.95),
-    },
-  ].flatMap(({ limit, same }) => {
-    if (limit) return [potFrom(limit, now)];
-    // Of two alike, the fuller one ends the work first.
-    const [first] = same.sort((a, b) => b.used_percent - a.used_percent);
-    return first ? [potOf(first, plan!.read_at!, now)] : [];
-  });
-  return [known[0] ?? closed, known[1] ?? closed];
+  const [upper, lower] = planPots(plan, now, limits);
+  return [upper?.pot ?? closed, lower?.pot ?? closed];
 }

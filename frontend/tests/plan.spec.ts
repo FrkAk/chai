@@ -132,7 +132,7 @@ async function hears(page: Page, checks: Checks, now: Partial<Checks>) {
   await settled(page);
 }
 /** Another page: what comes with a page comes now. */
-async function next(page: Page, hash = "settings") {
+async function next(page: Page, hash = "settings?section=data") {
   await page.evaluate((hash) => (location.hash = hash), hash);
   await expect(heading(page)).not.toHaveText("More");
   await settled(page);
@@ -869,6 +869,138 @@ test("the plan question names Antigravity and sends the answer to that harness",
   await expect
     .poll(() => sent)
     .toMatchObject([{ program: "antigravity", answer: "stop" }]);
+});
+
+test("Settings answers plan limits beside their readings, including after Stop", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program() });
+  const below = hours({
+    holds: false,
+    asks: false,
+    step: null,
+    used_percent: 29,
+  });
+  const { checks, sent } = await showLimits(page, below, week());
+  await go(page, "settings");
+  const plan = page.getByRole("region", {
+    name: "How much of the plan is used",
+  });
+  const short = plan.getByRole("listitem").filter({ hasText: "5 hours:" });
+  const long = plan.getByRole("listitem").filter({ hasText: "Week:" });
+  const box = page.locator(".ch-trouble").filter({
+    has: page.getByRole("button", { name: "Turn off", exact: true }),
+  });
+  const goOn = (row: typeof short) =>
+    row.getByRole("button", { name: /^Go on, / });
+  await expect(short).toContainText("29% used");
+  await expect(short.getByRole("button")).toHaveCount(0);
+  await expect(long.getByRole("button", { name: /^Ignore, / })).toBeVisible();
+  await long.getByRole("button", { name: /^Stop, / }).click();
+  await expect(line(page).getByRole("button")).toHaveCount(0);
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await goOn(box).click();
+  await expect(long.getByRole("button")).toHaveCount(0);
+
+  const letOn = week({
+    ...STOPPED,
+    holds: false,
+    asks: false,
+    answer: "go_on",
+    goes_past: true,
+    version: 3,
+  });
+  Object.assign(checks, withLimits(hours(), letOn));
+  await comeBack(page);
+  await expect(box).toContainText("No automatic checks before 18:00");
+  await expect(plan).not.toContainText("No automatic checks before");
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await expect(
+    box.getByRole("button", { name: "Turn off", exact: true }),
+  ).toHaveClass(/ch-link/);
+  await expect(box.getByRole("button", { name: /^Wait, / })).toHaveCount(0);
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await goOn(box).click();
+  await expect(box.getByRole("status")).toBeFocused();
+  await expect(short.getByRole("button")).toHaveCount(0);
+
+  Object.assign(
+    checks,
+    withLimits(
+      hours({
+        used_percent: 40,
+        step: 40,
+        holds: false,
+        answer: "go_on",
+        goes_past: true,
+        version: 1,
+      }),
+      letOn,
+    ),
+  );
+  await comeBack(page);
+  await expect(short.getByRole("button", { name: /^Ignore, / })).toBeVisible();
+  await short.getByRole("button", { name: /^Stop, / }).click();
+  const stopped = { ...checks.plan!.short!, used_percent: null };
+  Object.assign(checks, withLimits(stopped, letOn));
+  await comeBack(page);
+  await expect(short).toContainText("5 hours: not known");
+  await goOn(box).click();
+  await expect(short.getByRole("button")).toHaveCount(0);
+
+  Object.assign(
+    checks,
+    withLimits(
+      hours({
+        version: 3,
+        step: 60,
+        used_percent: 60,
+        asks: false,
+        answer: "stop",
+      }),
+      week({ ...STOPPED, version: 3 }),
+    ),
+  );
+  await comeBack(page);
+  await expect(short.getByRole("button")).toHaveCount(0);
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await goOn(box).click();
+  await expect(
+    box.getByRole("button", { name: /^Go on, the Claude limit/ }),
+  ).toHaveClass(/ch-btn main/);
+  await expect(goOn(short)).toHaveCount(0);
+  await expect(long.getByRole("button")).toHaveCount(0);
+
+  Object.assign(checks, withLimits(null, null));
+  await comeBack(page);
+  await expect(plan.getByRole("button", { name: /^Go on, / })).toHaveCount(0);
+  Object.assign(
+    checks,
+    withLimits(null, week({ ...STOPPED, used_percent: 100, step: 90 })),
+    { state: "pending_quota" },
+  );
+  await comeBack(page);
+  await expect(
+    page.getByText("The limit of your plan is reached", { exact: true }),
+  ).toBeVisible();
+  await expect(long).toContainText("100% used");
+  await expect(plan.getByRole("button", { name: /^Go on, / })).toHaveCount(0);
+  expect(
+    sent.map(({ limit, answer, expected_version, step }) => [
+      limit,
+      answer,
+      expected_version,
+      step,
+    ]),
+  ).toEqual([
+    ["long", "stop", 0, 40],
+    ["long", "go_on", 1, 40],
+    ["short", "go_on", 0, 30],
+    ["short", "stop", 1, 40],
+    ["short", "go_on", 2, 40],
+    ["long", "go_on", 3, 60],
+  ]);
 });
 
 test("the daily stop can go on in the header or Settings", async ({ page }) => {

@@ -6,7 +6,7 @@ import { api, ApiError, call, type Schema } from "../api/client";
 import { isConflict } from "../query/mutation";
 import { invalidate, POLL_MS, queryClient } from "../query/query";
 import { shellKeys } from "../query/shell";
-import { TextButton } from "../ui/Button";
+import { Button, TextButton } from "../ui/Button";
 import { useSlip } from "../ui/Slip";
 import { answersTo, limitName, outcome, type LimitKind } from "./limit";
 import { onceGone } from "./Main";
@@ -34,7 +34,7 @@ const useSending = () =>
  * refused. Then chai says what the checks say, which can be the answer of
  * another window, and `onDone` follows once the question is settled.
  */
-function useAnswer(onDone: () => void) {
+function useAnswer(onDone?: () => void) {
   const { say } = useSlip();
   return useMutation({
     ...sent,
@@ -81,7 +81,7 @@ function useAnswer(onDone: () => void) {
       else {
         const text = outcome(data!);
         if (text) say({ text });
-        onDone();
+        onDone?.();
       }
     },
   });
@@ -96,10 +96,13 @@ export default function Answers({
   limit,
   onDone,
   onLost,
+  onlyGoOn,
 }: {
   checks: Checks;
   limit: LimitKind;
-  onDone: () => void;
+  onDone?: () => void;
+  /** The status box offers Go on as its only plan answer. */
+  onlyGoOn?: boolean;
   /** The buttons are gone and the focus with them. */
   onLost: () => void;
 }) {
@@ -107,11 +110,25 @@ export default function Answers({
   const sending = useSending();
   const { account, harness, plan } = checks;
   const { holds, step, version } = plan![limit]!;
-  return answersTo(plan![limit]!).map(([answer, label]) => {
+  const choices = answersTo(plan![limit]!);
+  return (
+    onlyGoOn ? choices.filter(([answer]) => answer === "go_on") : choices
+  ).map(([answer, label]) => {
     const isSending = sending?.limit === limit && sending.answer === answer;
+    const main = onlyGoOn && holds;
+    const Action = main ? Button : TextButton;
     return (
-      <TextButton
-        key={JSON.stringify([harness, account, step, holds, version, answer])}
+      <Action
+        {...(main ? { main } : {})}
+        key={JSON.stringify([
+          harness,
+          account,
+          limit,
+          step,
+          holds,
+          version,
+          answer,
+        ])}
         aria-label={
           isSending ? undefined : `${label}, ${limitName(checks, limit)}`
         }
@@ -124,7 +141,7 @@ export default function Answers({
         }}
       >
         {label}
-      </TextButton>
+      </Action>
     );
   });
 }
