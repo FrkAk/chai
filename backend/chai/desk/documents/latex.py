@@ -15,6 +15,12 @@ import re
 from collections.abc import Callable
 
 LINE, PARAGRAPH = "\x01", "\x02"
+OPEN_GROUP = re.compile(r"\s*\{")
+_OPEN_OPTION = re.compile(r"\s*\[")
+
+
+class TextLimit(Exception):
+    """The next TeX command would exceed the readable text budget."""
 
 
 def group_end(text: str, start: int, opening: str = "{", closing: str = "}") -> int:
@@ -49,23 +55,23 @@ def arguments(text: str, index: int, count: int, optional: int = 1):
     """
     options: list[str] = []
     while len(options) < optional:
-        found = re.match(r"\s*\[", text[index:])
+        found = _OPEN_OPTION.match(text, index)
         if not found:
             break
-        end = group_end(text, index + found.end() - 1, "[", "]")
+        end = group_end(text, found.end() - 1, "[", "]")
         if end < 0:
             break
-        options.append(text[index + found.end() : end - 1])
+        options.append(text[found.end() : end - 1])
         index = end
     values: list[str] = []
     while len(values) < count:
-        found = re.match(r"\s*\{", text[index:])
+        found = OPEN_GROUP.match(text, index)
         if not found:
             return None
-        end = group_end(text, index + found.end() - 1)
+        end = group_end(text, found.end() - 1)
         if end < 0:
             return None
-        values.append(text[index + found.end() : end - 1])
+        values.append(text[found.end() : end - 1])
         index = end
     return options, values, index
 
@@ -81,9 +87,17 @@ def _lines(*values):
 class Context:
     """The document class and the personal data a class prints later."""
 
-    def __init__(self, document_class: str):
+    def __init__(self, document_class: str, limit: int):
+        """Share one text budget across personal data and nested commands."""
+        self.remaining = limit
         self.document_class = document_class
         self.data: dict[str, list[list[str]]] = {}
+
+    def reserve(self, size: int):
+        """Account for each piece before retaining it."""
+        self.remaining -= size
+        if self.remaining < 0:
+            raise TextLimit
 
     @property
     def moderncv(self):
@@ -180,7 +194,8 @@ def collect(text: str, context: Context):
         parsed = parse(name, text, found.end(), context)
         if parsed is None:
             continue
-        options, values, _ = parsed
+        options, values, end = parsed
+        context.reserve(end - found.end())
         if name == "setkomavar":
             values = [values[0], *options, values[1]]
         context.data.setdefault(name, []).append(values)
@@ -359,14 +374,17 @@ def render(text: str, context: Context, depth: int = 0) -> str:
         renderer = KNOWN[found.group(1)][2]
         parsed = parse(found.group(1), text, found.end(), context)
         if parsed is None:
+            context.reserve(found.end() - index)
             pieces.append(text[index : found.end()])
             index = found.end()
             continue
         options, values, end = parsed
         values = [render(value, context, depth + 1) for value in values]
-        pieces.append(text[index : found.start()])
-        pieces.append("{" + renderer(options, values, context) + "}")
+        printed = renderer(options, values, context)
+        context.reserve(found.start() - index + len(printed) + 2)
+        pieces.extend((text[index : found.start()], "{", printed, "}"))
         index = end
+    context.reserve(len(text) - index)
     pieces.append(text[index:])
     return _SYMBOL.sub(lambda found: SYMBOLS[found.group(1)], "".join(pieces))
 
