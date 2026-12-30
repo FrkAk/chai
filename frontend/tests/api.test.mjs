@@ -345,3 +345,17 @@ test("a download has the full name of its file, and the plain one if there is no
     assert.equal((await download("/api/v1/files/f_1/content")).filename, name);
   }
 });
+
+test("an update may reload only into the same signed-in workspace", async () => {
+  const { sameWorkspace } = await import("../src/api/client.ts");
+  setCsrf("synthetic-csrf", "first");
+  for (const [authenticated, workspace, expected] of [
+    [true, "other", false],
+    [false, "first", false],
+    [true, "first", true],
+  ]) {
+    respond(200, { authenticated, workspace });
+    assert.equal(await sameWorkspace(), expected);
+  }
+  setCsrf("");
+});

@@ -147,6 +147,7 @@ export function useWaiting() {
       counts && isJudged(counts.verdicts)
         ? counts.verdicts.relevant
         : counts?.new,
+    applications: applications.data?.total,
     desk: applications.data?.stage_counts?.ready,
     more: Number(ai.isSuccess && ai.data),
   };

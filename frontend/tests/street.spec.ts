@@ -1,4 +1,5 @@
 import { job } from "./ads";
+import { showUpdate } from "./areas/screen";
 import { test, expect, type Locator, type Page } from "./fixtures";
 import {
   call,
@@ -1232,6 +1233,7 @@ test("the first steps stay on the street until they are done: two browsers agree
 test("on the first day the note leads through the first steps, and an empty plot waits for the first job", async ({
   page,
 }) => {
+  await showUpdate(page);
   await answers(page, "**/api/v1/workspace/context", {
     profile: { name: "" },
     preferences: {},
@@ -1247,6 +1249,7 @@ test("on the first day the note leads through the first steps, and an empty plot
   await expect(note(page).getByRole("heading")).toHaveText(
     "Three steps and chai is ready",
   );
+  await expect(page.getByText("Chai 0.1.2 is available.")).toHaveCount(0);
   const steps = note(page).getByRole("listitem");
   await expect(steps).toHaveText([
     "Your CV",
