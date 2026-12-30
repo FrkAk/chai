@@ -5,7 +5,8 @@ import socket
 import httpcore
 import httpx
 import pytest
-from curl_cffi import CurlOpt
+import requests
+from curl_cffi import CurlOpt, requests as curl_requests
 
 from chai._vendor.sites.util import RequestsRotating, TLSRotating
 from chai.errors import DomainError
@@ -40,6 +41,14 @@ def runtime(gate):
         ("2606:2800:220:1::1", True),
         ("::ffff:93.184.216.34", True),
         ("64:ff9b::5db8:d822", True),
+        ("224.0.0.1", False),
+        ("239.255.255.250", False),
+        ("ff02::1", False),
+        ("64:ff9b::224.0.0.1", False),
+        ("::ffff:0:127.0.0.1", False),
+        ("::ffff:0:169.254.169.254", False),
+        ("4000::1", False),
+        ("fec0::1", False),
         ("127.0.0.1", False),
         ("169.254.169.254", False),
         ("::ffff:127.0.0.1", False),
@@ -52,8 +61,21 @@ def runtime(gate):
         ("2002:7f00:1::", False),
     ],
 )
-def test_an_ipv6_address_is_public_only_with_a_public_embedded_ipv4(address, public):
+def test_only_public_unicast_addresses_are_allowed(address, public):
+    """Only public unicast addresses may be dialed, including through NAT64."""
     assert network.is_public_address(address) is public
+
+
+def test_every_address_of_a_site_must_be_public(monkeypatch):
+    """A public answer cannot make a second, non-public address usable."""
+    answers = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("ff02::1", 443, 0, 0)),
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: answers)
+    with pytest.raises(DomainError) as refused:
+        network.public_addresses("jobs.example.org", 443)
+    assert refused.value.code == "private_url"
 
 
 @pytest.mark.parametrize(
@@ -172,6 +194,134 @@ def test_feed_lookup_uses_the_httpx_hostname(gate, monkeypatch, redirect):
     assert lookups == (["example.org", host] if redirect else [host])
 
 
+@pytest.mark.parametrize("session_class", [RequestsRotating, TLSRotating])
+def test_portal_uses_one_ascii_host_and_keeps_searches_there(gate, monkeypatch, session_class):
+    """Keep the search on its original site through a same-site redirect."""
+    host = "xn--strae-oqa.example.org"
+    lookups = synthetic_resolver(monkeypatch, {host: ["93.184.216.34"] * 4})
+    sent = []
+
+    def send(self, method, url, **kwargs):
+        """Check the wire address and pin, then move the search twice."""
+        sent.append(url)
+        assert method == "POST" and kwargs["json"] == {"query": "baker"}
+        if session_class is TLSRotating:
+            assert self.curl_options[CurlOpt.RESOLVE] == [f"{host}:443:93.184.216.34"]
+        target = (
+            f"https://{host.upper()}:443/next"
+            if len(sent) == 1
+            else "https://other.example.org/jobs"
+        )
+        return httpx.Response(307, headers={"location": target})
+
+    client = curl_requests if session_class is TLSRotating else requests
+    monkeypatch.setattr(client.Session, "request", send)
+    with session_for(gate, session_class) as session, pytest.raises(DomainError) as refused:
+        session.post("https://straße.example.org/jobs", json={"query": "baker"})
+    assert refused.value.code == "provider_redirect"
+    assert sent == [f"https://{host}/jobs", f"https://{host}/next"]
+    assert set(lookups) == {host}
+
+
+@pytest.mark.parametrize("session_class", [RequestsRotating, TLSRotating])
+def test_detail_redirect_keeps_browser_headers_and_scopes_cookies(
+    gate, monkeypatch, session_class, local_server
+):
+    """Both hosts get the same browser headers. Only the first gets its cookie."""
+    open_gate(gate, "linkedin")
+    hosts = ["www.linkedin.com", "de.linkedin.com"]
+    port = local_server.server_address[1]
+    local_server.redirect = f"https://de.linkedin.com:{port}/jobs/view/1"
+    patch_discovery(monkeypatch, "is_public_address", lambda address: address == "127.0.0.1")
+    lookups = synthetic_resolver(monkeypatch, {host: ["127.0.0.1"] * 2 for host in hosts})
+    received = []
+    handler = local_server.RequestHandlerClass.do_GET
+
+    def record(self):
+        """Read the headers that arrived at the local server."""
+        received.append(
+            tuple(self.headers.get(k) for k in ("User-Agent", "Accept-Language", "Cookie"))
+        )
+        handler(self)
+
+    client = curl_requests if session_class is TLSRotating else requests
+    request = client.Session.request
+
+    def send(self, method, url, **kwargs):
+        """Use the plain loopback server after the gate checks and pins each HTTPS hop."""
+        host = hosts[len(received)]
+        assert url.startswith(f"https://{host}:{port}/") and not kwargs["allow_redirects"]
+        if session_class is TLSRotating:
+            assert self.curl_options[CurlOpt.RESOLVE] == [f"{host}:{port}:127.0.0.1"]
+        else:
+            assert isinstance(self.adapters["http://"], PinnedAdapter)
+        return request(self, method, url.replace("https:", "http:", 1), **kwargs)
+
+    monkeypatch.setattr(local_server.RequestHandlerClass, "do_GET", record)
+    monkeypatch.setattr(client.Session, "request", send)
+    with session_class() as session:
+        session.transport = gate.http_budget("linkedin")
+        session.headers.update({"User-Agent": "Example Browser", "Accept-Language": "de"})
+        session.cookies.set("session", "first", domain=hosts[0])
+        assert session.get(f"https://www.linkedin.com:{port}/start").content == b"internal"
+        assert session.transport.requests == 2
+    assert local_server.seen == [(hosts[0], "/start"), (hosts[1], "/jobs/view/1")]
+    assert lookups == [hosts[0], hosts[0], hosts[1], hosts[1]]
+    assert received == [("Example Browser", "de", "session=first"), ("Example Browser", "de", None)]
+
+
+@pytest.mark.parametrize(
+    "target, method, kwargs",
+    [
+        ("https://de.linkedin.com", "GET", {"json": {}}),
+        ("https://de.linkedin.com", "POST", {"data": "query"}),
+        ("https://notlinkedin.com", "GET", {}),
+        ("https://www.indeed.com", "GET", {}),
+        ("http://de.linkedin.com", "GET", {}),
+    ],
+)
+def test_only_plain_reads_can_move_to_another_secure_host_of_the_provider(
+    gate, monkeypatch, target, method, kwargs
+):
+    """Stop before looking up or charging a refused destination."""
+    lookups = synthetic_resolver(monkeypatch, {"www.linkedin.com": ["93.184.216.34"]})
+    budget = gate.http_budget("linkedin")
+
+    def redirect(method, url, **kwargs):
+        """Stand in for the first portal response."""
+        return httpx.Response(307, headers={"Location": target + "/jobs/view/1"})
+
+    with pytest.raises(DomainError) as refused:
+        budget.request(redirect, method, "https://www.linkedin.com/jobs/view/1", **kwargs)
+    assert refused.value.code == "provider_redirect"
+    assert lookups == ["www.linkedin.com"] and budget.requests == 1
+
+
+@pytest.mark.parametrize("status", [307, 308])
+def test_board_redirect_keeps_body_and_validators_at_the_first_site(gate, monkeypatch, status):
+    """A public page can move, but its saved headers and search body stay behind."""
+    url = "https://example.org/jobs"
+    target = "https://example.org:8443/list"
+    budget = gate.http_budget("manual")
+    synthetic_resolver(monkeypatch, {"example.org": ["93.184.216.34"] * 4})
+
+    def send(request):
+        """Answer a redirected GET only when it carries no state from the listing."""
+        if str(request.url) == url:
+            assert "If-None-Match" in request.headers
+            return httpx.Response(status, headers={"Location": target})
+        assert request.method == "GET" and "If-None-Match" not in request.headers
+        return httpx.Response(200, content=b"ok", headers={"ETag": "second"})
+
+    mock_http(monkeypatch, send)
+    validators = {"etag": "first"}
+    with pytest.raises(DomainError) as refused:
+        network.fetch_bytes(url, budget=budget, validators=validators, method="POST", body={})
+    assert refused.value.code == "provider_redirect" and budget.requests == 1
+    assert network.fetch_bytes(url, budget=budget, validators=validators) == b"ok"
+    assert validators == {}
+
+
 def test_refused_initial_address_records_one_failed_attempt(gate, monkeypatch):
     """An address refusal follows reservation and cannot reach the client."""
     budget = gate.http_budget("manual")
@@ -247,14 +397,11 @@ def test_a_provider_session_connects_only_to_the_checked_address(
         assert set(calls) == {"pinned.example.test"}
         assert runtime(gate)["total_requests"] == 2 and runtime(gate)["last_status"] == 200
 
-        # Every redirect hop is checked and pinned again.
-        local_server.redirect = f"http://rebind.example.test:{port}/secret"
+        # Even a redirect on the same host is checked and pinned again.
+        local_server.redirect = "/secret"
         synthetic_resolver(
             public,
-            {
-                "start.example.test": ["127.0.0.1", "127.0.0.1"],
-                "rebind.example.test": ["127.0.0.1", "10.0.0.8"],
-            },
+            {"start.example.test": ["127.0.0.1"] * 3 + ["10.0.0.8"]},
         )
         with pytest.raises(DomainError) as refused:
             get(f"http://start.example.test:{port}/start")

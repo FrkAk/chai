@@ -14,10 +14,28 @@ import errno
 import ipaddress
 from urllib.parse import urlsplit
 
+import httpx
 from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
+
+from ...addresses import clean_address, is_web_address
+from ...errors import DomainError
+
+
+def feed_url(url: str) -> str:
+    """Use one ASCII authority for redirect checks, DNS, pins and the request."""
+    url = clean_address(url)
+    if not is_web_address(url):
+        raise DomainError(
+            422,
+            "invalid_url",
+            "Use a public address starting with http:// or https:// without a username, password, space or backslash.",
+        )
+    # The socket codec and HTTPX can encode the same Unicode host differently.
+    authority = httpx.URL(url).netloc.decode("ascii")
+    return url.replace(f"//{urlsplit(url).netloc}", f"//{authority}", 1)
 
 
 def no_route(error):
