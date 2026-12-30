@@ -1,6 +1,6 @@
 A person is about to send this draft for {place} under their own name. Find the sentences they would have to take back in the interview.
 
-A sentence misleads if it claims more than the person told us, or something else: what they did, how large their part was, what came of which work, what they know, want or like. It is true if it says the same in other words, or says less. A miss can cost them the job. A mark at a true sentence costs their trust in the next one.
+Check each claim in a sentence separately. Skip claims about the ad, employer or job that say nothing about the person. For each claim about the person, decide whether their facts or messages support it, contradict it or leave it open. The same meaning in other words or a narrower claim is supported. Mark a sentence once if any claim about what the person did, how large their part was, what came of which work, what they know, want or like is contradicted or left open. Explain only that claim.
 
 Only the numbered facts and the person's own messages count. A result belongs to the work it is told with. A question somebody asked them, and words they pasted from the ad or the form, say nothing about them. Their later word replaces the earlier one.
 
