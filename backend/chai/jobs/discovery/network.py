@@ -18,7 +18,7 @@ import httpx
 from ... import __version__
 from ...addresses import is_web_address
 from ...errors import DomainError
-from ..collectors.pinning import feed_url, no_route
+from ..collectors.pinning import TRANSFER_SECONDS, feed_url, no_route, remaining
 from ..collectors.policy import ProviderBudget, check_redirect, retry_after
 
 PRODUCT_TOKEN = "chai"
@@ -90,6 +90,39 @@ def public_addresses(host: str, port: int) -> list[str]:
     return addresses
 
 
+class _TimedStream(httpcore.NetworkStream):
+    """Keep the original deadline through TLS, partial headers and every body read."""
+
+    def __init__(self, stream, deadline):
+        """Wrap one checked connection, including one reused for a redirect."""
+        self.stream, self.deadline = stream, deadline
+
+    def read(self, max_bytes, timeout=None):
+        """Limit each read even when no complete header or chunk has arrived."""
+        return self.stream.read(max_bytes, timeout=remaining(self.deadline, timeout))
+
+    def write(self, buffer, timeout=None):
+        """Only spend what is left on the request."""
+        self.stream.write(buffer, timeout=remaining(self.deadline, timeout))
+
+    def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+        """Keep the deadline on the encrypted stream."""
+        self.stream = self.stream.start_tls(
+            ssl_context=ssl_context,
+            server_hostname=server_hostname,
+            timeout=remaining(self.deadline, timeout),
+        )
+        return self
+
+    def get_extra_info(self, info):
+        """Leave protocol selection and connection reuse to the transport."""
+        return self.stream.get_extra_info(info)
+
+    def close(self):
+        """Close the current stream."""
+        self.stream.close()
+
+
 class PublicNetworkBackend(httpcore.SyncBackend):
     """Connect only to the public addresses checked for this connection.
 
@@ -101,6 +134,7 @@ class PublicNetworkBackend(httpcore.SyncBackend):
     def __init__(self, budget: ProviderBudget | None = None):
         """Keep the one-hop budget for checks at DNS and dial time."""
         self.budget = budget
+        self.deadline = time.monotonic() + TRANSFER_SECONDS
 
     def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         """Recheck the gate before resolving and before each candidate address."""
@@ -111,7 +145,10 @@ class PublicNetworkBackend(httpcore.SyncBackend):
             if self.budget is not None:
                 self.budget.require_active()
             try:
-                return super().connect_tcp(address, port, timeout, local_address, socket_options)
+                stream = super().connect_tcp(
+                    address, port, remaining(self.deadline, timeout), local_address, socket_options
+                )
+                return _TimedStream(stream, self.deadline)
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as error:
                 # A missing IPv6 route must not hide that the site itself refused.
                 if failure is None or no_route(failure):
@@ -318,6 +355,47 @@ def fetch_public_get(
     return PublicResponse(status, headers.get("content-type", ""), content)
 
 
+def _page_chunks(response: httpx.Response) -> Iterable[bytes]:
+    """Expand a page in small pieces, stopping at the end of the first stream."""
+    if response.is_stream_consumed:
+        yield response.content
+        return
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding == "identity":
+        yield from response.iter_raw()
+        return
+    if encoding not in ("gzip", "deflate"):
+        raise DomainError(422, "source_encoding", "Chai cannot read this page's compression.")
+
+    # Like HTTPX, try deflate with a zlib header first, then without one.
+    try_raw = encoding == "deflate"
+    decoder = zlib.decompressobj(zlib.MAX_WBITS if try_raw else 16 + zlib.MAX_WBITS)
+    chunks = response.iter_raw()
+    for chunk in chunks:
+        if try_raw and len(chunk) == 1:
+            chunk += next(chunks, b"")  # zlib needs two bytes to recognize the header.
+        while True:
+            try:
+                data = decoder.decompress(chunk, 65536)
+            except zlib.error:
+                if not try_raw:
+                    raise DomainError(
+                        422, "source_encoding", "The site sent a damaged page. Try again later."
+                    ) from None
+                try_raw = False
+                decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+                continue
+            try_raw = False
+            if data:
+                yield data
+            if decoder.eof:
+                return
+            chunk = decoder.unconsumed_tail
+            # At the output limit zlib may still hold text even with no input left.
+            if not chunk and len(data) < 65536:
+                break
+
+
 def fetch_bytes(
     url: str,
     *,
@@ -434,7 +512,10 @@ def fetch_bytes(
                         continue
                     response.raise_for_status()
                     content = _bounded_content(
-                        response.iter_bytes(), maximum, f"{maximum // (1024 * 1024)} MB", cut
+                        _page_chunks(response),
+                        maximum,
+                        f"{maximum // (1024 * 1024)} MB",
+                        cut,
                     )
                     if budget and budget.provider == "arbeitsagentur":
                         from .resolution import _CareersPage
