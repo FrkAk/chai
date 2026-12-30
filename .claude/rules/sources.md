@@ -23,7 +23,7 @@ them, and can get the person blocked.
   that it has checked, and checks each redirect again.
 - The demo, a restored workspace and the owner's pause close the gate. A closed gate refuses
   before the name of the site is looked up.
-- An address that an agent names stays unopened until the owner has looked at it. A new way to
+- Chai opens no address that an agent names until the owner has looked at it. A new way to
   reach a site calls `require_known_address` (`test_program_limits.py` walks all operations).
 - Reviewed sources start when the owner confirms the choice that was shown, and no agent can
   confirm it (`test_confirm_sources.py`).
