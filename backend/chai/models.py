@@ -988,7 +988,7 @@ class ApplicationItem(ReminderFields):
     expected_version: int | None = Field(
         default=None,
         ge=1,
-        description="The version read; required for reminders, priority, deadline, documents, requirements, questions, answers or salary.",
+        description="Application version required for reply_fix, reminders, priority, deadline, documents, requirements, questions, answers or salary.",
     )
     stage: Stage | None = Field(
         default=None,

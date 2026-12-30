@@ -167,8 +167,7 @@ class ApplicationChanges:
             )
 
     def update_application(self, application_id, value, *, connection=None):
-        """Change an application. An ``ApplicationPatch`` names its version; the batch
-        tool's ``ApplicationFields`` does not (stage and reply are guarded by rules)."""
+        """Change an application. A batch can move the stage or add a reply without a version."""
         value = (
             value
             if isinstance(value, ApplicationFields)

@@ -619,6 +619,7 @@ def test_reply_schedule_matches_kind_in_batch_and_detail(workspace):
     assert offer["answer_by"] == "2030-01-01"
     fix = {
         "application_id": sent["id"],
+        "expected_version": offer["version"],
         "reply_fix": {"reply_id": offer["last_reply"]["id"], "answer_by": "2030-01-03"},
     }
     assert workspace.update_applications(ApplicationsUpdate(items=[fix]))["succeeded"] == 1
