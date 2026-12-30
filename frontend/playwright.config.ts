@@ -33,6 +33,7 @@ export default defineConfig<Options, WorkerOptions>({
   timeout: 30000,
   reporter: "list",
   globalSetup: "./tests/server.ts",
+  globalTeardown: "./tests/teardown.ts",
   use: { trace: "retain-on-failure" },
   projects: [
     {

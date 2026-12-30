@@ -6,7 +6,8 @@
 // fixtures.ts), and every test begins by restoring that copy to the snapshot,
 // so tests never see each other's changes and run in any order and in parallel.
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -53,13 +54,20 @@ function firstLine(child: ChildProcess, pattern: RegExp, timeout: number) {
       resolve(match);
     });
     child.once("exit", exited);
+    child.once("error", (error) => fail(error.message));
   });
 }
 
-function stop(child: ChildProcess) {
-  if (child.exitCode !== null || child.pid === undefined) return;
+/** Signal the synthetic server's process group while it is still running. */
+function stop(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM") {
+  if (
+    child.exitCode !== null ||
+    child.signalCode !== null ||
+    child.pid === undefined
+  )
+    return;
   try {
-    process.kill(-child.pid, "SIGTERM");
+    process.kill(-child.pid, signal);
   } catch {}
 }
 
@@ -118,18 +126,36 @@ export async function startServer({
   } satisfies Server;
 }
 
+let snapshotDirectory: string | undefined;
+let seeding: { child: ChildProcess; closed: Promise<void> } | undefined;
+
 /** Global setup: seed the snapshot every worker copies and sign the owner in. */
 export default async function seedWorkspace() {
-  const directory = await mkdtemp(join(tmpdir(), "chai-e2e-"));
+  const directory = mkdtempSync(join(tmpdir(), "chai-e2e-"));
+  snapshotDirectory = directory;
   const snapshot = join(directory, "snapshot.sqlite");
-  const [line] = await firstLine(
-    dashboardServer(["--seed", snapshot]),
-    /^\{.*\}$/m,
-    120_000,
-  );
+  const child = dashboardServer(["--seed", snapshot]);
+  const closed = new Promise<void>((done) => child.once("close", () => done()));
+  seeding = { child, closed };
+  const [line] = await firstLine(child, /^\{.*\}$/m, 120_000);
   // The cookie is signed with the snapshot's own secret: it is valid in every
   // worker's copy, so specs need not sign in (sign-in attempts are limited).
   process.env.CHAI_E2E_SNAPSHOT = snapshot;
   process.env.CHAI_E2E_SESSION = JSON.parse(line).session;
-  return () => rm(directory, { recursive: true, force: true });
+}
+
+/** Global teardown runs even when Playwright interrupts global setup. */
+export async function removeSnapshot() {
+  if (seeding) {
+    const { child, closed } = seeding;
+    stop(child);
+    const timeout = setTimeout(() => stop(child, "SIGKILL"), 5000);
+    await closed;
+    clearTimeout(timeout);
+    seeding = undefined;
+  }
+  if (snapshotDirectory) {
+    await rm(snapshotDirectory, { recursive: true, force: true });
+    snapshotDirectory = undefined;
+  }
 }
