@@ -615,3 +615,45 @@ def test_the_plain_copy_keeps_the_letters_of_a_wrapped_address(state):
     assert plain_text(payload) == f"Lea\nPrüfstand real-time efficient ab\n\n{address}"
     payload["summary"] += "b"
     assert missing_text(pdf, payload) == [address + "b"]
+
+
+def test_wrapped_headings_still_occupy_whole_lines():
+    """Headings can wrap between or inside words and lose a variation selector."""
+    payload = {
+        "candidate": {"name": "Lea"},
+        "sections": {
+            "other": "Selected work",
+            "awards": "Local honors",
+            "skills": "Tech\ufe0fnical skills",
+        },
+        "other": [["Repair"]],
+        "awards": [{"title": "Medal"}],
+        "skills": [{"items": ["Python"]}],
+    }
+    lines = ["Lea", "Selected", "work", "Repair", "Local", "honors", "Medal"]
+    assert missing_text(text_pdf(*lines, "Tech", "nical skills", "Python"), payload) == []
+    assert missing_text(text_pdf(*lines, "More Tech", "nical skills", "Python"), payload)
+    assert missing_text(text_pdf(*lines, "Tech", "nical skills Python"), payload)
+    project = {"candidate": {"name": "Lea"}, "projects": [{"name": "Repair"}]}
+    assert missing_text(text_pdf("Lea", "Repair"), project) == []
+
+
+def test_emphasis_cannot_cross_skill_or_award_fields():
+    """Literal underscores in separate fields survive both print and copy."""
+    payload = {
+        "candidate": {"name": "Lea", "title": ""},
+        "sections": {"awards": "Awards", "skills": "Skills"},
+        "competencies": [],
+        "experience": [],
+        "projects": [],
+        "volunteering": [],
+        "education": [],
+        "certifications": [],
+        "awards": [{"title": "_Prize", "org": "Fund_", "year": "2025"}],
+        "skills": [{"items": ["_Bool", "class_"]}],
+    }
+    lines = ["Lea", "Awards", "_Prize, Fund_, 2025", "Skills", "_Bool, class_"]
+    assert missing_text(text_pdf(*lines), payload) == []
+    assert plain_text(payload).split() == " ".join(lines).split()
+    assert missing_text(text_pdf(*lines[:-1], "Bool, class"), payload)
+    assert missing_text(text_pdf("Lea", "Awards", "Prize, Fund, 2025", *lines[-2:]), payload)

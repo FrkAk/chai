@@ -73,6 +73,15 @@ def printed(value: str, *, html: bool = False) -> str:
     return " ".join(text.replace("\0", "").split())
 
 
+def skill_line(group: dict, *, html: bool = False) -> str:
+    """Keep emphasis inside each skill and its category."""
+    items = group["items"]
+    if isinstance(items, str):
+        items = [items]
+    prefix = printed(group["category"], html=html) + ": " if group.get("category") else ""
+    return prefix + ", ".join(printed(item, html=html) for item in items)
+
+
 def plain_text(payload: dict) -> str:
     """Follow the section order and entry lines in the printed CV."""
 
@@ -116,5 +125,5 @@ def plain_text(payload: dict) -> str:
         else:
             lines = [entry((item["title"], item["org"], item["year"])) for item in payload[key]]
         section(key, lines)
-    section("skills", [printed(", ".join(group["items"])) for group in payload["skills"]])
+    section("skills", [skill_line(group) for group in payload["skills"]])
     return "\n\n".join(filter(None, sections))

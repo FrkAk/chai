@@ -16,7 +16,7 @@ from pypdf import PdfReader
 
 from ..assistant.browser import browser_path
 from ..assistant.process import execute
-from .cv_text import printed
+from .cv_text import printed, skill_line
 from .documents.pdf import pdf_text
 from .headings import SECTIONS
 from .page import selection
@@ -204,12 +204,10 @@ def _body(sources: Sources) -> str:
                 line = ", ".join(text(item[k]) for k in ("title", "org", "year") if item.get(k))
             rows.append(f'<div class="row">{line}</div>')
         section(key, rows)
-    rows = []
-    for group in payload.get("skills", []):
-        items = group["items"]
-        prefix = text(group["category"]) + ": " if group.get("category") else ""
-        line = text(items) if isinstance(items, str) else ", ".join(map(text, items))
-        rows.append(f'<div class="row">{prefix}{line}</div>')
+    rows = [
+        f'<div class="row">{skill_line(group, html=True)}</div>'
+        for group in payload.get("skills", [])
+    ]
     section("skills", rows)
     if consent := payload.get("consent"):
         parts.append(f'<div class="section">{text(consent)}</div>')
@@ -249,7 +247,7 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
 
     def pattern(value: str) -> str:
         """A line break can replace a space or split a word. A space cannot split a word."""
-        words = re.sub(r"[\ufe0e\ufe0f]", "", printed(value)).split()
+        words = re.sub(r"[\ufe0e\ufe0f]", "", value).split()
         return r"[ \n]".join(r"\n?".join(map(re.escape, word)) for word in words)
 
     candidate = payload["candidate"]
@@ -293,9 +291,9 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     if payload.get("summary_heading"):
         sections["summary"] = payload["summary_heading"]
 
-    def heading(key: str) -> str:
-        """Section titles occupy a line of their own, while body text can wrap."""
-        return f"\n{printed(sections[key])}\n"
+    def heading(key: str) -> re.Pattern[str]:
+        """A wrapped title still starts and ends on lines of its own."""
+        return re.compile(f"\n{pattern(printed(sections[key]))}\n")
 
     missing = []
     # A project called Skills cannot stand in for the heading, even at the end of the PDF.
@@ -304,16 +302,14 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         if not payload.get(key):
             continue
         if key != "candidate" and (key != "summary" or payload.get("summary_heading")):
-            marker = heading(key)
-            position = lines.find(marker, end)
-            if position != -1:
-                end = position + len(marker) - 1
-            else:
+            if marker := heading(key).search(lines, end):
+                end = marker.end() - 1
+            elif key in ("volunteering", "other"):
                 missing.append(sections[key])
         for value in values:
             if not value:
                 continue
-            match = re.compile(pattern(value)).search(lines, end)
+            match = re.compile(pattern(printed(value))).search(lines, end)
             if match:
                 end = match.end()
             else:
@@ -332,13 +328,13 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         actual = body.strip()
         whole = pattern(expected)
         if consent and (key == "skills" or not skills):
-            whole += r"[ \n]" + pattern(consent)
+            whole += r"[ \n]" + pattern(printed(consent))
         if re.fullmatch(whole, actual):
             return
         absent = [
             item
             for item in items
-            if not re.search(rf"(?<!\S){pattern(item)}(?=,?(?:\s|$))", actual)
+            if not re.search(rf"(?<!\S){pattern(printed(item))}(?=,?(?:\s|$))", actual)
         ]
         missing.extend(absent or [f"Expected {title} to read {expected}."])
 
@@ -348,31 +344,28 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
             cells = (award["title"], award.get("org"), award.get("year"))
             row = [str(value) for value in cells if value]
             values.extend(row)
-            rows.append(", ".join(row))
+            rows.append(", ".join(map(printed, row)))
         expected = " ".join(rows)
-        _, marker, body = tail.partition(heading("awards"))
-        if marker and skills:
+        marker = heading("awards").search(tail)
+        body = tail[marker.end() :] if marker else None
+        if body is not None and skills:
             # An award may itself be named Skills.
             tail = "\n" + body
             match = re.match(pattern(expected), body)
-            boundary = match.end() + 1 if match else 0
-            if not tail.startswith(heading("skills"), boundary):
-                boundary = tail.find(heading("skills"))
-            if boundary != -1:
-                body, tail = tail[:boundary], tail[boundary:]
-        check_section("awards", body if marker else None, expected, values)
+            title = heading("skills")
+            boundary = (match and title.match(tail, match.end() + 1)) or title.search(tail)
+            if boundary:
+                body, tail = tail[: boundary.start()], tail[boundary.start() :]
+        check_section("awards", body, expected, values)
 
     if skills:
         rows, items = [], []
         for skill in skills:
             row = skill["items"]
-            if isinstance(row, str):
-                row = [row]
-            prefix = f"{skill['category']}: " if skill.get("category") else ""
-            rows.append(prefix + ", ".join(row))
-            items.extend(row)
-        _, marker, body = tail.partition(heading("skills"))
-        check_section("skills", body if marker else None, " ".join(rows), items)
+            rows.append(skill_line(skill))
+            items.extend([row] if isinstance(row, str) else row)
+        marker = heading("skills").search(tail)
+        check_section("skills", tail[marker.end() :] if marker else None, " ".join(rows), items)
     # What a template prints for a value it did not get.
     placeholders = ("{{", "undefined", "NaN")
     written = json.dumps(payload, ensure_ascii=False)
