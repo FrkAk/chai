@@ -12,11 +12,13 @@ const mutationKey = ["matching", "daily-more"];
 /** Answer the same daily stop from the header or Settings. */
 export function DailyMore({
   version,
+  className,
   main,
   onLost,
   onPress,
 }: {
   version: string;
+  className?: string;
   main?: boolean;
   onLost?: () => void;
   onPress?: (event: MouseEvent) => void;
@@ -47,6 +49,7 @@ export function DailyMore({
   return (
     <Action
       {...(main ? { main } : {})}
+      className={className}
       busy={answer.isPending && "Saving"}
       disabled={!!sending && !answer.isPending}
       onFocus={({ currentTarget }) => {

@@ -303,6 +303,10 @@
   .ch-line .ch-link {
     min-height: 28px;
   }
+  /* The daily answer and its retry take the same place while the code loads. */
+  .ch-line .daily-answer {
+    inline-size: 6em;
+  }
   /* groups with counts */
   .ch-groups {
     display: flex;

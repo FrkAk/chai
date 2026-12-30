@@ -5,7 +5,6 @@ import { useChecks } from "../query/shell";
 import { sectionOf } from "../screens/settings/model";
 import { Line } from "../ui/Frame";
 import { TextButton } from "../ui/Button";
-import { DailyMore } from "./DailyMore";
 import type Buttons from "./Answers";
 import { answers } from "./Broken";
 import {
@@ -20,20 +19,30 @@ import {
 import { focusPage, pageInUse } from "./Main";
 import { useRoute } from "./router";
 
-/** In place of the buttons when their code did not come, as for a page. */
-const LoadAgain: typeof Buttons = () => [
-  <TextButton
-    key="again"
-    onClick={async () => {
-      if (await answers()) location.reload();
-    }}
-  >
-    Load again
-  </TextButton>,
-];
+/** In place of a button whose code did not come, as for a page. */
+function LoadAgain({ className }: { className?: string }) {
+  return (
+    <TextButton
+      className={className}
+      onClick={async () => {
+        if (await answers()) location.reload();
+      }}
+    >
+      Load again
+    </TextButton>
+  );
+}
 
 const Answers = lazy(() =>
-  import("./Answers").catch(() => ({ default: LoadAgain })),
+  import("./Answers").catch(() => ({
+    default: (() => [<LoadAgain key="again" />]) satisfies typeof Buttons,
+  })),
+);
+
+const DailyMore = lazy(() =>
+  import("./DailyMore")
+    .then(({ DailyMore }) => ({ default: DailyMore }))
+    .catch(() => ({ default: () => <LoadAgain className="daily-answer" /> })),
 );
 
 /** What was asked when this page was opened. */
@@ -123,11 +132,23 @@ export function PlanLine() {
         }
       >
         {checks.daily_more && (
-          <DailyMore
-            key={checks.daily_more}
-            version={checks.daily_more}
-            onLost={focusPage}
-          />
+          <Suspense
+            fallback={
+              <TextButton
+                className="daily-answer"
+                style={{ visibility: "hidden" }}
+              >
+                Go on
+              </TextButton>
+            }
+          >
+            <DailyMore
+              key={checks.daily_more}
+              version={checks.daily_more}
+              className="daily-answer"
+              onLost={focusPage}
+            />
+          </Suspense>
         )}
         <TextButton
           onClick={() => {

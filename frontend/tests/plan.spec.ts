@@ -960,3 +960,42 @@ test("the daily stop can go on in the header or Settings", async ({ page }) => {
   ).toBeVisible();
   expect(versions).toEqual(["next-day", "after-reserve"]);
 });
+
+test("the daily status stays in place when its button code is late or fails", async ({
+  page,
+}) => {
+  await showChecks(page, "daily_limit", {
+    daily_more: "1:0:150",
+    used_today: 150,
+  });
+  let fail = true;
+  let finish = () => {};
+  const late = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route(/\/assets\/DailyMore[^/]*\.js$/, async (route) => {
+    if (!fail) return route.fallback();
+    await late;
+    await route.abort();
+  });
+  await go(page, "jobs");
+  await page.reload();
+  const status = line(page).getByRole("status");
+  await expect(status).toContainText(
+    "Your limit of 150 checks a day is reached.",
+  );
+  const close = line(page).getByRole("button", { name: "Close", exact: true });
+  const held = await close.boundingBox();
+  expect(held).not.toBeNull();
+  finish();
+  const retry = line(page).getByRole("button", { name: "Load again" });
+  await expect(retry).toBeVisible();
+  expect(await close.boundingBox()).toEqual(held);
+  await expect(status).toContainText("Go on with 150 more?");
+  fail = false;
+  await retry.click();
+  await expect(
+    line(page).getByRole("button", { name: "Go on", exact: true }),
+  ).toBeVisible();
+  expect(await close.boundingBox()).toEqual(held);
+});
