@@ -1,12 +1,13 @@
 """A CV or letter revision's TeX source and the PDF built from it; text derived from the source."""
 
+import asyncio
 import hashlib
 import re
 from pathlib import Path
 
 import pytest
 
-from chai.desk.documents import DocumentCreate, UploadReservation
+from chai.desk.documents import DocumentCreate, UploadReservation, files, latex, text
 from chai.desk.documents.pdf import pdf_text
 from chai.desk.documents.text import derive_text, revision_text, tokens
 from chai.errors import DomainError
@@ -167,6 +168,83 @@ def test_derived_text_reads_as_the_pdf_prints_it():
     assert revision_text([]) is None
     assert revision_text([("b.tex", "Second."), ("a.tex", "First.")]) == "First.\n\nSecond."
     assert tokens(r"Stra\ss e \v{S}koda na\"{\i}ve") == ["strasse", "skoda", "naive"]
+
+
+def test_tex_keeps_the_last_complete_pass_and_limits_repeated_titles(monkeypatch):
+    """Stop while filling a macro or rendering a title, keeping the rest of the CV."""
+    monkeypatch.setattr(text, "_MIN_LIMIT", 64)
+    body = r"\repeat{Example}"
+    assert text._expand(body, {"repeat": (1, None, "#1" * 10)}) == body
+    assert text._fill("#1" * 10, ["Example"], 64) is None
+    assert text._expand(body, {"repeat": (1, None, "#1" * 8)}) == "{" + "Example" * 8 + "}"
+    empty = r"\repeat{}" * 3
+    assert text._expand(empty, {"repeat": (1, None, "#1" * 20)}) == empty
+    source = r"\title{" + "A" * 100 + r"}\begin{document}" + r"\maketitle" * 20 + " End"
+    assert derive_text(source) == "End"
+
+
+def test_tex_argument_matching_copies_only_the_arguments():
+    """Track the number of characters sliced while reading a long list of entries."""
+
+    class Source(str):
+        copied = 0
+
+        def __getitem__(self, key):
+            """Count slices but ignore individual characters read by the brace scanner."""
+            result = super().__getitem__(key)
+            if isinstance(key, slice):
+                self.copied += len(result)
+            return result
+
+    source = Source(r"\cvitem{Tools}{Python}" * 100)
+    assert latex.render(source, latex.Context("moderncv", 4 * len(source))).count("Python") == 100
+    assert source.copied <= len(source)
+
+
+def test_tex_is_read_outside_the_event_loop_and_write_transaction(app, client, monkeypatch):
+    """Both inline and uploaded sources leave other requests free to write."""
+    documents = app.state.documents
+    workspace = app.state.workspace
+    job = workspace.ingest_job({"posting": "Build APIs"})
+    application = workspace.create_application({"job_id": job["id"]})
+    sources = []
+
+    def observe(source):
+        """Record where each source is read."""
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        assert not documents.db.lock.locked()
+        sources.append(source)
+        return derive_text(source)
+
+    monkeypatch.setattr(text, "derive_text", observe)
+    cv = documents.create_document(
+        DocumentCreate(
+            application_id=application["id"],
+            kind="cv",
+            source=SOURCE,
+            pdf={"name": "cv.pdf", "size": len(PDF)},
+        )
+    )
+    assert cv["text"] == TEXT
+    doc = documents.create_document(DocumentCreate(application_id=application["id"], kind="other"))
+    earlier = files.upload_text(documents.db, doc["id"], "a.tex", tex("a"))
+    assert (
+        upload(documents, client.put, doc["id"], "b.tex", tex("b"), "text/x-tex").status_code == 200
+    )
+    read = files.upload_text
+
+    def stale_once(*args):
+        """The first read of a.tex finished before b.tex was stored."""
+        monkeypatch.setattr(files, "upload_text", read)
+        return earlier
+
+    monkeypatch.setattr(files, "upload_text", stale_once)
+    assert (
+        upload(documents, client.put, doc["id"], "a.tex", tex("a"), "text/x-tex").status_code == 200
+    )
+    assert documents.get_document(doc["id"])["text"] == "a\n\nb"
+    assert SOURCE in sources and tex("b").decode() in sources
 
 
 GLUE = r"""\documentclass{article}

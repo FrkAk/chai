@@ -12,6 +12,7 @@ import pytest
 
 from chai.cli import match_prompt
 from chai.common import comparable, visible_text
+from chai.errors import DomainError
 from chai.models import JobPatch
 from chai.web.responses import MatchingInput
 
@@ -130,6 +131,35 @@ def test_only_skills_come_without_marks(app, mcp):
     assert len(ends) == 3
     for arguments in ({}, {"name": "chai"}):
         assert "outside_text" not in json.loads(text_of(mcp, "skills_get", arguments))
+
+
+def test_tool_errors_keep_visible_details_between_fresh_marks(app, mcp, monkeypatch):
+    """The error message and details are data, and the version is still a number."""
+
+    def conflict(*args, **kwargs):
+        """Return a synthetic conflict with a stored label."""
+        raise DomainError(
+            409, "conflict", "Résumé\u200b changed.", {"name": "Résumé\u200b", "current_version": 2}
+        )
+
+    monkeypatch.setattr(app.state.workspace, "get_job", conflict)
+    marks = set()
+    for _ in range(2):
+        reply = mcp.rpc("tools/call", {"name": "jobs_get", "arguments": {"ids": ["example"]}})
+        assert reply["isError"]
+        [block] = reply["content"]
+        result = json.loads(block["text"])
+        assert list(result) == ["outside_text", "error", "outside_text_end"]
+        mark = result["outside_text_end"]
+        assert re.fullmatch("[0-9a-f]{16}", mark) and block["text"].count(mark) == 2
+        marks.add(mark)
+        assert result["error"] == {
+            "code": "conflict",
+            "status": 409,
+            "message": "Résumé changed.",
+            "details": {"name": "Résumé", "current_version": 2},
+        }
+    assert len(marks) == 2
 
 
 @pytest.mark.parametrize(
