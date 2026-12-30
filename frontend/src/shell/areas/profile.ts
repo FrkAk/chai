@@ -31,7 +31,7 @@ export const profile = {
     words: "questions gaps ask answer",
     place: "cv",
     parent: "profile",
-    load: () => import("../../screens/profile/Questions"),
+    load: () => import("../../screens/profile/ProfileQuestions"),
   },
   templates: {
     path: "templates",

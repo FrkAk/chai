@@ -123,6 +123,20 @@ function files(dir) {
 }
 const SRC = new URL("../src/", import.meta.url).pathname;
 
+test("script imports without an extension are unique on case-insensitive disks", () => {
+  const modules = new Map();
+  const conflicts = [];
+  for (const file of files(SRC)) {
+    const path = file.slice(SRC.length);
+    const name = path.replace(/\.[cm]?[jt]sx?$/i, "");
+    if (name === path) continue;
+    const key = name.toLowerCase();
+    if (modules.has(key)) conflicts.push([modules.get(key), path]);
+    modules.set(key, path);
+  }
+  assert.deepEqual(conflicts, []);
+});
+
 test("src has no hex color outside tokens.css", () => {
   const found = [];
   for (const file of files(SRC)) {
