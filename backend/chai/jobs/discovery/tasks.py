@@ -27,6 +27,7 @@ from ...store import events
 from ...store.operations import SET_SETTING
 from ...store.retention import clear_observations, observation_range
 from ..collectors.catalog import COMPANY_ADAPTERS
+from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
 from ..collectors.policy import ProviderDeferred
 from ..job_signals import board_prefix, unlist_missing
 from ..judging.close_titles import close_titles
@@ -670,7 +671,9 @@ class TaskOperations:
         for key, message in (
             (
                 "candidate_capped",
-                "Only a bounded part of this board was inspected; additional matching jobs may exist.",
+                GOOGLE_PAGE_NOTICE
+                if source["kind"] == "google_careers"
+                else "Only a bounded part of this board was inspected; additional matching jobs may exist.",
             ),
             (
                 "result_capped",

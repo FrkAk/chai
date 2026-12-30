@@ -34,6 +34,7 @@ from ..collectors import (
     sites as sites_collector,
 )
 from ..collectors.catalog import COMPANY_ADAPTERS
+from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
 from ..collectors.policy import (
     PROVIDERS,
     ProviderDeferred,
@@ -577,7 +578,7 @@ class SourceOperations:
             adapter = COMPANY_ADAPTERS.get(source["kind"])
             count = source["config"].get("max_results", 100)
             count = min(count, 3) if preview else count
-            if source["kind"] in ("dvinci", "successfactors", "softgarden"):
+            if source["kind"] in ("dvinci", "successfactors", "softgarden", "google_careers"):
                 listing = 2  # robots.txt and the listing.
             elif source["kind"] == "arbeitnow":
                 listing = 1 if preview else config["max_pages"]  # one request a page
@@ -630,6 +631,10 @@ class SourceOperations:
                     diagnostic.update(
                         skipped_ads=skipped,
                         message=f"Chai could not read {skipped} {ads} on this list.",
+                    )
+                if source["kind"] == "google_careers" and attempt.get("candidate_capped"):
+                    diagnostic["message"] = " ".join(
+                        filter(None, (diagnostic.get("message"), GOOGLE_PAGE_NOTICE))
                     )
                 diagnostics.append(diagnostic)
             except DomainError as error:
