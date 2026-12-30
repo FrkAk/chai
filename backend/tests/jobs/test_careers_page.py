@@ -4,7 +4,10 @@ Every page and answer is synthetic and mirrors the public shape of its vendor's.
 """
 
 import errno
+import gzip
 import sqlite3
+import zlib
+from functools import partial
 
 import httpx
 import pytest
@@ -13,7 +16,7 @@ from chai.actors import acting_as, token_actor
 from chai.errors import DomainError
 from chai.jobs.collectors import policy
 from chai.jobs.collectors.policy import ProviderDeferred, ProviderPatch
-from chai.jobs.discovery import SourceCreate, SourcePatch, SourcePreview
+from chai.jobs.discovery import SourceCreate, SourcePatch, SourcePreview, resolution
 from chai.jobs.discovery.models import SourceTest
 from chai.jobs.discovery.service import DiscoveryService
 from discovery_fixtures import mock_http, open_gate, synthetic_resolver
@@ -26,6 +29,8 @@ RECRUITEE_PAGE = (
     '<link rel="stylesheet" href="https://careers.recruiteecdn.com/assets/main.css">'
     f'<a href="{PAGE}o/nurse">Nurse</a><a href="https://www.recruitee.com">Recruitee</a>'
 )
+LEVER_LINK = b'<a href="https://jobs.lever.co/example">Jobs</a>'
+OTHER_LINK = b'<a href="https://jobs.lever.co/other">More</a>'
 
 
 def offer(number, title, host=HOST):
@@ -64,6 +69,68 @@ def test_a_long_careers_page_is_read_up_to_8_mb(collection, site):
     answers[PAGE] = " " * 5_000_000 + link.format("example") + " " * 4_000_000 + link.format("late")
     source = service.create_source(SourceCreate(name="Example", url=PAGE))
     assert (source["kind"], source["config"]["board"]) == ("lever", "example")
+
+
+@pytest.mark.parametrize(
+    ("encoding", "data"),
+    [
+        pytest.param("gzip", gzip.compress(LEVER_LINK) + b"\x00", id="padding"),
+        pytest.param("gzip", gzip.compress(LEVER_LINK) + gzip.compress(OTHER_LINK), id="second"),
+        pytest.param("deflate", zlib.compress(LEVER_LINK), id="deflate"),
+        pytest.param("deflate", zlib.compress(LEVER_LINK, wbits=-zlib.MAX_WBITS), id="raw"),
+    ],
+)
+def test_a_compressed_page_names_one_board(collection, site, encoding, data):
+    """Read the first stream even with a split header or another member after it."""
+    _, service = collection
+    answers, asked = site
+    answers[PAGE] = httpx.Response(
+        200, headers={"Content-Encoding": encoding}, content=iter([data[:1], data[1:]])
+    )
+    source = service.create_source(SourceCreate(name="Example", url=PAGE))
+    assert (source["kind"], source["config"]["board"]) == ("lever", "example")
+    assert asked == [PAGE]
+
+
+@pytest.mark.parametrize("extra", [0, 500_000])
+def test_a_page_is_cut_by_decoded_size(collection, site, monkeypatch, extra):
+    """A small preview can read a board even when the gzip itself exceeds the limit."""
+    _, service = collection
+    answers, _ = site
+    data = gzip.compress(LEVER_LINK + b" " * extra + OTHER_LINK)
+    assert len(data) > len(LEVER_LINK)
+    monkeypatch.setattr(
+        resolution, "fetch_bytes", partial(resolution.fetch_bytes, maximum=len(LEVER_LINK))
+    )
+    answers[PAGE] = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter([data]))
+    source = service.create_source(SourceCreate(name="Example", url=PAGE))
+    assert (source["kind"], source["config"]["board"]) == ("lever", "example")
+
+
+def test_raw_deflate_can_finish_after_a_full_output_chunk(collection, site):
+    """The last byte can still be in the decoder after the last input byte."""
+    _, service = collection
+    answers, _ = site
+    page = b"a" * 65537
+    answers[PAGE] = httpx.Response(
+        200,
+        headers={"Content-Encoding": "deflate"},
+        content=iter([zlib.compress(page, wbits=-zlib.MAX_WBITS)]),
+    )
+    assert service.fetch_bytes(PAGE) == page
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "deflate", "unknown"])
+def test_unreadable_compression_names_the_page(collection, site, encoding):
+    """A careers page can fail before chai has even found a job list."""
+    _, service = collection
+    answers, _ = site
+    answers[PAGE] = httpx.Response(
+        200, headers={"Content-Encoding": encoding}, content=iter([b"\xff" * 10])
+    )
+    with pytest.raises(DomainError, match="page") as refused:
+        service.create_source(SourceCreate(name="Example", url=PAGE))
+    assert refused.value.code == "source_encoding"
 
 
 @pytest.mark.parametrize(

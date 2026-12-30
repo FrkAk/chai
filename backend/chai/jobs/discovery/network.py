@@ -178,10 +178,7 @@ def _client(transport: PublicTransport | None) -> httpx.Client:
         timeout=httpx.Timeout(20, connect=8),
         follow_redirects=False,
         trust_env=False,
-        headers={
-            "User-Agent": f"{PRODUCT_TOKEN}/{__version__} (job archive)",
-            "Accept-Encoding": "gzip, identity",
-        },
+        headers={"User-Agent": f"{PRODUCT_TOKEN}/{__version__} (job archive)"},
         transport=transport,
     )
 
@@ -231,34 +228,26 @@ def _stream_feed(response: httpx.Response, maximum: int, consume: Callable[[byte
     )
     if any("next" in match[1].strip("\"' ").lower().split() for match in relations):
         raise DomainError(422, "source_partial", "The site sent an incomplete list of jobs.")
-    expanded = 0
-    for data in _decoded_chunks(response, maximum):
-        expanded += len(data)
-        check_listing_size(expanded, maximum)
-        consume(data)
-
-
-def _decoded_chunks(response: httpx.Response, maximum: int) -> Iterable[bytes]:
-    """Decode only the requested encodings, limiting gzip before it allocates output."""
     encoding = response.headers.get("content-encoding", "identity").strip().lower()
     if encoding not in ("gzip", "identity"):
         raise DomainError(422, "source_encoding", "Chai cannot read this feed's compression.")
-    if response.is_stream_consumed:
-        yield response.content
-        return
-    if encoding == "identity":
-        yield from response.iter_raw()
-        return
-    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
-    wire = 0
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
+    wire = expanded = 0
+    chunks = (
+        (response.content,) if response.is_stream_consumed else response.iter_raw(chunk_size=65536)
+    )
     try:
-        for chunk in response.iter_raw():
+        for chunk in chunks:
             wire += len(chunk)
             check_listing_size(wire, maximum)
             while chunk:
-                data = decoder.decompress(chunk, 65536)
+                data = decoder.decompress(chunk, 65536) if decoder else chunk
+                expanded += len(data)
+                check_listing_size(expanded, maximum)
                 if data:
-                    yield data
+                    consume(data)
+                if not decoder:
+                    break
                 if decoder.unused_data:
                     raise DomainError(
                         422, "source_partial", "The site sent more than one compressed job list."
@@ -266,7 +255,7 @@ def _decoded_chunks(response: httpx.Response, maximum: int) -> Iterable[bytes]:
                 chunk = decoder.unconsumed_tail
     except zlib.error:
         raise DomainError(422, "source_encoding", "The site sent a damaged job list.") from None
-    if not decoder.eof:
+    if decoder and not decoder.eof:
         raise DomainError(422, "source_partial", "The site did not send one complete job list.")
 
 
@@ -364,6 +353,47 @@ def fetch_public_get(
     if budget.blocked:
         raise budget.blocked
     return PublicResponse(status, headers.get("content-type", ""), content)
+
+
+def _page_chunks(response: httpx.Response) -> Iterable[bytes]:
+    """Expand a page in small pieces, stopping at the end of the first stream."""
+    if response.is_stream_consumed:
+        yield response.content
+        return
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding == "identity":
+        yield from response.iter_raw()
+        return
+    if encoding not in ("gzip", "deflate"):
+        raise DomainError(422, "source_encoding", "Chai cannot read this page's compression.")
+
+    # Like HTTPX, try deflate with a zlib header first, then without one.
+    try_raw = encoding == "deflate"
+    decoder = zlib.decompressobj(zlib.MAX_WBITS if try_raw else 16 + zlib.MAX_WBITS)
+    chunks = response.iter_raw()
+    for chunk in chunks:
+        if try_raw and len(chunk) == 1:
+            chunk += next(chunks, b"")  # zlib needs two bytes to recognize the header.
+        while True:
+            try:
+                data = decoder.decompress(chunk, 65536)
+            except zlib.error:
+                if not try_raw:
+                    raise DomainError(
+                        422, "source_encoding", "The site sent a damaged page. Try again later."
+                    ) from None
+                try_raw = False
+                decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+                continue
+            try_raw = False
+            if data:
+                yield data
+            if decoder.eof:
+                return
+            chunk = decoder.unconsumed_tail
+            # At the output limit zlib may still hold text even with no input left.
+            if not chunk and len(data) < 65536:
+                break
 
 
 def fetch_bytes(
@@ -482,7 +512,7 @@ def fetch_bytes(
                         continue
                     response.raise_for_status()
                     content = _bounded_content(
-                        _decoded_chunks(response, maximum),
+                        _page_chunks(response),
                         maximum,
                         f"{maximum // (1024 * 1024)} MB",
                         cut,
