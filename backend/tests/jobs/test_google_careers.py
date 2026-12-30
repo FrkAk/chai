@@ -200,3 +200,14 @@ def test_a_saved_title_slug_and_the_collected_number_name_the_same_job(collectio
         "SELECT job_id FROM job_identities WHERE identity='google_careers:google:1'"
     )
     assert identity["job_id"] == saved["id"]
+
+
+def test_a_foreign_host_does_not_share_a_google_job_number(workspace):
+    """Keep the same posting number separate on different hosts."""
+    ad = {"title": "Kitchen Planner", "posting": "Plan meals."}
+    google = workspace.ingest_job(ad | {"url": ORIGIN + RESULTS + "1-kitchen-planner"})
+    foreign = workspace.ingest_job(
+        ad | {"url": "https://www.google.com.example.org" + RESULTS + "1-kitchen-planner"}
+    )
+    assert foreign["id"] != google["id"]
+    assert workspace.list_jobs()["total"] == 2

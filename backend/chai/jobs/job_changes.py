@@ -116,9 +116,7 @@ def _ingest_target(conn, url, aliases, job_key):
         f"SELECT identity,job_id FROM job_identities WHERE identity IN ({placeholders})",
         keys,
     ).fetchall()
-    if url.startswith("https://www.google.com") and (
-        google_key := posting_identity(url)
-    ).startswith("google_careers:google:"):
+    if url and (google_key := posting_identity(url)).startswith("google_careers:google:"):
         # Older archives contain the URL alias alone. Check the indexed ranges,
         # then verify each number so a prefix such as 12 does not match 123.
         number = google_key.rsplit(":", 1)[-1]
