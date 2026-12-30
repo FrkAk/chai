@@ -1,7 +1,14 @@
 // Street, the list of all applications and how it is going.
 import { expect, type Page } from "../fixtures";
+import { HELD, showChecks } from "../matching";
 import { call, leaveOnlyHidden } from "../session";
-import { judgedScreen, showUpdate, type Address, type Screen } from "./screen";
+import {
+  judgedScreen,
+  updateScreens,
+  showUpdate,
+  type Address,
+  type Screen,
+} from "./screen";
 
 /** A day with nothing to do: everything is sent and nothing is quiet for long. */
 async function caughtUp(page: Page) {
@@ -54,11 +61,13 @@ export const screens: Screen[] = [
   judgedScreen("street-relevant", "today"),
   judgedScreen("street-none-fits", "today", { prepare: leaveOnlyHidden }),
   { name: "street", route: "today", wide: true },
+  ...updateScreens("street"),
   {
-    name: "street-update",
+    name: "street-update-plan",
     route: "today",
     prepare: async (page) => {
-      await showUpdate(page);
+      await showChecks(page, "quota_reserved", { plan: HELD });
+      (await showUpdate(page)).installation = "ready";
     },
   },
   { name: "street-caught-up", route: "today", prepare: caughtUp },

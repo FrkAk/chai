@@ -1,5 +1,6 @@
 """Release checks use a fake transport and clock, including through the worker."""
 
+import fcntl
 import json
 import socket
 import subprocess
@@ -417,3 +418,90 @@ def test_restore_keeps_only_the_local_choice(workspace, tmp_path, daily):
         updates.choose(workspace, daily, 1)
     restore_database(workspace, backup)
     assert updates.read(workspace)["daily"] is (daily is not False)
+
+
+def test_installation_refuses_keys_grants_other_sites_and_nonlocal_sessions(
+    app, owner_session, token, monkeypatch
+):
+    """Even a valid browser cookie alongside a key must not turn it into a button press."""
+    from fastapi.testclient import TestClient
+
+    from chai.web import installation
+
+    ws = app.state.workspace
+    ws.set_settings("update_check", {"latest": "1.10.0"})
+    cookie, csrf = owner_session
+    origin = "http://localhost:8080"
+    headers = {"origin": origin, "x-csrf-token": csrf}
+    body = {"version": "1.10.0"}
+    with TestClient(app, base_url=origin, client=("127.0.0.1", 45000)) as browser:
+
+        def post(**extra):
+            """Send a session request, optionally with another credential."""
+            return browser.post(URL + "/now", headers=headers | extra, json=body)
+
+        assert post().status_code == 401
+        key = token(kind="owner")["headers"]
+        grant = browser.post("/api/v1/backup/grant", headers=key).json()["headers"]
+        assert post(**key).status_code == 403
+        assert post(**grant).status_code == 401
+        browser.cookies.set(ws.auth.cookie, cookie)
+        assert post().status_code == 409
+        assert (
+            browser.post(URL + "/now", headers=headers, json={**body, "command": "no"}).status_code
+            == 422
+        )
+        monkeypatch.setattr(installation, "available", lambda ws: True)
+        monkeypatch.setattr(installation, "busy", lambda ws: True)
+        assert post().json()["error"]["message"] == installation.BUSY
+        assert (
+            browser.post(URL + "/now", headers={"x-csrf-token": csrf}, json=body).status_code == 403
+        )
+        for extra in (
+            {"origin": "http://localhost:8081"},
+            {"x-csrf-token": "wrong"},
+            grant,
+            {"x-transfer-token": "transfer"},
+            {"via": "proxy"},
+            {"forwarded": "for=127.0.0.1"},
+            {"x-forwarded-host": "localhost"},
+            {"authorization": "Bearer invalid"},
+            key,
+            *(token(scope=s)["headers"] for s in ("interactive", "discovery", "matching")),
+        ):
+            assert post(**extra).status_code == 403
+        ws.demo = True
+        assert post().status_code == 403
+        ws.demo = False
+        remote = TestClient(app, base_url=origin, client=("192.0.2.1", 45000))
+        remote.cookies.set(ws.auth.cookie, cookie)
+        assert remote.post(URL + "/now", headers=headers, json=body).status_code == 403
+        remote.close()
+        ws.auth.logout()
+        assert post().status_code == 401
+
+
+def test_installation_is_not_an_mcp_tool(mcp):
+    """No update can be started over MCP."""
+    _, error = mcp.call("updates_now", {"version": "1.10.0"})
+    assert error["code"] == "owner_only"
+
+
+def test_a_newer_offer_waits_until_the_running_installation_finishes(app, owner_session, tmp_path):
+    """A second tab must follow the locked version across a new release check."""
+    from fastapi.testclient import TestClient
+
+    ws = app.state.workspace
+    ws.update_control = tmp_path / "server.sock"
+    ws.set_settings("update_check", {"latest": "1.11.0"})
+    with TestClient(app, base_url="http://localhost:8080", client=("127.0.0.1", 45000)) as browser:
+        browser.cookies.set(ws.auth.cookie, owner_session[0])
+        with ws.update_control.with_suffix(".update").open("wb") as marker:
+            fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            marker.write(b"P1.10.0")
+            marker.flush()
+            active = browser.get(URL).json()
+            assert active["installation"] == "preparing"
+            assert active["available"] == "1.10.0"
+            assert active["release_url"].endswith("/v1.10.0")
+        assert browser.get(URL).json()["available"] == "1.11.0"

@@ -10,8 +10,13 @@ export function useUpdates(enabled = true) {
   return useQuery({
     queryKey,
     enabled,
-    queryFn: ({ signal }) => call(api.GET("/api/v1/updates", { signal })),
-    refetchInterval: POLL_MS,
+    queryFn: ({ signal }) =>
+      call(
+        api.GET("/api/v1/updates", {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+        }),
+      ),
+    refetchInterval: enabled ? POLL_MS : false,
   });
 }
 
@@ -19,16 +24,6 @@ export function useUpdates(enabled = true) {
 async function confirmed(data: Schema<"UpdateStatus">) {
   await queryClient.cancelQueries({ queryKey });
   queryClient.setQueryData(queryKey, data);
-}
-
-/** Hide just the version shown on Street. */
-export function useDismissUpdate() {
-  return useApiMutation({
-    touches: [],
-    onSuccess: confirmed,
-    mutationFn: (version: string) =>
-      call(api.POST("/api/v1/updates/dismiss", { body: { version } })),
-  });
 }
 
 /** Look once or change the daily switch. */
@@ -41,5 +36,21 @@ export function useCheckUpdates() {
       choice === "look"
         ? call(api.POST("/api/v1/updates/look"))
         : call(api.PATCH("/api/v1/updates", { body: choice })),
+  });
+}
+
+/** Hide or install only the version the person saw. */
+export function useUpdateVersion(action: "dismiss" | "now") {
+  return useApiMutation({
+    touches: [],
+    onSuccess: confirmed,
+    onError: () => void queryClient.invalidateQueries({ queryKey }),
+    mutationFn: (version: string) =>
+      call(
+        api.POST(`/api/v1/updates/${action}`, {
+          body: { version },
+          signal: AbortSignal.timeout(12000),
+        }),
+      ),
   });
 }

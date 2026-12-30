@@ -16,7 +16,7 @@ import {
 import { answerPlaces, MANY_PLACES } from "../places";
 import { proposal, running, showProposals } from "../proposals";
 import { answerAt, call, go } from "../session";
-import { SAMPLE_CV, showUpdate, type Address, type Screen } from "./screen";
+import { SAMPLE_CV, updateScreens, type Address, type Screen } from "./screen";
 
 // The browser-test server collects nothing, so a failing source and the answer to
 // Test are given by a route.
@@ -1036,11 +1036,5 @@ export const screens: Screen[] = [
     },
   },
   { name: "settings-advanced", route: "settings?section=advanced" },
-  {
-    name: "settings-update",
-    route: "settings?section=advanced",
-    prepare: async (page) => {
-      await showUpdate(page);
-    },
-  },
+  ...updateScreens("settings"),
 ];

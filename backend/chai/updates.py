@@ -14,6 +14,7 @@ from . import __version__
 from .errors import DomainError, conflict
 
 DAY = 24 * 60 * 60
+RELEASE_URL = "https://github.com/FrkAk/chai/releases/tag/v"
 
 
 def _number(version):
@@ -58,9 +59,7 @@ def read(ws, *, manual=False):
         "current": current,
         "available": available,
         "notice": bool(available and available != check.get("dismissed")),
-        "release_url": f"https://github.com/FrkAk/chai/releases/tag/v{available}"
-        if available
-        else None,
+        "release_url": RELEASE_URL + available if available else None,
         "guide_url": "https://github.com/FrkAk/chai/blob/stable/docs/your-data.md#get-a-new-version",
     }
 

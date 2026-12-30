@@ -29,6 +29,7 @@ export type Screen = {
 /** A newer release without contacting GitHub, also on a manual check. */
 export async function showUpdate(page: Page) {
   const data: Schema<"UpdateStatus"> = {
+    running: "0.1.1",
     daily: true,
     version: 0,
     checked_at: new Date().toISOString(),
@@ -45,6 +46,20 @@ export async function showUpdate(page: Page) {
   );
   await page.goto("about:blank");
   return data;
+}
+
+/** The guide, the local button, a running update and the way back. */
+export function updateScreens(place: "street" | "settings"): Screen[] {
+  return ([null, "ready", "preparing", "failed"] as const).map((phase) => ({
+    name: `${place}-update${phase ? "-" + phase : ""}`,
+    route: place === "street" ? "today" : "settings?section=advanced",
+    prepare: async (page) => {
+      const { version } = await call(page, "/workspace");
+      const data = await showUpdate(page);
+      data.running = version;
+      data.installation = phase;
+    },
+  }));
 }
 
 export const SAMPLE_CV = `# Jordan Example

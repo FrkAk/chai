@@ -1684,6 +1684,8 @@ class BackupList(Out):
 
 
 class UpdateStatus(BaseModel):
+    running: str
+    installation: Literal["ready", "preparing", "backup", "restarting", "failed"] | None = None
     daily: bool
     version: int
     checked_at: str | None
