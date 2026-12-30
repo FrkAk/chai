@@ -1,4 +1,5 @@
 import { expect, type Page } from "../fixtures";
+import type { Schema } from "../../src/api/client";
 import { call, judgedJobs, outdate, type JudgedJob } from "../session";
 import type { Workspace } from "../snapshot";
 
@@ -24,6 +25,27 @@ export type Screen = {
   /** Also at 1920 px (light), where a document's centring shows. */
   wide?: true;
 };
+
+/** A newer release without contacting GitHub, also on a manual check. */
+export async function showUpdate(page: Page) {
+  const data: Schema<"UpdateStatus"> = {
+    daily: true,
+    version: 0,
+    checked_at: new Date().toISOString(),
+    failed: false,
+    current: false,
+    available: "0.1.2",
+    notice: true,
+    release_url: "https://github.com/FrkAk/chai/releases/tag/v0.1.2",
+    guide_url:
+      "https://github.com/FrkAk/chai/blob/stable/docs/your-data.md#get-a-new-version",
+  };
+  await page.route("**/api/v1/updates**", (route) =>
+    route.fulfill({ json: data }),
+  );
+  await page.goto("about:blank");
+  return data;
+}
 
 export const SAMPLE_CV = `# Jordan Example
 Platform engineer

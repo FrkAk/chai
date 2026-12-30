@@ -571,6 +571,7 @@ test("Your data: download, restore with a file, kept copies", async ({
     "Every sign-in and every key of an agent or script",
   );
   await expect(restore).toContainText("Your password");
+  await expect(restore).toContainText("Your choice about daily update checks");
   await expect(restore).toContainText("Sources stay off");
   const replace = restore.getByRole("button", { name: "Replace everything" });
   await expect(replace).toBeDisabled();
