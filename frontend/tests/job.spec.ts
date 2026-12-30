@@ -14,6 +14,7 @@ import {
   unique,
 } from "./ads";
 import { review } from "./cv";
+import { showControls } from "./desk";
 import { test, expect, type Page } from "./fixtures";
 import {
   call,
@@ -796,8 +797,7 @@ test("the job and the desk name the other site without visiting it", async ({
           items: [{ job_id: made.id }],
         });
         await go(page, `applications/${started.items[0].result.id}`);
-        if (isPhone(page))
-          await page.getByText("Priority, ad and stamps").click();
+        await showControls(page);
       }
       await settled(page);
       await expect(
