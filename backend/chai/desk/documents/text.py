@@ -19,8 +19,10 @@ import unicodedata
 
 from .latex import (
     LINE,
+    OPEN_GROUP,
     PARAGRAPH,
     Context,
+    TextLimit,
     collect,
     document_class,
     drop_environment_arguments,
@@ -103,7 +105,9 @@ _DEFINE = re.compile(
 _ENVIRONMENT_DEFINITION = re.compile(
     r"\\(?:new|renew)environment\*?\s*\{[^{}]*\}\s*(?:\[\d\])?\s*(?:\[[^\]]*\])?\s*(?=\{)"
 )
+_OPTION_VALUE = re.compile(r"\s*\[([^\]]*)\]")
 _EXPANSION_PASSES = 8
+_MIN_LIMIT = 200_000
 
 
 def plain_letters(text: str) -> str:
@@ -186,9 +190,9 @@ def _definitions(text: str) -> tuple[dict[str, tuple[int, str | None, str]], str
             end = _group_end(text, environment.end())
             if end < 0:
                 break
-            after = re.match(r"\s*\{", text[end:])
+            after = OPEN_GROUP.match(text, end)
             if after:
-                closing = _group_end(text, end + after.end() - 1)
+                closing = _group_end(text, after.end() - 1)
                 end = closing if closing > 0 else end
             kept.append(text[position : environment.start()])
             position = end
@@ -210,57 +214,71 @@ def _definitions(text: str) -> tuple[dict[str, tuple[int, str | None, str]], str
     return macros, "".join(kept)
 
 
-def _fill(body: str, arguments: list[str]) -> str:
-    """A macro body with its parameters #1..#9 replaced by the call's arguments."""
-
-    def argument(found):
+def _fill(body: str, arguments: list[str], remaining: int) -> str | None:
+    """Substitute #1..#9 only while the result fits in this pass."""
+    pieces, start = [], 0
+    for found in re.finditer(r"#(\d)", body):
         number = int(found.group(1))
-        return arguments[number - 1] if 0 < number <= len(arguments) else ""
-
-    return re.sub(r"#(\d)", argument, body)
+        value = arguments[number - 1] if 0 < number <= len(arguments) else ""
+        remaining -= found.start() - start + len(value)
+        if remaining < 0:
+            return None
+        if found.start() > start:
+            pieces.append(body[start : found.start()])
+        if value:
+            pieces.append(value)
+        start = found.end()
+    if len(body) - start > remaining:
+        return None
+    pieces.append(body[start:])
+    return "".join(pieces)
 
 
 def _expand(text: str, macros: dict[str, tuple[int, str | None, str]]) -> str:
     """Expand the source's own macros, a bounded number of times."""
     if not macros:
         return text
-    pattern = re.compile(
-        r"\\(" + "|".join(re.escape(name) for name in sorted(macros, key=len, reverse=True)) + r")"
-        r"(?![A-Za-z@])"
-    )
-    limit = max(len(text) * 4, 200_000)
+    pattern = re.compile(r"\\([A-Za-z@]+)")
+    limit = max(len(text) * 4, _MIN_LIMIT)
     for _ in range(_EXPANSION_PASSES):
-        pieces, position, changed = [], 0, False
+        remaining = scan_left = limit
+        pieces, position = [], 0
         for match in pattern.finditer(text):
-            if match.start() < position:
+            if match.start() < position or match.group(1) not in macros:
                 continue
             count, default, body = macros[match.group(1)]
             index, arguments = match.end(), []
             if default is not None:
-                optional = re.match(r"\s*\[([^\]]*)\]", text[index:])
+                optional = _OPTION_VALUE.match(text, index)
                 arguments.append(optional.group(1) if optional else default)
                 if optional:
-                    index += optional.end()
+                    index = optional.end()
             while len(arguments) < count:
-                opening = re.match(r"\s*\{", text[index:])
+                opening = OPEN_GROUP.match(text, index)
                 if not opening:
                     break
-                end = _group_end(text, index + opening.end() - 1)
+                end = _group_end(text, opening.end() - 1)
                 if end < 0:
                     break
-                arguments.append(text[index + opening.end() : end - 1])
+                arguments.append(text[opening.end() : end - 1])
                 index = end
             if len(arguments) < count:
                 continue
-            pieces.append(text[position : match.start()] + "{" + _fill(body, arguments) + "}")
-            position, changed = index, True
-        if not changed:
+            # Empty arguments can leave a long macro with almost no output.
+            scan_left -= len(body)
+            if scan_left < 0:
+                return text
+            remaining -= match.start() - position + 2
+            filled = _fill(body, arguments, remaining)
+            if filled is None:
+                return text
+            remaining -= len(filled)
+            pieces.append(text[position : match.start()] + "{" + filled + "}")
+            position = index
+        if not pieces or len(text) - position > remaining:
             break
         pieces.append(text[position:])
-        expanded = "".join(pieces)
-        if len(expanded) > limit:
-            break
-        text = expanded
+        text = "".join(pieces)
     return text
 
 
@@ -319,11 +337,16 @@ def derive_text(source: str) -> str:
     macros, preamble = _definitions(preamble)
     own, body = _definitions(body)
     macros.update(own)
-    context = Context(document_class(text))
     body = _expand(body, macros)
+    preamble = _expand(preamble, macros)
+    context = Context(document_class(text), max(4 * (len(preamble) + len(body)), _MIN_LIMIT))
     # Personal data set in the preamble is printed where the body asks for it.
-    collect(_expand(preamble, macros) + "\n" + body, context)
-    body = render(drop_environment_arguments(body), context)
+    try:
+        collect(preamble + "\n" + body, context)
+        body = render(drop_environment_arguments(body), context)
+    except TextLimit:
+        # Keep the whole body from the last complete pass.
+        pass
     return plain_letters(_tidy(_strip_markup(_breaks(body), readable=True)))
 
 
