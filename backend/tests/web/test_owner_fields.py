@@ -49,6 +49,7 @@ STARTS = {
     "shortlisted": [],
     "applied": [{"stage": "applied", "applied_at": "2026-01-05"}],
     "applied without its day": [{"stage": "applied"}, {"applied_at": None}],
+    "accepted without its day": [{"stage": "closed", "outcome": "accepted", "applied_at": None}],
     "closed unsent": [{"stage": "closed", "outcome": "not_pursued"}],
 }
 
@@ -88,6 +89,8 @@ def sent_state(workspace, application_id):
         ("applied", {"applied_on": "2026-01-06"}),
         ("applied", {"stage": "shortlisted"}),
         ("applied without its day", {"stage": "shortlisted"}),
+        ("accepted without its day", {"stage": "shortlisted"}),
+        ("accepted without its day", {"outcome": "not_pursued"}),
         ("applied without its day", {"reply": {"kind": "interview"}}),
     ],
     ids=[
@@ -103,6 +106,8 @@ def sent_state(workspace, application_id):
         "another sent day",
         "undo applied",
         "undo without its day",
+        "undo acceptance without its day",
+        "change an undated acceptance",
         "reply fills the sent day",
     ],
 )
@@ -141,6 +146,41 @@ def test_only_the_owner_changes_whether_and_when_an_application_was_sent(
     item = {"application_id": again["id"], **change}
     batch = rest(mcp, owner_token, "PATCH", "/applications/batch", {"items": [item]}).json()
     assert batch["items"][0]["ok"], batch
+
+
+@pytest.mark.parametrize("history", ["sent", "missing", "unsent"])
+def test_an_agent_can_return_only_unsent_work_to_shortlisted(app, mcp, session, history):
+    """Keep the owner's undo separate from reopening an unsent application."""
+    workspace = app.state.workspace
+    target = application(
+        workspace, "applied without its day" if history == "sent" else "shortlisted"
+    )
+    key = target["id"]
+    path = f"/applications/{key}"
+    close = {"expected_version": target["version"], "stage": "closed", "outcome": "not_pursued"}
+    closed = rest(mcp, mcp.token, "PATCH", path, close)
+    assert closed.status_code == 200 and closed.json()["applied_at"] is None
+    if history == "missing":
+        workspace.db.execute("DELETE FROM events WHERE application_id=?", (key,))
+    # A later edit to a closed application keeps its stage.
+    edited = workspace.update_application(
+        key, {"expected_version": closed.json()["version"], "priority": 2}
+    )
+    patch = {"expected_version": edited["version"], "stage": "shortlisted"}
+    batch = {"items": [{"application_id": key, **patch}]}
+    result = ok(mcp.call("applications_update", batch))["items"][0]
+    if history == "unsent":
+        assert result["ok"] and result["result"]["stage"] == "shortlisted"
+        return
+    assert not result["ok"]
+    forbidden(result["error"])
+    response = rest(mcp, mcp.token, "PATCH", "/applications/batch", batch)
+    forbidden(response.json()["items"][0]["error"])
+    response = rest(mcp, mcp.token, "PATCH", path, patch)
+    assert response.status_code == 403
+    forbidden(response.json()["error"])
+    assert sent_state(workspace, key) == (edited["version"], "closed", "not_pursued", None)
+    assert rest(mcp, session, "PATCH", path, patch).json()["stage"] == "shortlisted"
 
 
 @pytest.mark.parametrize(
