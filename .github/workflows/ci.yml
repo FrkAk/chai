@@ -17,7 +17,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
+  backend-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    outputs:
+      part1: ${{ steps.passed.outputs.part1 }}
+      part2: ${{ steps.passed.outputs.part2 }}
     timeout-minutes: 60
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
@@ -32,24 +39,49 @@ jobs:
           enable-cache: true
       # In a pull request checkout, the merge commit's first parent is the base.
       - name: Check package age
-        if: github.event_name == 'pull_request'
+        if: matrix.part == 1 && github.event_name == 'pull_request'
         run: uv run --no-project --python 3.14 python scripts/check_package_age.py HEAD^1
       - run: uv sync --locked
       - run: uv run ruff check backend scripts
+        if: matrix.part == 1
       - run: uv run ruff format --check backend scripts
+        if: matrix.part == 1
       - run: python3 scripts/bump_version.py --check
+        if: matrix.part == 1
       # The default selection skips `performance` (pyproject.toml); `-m performance` runs it.
-      - run: uv run pytest -q -n auto --test-timings backend
+      - env:
+          PART: ${{ matrix.part }}
+        run: uv run pytest -q -n auto --test-timings --backend-part "$PART" backend
       # A practical complete workflow: an agent over real MCP and HTTP (synthetic PDF;
       # pass --tectonic to compile the CV locally).
       - name: Agent round trip
+        if: matrix.part == 1
         run: uv run python backend/tests/agent_roundtrip.py
       - name: Smoke installed wheel and packaged resources
+        if: matrix.part == 1
         run: |
           uv build --wheel --out-dir /tmp/chai-wheel
           uv run python scripts/check_package.py /tmp/chai-wheel/chai-*.whl
       - name: Print CVs with Chrome
+        if: matrix.part == 1
         run: uv run pytest -q -n auto -m renderer backend
+      - id: passed
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "part$PART=passed" >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: backend-tests
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The combined result can say success when a part never got a runner.
+      - name: Both backend parts passed
+        env:
+          RESULT: ${{ needs.backend-tests.result }}
+          PASSED: ${{ join(needs.backend-tests.outputs.*, ' ') }}
+        run: test "$RESULT $PASSED" = "success passed passed"
 
   frontend:
     timeout-minutes: 20
@@ -83,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     outputs:
       shard1: ${{ steps.passed.outputs.shard1 }}
       shard2: ${{ steps.passed.outputs.shard2 }}
@@ -93,6 +125,10 @@ jobs:
       shard6: ${{ steps.passed.outputs.shard6 }}
       shard7: ${{ steps.passed.outputs.shard7 }}
       shard8: ${{ steps.passed.outputs.shard8 }}
+      shard9: ${{ steps.passed.outputs.shard9 }}
+      shard10: ${{ steps.passed.outputs.shard10 }}
+      shard11: ${{ steps.passed.outputs.shard11 }}
+      shard12: ${{ steps.passed.outputs.shard12 }}
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
@@ -133,7 +169,7 @@ jobs:
       # `test:e2e` runs the chromium and chromium-mobile projects.
       - env:
           SHARD: ${{ matrix.shard }}
-        run: npm --prefix frontend run test:e2e -- --shard="$SHARD/8"
+        run: npm --prefix frontend run test:e2e -- --shard="$SHARD/12"
       - id: passed
         env:
           SHARD: ${{ matrix.shard }}
@@ -158,4 +194,4 @@ jobs:
         env:
           RESULT: ${{ needs.browser.result }}
           PASSED: ${{ join(needs.browser.outputs.*, ' ') }}
-        run: test "$RESULT $PASSED" = "success passed passed passed passed passed passed passed passed"
+        run: test "$RESULT $PASSED" = "success passed passed passed passed passed passed passed passed passed passed passed passed"

@@ -8,12 +8,42 @@ from backend.tests.isolated_folders import temporary_directory
 
 _TIMING_WORKERS = pytest.StashKey[set[str]]()
 
+# These files leave room for the one-time CI checks in part 1. Part 2 takes the rest.
+_BACKEND_PART_ONE = (
+    "backend/tests/assistant/test_answer.py",
+    "backend/tests/assistant/test_cv_run.py",
+    "backend/tests/cli/test_chai_start.py",
+    "backend/tests/cli/test_match.py",
+    "backend/tests/desk/test_chat_run.py",
+    "backend/tests/desk/test_chat_web.py",
+    "backend/tests/jobs/test_plan_reserve.py",
+    "backend/tests/web/test_access.py",
+)
+
 
 def pytest_addoption(parser):
-    """Offer a report of test times by file and worker."""
+    """Offer backend CI partitioning and a report of test times."""
     parser.addoption(
         "--test-timings", action="store_true", help="Show test times by file and worker"
     )
+    parser.addoption("--backend-part", choices=("1", "2"), help="Select one backend CI part")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Partition the normal test selection into two disjoint sets of files."""
+    part = config.getoption("--backend-part")
+    if part is None:
+        return
+
+    part_one = {config.rootpath / path for path in _BACKEND_PART_ONE}
+    selected, deselected = [], []
+    for item in items:
+        if (item.path in part_one) == (part == "1"):
+            selected.append(item)
+        else:
+            deselected.append(item)
+    config.hook.pytest_deselected(items=deselected)
+    items[:] = selected
 
 
 @pytest.hookimpl(tryfirst=True)

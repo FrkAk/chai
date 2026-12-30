@@ -42,7 +42,7 @@ npm --prefix frontend run test:e2e -- tests/desk.spec.ts
   wait is only for something that is itself a time, such as how long an ad was looked at.
 - `go` in `tests/session.ts` opens a page, and `settled` waits until it is finished. Playwright's
   `networkidle` is slower and can say so too early.
-- CI runs the browser tests in eight parts with two workers each. It retries a failed test
+- CI runs the browser tests in twelve parts with two workers each. It retries a failed test
   once to diagnose it and fails the run even if the retry passes. Fix the test or the code
   that made it fail.
 - `@playwright/test` and the Playwright image in `.github/workflows/ci.yml` have the same version.
