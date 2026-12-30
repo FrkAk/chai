@@ -54,6 +54,6 @@ def main():
         elif error.reason == "selection":
             send({"code": "no_heading"})
         else:
-            send({"code": "pdf_failed"})
+            send({"code": "pdf_failed", "reason": error.reason})
     except ValueError, RecursionError:
         send({"code": "unusable_answer"})

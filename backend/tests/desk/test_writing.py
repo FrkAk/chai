@@ -1133,3 +1133,11 @@ def test_the_cv_language_and_a_changed_title_survive_a_local_edit(
         paper = app.state.workspace.documents.get_document(changed["document_id"])
         assert "Ulaşım koordinatörü" in paper["text"] and "Deneyim" in paper["text"]
         assert len(clis.runs("claude")) == 1
+
+
+def test_pdf_failures_log_only_the_kind(caplog):
+    """The service can tell a failed print from a mismatch without logging the CV."""
+    for reason in ("browser_missing", "browser_failed", "no_output", "text_layer"):
+        reply = {"code": "pdf_failed", "reason": reason, "details": ["Lea"]}
+        assert writing._reply(json.dumps(reply)) == reply
+    assert caplog.messages == ["CV PDF failed (browser)."] * 3 + ["CV PDF failed (text_layer)."]
