@@ -37,7 +37,7 @@ export default function Unfinished({
       >
         <div>
           <PaperRow app={app} kind="cv" current={current} onWrite={ask} />
-          <PaperRow app={app} kind="letter" current={current} />
+          {read && <PaperRow app={app} kind="letter" current={current} />}
         </div>
         {read && (app.requirements.length > 0 || asking) && (
           <Requirements app={app} adding={asking} onAdding={setAsking} />
