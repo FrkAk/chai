@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, ApiError, call } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
-import { queryClient } from "../../query/query";
+import { invalidate } from "../../query/query";
 import { useShell } from "../../shell/context";
 import { Switch } from "../../ui/Choice";
 import { useOffline } from "../../ui/Frame";
 import { Row } from "./Row";
 
-const queryKey = ["at-login"];
+const queryKey = ["at-login"] as const;
 
 /** This computer's login item changes only when the person presses the switch. */
 export function AtLogin({ review = false }: { review?: boolean }) {
@@ -29,7 +29,7 @@ export function AtLogin({ review = false }: { review?: boolean }) {
       ),
   });
   const write = useApiMutation({
-    touches: [],
+    touches: queryKey,
     mutationFn: (on: boolean) =>
       call(
         api.PATCH("/api/v1/at-login", {
@@ -37,26 +37,26 @@ export function AtLogin({ review = false }: { review?: boolean }) {
           signal: AbortSignal.timeout(6000),
         }),
       ),
-    async onSuccess(data) {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, data);
-    },
-    onError: () => queryClient.invalidateQueries({ queryKey }),
   });
   // Returning from a terminal need not change tab visibility.
-  const { refetch } = read;
   useEffect(() => {
     if (demo) return;
-    const refresh = () => void refetch({ cancelRefetch: false });
+    const refresh = () => void invalidate(queryKey);
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [demo, refetch]);
+  }, [demo]);
+
+  // Forget a missed reply once the file confirms the choice, even if it changes again.
+  const { reset, error: saveError, variables } = write;
+  const confirmed = saveError && read.data?.on === variables;
+  useEffect(() => {
+    if (confirmed) reset();
+  }, [confirmed, reset]);
 
   if (demo || (read.isPending && !offline)) return null;
   const choice = read.error || offline ? undefined : read.data;
-  if (review && !choice && !write.error) return null;
-  // A lost save response can be followed by a read confirming the change.
-  const error = read.error || (choice?.on !== write.variables && write.error);
+  if (review && !choice && !saveError) return null;
+  const error = read.error || (!confirmed && saveError);
   const message = offline
     ? "Reconnect to check."
     : error instanceof ApiError && error.code === "at_login"

@@ -1627,23 +1627,17 @@ test("Start chai at login follows the command on focus and after a missed answer
   await page.clock.fastForward(31000);
   await settled(page);
   expect(reads).toBe(opened);
-  await call(page, "/at-login", "PATCH", { on: true });
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(choice).toBeChecked();
-  await page.route(
-    "**/api/v1/at-login",
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await loseAnswerOf(page, "**/api/v1/at-login");
   await choice.press("Space");
-  await expect(choice).not.toBeChecked();
+  await expect(choice).toBeChecked();
   await expect(choice).toBeEnabled();
   await expect(
     page.getByText("Chai works in the background. No browser opens."),
   ).toBeVisible();
+  await call(page, "/at-login", "PATCH", { on: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(choice).not.toBeChecked();
+  await expect(page.getByText("Could not save. Try again.")).toHaveCount(0);
   await expect(choice).toBeFocused();
   await choice.press("Space");
   await expect(choice).toBeChecked();
@@ -1654,6 +1648,40 @@ test("Start chai at login follows the command on focus and after a missed answer
   await expect(choice).toBeVisible();
   await expect(choice).not.toBeChecked();
 });
+
+for (const first of [true, false]) {
+  test(`Start chai at login reads again on focus during ${first ? "the first read" : "a refresh"}`, async ({
+    page,
+  }) => {
+    const focus = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const choice = page.getByRole("switch", { name: "Start chai at login" });
+    if (!first) {
+      await go(page, "settings?section=advanced");
+      await expect(choice).toBeVisible();
+    }
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/v1/at-login",
+      async (route) => {
+        const response = await route.fetch();
+        held.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    if (first) await go(page, "settings?section=advanced");
+    else await focus();
+    await held.promise;
+    await call(page, "/at-login", "PATCH", { on: true });
+    await focus();
+    release.resolve();
+    await settled(page);
+    await expect(choice).toBeChecked();
+  });
+}
 
 test("Job sites: the sites in use, their rules, this chai, and how to stop it", async ({
   page,

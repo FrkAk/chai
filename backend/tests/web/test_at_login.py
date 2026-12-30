@@ -111,18 +111,37 @@ def test_only_the_local_browser_may_use_the_switch(browser, app, token, monkeypa
     assert browser.patch(URL, json={"on": True}, headers={"origin": ORIGIN}).status_code == 403
 
 
-@pytest.mark.parametrize("reason", ["container", "foreground", "desktop", "foreign", "unsafe"])
+@pytest.mark.parametrize("missing", ["desktop", "uv", "settings"])
+def test_launch_requirements_never_block_turning_login_off(browser, monkeypatch, tmp_path, missing):
+    """The owner can still see and remove an existing entry when it cannot be recreated."""
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert browser.patch(URL, json={"on": True}).json() == {"on": True}
+    if missing == "desktop":
+        monkeypatch.delenv("DISPLAY")
+    elif missing == "uv":
+        (tmp_path / "uv").unlink()
+        monkeypatch.delenv("UV", raising=False)
+    else:
+        monkeypatch.setenv("CHAI_URL", "http://localhost/?key=invented-secret")
+    assert browser.get(URL).json() == {"on": True}
+    assert browser.patch(URL, json={"on": False}).json() == {"on": False}
+    assert not at_login.place().exists()
+    for result in (browser.get(URL), browser.patch(URL, json={"on": True})):
+        assert result.status_code == 409
+        assert "invented-secret" not in result.text
+        if missing == "settings":
+            assert "CHAI_URL" in result.text
+    assert browser.patch(URL, json={"on": False}).json() == {"on": False}
+    assert not at_login.place().exists()
+
+
+@pytest.mark.parametrize("reason", ["container", "foreground", "foreign"])
 def test_a_refusal_changes_nothing(browser, app, monkeypatch, reason):
-    """Give the same help on opening and pressing, without any command or credential."""
+    """Neither reading nor writing may bypass a refusal for this installation."""
     if reason == "container":
         monkeypatch.setattr(installation, "in_container", lambda: True)
     elif reason == "foreground":
         del app.state.workspace.update_control
-    elif reason == "desktop":
-        monkeypatch.setattr(sys, "platform", "linux")
-        monkeypatch.delenv("DISPLAY")
-    elif reason == "unsafe":
-        monkeypatch.setenv("CHAI_URL", "https://user:invented-secret@example.test")
     path = at_login.place()
     if reason == "foreign":
         path.parent.mkdir(parents=True)
@@ -134,8 +153,6 @@ def test_a_refusal_changes_nothing(browser, app, monkeypatch, reason):
     ):
         assert result.status_code == 409
         assert "invented-secret" not in result.text
-        if reason == "unsafe":
-            assert "CHAI_URL" in result.text
     if reason == "foreign":
         assert path.read_text() == "invented-secret"
     else:

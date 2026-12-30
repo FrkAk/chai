@@ -104,12 +104,11 @@ def login_entry(ws, url, on):
         )
     database = ws.db.path
     try:
-        # Turning it on already checks the launch settings in change().
-        if on is not True:
-            at_login.prepare(database=database, url=url)
         if on is not None:
             at_login.change(on, database=database, url=url)
         state = at_login.read()
+        if on is None and state != "on":
+            at_login.prepare(database=database, url=url)
         if state == "other":
             return {"on": False, "message": at_login.OTHER}
         return {"on": state == "on"}
