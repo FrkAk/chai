@@ -65,7 +65,14 @@ def test_restart_interrupts_only_the_second_look(app, talk):
 def test_export_keeps_the_conversation_without_its_permission(client, talk):
     """The owner can read both sides and the draft marks in the JSON file."""
     ws, key, _ = talk
-    draft = {"kind": "draft", "text": "37", "complete": True, "looked": True, "marks": []}
+    span = {"start": 0, "end": 2, "reason": "unsaid", "why": "Check the number."}
+    draft = {
+        "kind": "draft",
+        "text": "37",
+        "complete": True,
+        "looked": True,
+        "marks": [span | {"text": "37"}],
+    }
     kept = {"answer": conversation.warning("b", 0, draft)}
     ws.db.execute("UPDATE chats SET kept=?", (encode(kept),))
     ws.db.execute(
@@ -74,6 +81,7 @@ def test_export_keeps_the_conversation_without_its_permission(client, talk):
 
     archive = client.get("/api/v1/export").json()
     assert archive["chats"] == [{"application_id": key, "version": 1, "kept": kept}]
+    assert archive["chats"][0]["kept"]["answer"]["marks"] == [span]
     person, answer = sorted(archive["chat_messages"], key=lambda row: row["number"])
     assert person["application_id"] == answer["application_id"] == key
     assert person["by"] == "person" and person["text"] == "Why?"
