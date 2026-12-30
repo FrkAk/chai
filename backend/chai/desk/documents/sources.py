@@ -55,14 +55,19 @@ def is_complete(conn, document) -> bool:
     )
 
 
-def source_hash(conn, document_id) -> str | None:
-    """The SHA-256 of the revision's TeX source, or None without one."""
-    hashes = [
-        file["sha256"]
+def source_hashes(conn, document_id) -> dict[str, str]:
+    """The immutable sources that contribute to a revision's text, by file name."""
+    return {
+        file["name"]: file["sha256"]
         for file in _files(conn, document_id)
         if is_tex_source(file["name"], file["media_type"])
-    ]
-    return hashes[0] if len(hashes) == 1 else None
+    }
+
+
+def source_hash(conn, document_id) -> str | None:
+    """The SHA-256 of the revision's TeX source, or None without one."""
+    hashes = source_hashes(conn, document_id)
+    return next(iter(hashes.values())) if len(hashes) == 1 else None
 
 
 def check_upload(conn, document, name, media_type, sha256, source_sha256, pending_source=None):
@@ -142,34 +147,30 @@ def check_upload(conn, document, name, media_type, sha256, source_sha256, pendin
         )
 
 
-def check_source_bytes(data: bytes):
-    """A new source must be UTF-8 text, so its derived text is exact."""
+def upload_text(db, document_id, name, data):
+    """Read the incoming source alongside any earlier sources of this revision."""
     try:
-        data.decode("utf-8")
+        source = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise DomainError(
             422, "source_encoding", "Upload the .tex source encoded as UTF-8."
         ) from error
 
-
-def sources_of(conn, document_id) -> list[tuple[str, str]]:
-    """The revision's TeX sources as (name, text)."""
-    found = []
-    for file in _files(conn, document_id):
-        if not is_tex_source(file["name"], file["media_type"]):
-            continue
-        blob = conn.execute(
-            "SELECT content FROM blobs WHERE sha256=?", (file["sha256"],)
-        ).fetchone()
-        found.append((file["name"], decode_source(bytes(blob[0])) if blob else ""))
-    return found
+    sources = [(name, source)]
+    with db.connect() as conn:
+        hashes = source_hashes(conn, document_id)
+        for filename, digest in hashes.items():
+            if filename != name:
+                blob = conn.execute(
+                    "SELECT content FROM blobs WHERE sha256=?", (digest,)
+                ).fetchone()
+                sources.append((filename, decode_source(bytes(blob[0])) if blob else ""))
+    return hashes, revision_text(sources)
 
 
-def refresh_text(conn, document_id):
-    """Store the text derived from the revision's TeX sources, when it has one."""
-    text = revision_text(sources_of(conn, document_id))
-    if text is not None:
-        conn.execute("UPDATE documents SET text=?,text_from='tex' WHERE id=?", (text, document_id))
+def store_source_text(conn, document_id, text):
+    """Store the text derived from the revision's TeX sources."""
+    conn.execute("UPDATE documents SET text=?,text_from='tex' WHERE id=?", (text, document_id))
 
 
 def store_pdf_text(conn, document_id, text):
