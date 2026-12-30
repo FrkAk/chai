@@ -45,6 +45,10 @@ part. You are responsible for what you send in.
 
 ## Check a change
 
+New package versions in a pull request must be at least seven days old. For an urgent
+security fix, list the exact package and version in `scripts/check_package_age.py` and
+explain the exception in the pull request.
+
 ```bash
 uv sync --locked
 npm --prefix frontend ci
