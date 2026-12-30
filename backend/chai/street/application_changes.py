@@ -197,6 +197,13 @@ class ApplicationChanges:
                     if moved:
                         transition["shortlisted_version"] = job["version"] + 1
             self._check_outcome(row, status, changes)
+            # An undated acceptance can be the only record of sending.
+            if (
+                not row["applied_at"]
+                and row["outcome"] == "accepted"
+                and changes["outcome"] != "accepted"
+            ):
+                require_owner("undo the stamp Applied")
             if status == "shortlisted" and row["status"] != "shortlisted":
                 self._undo_applied(c, row, changes)
             questions = (
@@ -217,19 +224,15 @@ class ApplicationChanges:
                 )
             if "required_documents" in changes:
                 changes["required_documents"] = canonical_documents(changes["required_documents"])
-            if (
-                (
-                    status in {"applied", "interview", "offer"}
-                    or (status == "closed" and changes["outcome"] == "accepted")
-                )
-                and status != row["status"]
-                and not row["applied_at"]
-                and "applied_at" not in changes
-            ):
+            stamp = not row["applied_at"] and (
+                (status != row["status"] and status in {"applied", "interview", "offer"})
+                or (changes["outcome"] == "accepted" and row["outcome"] != "accepted")
+            )
+            if stamp and status != row["status"] and "applied_at" not in changes:
                 # The stamp Applied: the time defaults to now and stays editable.
                 changes["applied_at"] = now()
             sent = changes.get("applied_at", row["applied_at"])
-            if sent != row["applied_at"]:
+            if stamp or sent != row["applied_at"]:
                 require_owner("mark an application applied or change when it was sent")
                 if sent:
                     c.execute(
@@ -363,10 +366,20 @@ class ApplicationChanges:
 
     @staticmethod
     def _undo_applied(conn, row, changes):
-        """Back to Shortlisted (the undo of the stamp Applied): owner only, and only without a reply."""
+        """Return to Shortlisted without replies. Only the owner can undo sending."""
         if row["status"] != "closed":
-            # A closed application reopens; if it was sent, clearing applied_at needs the owner.
             require_owner("undo the stamp Applied")
+        elif current_actor().is_agent and not row["applied_at"]:
+            # A missing date says nothing about sending. Look past edits made while closed.
+            move = conn.execute(
+                "SELECT json_extract(payload,'$.from') AS previous, "
+                "json_extract(payload,'$.to') AS stage "
+                "FROM events WHERE application_id=? AND kind IN ('application_updated','reply_added') "
+                "AND previous<>stage ORDER BY rowid DESC LIMIT 1",
+                (row["id"],),
+            ).fetchone()
+            if not move or tuple(move) != ("shortlisted", "closed"):
+                require_owner("undo the stamp Applied")
         replies = conn.execute(
             "SELECT count(*) FROM replies WHERE application_id=?", (row["id"],)
         ).fetchone()[0]

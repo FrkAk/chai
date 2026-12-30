@@ -8,6 +8,7 @@ import { recordsOf } from "../profile/records";
 import { staysOut } from "../profile/StaysOut";
 import { useQuestions } from "../profile/questions";
 import { allSkills, groups } from "../profile/model";
+import { AtLogin } from "../settings/AtLogin";
 import { kindOf, together } from "../sources/model";
 import { lookedInto, scheduleWords } from "../sources/words";
 import { fromCv } from "./fromCv";
@@ -237,6 +238,7 @@ export default function Summary({
       <Row title="Which jobs fit?" to="ai">
         {children}
       </Row>
+      <AtLogin review />
     </div>
   );
 }

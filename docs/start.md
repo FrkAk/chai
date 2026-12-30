@@ -56,7 +56,8 @@ Read the ads in **Jobs** and press **Circle it** on one you like.
 
 - `uv run chai` in the chai folder starts chai, or opens it when it already runs.
 - You can close the browser and the terminal. Chai keeps running, but it finds no jobs while your computer sleeps or is off.
-- After a restart of the computer, start chai again. `uv run chai at-login on` makes it start by itself when you sign in.
+- To run chai in the background when you sign in to your computer, turn on **Start chai at login**
+  in **Settings → Job sites and version** or run `uv run chai at-login on`. No browser opens.
 - Chrome (**Install** in the address bar) and Safari from macOS 14 (**File › Add to Dock**) can give the running
   chai its own window.
 - `uv run chai stop` stops it. `uv run chai status` says whether it runs.

@@ -19,6 +19,7 @@ import { isOffline, onConnection } from "../ui/Frame";
 /** A REST resource: the first segment of its path under /api/v1. */
 export type Resource =
   | "applications"
+  | "at-login"
   | "automation"
   | "backups"
   | "career"

@@ -24,12 +24,12 @@ from ...store.readiness import CURRENT_SQL, waiting_cvs
 from ..cv_text import copy_from
 from ..inputs import recheck
 from ..proposal import stored
+from . import text as document_text
 from .checks import check
 from .files import drop_grants
 from .models import SOURCE_KINDS, DocumentCreate, UploadReservation
 from .pdf import read_pdf
-from .sources import PDF, is_complete, refresh_text, source_hash, store_pdf_text
-from .text import is_tex_source
+from .sources import PDF, is_complete, source_hash, store_pdf_text, store_source_text
 
 # Columns of a revision summary; the full record adds content, text and evidence.
 SUMMARY_COLUMNS = "id,application_id,kind,title,previous_id,text_from,version,created_at"
@@ -124,6 +124,7 @@ class RevisionOperations:
         content = encode({} if source_kind else value.content or {})
         claim_ids, knowledge_ids = encode(value.highlight_ids), encode(value.career_ids)
         digest = fingerprint(value)
+        source_text = document_text.derive_text(value.source) if value.source is not None else None
         with self.db.transaction() as conn:
             document_id = replay(conn, "documents", value.idempotency_key, digest)
             if document_id is None:
@@ -194,6 +195,7 @@ class RevisionOperations:
                     )
                     if value.source is not None:
                         self._store_inline_source(conn, document_id, value.kind, value.source)
+                        store_source_text(conn, document_id, source_text)
                     events.record(
                         conn,
                         "document_created",
@@ -215,7 +217,7 @@ class RevisionOperations:
 
     @staticmethod
     def _store_inline_source(conn, document_id, kind, source):
-        """Store an inline TeX source as the revision's source file and derive its text."""
+        """Store an inline TeX source as the revision's source file."""
         data = source.encode("utf-8")
         digest = hashlib.sha256(data).hexdigest()
         conn.execute(
@@ -227,7 +229,6 @@ class RevisionOperations:
             "VALUES(?,?,?,?,?,?,?)",
             (new_id(), digest, f"{kind}.tex", TEX, len(data), document_id, now()),
         )
-        refresh_text(conn, document_id)
 
     def _create_grants(self, conn, document_id, value):
         """One-shot grants for the files the create declared and the revision still lacks."""
@@ -331,7 +332,9 @@ class RevisionOperations:
                 result[key] = json.loads(result.pop(column))
             result["files"] = files[result["id"]]
             sources = [
-                file for file in result["files"] if is_tex_source(file["name"], file["media_type"])
+                file
+                for file in result["files"]
+                if document_text.is_tex_source(file["name"], file["media_type"])
             ]
             result["source_sha256"] = sources[0]["sha256"] if len(sources) == 1 else None
             items.append(result)

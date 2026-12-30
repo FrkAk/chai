@@ -16,6 +16,7 @@ from ...store import backups
 from .. import installation
 from ..responses import (
     AIPrograms,
+    AtLoginStatus,
     Automation,
     BackupList,
     Deleted,
@@ -30,6 +31,22 @@ from .core import with_curl
 from .operation import OWNER, WS, operation
 
 DOWNLOADS = {"backup": "chai-backup.sqlite", "export": "chai-export.json"}
+
+
+class AtLoginChoice(Input):
+    on: bool = Field(strict=True)
+
+
+@operation("GET /at-login", access=OWNER, tags=["owner"])
+def at_login_get(ws: WS, request: Request) -> AtLoginStatus:
+    """Check whether this copy of chai is set to start at login."""
+    return installation.login(ws, request)
+
+
+@operation("PATCH /at-login", access=OWNER, tags=["owner"])
+def at_login_choose(ws: WS, request: Request, body: AtLoginChoice) -> AtLoginStatus:
+    """Choose whether this copy of chai starts at login without opening a browser."""
+    return installation.login(ws, request, body.on)
 
 
 class UpdateChoice(Input):

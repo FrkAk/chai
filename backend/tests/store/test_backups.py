@@ -1,5 +1,6 @@
 """Scheduled local backups, pre-upgrade copies and the owner's access to them."""
 
+import asyncio
 import errno
 import hashlib
 import json
@@ -14,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -465,6 +467,84 @@ def test_restore_and_restart_keep_the_saved_settings_and_their_version(app, tmp_
     restarted = create_app(workspace.db.path, start_worker=False)
     assert restarted.state.preferences.get_preferences()["settings"] == saved
     assert restarted.state.workspace.db.all(unread) == before
+
+
+@pytest.mark.parametrize(
+    ("data", "status", "code"),
+    [(b"SQLite format 3\x00", 503, "restoring"), (b"invalid", 422, "backup_format")],
+)
+async def test_an_upload_leaves_another_restore_in_charge(app, data, status, code):
+    """An exchange starts while this request is still receiving its backup."""
+    workspace = app.state.workspace
+
+    async def stream():
+        """Finish this upload during the other exchange."""
+        yield data
+        workspace.maintenance = True
+
+    with pytest.raises(DomainError) as refused:
+        await operations.restore_upload(workspace, SimpleNamespace(headers={}, stream=stream))
+    assert (refused.value.status, refused.value.code) == (status, code)
+    assert workspace.maintenance
+    assert not list(workspace.db.path.parent.glob(".chai-temp-restore-*.sqlite"))
+
+
+async def test_a_late_upload_cannot_replace_changes_after_a_restore(app, owner_session):
+    """The dashboard stays open during an upload and a completed restore ends its session."""
+    workspace = app.state.workspace
+    cookie, csrf = owner_session
+    path = "/api/v1/backup/restore"
+    async with (
+        asyncio.timeout(10),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=BASE_URL,
+            cookies={app.state.auth.cookie: cookie},
+            headers={"X-CSRF-Token": csrf},
+        ) as client,
+    ):
+        backup = (await client.get("/api/v1/backup")).content
+
+        async def late():
+            """Pause after one chunk until the other restore and a new edit finish."""
+            yield backup[:20]
+            assert (await client.get("/api/v1/auth/session")).status_code == 200
+            assert (await client.post(path, content=backup)).status_code == 200
+            workspace.ingest_job({"title": "Synthetic engineer", "posting": "Build."})
+            yield backup[20:]
+
+        response = await client.post(path, content=late())
+    assert response.status_code == 401
+    assert workspace.list_jobs()["total"] == 1
+    assert not workspace.maintenance
+
+
+@pytest.mark.parametrize("browser", [True, False])
+def test_restore_rechecks_the_owner_after_validation(
+    app, client, owner_token, monkeypatch, browser
+):
+    """A session or key that ended during validation cannot replace the workspace."""
+    backup = client.get("/api/v1/backup").content
+    workspace = app.state.workspace
+    workspace.ingest_job({"title": "Synthetic engineer", "posting": "Build."})
+    schema = operations.fresh_schema
+
+    def validate(query):
+        """End the request's credential before the exchange."""
+        with acting_as(OWNER):
+            if browser:
+                app.state.auth.logout()
+            else:
+                app.state.auth.revoke_token(owner_token["id"])
+        return schema(query)
+
+    monkeypatch.setattr(operations, "fresh_schema", validate)
+    response = client.post(
+        "/api/v1/backup/restore", content=backup, headers={} if browser else owner_token["headers"]
+    )
+    assert response.status_code == 401
+    assert workspace.list_jobs()["total"] == 1
+    assert not workspace.maintenance
 
 
 def test_a_restore_starts_in_recovery_until_the_owner_completes_it(app, client, tmp_path):
