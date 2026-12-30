@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from chai.jobs.discovery import SourceCreate, SourceTest
+from chai.jobs.discovery import SourceCreate, SourcePatch, SourceTest
 from discovery_fixtures import mock_http, open_gate
 
 PRO = "https://example.career.softgarden.de"
@@ -104,7 +104,8 @@ def test_a_complete_list_reuses_recent_text_and_tracks_missing_jobs(collection, 
 @pytest.mark.parametrize(
     "body",
     [
-        listing([]),
+        listing([]).split("<script>")[0],
+        listing().replace("[1, 2]", "[]"),
         listing().replace("/job/2/", "/job//"),
         listing().split("<script>")[0],
         "<title>Sign in</title>",
@@ -271,7 +272,7 @@ def test_pro_preview_and_collection_use_only_the_feed(collection, site):
 
 
 @pytest.mark.parametrize(
-    "damage", ["cut", "empty", "duplicate", "missing", "foreign", "tenant", "robots", "blocked"]
+    "damage", ["invalid", "html", "missing", "foreign", "tenant", "robots", "blocked"]
 )
 def test_a_partial_pro_feed_cannot_close_a_job(collection, site, damage):
     """Stop when the rules refuse reading or the feed cannot account for every job."""
@@ -284,12 +285,8 @@ def test_a_partial_pro_feed_cannot_close_a_job(collection, site, damage):
     assert check(service, source)["result"]["created"] == 2
     calls.clear()
     data = feed([1])
-    if damage == "cut":
-        data["numberOfItems"] = 2
-    elif damage == "empty":
-        data = feed([])
-    elif damage == "duplicate":
-        data = feed([1, 1])
+    if damage == "invalid":
+        data = {"@type": "JobPosting"}
     elif damage == "missing":
         del data["dataFeedElement"][0]["item"]["identifier"]
     elif damage == "foreign":
@@ -299,8 +296,12 @@ def test_a_partial_pro_feed_cannot_close_a_job(collection, site, damage):
     elif damage == "robots":
         answers[rules] = httpx.Response(200, text="User-agent: *\nDisallow: /jobs.feed.json")
     answers[FEED] = httpx.Response(429) if damage == "blocked" else httpx.Response(200, json=data)
+    if damage == "html":
+        answers[FEED] = httpx.Response(200, html="<p>Back soon</p>")
     result = check(service, source)
     assert result["state"] != "succeeded"
+    if damage in ("invalid", "html"):
+        assert result["error"] == "Chai could not read the full Softgarden list. Check the address."
     assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
     assert calls == ([rules] if damage == "robots" else [rules, FEED])
 
@@ -320,7 +321,7 @@ def test_pro_feed_can_name_the_same_employers_classic_ads(collection, site):
 @pytest.mark.parametrize("damaged", [LIST, FIRST, FEED], ids=["list", "ad", "feed"])
 @pytest.mark.parametrize("preview", [True, False])
 def test_unreadable_text_gives_the_same_explanation_as_a_short_list(
-    collection, site, damaged, preview
+    collection, site, damaged, preview, discovery_clock
 ):
     """Retrying reads a fresh answer after the site repairs its text."""
     _, service = collection
@@ -338,10 +339,118 @@ def test_unreadable_text_gives_the_same_explanation_as_a_short_list(
         source = service.create_source(SourceCreate(name="Example", url=url))
         task = check(service, source)
         assert task["error"] == expected
-        assert task["state"] == "failed"
+        assert task["state"] == ("queued" if damaged == FIRST else "failed")
     answers[damaged] = good
     if preview:
         assert service.preview_source(SourceTest(url=url))["total"] == 2
     else:
-        assert check(service, source)["result"]["created"] == 2
+        if damaged == FIRST:
+            discovery_clock.advance(600)
+            service.run_task(service.claim_task("test", kind="collect"), "test")
+            task = service.get_task(task["id"])
+        else:
+            task = check(service, source)
+        assert task["result"]["created"] == 2
     assert calls.count(damaged) == 2
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        httpx.Response(200, content=b"\xff"),
+        httpx.Response(200, headers={"content-range": "bytes 0-5/100"}, content=b"<html>"),
+        httpx.Response(206),
+        httpx.Response(500),
+    ],
+    ids=["utf8", "cut", "partial", "server"],
+)
+def test_one_damaged_ad_leaves_the_other_nine_in_the_archive(
+    collection, site, discovery_clock, damage
+):
+    """A check retries the broken page without losing the jobs after it."""
+    workspace, service = collection
+    answers, calls = site
+    answers[LIST] = httpx.Response(200, html=listing(list(range(1, 11))))
+    for number in range(3, 11):
+        answers[f"{HOME}/job/{number}/Cook?l=en"] = page("Berlin")
+    broken = HOME + "/job/3/Cook?l=en"
+    answers[broken] = damage
+    source = service.create_source(SourceCreate(name="Example", url=LIST))
+    task = check(service, source)
+    for _ in range(2):
+        assert task["state"] == "queued"
+        discovery_clock.advance(600)
+        service.run_task(service.claim_task("test", kind="collect"), "test")
+        task = service.get_task(task["id"])
+    assert task["state"] == "succeeded"
+    assert calls.count(broken) == 3
+    assert task["result"]["created"] == workspace.list_jobs()["total"] == 9
+    assert task["result"]["unavailable_descriptions"] == 1
+
+
+@pytest.mark.parametrize("damage", ["description", "duplicate", "short", "extra"])
+def test_good_entries_survive_an_incomplete_feed(collection, site, damage):
+    """Keep earlier jobs and read every usable new posting."""
+    workspace, service = collection
+    answers, _ = site
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    answers[FEED] = httpx.Response(200, json=feed([11]))
+    source = service.create_source(SourceCreate(name="Example", url=PRO))
+    assert check(service, source)["result"]["created"] == 1
+    data = feed(range(1, 11))
+    if damage == "description":
+        del data["dataFeedElement"][2]["item"]["description"]
+    elif damage == "duplicate":
+        data["dataFeedElement"][2] = data["dataFeedElement"][1]
+    else:
+        data["numberOfItems"] = 11 if damage == "short" else 9
+    answers[FEED] = httpx.Response(200, json=data)
+    task = check(service, source)
+    assert task["state"] == "succeeded"
+    assert task["result"]["created"] == (9 if damage in ("description", "duplicate") else 10)
+    assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
+    preview = service.preview_source(SourceTest(url=PRO))
+    assert preview["whole_list"] is False
+    assert preview["on_list"] == (11 if damage == "short" else 10)
+
+
+@pytest.mark.parametrize("url", [PRO, LIST])
+def test_two_explicitly_empty_lists_confirm_jobs_are_gone(collection, site, url):
+    """A second empty board confirms the first observation."""
+    workspace, service = collection
+    answers, _ = site
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    answers[FEED] = httpx.Response(200, json=feed())
+    source = service.create_source(SourceCreate(name="Example", url=url))
+    assert check(service, source)["result"]["created"] == 2
+    answers[FEED] = httpx.Response(200, json=feed([]))
+    answers[LIST] = httpx.Response(200, html=listing([]))
+    for gone in (0, 2):
+        task = check(service, source)
+        assert task["state"] == "succeeded" and task["result"]["listing_empty"]
+        assert workspace.list_jobs(signal="no_longer_listed")["total"] == gone
+
+
+@pytest.mark.parametrize("classic_link", [False, True])
+def test_a_board_move_keeps_the_same_job(collection, site, classic_link):
+    """One employer and ad number identify the job across both board formats."""
+    workspace, service = collection
+    answers, _ = site
+    source = service.create_source(SourceCreate(name="Example", url=LIST))
+    assert check(service, source)["result"]["created"] == 2
+    answers[PRO + "/robots.txt"] = httpx.Response(200, text="User-agent: *\nAllow: /")
+    data = feed([1])
+    if classic_link:
+        data["dataFeedElement"][0]["item"]["url"] = FIRST
+    answers[FEED] = httpx.Response(200, json=data)
+    service.update_source(
+        source["id"],
+        SourcePatch(
+            expected_version=source["version"],
+            url=PRO,
+            config={"board": "example.career.softgarden.de"},
+        ),
+    )
+    result = check(service, source)["result"]
+    assert result["created"] == 0 and workspace.list_jobs()["total"] == 2
+    assert result["unlisted"] == 1

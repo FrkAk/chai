@@ -1,5 +1,6 @@
 """Public Softgarden vacancy lists and job pages."""
 
+import json
 import re
 import time
 from collections import defaultdict
@@ -101,7 +102,10 @@ def vacancies(body, base, language):
         )
         offices[job].append(place.encode("utf-8", "replace").decode())
     rows = {}
-    for item in BeautifulSoup(html, "html.parser").select(".matchElement"):
+    items = BeautifulSoup(html, "html.parser").select(".matchElement")
+    if order and not order[1].strip() and not items:
+        return []
+    for item in items:
         link = item.select_one(".title a[href]")
         if not link:
             continue
@@ -128,30 +132,32 @@ def vacancies(body, base, language):
     return list(rows.values())
 
 
-def feed(data, base, text):
-    """Account for each distinct posting before accepting a complete Pro feed."""
+def feed(body, base, text):
+    """Keep usable postings and report how many entries the feed accounts for."""
     from ..fetching import job_posting
 
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError) as error:
+        raise incomplete_list() from error
     if not isinstance(data, dict) or data.get("@type") != "DataFeed":
         raise incomplete_list()
     entries = data.get("dataFeedElement")
-    if (
-        not isinstance(entries, list)
-        or not entries
-        or type(data.get("numberOfItems")) is not int
-        or data["numberOfItems"] != len(entries)
-    ):
+    if not isinstance(entries, list):
         raise incomplete_list()
+    count = data.get("numberOfItems")
+    if type(count) is not int or count < 0:
+        count = None
     # Pro can publish links to the employer's classic board.
     classic = base.removesuffix(".career.softgarden.de") + ".softgarden.io"
     rows = {}
     for entry in entries:
         node = entry.get("item") if isinstance(entry, dict) else None
         if not isinstance(node, dict) or node.get("@type") != "JobPosting":
-            raise incomplete_list()
+            continue
         url = node.get("url")
         if not isinstance(url, str):
-            raise incomplete_list()
+            continue
         key = job_number(base, url) or job_number(classic, url)
         identifier = node.get("identifier")
         if (
@@ -160,16 +166,18 @@ def feed(data, base, text):
             or not isinstance(identifier, dict)
             or str(identifier.get("value")) != key
         ):
-            raise incomplete_list()
+            continue
         description = node.get("description")
         if not isinstance(description, str):
-            raise incomplete_list()
+            continue
         row = job_posting(node, text(description))
         if (
-            not row["posting"]
+            not any(character.isalnum() for character in row["posting"])
             or not row["title"]
             or row["metadata"].get("description_complete") is False
         ):
-            raise incomplete_list()
+            continue
         rows[key] = {**row, "id": key, "url": url}
-    return list(rows.values())
+    if not rows and (entries or count != 0):
+        raise incomplete_list()
+    return list(rows.values()), max(len(entries), count or 0), count == len(entries)

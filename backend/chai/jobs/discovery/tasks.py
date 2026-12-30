@@ -384,7 +384,9 @@ class TaskOperations:
         source["provider"] = provider
         source["task_id"] = task["id"]
         board = source["config"].get("board", "")
-        prefix = provider + ":" if source["kind"] == "sites" else f"{source['kind']}:{board}:"
+        prefix = board_prefix(source) or (
+            provider + ":" if source["kind"] == "sites" else f"{source['kind']}:{board}:"
+        )
         known_rows = self.db.all(
             "SELECT i.identity,j.metadata,j.metadata_origin,d.checked_at,"
             + posting_complete_sql()

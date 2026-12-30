@@ -140,6 +140,8 @@ def board_prefix(source):
         return None
     config = source.get("config") or {}
     board = config.get("board") or config.get("host") or ""
+    if source["kind"] == "softgarden":
+        board = board.removesuffix(".career.softgarden.de")
     return f"{source['kind']}:{board}:" if board else None
 
 

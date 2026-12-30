@@ -271,6 +271,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     it limits pages opened for their text. ``source["opened"]`` remembers when a posting
     that was not kept was last opened.
     """
+    from ..job_signals import board_prefix
+
     kind, config, name = source["kind"], source["config"], source["name"]
     board = config.get("board", "")
     kept_at_most = 3 if preview else 2000
@@ -368,7 +370,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     def matches(title, place, flags=None):
         return matches_filters(listed_item(title, place, flags), filters)
 
-    prefix = f"{kind}:{board or config.get('host', '')}:"
+    prefix = board_prefix(source)
     consistent = True
 
     def last_opened(key):
@@ -502,12 +504,12 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if kind == "softgarden" and error.code in {
-                "provider_access",
-                "robots_denied",
-                "source_partial",
-            }:
-                raise
+            if kind == "softgarden":
+                if error.code in {"provider_access", "robots_denied"}:
+                    raise
+                # A damaged list ends a check. A damaged detail gets the usual retries.
+                if error.status == 422 and status not in (401, 403, 404, 410):
+                    error = DomainError(503, error.code, error.message, error.details)
             if isinstance(error, ProviderDeferred):
                 source["collection_error"] = error
                 pending.add(key)
@@ -743,12 +745,16 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         url = base + "/jobs.feed.json"
         request = softgarden.reader(base, cache, save, maximum=MAX_LISTING_BYTES)
         try:
-            rows = softgarden.feed(get(url), base, text)
+            rows, total, consistent = softgarden.feed(response(url), base, text)
         except DomainError:
             cache.pop(answer_key(url), None)
             raise
         for row, identity in select(
-            rows, lambda r: r["title"], lambda r: r["location"], lambda r: r["metadata"]
+            rows,
+            lambda r: r["title"],
+            lambda r: r["location"],
+            lambda r: r["metadata"],
+            total=total,
         ):
             add(
                 row,
@@ -760,6 +766,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 company=row["company"],
                 **row["metadata"],
             )
+        if preview and not consistent:
+            source["whole_list"] = False
     elif kind == "softgarden":
         from ..fetching import structured_posting
         from . import softgarden
