@@ -124,6 +124,11 @@ export function failure(
         what: "The PDF could not be made.",
         help: "The text is kept. Try the small browser in the Start guide, then make the PDF again.",
       };
+    case "pdf_text_mismatch":
+      return {
+        what: "The PDF does not match the text of your CV.",
+        help: "The text is kept. Start again, or add your own PDF.",
+      };
     case "too_long":
       return {
         what: "The CV is longer than two pages.",
