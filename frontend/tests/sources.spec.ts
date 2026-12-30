@@ -562,10 +562,12 @@ test("the texts of a test come from the board, not from the careers page again",
 });
 
 /** Test the page of the invented company with these places. */
-async function testCompany(page: Page) {
+async function testCompany(page: Page, byName = false) {
   const dialog = await add(page, "Follow one company");
   await dialog.getByLabel("Their careers page").fill(COMPANY);
   await testIt(page);
+  if (byName)
+    await dialog.getByRole("button", { name: "Choose by name" }).click();
   await expect(dialog.getByText("Where could you work?")).toBeVisible();
   return dialog;
 }
@@ -689,6 +691,7 @@ test("changing a place shows why its job could not be read", async ({
   const dialog = await add(page, "Follow one company");
   await dialog.getByLabel("Their careers page").fill(url);
   await testIt(page);
+  await dialog.getByRole("button", { name: "Choose by name" }).click();
   await place(dialog, "Aachen").check();
   await expect(dialog).toContainText(message);
   await place(dialog, "Aachen").uncheck();
@@ -697,7 +700,7 @@ test("changing a place shows why its job could not be read", async ({
 
 test("the last of several quick ticks counts", async ({ page }) => {
   const asked = await answerPlaces(page, FEW_PLACES);
-  const dialog = await testCompany(page);
+  const dialog = await testCompany(page, true);
   await expect(headingOf(dialog)).toHaveText("31 jobs found");
   await expect(dialog).not.toContainText("Chai ticked");
   const slow = hold();
@@ -815,7 +818,7 @@ test("places that chai cannot count are kept all the same", async ({
   page,
 }) => {
   await answerPlaces(page, FEW_PLACES);
-  const dialog = await testCompany(page);
+  const dialog = await testCompany(page, true);
   await dialog.getByRole("button", { name: "Add another place" }).click();
   const field = dialog.getByLabel("Another place");
   await expect(field).toBeFocused();
@@ -984,7 +987,7 @@ test("the buttons at the lower edge cover no place with the focus", async ({
     Array.from({ length: 60 }, (_, at) => [`Ort ${100 + at}`, 1]),
   );
   await answerPlaces(page, many);
-  const dialog = await testCompany(page);
+  const dialog = await testCompany(page, true);
   await dialog.getByRole("button", { name: "Show 52 more places" }).click();
   await expect(dialog).toContainText(
     "These are the 60 places with the most jobs. You can add another one.",
@@ -1209,4 +1212,132 @@ test("the form of a source has no serious accessibility finding", async ({
     await expect(dialog.getByText("12 jobs found")).toBeVisible();
     await check();
   }
+});
+
+test("the first company test uses the saved distance and a changed distance needs another test", async ({
+  page,
+}) => {
+  await go(page, "sources");
+  const settings = (await call(page, "/preferences")).settings;
+  await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    city: { id: 2825297, km: 30 },
+  });
+  await page.reload();
+  const matches = [
+    "Stuttgart",
+    "Stuttgart-Vaihingen",
+    "Esslingen",
+    "Stuttgart",
+    "Stuttgart",
+    "Stuttgart-Vaihingen",
+    "Stuttgart",
+    "Baden-Württemberg",
+    "",
+    "Aachen",
+    "Berlin",
+    "Bonn",
+    "Dortmund",
+    "Dresden",
+  ].map((location, i) => ({
+    title:
+      [
+        "Antenna engineer",
+        "Backend engineer, ground segment",
+        "Buyer, mechanical parts",
+        "Data engineer, telemetry",
+        "Electronics technician",
+        "Integration engineer",
+        "Payroll specialist",
+      ][i] ?? "Engineer " + i,
+    location,
+    match:
+      i < 7
+        ? ("near" as const)
+        : i < 9
+          ? ("unclear" as const)
+          : ("away" as const),
+    lost: false,
+  }));
+  const asked = await answerPlaces(
+    page,
+    { Stuttgart: 7, Berlin: 5 },
+    { place_matches: matches },
+  );
+  const dialog = await add(page, "Follow one company");
+  await dialog.getByLabel("Their careers page").fill(COMPANY);
+  await testIt(page);
+  await expect(headingOf(dialog)).toHaveText(
+    "7 jobs within 30 km of Stuttgart",
+  );
+  expect(asked[0].filters?.circles).toEqual([{ id: 2825297, km: 30 }]);
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  await dialog.getByText("5 jobs are farther away").click();
+  await expect(
+    dialog.getByRole("listitem").filter({ hasText: "Dresden" }),
+  ).toBeVisible();
+  await dialog.getByText("2 jobs with unclear places").click();
+  await expect(dialog.getByText("No place given")).toBeVisible();
+  const km = dialog.getByLabel("Within (km)");
+  await km.fill("201");
+  const follow = dialog.getByRole("button", { name: "Follow this company" });
+  await expect(follow).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Test it again" }),
+  ).toBeDisabled();
+  await km.fill("40");
+  await testIt(page);
+  await expect(headingOf(dialog)).toHaveText(
+    "7 jobs within 40 km of Stuttgart",
+  );
+  await follow.click();
+  await expect(slip(page)).toContainText("Added");
+  await expect(page.getByRole("main")).toContainText(
+    "Within 40 km of Stuttgart",
+  );
+});
+
+test("replacing old places shows the lost jobs even if none are near", async ({
+  page,
+}) => {
+  await go(page, "sources");
+  const { id } = await call(page, "/sources", "POST", {
+    name: unique("Halcyon"),
+    kind: "greenhouse",
+    url: COMPANY,
+    config: { board: "halcyon" },
+    filters: { locations: ["Berlin"] },
+  });
+  const asked = await answerPlaces(page, FEW_PLACES, {
+    whole_list: false,
+    read: 20,
+    on_list: 53,
+    place_matches: [
+      { title: "Operator", location: "Berlin", match: "away", lost: true },
+      { title: "Dispatcher", location: "", match: "unclear", lost: false },
+    ],
+  });
+  await page.goto("about:blank");
+  await go(page, `sources/add?edit=${id}`);
+  const dialog = page.getByRole("dialog", { name: "Edit a source" });
+  await dialog.getByRole("button", { name: "Test it" }).click();
+  await expect(place(dialog, "Berlin")).toBeChecked();
+  await dialog.getByRole("button", { name: "Choose by distance" }).click();
+  await dialog.getByLabel("City", { exact: true }).fill("Paris");
+  await dialog
+    .getByRole("button", { name: "Paris, Île-de-France, France", exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Test it again" }).click();
+  await expect(headingOf(dialog)).toHaveText("0 jobs within 30 km of Paris");
+  await expect(dialog).toContainText(
+    "Chai counted only the first 20 of 53 ads.",
+  );
+  await expect(dialog).toContainText("1 job would no longer match");
+  await expect(dialog).toContainText("OperatorBerlin");
+  await expect(dialog).toContainText("1 job with unclear places");
+  expect(asked.at(-1)?.previous_filters?.locations).toEqual(["Berlin"]);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(slip(page)).toContainText("Saved");
+  expect(await savedPlaces(page)).toEqual([]);
 });

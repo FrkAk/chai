@@ -1132,3 +1132,20 @@ test("a shared board counts once and narrowing to one country changes the scope"
     ["Berlin", "Munich", "Amsterdam", "İstanbul"],
   );
 });
+
+test("a company keeps only the chosen centres and distances, even after clearing", () => {
+  const city = { id: 123, name: "York", country: "United Kingdom", km: 30 };
+  const saved = source({
+    kind: "greenhouse",
+    filters: { circles: [{ id: 123, km: 30 }] },
+    circles: [city],
+  });
+  const draft = sourceForm.draftOf(saved);
+  assert.equal(draft.places.cities[0].text, "York");
+  draft.places.cities[0].km = "0";
+  const send = () => sourceForm.bodyOf(draft, saved, true).filters;
+  assert.deepEqual(send().circles, [{ id: 123, km: 0 }]);
+  draft.places.cities = [];
+  assert.deepEqual(send().circles, []);
+  assert.deepEqual(send().locations, []);
+});
