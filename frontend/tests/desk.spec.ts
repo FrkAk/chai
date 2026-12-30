@@ -1754,9 +1754,25 @@ test("a missing letter leads to the desk chat and harness connections", async ({
 }) => {
   const app = await makeCv(page, unique("Letter draft"), CLEAN_CV);
   await showAi(page, { claude: program() });
-  await go(page, `applications/${app.id}`);
+  const cv = hold();
+  await page.route(REVISION, async (route) => {
+    await cv.held;
+    await route.continue();
+  });
   const letter = row(page, "Letter");
-  await letter.getByRole("button", { name: "Ask in the chat" }).click();
+  const ask = letter.getByRole("button", { name: "Ask in the chat" });
+  try {
+    await go(page, `applications/${app.id}`);
+    // The CV tab appears when the list arrives, before the CV row grows.
+    await expect(
+      page.getByRole("tab", { name: "CV", exact: true }),
+    ).toBeVisible();
+    await expect(row(page, "CV")).toContainText("Opening it");
+    await expect(ask).toHaveCount(0);
+  } finally {
+    cv.release();
+  }
+  await ask.click();
   await expect(
     page.getByRole("textbox", { name: "Write to chai" }),
   ).toBeFocused();
