@@ -56,18 +56,19 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 8
+    assert SourceDirectory.model_validate(directory).revision == 9
     item, *employers = directory["items"]
     assert Counter(entry["kind"] for entry in employers) == {
         "greenhouse": 38,
-        "personio": 63,
-        "ashby": 60,
-        "lever": 16,
+        "personio": 64,
+        "ashby": 62,
+        "lever": 17,
         "dvinci": 12,
         "successfactors": 4,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 154,
+        "DE": 155,
+        "GB": 3,
         "NL": 13,
         "IE": 10,
         "TR": 16,
@@ -108,14 +109,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "91480e0bff10c8dfc3f9d8796f4a9367cf996a26dd66867a1a7260f70a2a6d5d"
+    assert found == "76bf275cc305810b5a46160199982d0861621ab48ab18a36f5d0fcc20f66aa87"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        8,
-        "9d8e904ff30d136b472291e1e4a55389286d2bba43cb90f1a951ffc1a71c1afa",
+        9,
+        "758aa2572bb867e5107c53f2c6a6902bc2364188d62a2e46d3a33a76305f08f5",
     )
 
 
@@ -132,6 +133,15 @@ def test_each_board_has_one_line_in_the_order_of_the_page():
         for place in item.also:
             assert place in filters["locations"]
             assert matches_filters({"location": place}, filters)
+
+
+def test_octopus_energy_keeps_office_jobs_when_all_uk_cities_are_selected():
+    """Keep the named offices and leave offices in other countries out of the UK selection."""
+    board = next(item for item in DIRECTORY.items if item.name == "Octopus Energy")
+    filters = board.resolve({"GB": None})["config"]["filters"]
+    for location in ("London (GB), GB", "Manchester (GB), GB", "Newcastle (GB), GB"):
+        assert matches_filters({"location": location}, filters)
+    assert not matches_filters({"location": "Milan (IT), IT"}, filters)
 
 
 LINE = {
@@ -880,7 +890,7 @@ def test_owner_can_only_select_directory_options(client):
     initial = client.get(SELECTION).json()
     assert initial["selection"] is None
     for change in (
-        {"country": "AT"},
+        {"country": "IS"},
         {"cities": ["Unknown"]},
         {"kinds": ["rss"]},
         {"excluded_keys": ["other"]},
