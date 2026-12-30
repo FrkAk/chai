@@ -378,6 +378,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/at-login": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Check whether this copy of chai is set to start at login.
+     * Check whether this copy of chai is set to start at login.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["at_login_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Choose whether this copy of chai starts at login without opening a browser.
+     * Choose whether this copy of chai starts at login without opening a browser.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    patch: operations["at_login_choose"];
+    trace?: never;
+  };
   "/api/v1/auth/demo": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -2855,6 +2878,8 @@ export interface components {
       visa_sponsorship: boolean;
     };
     AskedJob: { job_id: string; state: "waiting" | "running" | "failed" };
+    AtLoginChoice: { on: boolean };
+    AtLoginStatus: { message?: string | null; on: boolean };
     Automation: {
       /**
        * Every request to a job site waits until resumed.
@@ -9008,6 +9033,97 @@ export interface operations {
        * not_found
        */
       404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  at_login_get: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["AtLoginStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  at_login_choose: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["AtLoginChoice"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["AtLoginStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };
