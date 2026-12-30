@@ -46,25 +46,18 @@ export function AtLogin({ review = false }: { review?: boolean }) {
     return () => window.removeEventListener("focus", refresh);
   }, [demo]);
 
-  // Forget a missed reply once the file confirms the choice, even if it changes again.
-  const { reset, error: saveError, variables } = write;
-  const confirmed = saveError && read.data?.on === variables;
-  useEffect(() => {
-    if (confirmed) reset();
-  }, [confirmed, reset]);
-
   if (demo || (read.isPending && !offline)) return null;
   const choice = read.error || offline ? undefined : read.data;
-  if (review && !choice && !saveError) return null;
-  const error = read.error || (!confirmed && saveError);
+  if (review && !choice && !write.error) return null;
+  const error = read.error || write.error;
   const message = offline
     ? "Reconnect to check."
-    : error instanceof ApiError && error.code === "at_login"
+    : error instanceof ApiError
       ? error.message
       : read.error
         ? "Could not check. Reload the page."
         : error
-          ? "Could not save. Try again."
+          ? "No answer from Chai. The switch shows how it is set."
           : null;
   return (
     <Row

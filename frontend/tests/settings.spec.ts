@@ -1607,6 +1607,8 @@ test("Start chai at login can take over from another copy", async ({
   await expect(page.getByText(message)).toHaveCount(0);
 });
 
+const missedLogin = "No answer from Chai. The switch shows how it is set.";
+
 test("Start chai at login follows the command on focus and after a missed answer", async ({
   page,
 }) => {
@@ -1631,22 +1633,52 @@ test("Start chai at login follows the command on focus and after a missed answer
   await choice.press("Space");
   await expect(choice).toBeChecked();
   await expect(choice).toBeEnabled();
-  await expect(
-    page.getByText("Chai works in the background. No browser opens."),
-  ).toBeVisible();
+  await expect(page.getByText(missedLogin)).toBeVisible();
   await call(page, "/at-login", "PATCH", { on: false });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(choice).not.toBeChecked();
-  await expect(page.getByText("Could not save. Try again.")).toHaveCount(0);
+  await expect(page.getByText(missedLogin)).toBeVisible();
   await expect(choice).toBeFocused();
   await choice.press("Space");
   await expect(choice).toBeChecked();
+  await expect(page.getByText(missedLogin)).toHaveCount(0);
   await go(page, "settings?section=account");
   await expect(choice).toHaveCount(0);
   await call(page, "/at-login", "PATCH", { on: false });
   await go(page, "settings?section=advanced");
   await expect(choice).toBeVisible();
   await expect(choice).not.toBeChecked();
+});
+
+test("Start chai at login follows a second change while the workspace answer is late", async ({
+  page,
+}) => {
+  await go(page, "settings?section=advanced");
+  const choice = page.getByRole("switch", { name: "Start chai at login" });
+  await settled(page);
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/v1/workspace",
+    async (route) => {
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await loseAnswerOf(page, "**/api/v1/at-login");
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await expect(choice).toBeDisabled();
+  await call(page, "/at-login", "PATCH", { on: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(choice).not.toBeChecked();
+  release.resolve();
+  await expect(choice).toBeEnabled();
+  await expect(page.getByText(missedLogin)).toBeVisible();
+  await page.reload();
+  await expect(choice).toBeVisible();
+  await expect(page.getByText(missedLogin)).toHaveCount(0);
 });
 
 for (const first of [true, false]) {
