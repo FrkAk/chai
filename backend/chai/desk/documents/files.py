@@ -28,13 +28,14 @@ from .names import paper_name
 from .pdf import pdf_text
 from .sources import (
     PDF,
-    check_source_bytes,
     check_upload,
     is_complete,
     is_pdf,
     media,
-    refresh_text,
+    source_hashes,
     store_pdf_text,
+    store_source_text,
+    upload_text,
 )
 from .text import is_tex_source
 
@@ -276,17 +277,26 @@ class FileOperations:
         document = scope["owner_type"] == "document"
         source = document and is_tex_source(scope["name"], scope["media_type"])
         if source:
-            check_source_bytes(data)
-        # The text of a PDF is read before the write transaction; it is kept only for
-        # a revision without a TeX source.
-        pdf = document and is_pdf(scope["name"], scope["media_type"])
-        # A PDF naming its source gets its text from that source instead. Parsing an
-        # uploaded PDF takes a worker thread, so a slow file never stalls other requests.
-        text = (
-            await asyncio.to_thread(pdf_text, data)
-            if pdf and not scope.get("source_sha256")
-            else None
-        )
+            while True:
+                hashes, text = await asyncio.to_thread(
+                    upload_text, self.db, scope["owner_id"], scope["name"], data
+                )
+                result = self._store_upload(token, data, actual_sha, text, hashes)
+                if result is not None:
+                    return result
+
+        # A PDF naming its source gets its text from that source instead.
+        text = None
+        if (
+            document
+            and is_pdf(scope["name"], scope["media_type"])
+            and not scope.get("source_sha256")
+        ):
+            text = await asyncio.to_thread(pdf_text, data)
+        return self._store_upload(token, data, actual_sha, text)
+
+    def _store_upload(self, token, data, actual_sha, text, hashes=None):
+        """Recheck the grant and save the file, retrying if another source arrived."""
         with self.db.transaction() as conn:
             grant, current, issuer = self._grant(token, "PUT", conn)
             with acting_as(issuer):
@@ -329,7 +339,12 @@ class FileOperations:
                         actual_sha,
                         current.get("source_sha256"),
                     )
+                    if hashes is not None and hashes != source_hashes(conn, current["owner_id"]):
+                        return None
                 file_id = new_id()
+                pdf = current["owner_type"] == "document" and is_pdf(
+                    current["name"], current["media_type"]
+                )
                 if pdf and media(current["media_type"]) == PDF:
                     # Stored without parameters, as Ready and completeness compare it.
                     current["media_type"] = PDF
@@ -360,8 +375,8 @@ class FileOperations:
                     conn.execute(
                         "UPDATE documents SET version=version+1 WHERE id=?", (current["owner_id"],)
                     )
-                    if source:
-                        refresh_text(conn, current["owner_id"])
+                    if hashes is not None:
+                        store_source_text(conn, current["owner_id"], text)
                     elif pdf and owner["kind"] in SOURCE_KINDS:
                         store_pdf_text(conn, current["owner_id"], text)
                 uploader = from_columns(*(current.get("actor") or ()))

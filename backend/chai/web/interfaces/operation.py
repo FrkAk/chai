@@ -272,11 +272,15 @@ OUTSIDE_TEXT = (
 
 
 def compact_result(name, value):
-    """The result of tool ``name`` as compact JSON text: null, empty text, lists and objects
-    left out, and between two marks unless it is a skill."""
+    """Render a tool result as JSON, marked as data unless it is a skill.
+
+    With no tool name, render an error and keep its null and empty fields.
+    """
     from pydantic_core import to_jsonable_python
 
-    data = without_empty(visible_values(to_jsonable_python(value, fallback=str)))
+    data = visible_values(to_jsonable_python(value, fallback=str))
+    if name is not None:
+        data = without_empty(data)
     if name != "skills_get":
         mark = token_hex(8)
         notice = OUTSIDE_TEXT.format(mark=mark)
