@@ -1,6 +1,7 @@
 """The owner's local directory choices and permanent destination reservations."""
 
 import json
+from operator import not_
 from typing import Literal
 
 from pydantic import Field, TypeAdapter
@@ -14,6 +15,7 @@ from .directory import (
     BoardName,
     DirectoryKey,
     DirectoryKind,
+    Places,
     SourceDirectory,
     board_identity,
     destination_board,
@@ -34,8 +36,8 @@ class Reservation(Input):
     revision: int = Field(ge=1)
 
 
-class SourceSelection(Input):
-    """Select provider kinds and cities of Germany, except for individual sources."""
+class Geography(Input):
+    """Cities by country. Omitted countries are outside the search."""
 
     country: str
     cities: list[str] | None = Field(
@@ -44,6 +46,17 @@ class SourceSelection(Input):
         "the country. Of an employer with several cities or jobs abroad, chai keeps only the jobs "
         "there and those that name no city. SuccessFactors and d.vinci require a listed city.",
     )
+    other_countries: Places = Field(default_factory=dict, exclude_if=not_)
+
+    @property
+    def places(self) -> Places:
+        """Combine the original country and any further ones."""
+        return {self.country: self.cities, **self.other_countries}
+
+
+class SourceSelection(Geography):
+    """Select provider kinds and places, except for individual sources."""
+
     kinds: list[str]
     excluded_keys: list[str]
 
@@ -171,8 +184,15 @@ def new_reservations(conn, directory, previous, selection, chosen):
     additions = {}
     if previous:
         unknown = set(previous["excluded_keys"]) - by_key.keys()
-        before, cities = previous["cities"], selection["cities"]
-        more_cities = before is not None and (cities is None or not set(cities) <= set(before))
+        before = SourceSelection.model_validate(previous).places
+        more_cities = any(
+            code not in before
+            or (
+                before[code] is not None
+                and (cities is None or not set(cities) <= set(before[code]))
+            )
+            for code, cities in SourceSelection.model_validate(selection).places.items()
+        )
         if unknown and (
             unknown.intersection(selection["excluded_keys"])
             or set(selection["kinds"]) - set(previous["kinds"])
@@ -216,22 +236,26 @@ def checked_selection(conn, directory: SourceDirectory, body: SelectionUpdate):
 
     choice = body.selection
     previous = current["selection"]
-    items = [item for item in directory.items if item.country == choice.country]
-    if choice.country != "DE" or (not items and not previous):
+    before = SourceSelection.model_validate(previous).places if previous else {}
+    known = directory.cities()
+    places = choice.places
+    if choice.country in choice.other_countries or places.keys() - known.keys() - before.keys():
         raise DomainError(422, "country", "Choose a country of the reviewed sources.")
-    cities = None if choice.cities is None else sorted(set(choice.cities))
-    if cities is not None:
+    if sum(len(names or []) for names in places.values()) > 20:
+        raise DomainError(422, "city", "One choice can have 20 cities.")
+    for code, names in places.items():
         # A saved city stays, also when a later release does not have it any more.
-        known = directory.cities().union((previous or {}).get("cities") or [])
-        if not known.issuperset(cities):
-            raise DomainError(422, "city", "Choose cities of the reviewed sources.")
-        items = [item for item in items if item.hires_in(cities)]
+        if names is not None:
+            if set(names) - known.get(code, set()) - set(before.get(code) or []):
+                raise DomainError(422, "city", "Choose cities of the reviewed sources.")
+            places[code] = sorted(set(names))
+    items = [item for item in directory.items if item.selected(places)]
 
     kinds = {item.kind for item in items}
     keys = {item.key for item in items}
     if previous:
         keys.update(previous["excluded_keys"])
-        if cities == previous["cities"]:
+        if places == before:
             kinds.update(previous["kinds"])
     selected = set(choice.kinds)
     excluded = set(choice.excluded_keys)
@@ -239,8 +263,10 @@ def checked_selection(conn, directory: SourceDirectory, body: SelectionUpdate):
         raise DomainError(422, "kinds", "Choose each available provider kind at most once.")
     if len(excluded) != len(choice.excluded_keys) or excluded - keys:
         raise DomainError(422, "excluded_keys", "Exclude each available source at most once.")
-    normalized = choice.model_dump() | {
-        "cities": cities,
+    cities = places.pop(choice.country)
+    normalized = choice.model_copy(
+        update={"cities": cities, "other_countries": places}
+    ).model_dump() | {
         "kinds": sorted(selected),
         "excluded_keys": sorted(excluded),
     }

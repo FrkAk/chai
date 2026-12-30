@@ -495,9 +495,12 @@ def test_a_reviewed_board_needs_more_than_an_office_in_another_city(place, stays
     board = next(
         item
         for item in DIRECTORY.items
-        if item.kind == "greenhouse" and item.abroad and item.hires_in(["Munich"]) and not item.also
+        if item.kind == "greenhouse"
+        and item.abroad
+        and item.selected({"DE": ["Munich"]})
+        and not item.also
     )
-    filters = board.resolve(["Munich"])["config"]["filters"]
+    filters = board.resolve({"DE": ["Munich"]})["config"]["filters"]
     assert matches_filters({"location": place}, filters) is stays
 
 
@@ -565,7 +568,7 @@ def test_the_default_arbeitnow_feed_keeps_only_remote_jobs_that_can_be_in_german
     ]
     monkeypatch.setattr(feeds, "fetch_bytes", lambda *a, **kw: json.dumps({"data": rows}).encode())
     feed = next(item for item in DIRECTORY.items if item.key == "arbeitnow-de")
-    assert [job["location"] for job in feeds.fetch_postings(feed.resolve(None))] == [
+    assert [job["location"] for job in feeds.fetch_postings(feed.resolve({"DE": None}))] == [
         "Remote EU/UK",
         "Remote - Poland or EU",
         "Remote - Poland or EU",

@@ -3585,9 +3585,10 @@ export interface components {
      */
     ConfirmedScope: {
       /**
-       * null covers every city, an empty list only sources for the whole country.
+       * null for every city. Else the employers that hire in one of them or all over the country. Of an employer with several cities or jobs abroad, chai keeps only the jobs there and those that name no city. SuccessFactors and d.vinci require a listed city.
        */
       cities: Array<string> | null;
+      country?: string;
       excluded_keys: Array<string>;
       kinds: Array<
         | "arbeitnow"
@@ -3598,6 +3599,7 @@ export interface components {
         | "lever"
         | "ashby"
       >;
+      other_countries?: Record<string, Array<string> | null>;
       revision: number;
       selection_version: number;
     };
@@ -3733,6 +3735,7 @@ export interface components {
         | "ashby";
       limitations: string;
       name: string;
+      other_countries?: Record<string, Array<string>>;
       provenance: string;
       reviewed_on: string;
       schedule: components["schemas"]["IntervalSchedule"];
@@ -6531,6 +6534,7 @@ export interface components {
     SourceDirectory: {
       items: Array<components["schemas"]["DirectoryEntry"]>;
       revision: number;
+      uncovered?: Record<string, Array<string>>;
     };
     SourceFailure: {
       name: string;
@@ -6749,7 +6753,7 @@ export interface components {
       terms: Array<components["schemas"]["SiteTerms"]>;
     } & Record<string, unknown>;
     /**
-     * Select provider kinds and cities of Germany, except for individual sources.
+     * Select provider kinds and places, except for individual sources.
      */
     SourceSelection: {
       /**
@@ -6759,6 +6763,7 @@ export interface components {
       country: string;
       excluded_keys: Array<string>;
       kinds: Array<string>;
+      other_countries?: Record<string, Array<string> | null>;
     };
     /**
      * A preview from the dashboard's Test: the listing first, then the posting text.
