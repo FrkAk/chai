@@ -950,6 +950,9 @@ test("AI: a choice stays local and one press replaces one grant", async ({
   await expect(stop).toBeEnabled();
   await page.getByLabel("Checks a day").fill("900");
   await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByRole("button", { name: "Leave it as it was" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Change" }).click();
   await claude.check();
   await allow.click();
@@ -1418,7 +1421,9 @@ test("AI: a slow or failed look never blocks a real Turn off", async ({
   });
   await stop.click();
   await expect(stop).toHaveCount(0);
-  expect((await call(page, "/matching")).enabled).toBe(false);
+  await expect
+    .poll(async () => (await call(page, "/matching")).enabled)
+    .toBe(false);
   answer();
   await expect(checksOf(page)).toContainText("Could not look for Claude Code");
   await expect(
@@ -1683,7 +1688,9 @@ test("AI checks: allow separately, copy the line once, stop and take back", asyn
   await button("Save").click();
   await expect(button("Save")).toHaveCount(0);
   await expect(limit).toHaveValue("75");
-  expect((await call(page, "/matching")).daily_limit).toBe(75);
+  await expect
+    .poll(async () => (await call(page, "/matching")).daily_limit)
+    .toBe(75);
   await button("Make the line").focus();
   await page.keyboard.press("Enter");
   const code = checks.locator("code").filter({ hasText: "CHAI_TOKEN" });
@@ -1720,7 +1727,9 @@ test("AI checks: allow separately, copy the line once, stop and take back", asyn
   expect((await call(page, "/matching")).enabled).toBe(false);
   await button("Take back permission").click();
   await expect(button("Take back permission")).toHaveCount(0);
-  expect((await call(page, "/matching")).harness).toBeNull();
+  await expect
+    .poll(async () => (await call(page, "/matching")).harness)
+    .toBeNull();
 });
 
 test("AI checks: read again after a version conflict and a lost reply", async ({
@@ -2433,7 +2442,9 @@ test("AI: a choice of model is taken back, and kept when it changed elsewhere", 
   });
   await save.press("Enter");
   await expect(save).toHaveCount(0);
-  expect((await call(page, "/preparation")).models.claude).toBe("fable");
+  await expect
+    .poll(async () => (await call(page, "/preparation")).models.claude)
+    .toBe("fable");
 });
 
 test("AI checks: a double click cannot undo Turn off", async ({ page }) => {

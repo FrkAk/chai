@@ -899,6 +899,9 @@ test("the first steps lead here with the titles, and on to the next step", async
   await expect(heading(page)).toHaveText("Where do you want to work?");
   await page.getByLabel("In your own words").fill("Graz, Austria");
   await press(page, "Go on");
+  await expect
+    .poll(async () => (await lookingFor(page)).texts)
+    .toContain("Where: Graz, Austria");
   await go(page, "setup?step=jobs");
   await page.getByRole("radio", { name: /^Search job sites/ }).check();
   await press(page, "Write the search");
