@@ -157,6 +157,7 @@ OWNER_ONLY_CALLS = {
     "jobs_merge": {"json": {"target_id": "missing", "expected_version": 1, "target_version": 1}},
     "jobs_keep": {"json": {"kept": True}},
     "sources_directory": {},
+    "source_selection_places": {"json": {"circles": [{"id": 2944388, "km": 10}]}},
     "source_selection_get": {},
     "source_selection_update": {"json": SELECTION_UPDATE},
     "source_selection_review": {"json": SELECTION_UPDATE},

@@ -593,7 +593,11 @@ def matches_filters(item, filters, *, require_near=False):
         return any(matches_filters(item, choice) for choice in filters["any_of"])
     if circles := filters.get("circles"):
         decision = circle_match(item, circles)
-        return decision == "near" if require_near else decision != "away"
+        if decision == "away" or (require_near and decision != "near"):
+            return False
+        # A reviewed full feed still needs an office from its own list.
+        if "only_cities" not in filters:
+            return True
     locations = [term.casefold() for term in filters.get("locations", [])]
     place = str(item.get("location") or "").strip()
     other_city = False

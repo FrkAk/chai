@@ -15,7 +15,7 @@ import { useSlip } from "../../ui/Slip";
 import { Table } from "../../ui/Table";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { Update } from "../street/Update";
-import { Terms } from "../sources/Details";
+import { Terms } from "../sources/Terms";
 import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";
 import { AtLogin } from "./AtLogin";

@@ -2,10 +2,11 @@
 
 import json
 import re
+from operator import not_
 
 from pydantic import Field
 
-from ...career.preferences import looking_for_lines, settings_record
+from ...career.preferences import Circle, looking_for_lines, settings_record
 from ...common import decode_record, encode, new_id, now
 from ...errors import DomainError, conflict
 from ...store import events
@@ -18,11 +19,12 @@ from ...store.operations import (
     WATCH,
     write_confirmation,
 )
+from .. import places
 from ..collectors.arbeitnow import API
 from ..collectors.company import PERSONIO_ENGLISH_PATH, workable_url
 from ..collectors.policy import ProviderDeferred
+from ..job_signals import lost_places, refresh_place_matches
 from ..judging.close_titles import wished_places
-from ..places import country_code, judge
 from ..posting import names_city, place_names
 from . import selection
 from .directory import BoardName, DirectoryKey, DirectoryKind, board_identity, destination_board
@@ -41,15 +43,24 @@ class Destination(Input):
     board: BoardName | None
 
 
+class PendingPlaces(Input):
+    """Places added to a running board since its last confirmation."""
+
+    ids: list[int]
+    offices: list[str]
+
+
 class ConfirmedScope(selection.Geography):
     """The remaining grant, narrowed by later saves. Manual overlaps hold a board separately."""
 
     revision: int = Field(ge=1)
     selection_version: int = Field(ge=1)
+    place_revision: str | None = Field(default=None, exclude_if=lambda value: value is None)
     kinds: list[DirectoryKind]
     # Confirmations before country selection only covered Germany.
     country: str = Field(default_factory=lambda: "DE", exclude_if=lambda code: code == "DE")
     excluded_keys: list[DirectoryKey]
+    pending: dict[str, PendingPlaces] = Field(default_factory=dict, exclude_if=not_)
 
     def covers(self, item):
         """Check the released board's provider and geography."""
@@ -63,13 +74,12 @@ class ConfirmedSelection(selection.SelectionState):
         description="null before the first confirmation and after a restore."
     )
     confirmation_version: int
+    suggested: selection.Geography | None = None
     yours: list[str] | None = Field(
-        description="The cities to choose from that the owner names after 'Where:' in I look for, "
-        "null for none."
+        description="Reviewed cities near the city chosen in First steps or named after 'Where:', null for none."
     )
     waiting: int = Field(
-        description="How many sources fit the confirmed scope and do not run. A later release "
-        "adds them, and they start when the owner confirms again."
+        description="How many sources await confirmation of a new board or additional places."
     )
 
 
@@ -109,34 +119,30 @@ def state(conn, directory):
     """Read the saved choice together with the authority that remains."""
     scope, version = confirmation(conn)
     picked = settings_record(conn)["city"]
-    try:
-        picked_country = country_code(picked["id"]) if picked else None
-    except ValueError as error:
-        raise DomainError(422, "city", "Choose a city again in First steps.") from error
-    wished = wished_places(looking_for_lines(conn)) if not picked else ""
-    matches = {}
-    for country, cities in directory.cities().items():
-        if picked and country != picked_country:
-            continue
-        for city in cities:
-            chosen = (
-                judge(f"{city}, {country}", picked["id"], picked["km"]) == "near"
-                if picked
-                else names_city(wished, city)
-            )
-            if chosen:
-                matches.setdefault(place_names(city), []).append(city)
-    yours = [names[0] for names in matches.values() if len(names) == 1]
+    if picked:
+        area = selection.nearby(directory, [Circle(id=picked["id"], km=picked["km"])])
+        yours = area.cities
+    else:
+        wished = wished_places(looking_for_lines(conn))
+        matches = {}
+        for cities in directory.cities().values():
+            for city in cities:
+                if names_city(wished, city):
+                    matches.setdefault(place_names(city), []).append(city)
+        yours = [names[0] for names in matches.values() if len(names) == 1]
     running = {
         row[0].removeprefix(MANAGED_PREFIX).partition("_")[0]
         for row in conn.execute(
             "SELECT id FROM sources WHERE id GLOB ? AND enabled=1", (MANAGED_PREFIX + "*",)
         )
     }
+    if scope:
+        running.difference_update(scope.pending)
     return selection.read(conn, directory) | {
         "confirmed": scope.model_dump() if scope else None,
         "confirmation_version": version,
         "yours": sorted(yours) or None,
+        **({"suggested": area.model_dump()} if picked else {}),
         "waiting": len(_wanted(directory, scope, _held(conn)).keys() - running) if scope else 0,
     }
 
@@ -228,6 +234,8 @@ def review(conn, directory, body):
         revision=directory.revision,
         selection_version=current["version"] + (choice != current["selection"]),
         kinds=choice["kinds"],
+        circles=choice.get("circles", []),
+        place_revision=places.REVISION if choice.get("circles") else None,
         country=choice["country"],
         other_countries=choice.get("other_countries", {}),
         cities=choice["cities"],
@@ -246,6 +254,16 @@ def review(conn, directory, body):
         if effect == "stop" and key not in statuses
     ]
     reviewed = current | {"selection": choice, "items": items, "stopping": stopping}
+    if scope.circles and effects:
+        filters = {
+            watches[key]["id"]: json.loads(fields["config"])["filters"]
+            if effect == "change"
+            else None
+            for key, (effect, fields) in effects.items()
+            if effect != "start"
+        }
+        if filters:
+            reviewed["lost"] = lost_places(conn, filters)
     holds = conn.execute(
         "SELECT key,version FROM settings WHERE key IN (SELECT value FROM json_each(?))",
         (encode(list(targets)),),
@@ -256,6 +274,7 @@ def review(conn, directory, body):
         "review_digest": fingerprint(
             {
                 "review": reviewed,
+                "place_revision": scope.place_revision,
                 "versions": versions,
                 "holds": dict(holds),
                 "confirmation": version,
@@ -326,6 +345,11 @@ def _change(conn, row, **fields):
     conn.execute(
         "UPDATE settings SET version=version+1,updated_at=? WHERE key=?", (stamp, WATCH + source_id)
     )
+    if "config" in changed:
+        before = json.loads(row["config"]).get("filters", {})
+        after = json.loads(fields["config"]).get("filters", {})
+        if before.get("circles") != after.get("circles"):
+            refresh_place_matches(conn, source_id=source_id)
     events.record(
         conn,
         "source_updated",
@@ -343,7 +367,14 @@ def _held(conn):
 
 def _settings(item, scope):
     """Build the source columns that a confirmed watch takes from the release."""
-    resolved = item.resolve(scope.places)
+    resolved = item.resolve(scope.places, scope.circles)
+    if pending := scope.pending.get(item.key):
+        filters = resolved["config"]["filters"]
+        filters["circles"] = [c for c in filters["circles"] if c["id"] not in pending.ids]
+        if "only_cities" in filters:
+            filters["only_cities"] = [c for c in filters["only_cities"] if c not in pending.offices]
+        if not filters["circles"] or filters.get("only_cities") == []:
+            return {"enabled": 0}
     return {
         "enabled": 1,
         "name": item.name,
@@ -375,7 +406,10 @@ def _effects(directory, scope, held, watches):
     }
     for key, item in wanted.items():
         row, settings = watches.get(key), _settings(item, scope)
-        if row is None or not row["enabled"]:
+        if not settings["enabled"]:
+            if row and row["enabled"]:
+                effects[key] = "stop", settings
+        elif row is None or not row["enabled"]:
             effects[key] = "start", settings
         elif any(row[name] != value for name, value in settings.items()):
             effects[key] = "change", settings
@@ -389,7 +423,7 @@ def _apply(service, conn, effects, watches, scope):
         row, stamp = watches.get(key), now()
         if row is None:
             item = entries[key]
-            resolved = item.resolve(scope.places)
+            resolved = item.resolve(scope.places, scope.circles)
             schedule = item.schedule.model_dump()
             source_id = MANAGED_PREFIX + key + "_" + new_id()
             service._insert_source(conn, source_id, item.name, resolved, True, schedule, stamp)
@@ -414,6 +448,28 @@ def _adjust(service, conn, directory, scope, watches):
     _apply(service, conn, running, watches, scope)
 
 
+def _pending_places(scope, chosen, watches):
+    """Hold only additions. The current directory still decides removals and destinations."""
+    pending = {}
+    for item in chosen:
+        row = watches.get(item.key)
+        if not row or not row["enabled"]:
+            continue
+        old = json.loads(row["config"])
+        new = item.resolve(scope.places, scope.circles)["config"]
+        before = old.pop("filters", {})
+        after = new.pop("filters")
+        # No place filter can authorize a different request or a higher limit.
+        previous = {c["id"] for c in before.get("circles", [])} if old == new else set()
+        ids = [c["id"] for c in after["circles"] if c["id"] not in previous]
+        offices = [
+            c for c in after.get("only_cities", []) if c not in before.get("only_cities", [])
+        ]
+        if ids or offices:
+            pending[item.key] = PendingPlaces(ids=ids, offices=offices)
+    return pending
+
+
 def narrow(service, conn, directory, saved):
     """Intersect every saved edit with remaining authority, never undoing a withdrawal."""
     scope, version = confirmation(conn)
@@ -423,7 +479,15 @@ def narrow(service, conn, directory, saved):
     scope.selection_version = saved["version"]
     scope.kinds = sorted(set(scope.kinds).intersection(choice["kinds"]))
     scope.excluded_keys = sorted(set(scope.excluded_keys).union(choice["excluded_keys"]))
-    requested = selection.SourceSelection.model_validate(choice).places
+    proposed = selection.SourceSelection.model_validate(choice)
+    if scope.circles != proposed.circles:
+        # A different centre, or any wider radius, needs a fresh review.
+        allowed = {c.id: c.km for c in scope.circles}
+        if not proposed.circles or any(c.km > allowed.get(c.id, -1) for c in proposed.circles):
+            scope.kinds = []
+        else:
+            scope.circles = proposed.circles
+    requested = proposed.places
     remaining = {}
     for code, cities in scope.places.items():
         if code in requested:
@@ -440,8 +504,14 @@ def narrow(service, conn, directory, saved):
         scope.other_countries = remaining
     else:
         scope.kinds = []
+    watches = bindings(conn)
+    if scope.pending and scope.kinds:
+        limited = [
+            item for item in directory.items if item.key in scope.pending and scope.covers(item)
+        ]
+        scope.pending = _pending_places(scope, limited, watches)
     write_confirmation(conn, scope, version)
-    _adjust(service, conn, directory, scope, bindings(conn))
+    _adjust(service, conn, directory, scope, watches)
 
 
 def manual_overlap(conn, directory, kind, current=None, previous=None):
@@ -513,7 +583,11 @@ def reconcile(service, conn, directory):
     """Process a changed release before scheduling or claiming, even while paused."""
     try:
         scope, version = confirmation(conn)
-        if scope is None or scope.revision == directory.revision:
+        if scope is None:
+            return
+        new_places = bool(scope.circles) and scope.place_revision != places.REVISION
+        new_directory = scope.revision != directory.revision
+        if not new_places and not new_directory:
             return
         current = selection.read(conn, directory)
         if scope.selection_version != current["version"]:
@@ -523,6 +597,22 @@ def reconcile(service, conn, directory):
         # Managed claims check their own evidence. Leave unrelated manual work available.
         return
     choice = current["selection"]
+    if scope.circles:
+        try:
+            area = selection.nearby(directory, scope.circles, choice)
+        except DomainError:
+            # Unknown centres cannot authorize a broader replacement.
+            return
+        scope.cities, scope.other_countries = area.cities, area.other_countries
+        scope.country = area.country
+        if new_places:
+            scope.place_revision = places.REVISION
+            for row in watches.values():
+                refresh_place_matches(conn, source_id=row["id"])
+        resolved = area.model_dump()
+        if choice.get("circles") == resolved["circles"]:
+            choice = resolved | {"kinds": choice["kinds"], "excluded_keys": choice["excluded_keys"]}
+            scope.selection_version = selection.save(conn, current, choice)["version"]
     chosen = [item for item in directory.items if scope.covers(item)]
     scope.revision = directory.revision
     try:
@@ -536,6 +626,8 @@ def reconcile(service, conn, directory):
     overlaps = selection.manual_sources(conn, scope.kinds)
     _hold_boards(conn, (item.identity for item in chosen if item.identity in overlaps))
     selection.reserve(conn, additions)
+    if new_directory and scope.circles:
+        scope.pending = _pending_places(scope, chosen, watches)
     write_confirmation(conn, scope, version)
     _adjust(service, conn, directory, scope, watches)
 
@@ -549,6 +641,7 @@ def authorized_source(service, conn, source_id):
     if (
         item is None
         or scope is None
+        or (scope.circles and scope.place_revision != places.REVISION)
         or scope.revision != directory.revision
         or not scope.covers(item)
         or key in scope.excluded_keys
@@ -562,6 +655,7 @@ def authorized_source(service, conn, source_id):
     row = bindings(conn, key).get(key)
     if (
         not row
+        or not row["enabled"]
         or row["id"] != source_id
         or row["kind"] != item.kind
         or any(row[name] != value for name, value in _settings(item, scope).items())

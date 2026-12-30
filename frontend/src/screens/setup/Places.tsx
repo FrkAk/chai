@@ -5,7 +5,7 @@ import { href, navigate } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
 import { named, plural } from "../../ui/format";
-import { countryName, reach } from "../sources/directory";
+import { countryName, covered, reach } from "../sources/directory";
 import { NamesOffer } from "../sources/NamesOffer";
 import { useDirectory, useSelection } from "../sources/reviewed";
 import { Looking } from "./Looking";
@@ -33,6 +33,13 @@ function useReviewed() {
   /** "11 sources in Munich and 17 for all of Germany. " */
   function count() {
     if (!items?.length || isPending) return "";
+    if (chosen?.suggested) {
+      const area = chosen.suggested;
+      const count = items.filter((item) => covered(item, area).length).length;
+      return count
+        ? plural(count, "source") + " for your choice. "
+        : "No reviewed sources cover this city. ";
+    }
     const country = countryName(items[0].country);
     if (!chosen?.yours)
       return `${plural(items.length, "source")} in ${country}. `;

@@ -482,11 +482,13 @@ function List({
 
 /** The sources that came to the reviewed list and fit what the person confirmed. */
 function NewSources() {
-  const waiting = useSelection().data?.waiting;
+  const { waiting, confirmed } = useSelection().data ?? {};
   if (!waiting) return null;
   return (
     <p>
-      The reviewed list has {plural(waiting, "new source")} for you.{" "}
+      {confirmed?.pending
+        ? `Changes to ${plural(waiting, "reviewed source")} need your confirmation.`
+        : `The reviewed list has ${plural(waiting, "new source")} for you.`}{" "}
       <a className="ch-link" href={href("reviewed")}>
         Look at {waiting === 1 ? "it" : "them"}
       </a>
