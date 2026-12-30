@@ -70,18 +70,93 @@ jobs:
           PART: ${{ matrix.part }}
         run: echo "part$PART=passed" >> "$GITHUB_OUTPUT"
 
+  macos-smoke:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Build and start the demo on first use
+        run: |
+          uv run --no-sync python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          with tempfile.TemporaryDirectory(prefix="chai-smoke-") as directory:
+              home = Path(directory) / "home"
+              home.mkdir(mode=0o700)
+              log = Path(directory) / "demo.log"
+              with log.open("w") as stderr:
+                  demo = subprocess.Popen(
+                      [sys.executable, "-m", "chai", "demo", "--host", "127.0.0.1", "--port", "0"],
+                      env={**os.environ, "CHAI_HOME": str(home)},
+                      stdout=subprocess.DEVNULL,  # The demo prints a one-use sign-in link.
+                      stderr=stderr,
+                  )
+              try:
+                  deadline = time.monotonic() + 300
+                  while demo.poll() is None and time.monotonic() < deadline:
+                      # Uvicorn reports the kernel-assigned port after binding.
+                      if match := re.search(r"Uvicorn running on (http://127\.0\.0\.1:\d+) ", log.read_text()):
+                          break
+                      time.sleep(1)
+                  else:
+                      raise SystemExit(f"Demo did not start within 300 seconds (exit {demo.poll()})")
+
+                  base = match[1]
+                  with urlopen(f"{base}/api/v1/auth/session", timeout=2) as response:
+                      session = json.load(response)
+                  assert session["demo"] is True and session["configured"] is True, session
+                  dashboard = Path("frontend/dist")
+                  assert (dashboard / ".made-from").is_file()
+                  with urlopen(base, timeout=2) as response:
+                      assert response.headers.get_content_type() == "text/html"
+                      assert response.read() == (dashboard / "index.html").read_bytes()
+                  if (exit_code := demo.poll()) is not None:
+                      raise SystemExit(f"Demo exited during the smoke check (exit {exit_code})")
+                  print("Demo served the built dashboard and confirmed a configured demo session.")
+              finally:
+                  demo.terminate()
+                  try:
+                      demo.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      demo.kill()
+                      demo.wait(timeout=10)
+                  print(log.read_text(), file=sys.stderr, end="")
+          PY
+
   backend:
-    needs: backend-tests
+    needs: [backend-tests, macos-smoke]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       # The combined result can say success when a part never got a runner.
-      - name: Both backend parts passed
+      - name: Both backend parts and macOS smoke passed
         env:
           RESULT: ${{ needs.backend-tests.result }}
           PASSED: ${{ join(needs.backend-tests.outputs.*, ' ') }}
-        run: test "$RESULT $PASSED" = "success passed passed"
+          MACOS: ${{ needs.macos-smoke.result }}
+        run: test "$RESULT $PASSED $MACOS" = "success passed passed success"
 
   frontend:
     timeout-minutes: 20
