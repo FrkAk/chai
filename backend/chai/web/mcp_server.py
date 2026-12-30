@@ -1,6 +1,5 @@
 """MCP server that matches REST threading and error contracts."""
 
-import json
 import sqlite3
 
 from mcp.server.mcpserver import MCPServer
@@ -13,7 +12,9 @@ from mcp.server.mcpserver.exceptions import (
 from pydantic import ValidationError
 
 from ..actors import batch, current_actor
+from ..common import error_body
 from ..errors import DomainError
+from .interfaces.operation import compact_result
 from .interfaces.scopes import SCOPES, require_scope
 
 # Sent on initialize, the same to every token scope: what an agent must know before its
@@ -69,13 +70,8 @@ def structured_error(error: BaseException) -> DomainError | None:
 
 
 def error_text(domain: DomainError) -> str:
-    body = {
-        "code": domain.code,
-        "status": domain.status,
-        "message": domain.message,
-        "details": domain.details,
-    }
-    return json.dumps({"error": body}, default=str)
+    """Render the REST-shaped error between the same marks as tool data."""
+    return compact_result(None, {"error": error_body(domain)})
 
 
 class ChaiMCP(MCPServer):
