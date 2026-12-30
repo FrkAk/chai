@@ -56,6 +56,7 @@ from chai.jobs.discovery.directory import checked_directory, site_terms
 from chai.jobs.judging.person import still_so
 from chai.store import backups, events
 from chai.store.db import LOCK_NAME
+from chai.web import installation
 from chai.web.app import create_app
 from chai.workspace import Workspace
 from isolated_folders import temporary_directory
@@ -148,6 +149,7 @@ def resettable(app, snapshot):
         ):
             origin.backup(live)
             copy_side_files(snapshot, workspace.db.path)
+        workspace.start_at_login = False
         workspace.reset_duplicates()
         guard.clients.clear()
         guard.succeeded()
@@ -451,6 +453,13 @@ def serve(snapshot, directory, port=0):
     server.run(sockets=[listener])
 
 
+def fake_login_entry(ws, url, on):
+    """A browser test can press every switch without changing any desktop files."""
+    if on is not None:
+        ws.start_at_login = on
+    return {"on": getattr(ws, "start_at_login", False)}
+
+
 def fake_release(check):
     """A new version on the first look, then a request to wait. Never reach GitHub."""
     if check.get("latest"):
@@ -461,6 +470,7 @@ def fake_release(check):
 
 
 # This server never starts, or asks for an account, the AI programs of the computer it runs on.
+@patch.object(installation, "login_entry", fake_login_entry)
 @patch.object(updates, "_fetch", fake_release)
 @patch.object(detection, "find_cli", lambda name: None)
 @patch.object(sources, "DIRECTORY", TEST_DIRECTORY)
@@ -501,12 +511,17 @@ def main():
     with (
         suppress(KeyboardInterrupt),
         temporary_directory("chai-dashboard-") as directory,
-        patch.dict(os.environ, CHAI_HOME=str(Path(directory) / "chai")),
+        patch.dict(
+            os.environ,
+            HOME=directory,
+            XDG_CONFIG_HOME=str(Path(directory) / "config"),
+            CHAI_HOME=str(Path(directory) / "chai"),
+        ),
     ):
         if args.seed:
             print(json.dumps({"session": build(args.seed.resolve())}), flush=True)
             return
-        os.environ.update(HOME=directory, PATH=directory)
+        os.environ["PATH"] = directory
         snapshot = args.snapshot and args.snapshot.resolve()
         if snapshot is None:
             snapshot = Path(directory) / "seed" / "snapshot.sqlite"
@@ -517,5 +532,7 @@ def main():
 
 if __name__ == "__main__":
     with temporary_directory("chai-browser-home-") as home:
-        os.environ.update(HOME=home, CHAI_HOME=home, PATH=home)
+        os.environ.update(
+            HOME=home, XDG_CONFIG_HOME=str(Path(home) / "config"), CHAI_HOME=home, PATH=home
+        )
         main()

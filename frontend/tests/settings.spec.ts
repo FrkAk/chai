@@ -1588,6 +1588,134 @@ test("Job sites: resume Arbeitsagentur after a refused preview with no saved sea
   expect(site.policy.enabled).toBe(true);
 });
 
+test("Start chai at login can take over from another copy", async ({
+  page,
+}) => {
+  const message = "Another copy of chai starts at login.";
+  await page.route(
+    "**/api/v1/at-login",
+    (route) => route.fulfill({ json: { on: false, message } }),
+    { times: 1 },
+  );
+  await go(page, "settings?section=advanced");
+  const choice = page.getByRole("switch", { name: "Start chai at login" });
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await expect(page.getByText(message)).toHaveCount(0);
+});
+
+const missedLogin =
+  "No answer from Chai. Reload the page to see how it is set.";
+
+test("Start chai at login follows the command on focus and after a missed answer", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().endsWith("/at-login"))
+      reads++;
+  });
+  await go(page, "settings?section=advanced");
+  const choice = page.getByRole("switch", { name: "Start chai at login" });
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+  await expect(
+    page.getByText("Chai works in the background. No browser opens."),
+  ).toBeVisible();
+  const opened = reads;
+  await page.clock.fastForward(31000);
+  await settled(page);
+  expect(reads).toBe(opened);
+  await loseAnswerOf(page, "**/api/v1/at-login");
+  await choice.press("Space");
+  await expect(choice).toBeChecked();
+  await expect(choice).toBeEnabled();
+  await expect(page.getByText(missedLogin)).toBeVisible();
+  await call(page, "/at-login", "PATCH", { on: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(choice).not.toBeChecked();
+  await expect(page.getByText(missedLogin)).toBeVisible();
+  await expect(choice).toBeFocused();
+  await choice.press("Space");
+  await expect(choice).toBeChecked();
+  await expect(page.getByText(missedLogin)).toHaveCount(0);
+  await go(page, "settings?section=account");
+  await expect(choice).toHaveCount(0);
+  await call(page, "/at-login", "PATCH", { on: false });
+  await go(page, "settings?section=advanced");
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+});
+
+test("Start chai at login follows a second change while the workspace answer is late", async ({
+  page,
+}) => {
+  await go(page, "settings?section=advanced");
+  const choice = page.getByRole("switch", { name: "Start chai at login" });
+  await settled(page);
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/v1/workspace",
+    async (route) => {
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await loseAnswerOf(page, "**/api/v1/at-login");
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await expect(choice).toBeDisabled();
+  await call(page, "/at-login", "PATCH", { on: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(choice).not.toBeChecked();
+  release.resolve();
+  await expect(choice).toBeEnabled();
+  await expect(page.getByText(missedLogin)).toBeVisible();
+  await page.reload();
+  await expect(choice).toBeVisible();
+  await expect(page.getByText(missedLogin)).toHaveCount(0);
+});
+
+for (const first of [true, false]) {
+  test(`Start chai at login reads again on focus during ${first ? "the first read" : "a refresh"}`, async ({
+    page,
+  }) => {
+    const focus = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const choice = page.getByRole("switch", { name: "Start chai at login" });
+    if (!first) {
+      await go(page, "settings?section=advanced");
+      await expect(choice).toBeVisible();
+    }
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/v1/at-login",
+      async (route) => {
+        const response = await route.fetch();
+        held.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    if (first) await go(page, "settings?section=advanced");
+    else await focus();
+    await held.promise;
+    await call(page, "/at-login", "PATCH", { on: true });
+    await focus();
+    release.resolve();
+    await settled(page);
+    await expect(choice).toBeChecked();
+  });
+}
+
 test("Job sites: the sites in use, their rules, this chai, and how to stop it", async ({
   page,
 }) => {

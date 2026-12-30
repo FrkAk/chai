@@ -2016,6 +2016,59 @@ test.describe("a new workspace", () => {
     await expect(whatGoes(page)).toHaveCount(0);
   }
 
+  test("Review saves Start chai at login only when I ask", async ({ page }) => {
+    await developer(page);
+    const writes: unknown[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PATCH" && request.url().endsWith("/at-login"))
+        writes.push(request.postDataJSON());
+    });
+    await open(page, "setup?step=done");
+    const choice = sheet(page).getByRole("switch", {
+      name: "Start chai at login?",
+    });
+    await expect(choice).toBeVisible();
+    await expect(choice).not.toBeChecked();
+    await choice.press("Space");
+    await expect(choice).toBeChecked();
+    await open(page, "settings?section=advanced");
+    const saved = page.getByRole("switch", {
+      name: "Start chai at login",
+      exact: true,
+    });
+    await expect(saved).toBeChecked();
+    await open(page, "setup?step=done");
+    await expect(choice).toBeChecked();
+    await press(page, "Start looking");
+    await expect(heading(page)).toHaveText("Street");
+    expect(writes).toEqual([{ on: true }]);
+  });
+
+  test("Review omits Start chai at login where it cannot work", async ({
+    page,
+  }) => {
+    await developer(page);
+    const why = "Run chai outside the container.";
+    await page.route("**/api/v1/at-login", (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: { code: "at_login", message: why } },
+      }),
+    );
+    await open(page, "setup?step=done");
+    await expect(
+      sheet(page).getByRole("button", { name: "Start looking" }),
+    ).toBeVisible();
+    await settled(page);
+    await expect(page.getByText(/Start chai at login/)).toHaveCount(0);
+    await expect(page.getByText(why)).toHaveCount(0);
+    await open(page, "settings?section=advanced");
+    await expect(page.getByText(why)).toBeVisible();
+    await expect(
+      page.getByRole("switch", { name: "Start chai at login" }),
+    ).toHaveCount(0);
+  });
+
   test("Review puts the heading above an exclusion in the person's own words", async ({
     page,
   }) => {

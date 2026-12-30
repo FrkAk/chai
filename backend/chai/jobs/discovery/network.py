@@ -16,10 +16,10 @@ import httpcore
 import httpx
 
 from ... import __version__
-from ...addresses import clean_address, is_web_address
+from ...addresses import is_web_address
 from ...errors import DomainError
-from ..collectors.pinning import no_route
-from ..collectors.policy import ProviderBudget, retry_after
+from ..collectors.pinning import feed_url, no_route
+from ..collectors.policy import ProviderBudget, check_redirect, retry_after
 
 PRODUCT_TOKEN = "chai"
 MAX_FEED_BYTES = 8 * 1024 * 1024
@@ -37,42 +37,30 @@ VALIDATOR_HEADERS = {
 }
 
 
-def require_web_address(value: str) -> None:
-    """Refuse an address that is no plain HTTP one."""
-    if not is_web_address(value):
-        raise DomainError(
-            422,
-            "invalid_url",
-            "Use a public address starting with http:// or https:// without a username, password, space or backslash.",
-        )
-
-
 def public_url(value: str) -> str:
-    """Validate a public URL, checking the current budget before resolving its host."""
+    """Resolve the host and return the URL with the same ASCII authority."""
     budget = HTTP_BUDGET.get()
     if budget is not None:
         budget.require_open()
-    require_web_address(value)
+    value = feed_url(value)
     parsed = urlsplit(value)
     public_addresses(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
     return value
 
 
-# IPv6 forms that carry an IPv4 address in their last 32 bits: NAT64 translates the
-# well-known prefix to that address, and IPv4-compatible addresses name it directly.
-EMBEDDED_IPV4 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("::/96"))
+# The well-known NAT64 prefix is reserved but can lead to a public IPv4 address.
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 
 def is_public_address(address: str) -> bool:
-    """A global address, and for IPv6 one whose embedded IPv4 address is global too."""
+    """Only public unicast destinations, including the IPv4 side of a translation."""
     ip = ipaddress.ip_address(address)
-    if ip.version == 6:
-        embedded = ip.ipv4_mapped or ip.sixtofour
-        if embedded is None and any(ip in network for network in EMBEDDED_IPV4):
-            embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-        if embedded is not None and not embedded.is_global:
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip in NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip.is_site_local:
             return False
-    return ip.is_global
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
 def _unreachable() -> DomainError:
@@ -330,15 +318,6 @@ def fetch_public_get(
     return PublicResponse(status, headers.get("content-type", ""), content)
 
 
-def feed_url(url: str) -> str:
-    """Use HTTPX's ASCII authority for the provider check and both lookups."""
-    url = clean_address(url)
-    require_web_address(url)
-    # The socket codec and HTTPX can encode the same Unicode host differently.
-    authority = httpx.URL(url).netloc.decode("ascii")
-    return url.replace(f"//{urlsplit(url).netloc}", f"//{authority}", 1)
-
-
 def fetch_bytes(
     url: str,
     *,
@@ -370,8 +349,8 @@ def fetch_bytes(
         for key, (_, sent) in VALIDATOR_HEADERS.items()
         if validators and validators.get(key)
     }
-    current = url
     try:
+        current = feed_url(url) if public else url
         with _client(PublicTransport(budget) if public else None) as client:
             for _ in range(5):
                 if (
@@ -382,8 +361,6 @@ def fetch_bytes(
                     raise DomainError(
                         409, "managed_destination", "Use the exact address of the reviewed source."
                     )
-                if public:
-                    current = feed_url(current)
                 if budget:
                     budget.before(method, current)
                 try:
@@ -431,7 +408,7 @@ def fetch_bytes(
                                 "source_redirect",
                                 "The site sent chai to an address it could not read. Check the address in your browser.",
                             )
-                        target = urljoin(current, target)
+                        target = feed_url(urljoin(current, target))
                         if (
                             home_is_missing
                             and urlsplit(target).path in ("", "/")
@@ -443,11 +420,17 @@ def fetch_bytes(
                                 "The site sent chai to its home page. Check the job page address.",
                                 {"http_status": 404, "redirect": target},
                             )
-                        current = target
                         if response.status_code == 303 or (
                             response.status_code in (301, 302) and method == "POST"
                         ):
                             method, body = "GET", None
+                        if check_redirect(current, target, allow_move=body is None):
+                            conditional.clear()
+                            if validators is not None:
+                                # The next check starts at the original address again.
+                                validators.clear()
+                                validators = None
+                        current = target
                         continue
                     response.raise_for_status()
                     content = _bounded_content(

@@ -18,6 +18,7 @@ import { Update } from "../street/Update";
 import { Terms } from "../sources/Details";
 import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";
+import { AtLogin } from "./AtLogin";
 import { useProviders, useUpdateProvider } from "./gate";
 import { gateOf, HELP_LINKS, moment, RISKS, spacing } from "./model";
 import { Row } from "./Row";
@@ -307,6 +308,7 @@ export default function Sites() {
           {info && !info.demo && <Row control={info.version}>Version</Row>}
           <Row control={info?.schema_version}>Database</Row>
           <Row control={address.replace(/^https?:\/\//, "")}>Address</Row>
+          <AtLogin />
           <Row title="Stop and start">
             You can close your laptop at any time: chai goes on when you open it
             again. To stop chai, type <code>uv run chai stop</code> in its
