@@ -133,7 +133,7 @@ def vacancies(body, base, language):
 
 
 def feed(body, base, text):
-    """Keep usable postings and report how many entries the feed accounts for."""
+    """Return usable postings, the number of entries and the site's stated count."""
     from ..fetching import job_posting
 
     try:
@@ -180,4 +180,4 @@ def feed(body, base, text):
         rows[key] = {**row, "id": key, "url": url}
     if not rows and (entries or count != 0):
         raise incomplete_list()
-    return list(rows.values()), max(len(entries), count or 0), count == len(entries)
+    return list(rows.values()), len(entries), count

@@ -507,9 +507,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             if kind == "softgarden":
                 if error.code in {"provider_access", "robots_denied"}:
                     raise
-                # A damaged list ends a check. A damaged detail gets the usual retries.
                 if error.status == 422 and status not in (401, 403, 404, 410):
-                    error = DomainError(503, error.code, error.message, error.details)
+                    error = unreadable()
             if isinstance(error, ProviderDeferred):
                 source["collection_error"] = error
                 pending.add(key)
@@ -745,16 +744,20 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         url = base + "/jobs.feed.json"
         request = softgarden.reader(base, cache, save, maximum=MAX_LISTING_BYTES)
         try:
-            rows, total, consistent = softgarden.feed(response(url), base, text)
+            rows, entries, count = softgarden.feed(response(url), base, text)
         except DomainError:
             cache.pop(answer_key(url), None)
             raise
+        if entries > len(rows):
+            source["skipped_ads"] = entries - len(rows)
+        if count != entries:
+            source["candidate_capped"] = True
         for row, identity in select(
             rows,
             lambda r: r["title"],
             lambda r: r["location"],
             lambda r: r["metadata"],
-            total=total,
+            total=max(entries, count or 0),
         ):
             add(
                 row,
@@ -766,8 +769,6 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 company=row["company"],
                 **row["metadata"],
             )
-        if preview and not consistent:
-            source["whole_list"] = False
     elif kind == "softgarden":
         from ..fetching import structured_posting
         from . import softgarden

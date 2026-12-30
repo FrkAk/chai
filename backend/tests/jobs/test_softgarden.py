@@ -320,7 +320,7 @@ def test_pro_feed_can_name_the_same_employers_classic_ads(collection, site):
 
 @pytest.mark.parametrize("damaged", [LIST, FIRST, FEED], ids=["list", "ad", "feed"])
 @pytest.mark.parametrize("preview", [True, False])
-def test_unreadable_text_gives_the_same_explanation_as_a_short_list(
+def test_unreadable_text_distinguishes_an_ad_from_its_list(
     collection, site, damaged, preview, discovery_clock
 ):
     """Retrying reads a fresh answer after the site repairs its text."""
@@ -331,7 +331,11 @@ def test_unreadable_text_gives_the_same_explanation_as_a_short_list(
     answers[FEED] = httpx.Response(200, json=feed())
     good = answers[damaged]
     answers[damaged] = httpx.Response(200, content=good.content + b"\xff")
-    expected = "Chai could not read the full Softgarden list. Check the address."
+    expected = (
+        "Chai could not read the reply from Softgarden. Try again later."
+        if damaged == FIRST
+        else "Chai could not read the full Softgarden list. Check the address."
+    )
     if preview:
         result = service.preview_source(SourceTest(url=url))
         assert result["diagnostics"][0]["message"] == expected
@@ -379,6 +383,7 @@ def test_one_damaged_ad_leaves_the_other_nine_in_the_archive(
     task = check(service, source)
     for _ in range(2):
         assert task["state"] == "queued"
+        assert task["error"] == "Chai could not read the reply from Softgarden. Try again later."
         discovery_clock.advance(600)
         service.run_task(service.claim_task("test", kind="collect"), "test")
         task = service.get_task(task["id"])
@@ -397,21 +402,30 @@ def test_good_entries_survive_an_incomplete_feed(collection, site, damage):
     answers[FEED] = httpx.Response(200, json=feed([11]))
     source = service.create_source(SourceCreate(name="Example", url=PRO))
     assert check(service, source)["result"]["created"] == 1
-    data = feed(range(1, 11))
+    data = feed(range(1, 6))
     if damage == "description":
         del data["dataFeedElement"][2]["item"]["description"]
     elif damage == "duplicate":
         data["dataFeedElement"][2] = data["dataFeedElement"][1]
     else:
-        data["numberOfItems"] = 11 if damage == "short" else 9
+        data["numberOfItems"] = 6 if damage == "short" else 4
     answers[FEED] = httpx.Response(200, json=data)
     task = check(service, source)
     assert task["state"] == "succeeded"
-    assert task["result"]["created"] == (9 if damage in ("description", "duplicate") else 10)
+    skipped = 1 if damage in ("description", "duplicate") else 0
+    assert task["result"]["created"] == 5 - skipped
+    run = service.get_run(task["run_id"])
+    assert run["partial"]
+    assert run["counts"].get("skipped_ads", 0) == skipped
     assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
     preview = service.preview_source(SourceTest(url=PRO))
     assert preview["whole_list"] is False
-    assert preview["on_list"] == (11 if damage == "short" else 10)
+    assert preview["on_list"] == (6 if damage == "short" else 5)
+    assert preview["read"] == 5 - skipped
+    diagnostic = preview["diagnostics"][0]
+    assert diagnostic.get("skipped_ads", 0) == skipped
+    if skipped:
+        assert diagnostic["message"] == "Chai could not read 1 ad on this list."
 
 
 @pytest.mark.parametrize("url", [PRO, LIST])
