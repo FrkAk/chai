@@ -32,6 +32,7 @@ from cli.test_match import (  # noqa: F401
     UNSEEN,
     USED,
     Search,
+    antigravity,
     claude,
     clis,
     codex,
@@ -75,10 +76,45 @@ def reader(clis, app, caplog):  # noqa: F811
         # Only the fake's own records capture prompt and simulated errors.
         if path.is_file() and clis.folder not in path.parents:
             assert MARK.encode() not in path.read_bytes(), path
-    for name in ("claude", "codex"):
+    for name in ("claude", "codex", "antigravity"):
         for record in clis.runs(name):
             assert MARK not in str((record["env"], record["argv"]))
             assert "CHAI_RUN_TOKEN" not in record["env"]
+
+
+def test_antigravity_checks_the_startup_and_account_before_reading(
+    app, reader, owner_token, tmp_path
+):
+    """Neither an altered command under the same name nor a changed login can read the CV."""
+    root = tmp_path / ".gemini/config"
+    root.mkdir(parents=True)
+    file = root / "hooks.json"
+    file.write_text('{"local":{"Start":[{"command":"secret"}]}}')
+    reader("antigravity", antigravity(DATA["answer"]))
+    with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
+        login = http.get("/api/v1/ai").json()["antigravity"]
+        assert login["startup"] == {"hooks": ["local"], "servers": [], "plugins": []}
+        assert "secret" not in str(login) and "workspace" not in login
+        body = BODY | {
+            "provider": "antigravity",
+            "account": login["account"],
+            "login_version": login["login_version"],
+            "model": "gemini-helium-medium",
+            "effort": None,
+        }
+        file.write_text(file.read_text().replace("secret", "changed"))
+        assert http.post(READ, json=body).json()["error"]["code"] == "account_changed"
+        new = http.get("/api/v1/ai?refresh=true").json()["antigravity"]
+        assert new["login_version"] != body["login_version"]
+        body["login_version"] = new["login_version"]
+        reader(
+            "antigravity", {}, login={"stdout": ["Signed in as other@example.org (Google OAuth)."]}
+        )
+        assert http.post(READ, json=body).json()["error"]["code"] == "account_changed"
+        assert not reader.runs("antigravity")
+        reader("antigravity", antigravity(DATA["answer"]))
+        assert http.post(READ, json=body).raise_for_status().json()["entries"] == DATA["entries"]
+        assert len(reader.runs("antigravity")) == 1
 
 
 def test_a_yes_from_before_chai_named_the_defaults_sends_nothing(app, reader, owner_token):

@@ -72,7 +72,7 @@ export function useChoice(
     /** The last read failed: first it has to be looked at again. */
     unsure: programs.isError || stale,
     looking: look.isPending,
-    /** Look for both programs again and say who is signed in. */
+    /** Look for the harnesses again and say who is signed in. */
     look(event: MouseEvent) {
       if (look.isPending) return;
       onLook(event);

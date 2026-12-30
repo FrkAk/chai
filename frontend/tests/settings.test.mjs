@@ -113,10 +113,14 @@ test("each state of the checks says what happens and what helps, once a job is r
     used_today: 34,
     daily_limit: 150,
     resume_at: "2026-03-08T14:00:00",
-    models: { claude: null, codex: null },
-    efforts: { claude: null, codex: null },
+    models: { claude: null, codex: null, antigravity: null },
+    efforts: { claude: null, codex: null, antigravity: null },
     defaults: {
-      models: { claude: "sonnet", codex: "gpt-6.1-terra" },
+      models: {
+        claude: "sonnet",
+        codex: "gpt-6.1-terra",
+        antigravity: "gemini-helium-medium",
+      },
       effort: "medium",
     },
   };
@@ -284,6 +288,12 @@ test("each state of the checks says what happens and what helps, once a job is r
       },
       now,
     ).text;
+  assert.equal(failed("antigravity", null, null), retry("Antigravity"));
+  const changed = { ...data, harness: "antigravity", state: "account_changed" };
+  assert.match(standing(changed, now).lead, /what starts with Antigravity/);
+  assert.deepEqual(settings.aboutPlan(changed, undefined, undefined, []), [
+    "Chai asks for this again once you renew permission for job checks.",
+  ]);
   assert.equal(
     failed("claude", "sonet"),
     `You chose the model “sonet”. Look at its name, or take Sonnet again. ${goesOn}`,
@@ -318,6 +328,7 @@ test("each state of the checks says what happens and what helps, once a job is r
 const ai = (claude, codex) => ({
   claude: { state: claude },
   codex: { state: codex },
+  antigravity: { state: "not_installed" },
 });
 
 test("one signed-in AI is used, two are a choice, and none allows nothing", () => {
@@ -391,6 +402,13 @@ test("each answer about an AI is a sentence, and a check names who is signed in"
   assert.equal(
     signedInSummary(ai("signed_in", "signed_in")),
     "Signed in: Claude Code and Codex.",
+  );
+  assert.equal(
+    signedInSummary({
+      ...ai("signed_in", "signed_in"),
+      antigravity: { state: "signed_in" },
+    }),
+    "Signed in: Claude Code, Codex and Antigravity.",
   );
   assert.equal(
     signedInSummary(ai("signed_out", "timeout")),

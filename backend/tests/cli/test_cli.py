@@ -1,7 +1,7 @@
 """The chai command against the service over real HTTP on a free loopback port.
 
 Every test sets CHAI_URL and CHAI_TOKEN itself, so none reads the shell's. The
-claude and codex on PATH are fakes, with synthetic homes in a temporary directory.
+harnesses on PATH are fakes, with synthetic homes in a temporary directory.
 """
 
 import json
@@ -34,7 +34,7 @@ from chai.web import build
 from chai.web.responses import Page
 from cli import test_chai_start
 
-# A fake claude or codex records how it was started and answers as its test set.
+# A fake harness records how it was started and answers as its test set.
 FAKE = """
 import json, os, sys, time
 from pathlib import Path
@@ -83,10 +83,10 @@ def clis(tmp_path, monkeypatch):
     """Fake CLIs with synthetic folders and canned answers for each argument list."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name in ("claude", "codex"):
+    for name in ("claude", "codex", "agy"):
         (bin_dir / name).write_text(f"#!{sys.executable}\n{FAKE}")
         (bin_dir / name).chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("CHAI_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
@@ -96,7 +96,9 @@ def clis(tmp_path, monkeypatch):
 
     def answer(name, answers):
         """Set the answers of the fake ``name``, keyed by its arguments joined by spaces."""
-        version = "2.1.354 (Claude Code)" if name == "claude" else "codex-cli 0.179.0"
+        version = {"claude": "2.1.354 (Claude Code)", "codex": "codex-cli 0.179.0", "agy": "1.6.5"}[
+            name
+        ]
         answers = {"--version": {"stdout": version}, **answers}
         if "login status" in answers:
             answers['login status -c cli_auth_credentials_store="keyring"'] = answers.pop(
@@ -109,6 +111,7 @@ def clis(tmp_path, monkeypatch):
         (bin_dir / name).with_suffix(".json").write_text(json.dumps(answers))
         return bin_dir / name
 
+    answer("agy", {"login --status": {"stdout": "Not signed in."}})
     return answer
 
 
@@ -224,8 +227,8 @@ def test_status_reads_the_version_the_checks_and_the_jobs(server, chai):
         "Tasks: 0 queued, 0 running",
         "Jobs: 2 new, 1 shortlisted",
         (
-            "AI CLI: unknown, an agent token cannot read the choice: add --harness claude or "
-            "--harness codex, or use an owner token"
+            "AI CLI: unknown, an agent token cannot read the choice: add --harness claude, "
+            "codex or antigravity, or use an owner token"
         ),
     ]
 
@@ -271,7 +274,8 @@ def test_status_as_json_is_one_object_with_the_rest_names(server, chai):
 @pytest.mark.parametrize(
     ("chosen", "answers", "line"),
     [
-        (None, {}, "none chosen for document preparation (use --harness claude or --harness codex)"),
+        (None, {}, "none chosen for document preparation (use --harness claude, codex or antigravity)"),
+        ("antigravity", {"login --status": {"stdout":"Signed in as reader@example.org (Google OAuth)."}}, "Antigravity, signed in"),
         ("claude", {"auth status --json": {"stdout": '{"authMethod": "claude.ai"}'}},
          "Claude Code, signed in"),
         ("claude", {"auth status --json": {"stdout": '{"authMethod": "none"}', "exit": 1}},
@@ -294,7 +298,7 @@ def test_status_says_whether_the_chosen_cli_is_signed_in(
     monkeypatch.setenv("CHAI_TOKEN", owner_token["token"])
     choose(server, owner_token, chosen)
     if chosen:
-        clis(chosen, answers)
+        clis("agy" if chosen == "antigravity" else chosen, answers)
     code, out, err = chai("status")
     assert (code, err) == (0, "")
     assert out.splitlines()[-1] == f"AI CLI: {line}"
@@ -745,7 +749,7 @@ def test_background_preparation_probes_use_chai_home(launcher, app, owner_token,
         assert {Path(call["cwd"]) for call in records(fake)} == {Path(env["CHAI_HOME"]) / "runs"}
 
 
-def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path, caplog, chai):
+def test_only_the_owner_can_detect_harnesses(server, owner_token, clis, tmp_path, caplog, chai):
     """The short-lived owner answer includes only fields reported by the CLIs."""
     address = server["url"] + "/api/v1/ai"
     owner = owner_token["headers"]
@@ -754,6 +758,13 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
     claude = clis("claude", {"auth status --json": {"stdout": json.dumps(signed_in)}})
     signed_in = {"login status": {"stderr": "Logged in using ChatGPT\n"}}
     codex = clis("codex", signed_in | {"account/read": shows(account)})
+    agy = clis(
+        "agy",
+        {
+            "login --status": {"stdout": f"Signed in as {account} (Google OAuth)."},
+            "models": {"stdout": "example-model\tExample model"},
+        },
+    )
     folder = tmp_path / "codex"
     folder.mkdir()
     (folder / "AGENTS.override.md").write_text("Private synthetic instructions.")
@@ -762,10 +773,13 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             address, headers={"Authorization": "Bearer " + os.environ["CHAI_TOKEN"]}
         )
         assert denied.status_code == 403
-        assert records(claude) == records(codex) == []
+        assert records(claude) == records(codex) == records(agy) == []
         response = client.get(address, headers=owner)
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         found = response.json()
+        assert found["antigravity"]["account"] == account
+        assert found["antigravity"]["models"]["example-model"] == "Example model"
+        assert found["antigravity"]["startup"] == {"hooks": [], "servers": [], "plugins": []}
         assert found["claude"] == {
             "version": "2.1.354",
             "login_version": account_digest("claude", account),
@@ -775,6 +789,9 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             "account_unanswered": False,
             "plan": "max",
             "adds_global_instructions": False,
+            "models": None,
+            "startup": None,
+            "cleanup_warning": False,
         }
         assert found["codex"] == {
             "version": "0.179.0",
@@ -785,6 +802,9 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             "account_unanswered": False,
             "plan": None,
             "adds_global_instructions": True,
+            "models": None,
+            "startup": None,
+            "cleanup_warning": False,
         }
         assert "Private synthetic" not in response.text
         clis("codex", {"login status": {"stderr": "API key configured - sk-synthetic"}})
@@ -818,9 +838,10 @@ def test_only_the_owner_can_detect_both_clis(server, owner_token, clis, tmp_path
             "adds_global_instructions": False,
         }
         assert "sk-synthetic" not in fresh.text
-    for name in ("claude", "codex"):
+    for name in ("claude", "codex", "antigravity"):
         code, out, err = chai("status", "--harness", name, "--json")
         assert code == 0 and account not in out + err and "adds_global_instructions" not in out
+        assert "example-model" not in out + err and "startup" not in out + err
     assert account not in caplog.text and "adds_global_instructions" not in caplog.text
 
 
@@ -950,6 +971,7 @@ def test_demo_never_probes_an_account(app, server, clis, owner_token):
         server["url"] + "/api/v1/ai?refresh=true", headers=owner_token["headers"], timeout=10
     )
     assert response.status_code == 200 and not records(fake)
+    assert response.json()["antigravity"]["state"] == "demo"
     assert all(
         cli["account"] is None and cli["state"] == "demo" for cli in response.json().values()
     )

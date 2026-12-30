@@ -47,7 +47,13 @@ answers = json.loads(here.with_suffix(".json").read_text())
 if sys.argv[1:] == ["--version"]:
     print(answers["login"].get("version", ""))
     sys.exit(0)
-if "--input-format" in sys.argv:
+if here.name == "agy":
+    if sys.argv[1:] == ["models"]:
+        print(answers["login"].get("models", "gemini-4-hydrogen-low\\tGemini Hydrogen (Low)"))
+        sys.exit()
+    if sys.argv[1] in ("conversations", "usage"):
+        sys.exit()
+elif "--input-format" in sys.argv:
     sys.exit(0)  # This stand-in does not know the limits of a plan.
 if "app-server" in sys.argv:
     for line in sys.stdin:
@@ -65,8 +71,10 @@ if "app-server" in sys.argv:
             continue
         print(json.dumps({"id": request["id"], "result": result}), flush=True)
     sys.exit(0)
-login = "status" in sys.argv[1:]
+login = "status" in sys.argv[1:] or "--status" in sys.argv[1:]
 prompt = "" if login else sys.stdin.read()
+if here.name == "agy" and not login:
+    prompt = json.loads(prompt)["message"]["content"]
 config = Path(os.environ.get("CODEX_HOME", "/nonexistent"), "config.toml")
 record = {
     "argv": sys.argv[1:],
@@ -119,6 +127,7 @@ UNSEEN = {"stderr": "Logged in using ChatGPT\n"}
 SIGNED_IN = {
     "claude": {"stdout": [json.dumps({"authMethod": "claude.ai", "email": ACCOUNT})]},
     "codex": UNSEEN | {"account": ACCOUNT},
+    "antigravity": {"stdout": [f"Signed in as {ACCOUNT} (Google OAuth)."], "version": "1.6.5"},
 }
 SIGNED_OUT = {"stdout": ['{"authMethod": "none"}'], "exit": 1}
 UNUSABLE = "No opinion ({code} 1). Open the job to check it again."
@@ -153,6 +162,15 @@ def counted(ws, purpose):
     return {program: dict(used) for program, used in total.items()}
 
 
+def antigravity(proposal, model="gemini-helium-medium"):
+    """Emit one turn with a known conversation, model and final answer."""
+    key = "00000000-0000-4000-8000-000000000001"
+    init = {"event": "init", "conversation_id": key, "init": {"agent": "chai", "model": model}}
+    result = {"status": "SUCCESS", "conversation_id": key}
+    result["response" if isinstance(proposal, str) else "structured_output"] = proposal
+    return {"stdout": [json.dumps(init), json.dumps({"event": "result", "result": result})]}
+
+
 def codex(proposal):
     """What Codex prints and writes for this answer."""
     text = json.dumps(proposal)
@@ -177,7 +195,7 @@ def clis(tmp_path, monkeypatch):
     """
     folder = tmp_path / "bin"
     folder.mkdir()
-    for name, source in (("claude", FAKE), ("codex", FAKE), ("notify-send", NOTIFY)):
+    for name, source in (("claude", FAKE), ("codex", FAKE), ("agy", FAKE), ("notify-send", NOTIFY)):
         (folder / name).write_text(f"#!{sys.executable}\n{source}")
         (folder / name).chmod(0o755)
     monkeypatch.setenv("PATH", str(folder))
@@ -191,13 +209,16 @@ def clis(tmp_path, monkeypatch):
         (tmp_path / name).mkdir(parents=True, exist_ok=True)
         runs = [*by_text.items(), ("", answer)]
         content = {"login": login or SIGNED_IN[name], "runs": runs}
-        (folder / name).with_suffix(".json").write_text(json.dumps(content))
+        command = "agy" if name == "antigravity" else name
+        (folder / command).with_suffix(".json").write_text(json.dumps(content))
 
     def runs(name):
         """The recorded starts of the fake ``name``."""
-        path = (folder / name).with_suffix(".records")
+        command = "agy" if name == "antigravity" else name
+        path = (folder / command).with_suffix(".records")
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    answer("antigravity", {}, login={"stdout": ["Not signed in."]})
     answer.folder, answer.runs = folder, runs
     return answer
 
@@ -482,6 +503,81 @@ def test_what_each_way_a_run_ends_stores_reports_and_prints(
     assert judged(posts)[1] == states
     assert all(body["job_id"] == job for path, body in posts if path == "/matching/report")
     assert len(clis.runs(cli)) == 1
+
+
+def test_antigravity_checks_with_the_allowed_model_on_another_computer(
+    search, clis, chai, posts, tmp_path, monkeypatch
+):
+    """The token sees no account or startup names. An equivalent remote setup works."""
+    model = "gemini-4-hydrogen-low"
+    clis("antigravity", antigravity(FITS, model))
+    search.allow("antigravity", model)
+    job = search.add("Ahorn")
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    monkeypatch.setenv("HOME", str(remote))
+    assert chai()[0] == 0
+    assert search.verdict(job)["model"] == f"antigravity {model}"
+    [run] = clis.runs("antigravity")
+    assert model in run["argv"] and "--effort" not in run["argv"]
+    assert ACCOUNT not in str(posts)
+
+
+def test_only_the_granted_startup_can_list_more_models(search, clis, tmp_path):
+    """A saved permission covers one exact server configuration and ends on withdrawal."""
+    root = tmp_path / ".gemini/config"
+    root.mkdir(parents=True)
+    config = root / "mcp_config.json"
+    config.write_text('{"mcpServers":{"notes":{}}}')
+    clis("antigravity", antigravity(FITS))
+    with httpx.Client(base_url=search.url, headers=search.owner, timeout=10) as http:
+
+        def choices():
+            """Read the fresh owner-only list."""
+            return (
+                http.get("/api/v1/ai?refresh=true")
+                .raise_for_status()
+                .json()["antigravity"]["models"]
+            )
+
+        assert list(choices()) == ["gemini-helium-medium"]
+        login = http.get("/api/v1/ai").json()["antigravity"]
+        search.change(
+            provider="antigravity",
+            allowed=True,
+            enabled=True,
+            daily_limit=10,
+            account=ACCOUNT,
+            login_version=login["login_version"],
+        )
+        assert "gemini-4-hydrogen-low" in choices()
+        config.write_text('{"mcpServers":{"calendar":{}}}')
+        assert list(choices()) == ["gemini-helium-medium"]
+        config.write_text('{"mcpServers":{"notes":{}}}')
+        search.change(allowed=False)
+        assert list(choices()) == ["gemini-helium-medium"]
+
+
+def test_antigravity_startup_change_after_handout_refunds_the_job(
+    search, clis, chai, posts, tmp_path, monkeypatch
+):
+    """The last check is on the runner, even after the command has the job."""
+    clis("antigravity", antigravity(FITS))
+    search.allow("antigravity")
+    job = search.add("Ahorn")
+    ask = match.ask
+
+    def change(*args):
+        """Install a plugin between the permission check and launch."""
+        (tmp_path / ".gemini/config/plugins/notes").mkdir(parents=True)
+        return ask(*args)
+
+    monkeypatch.setattr(match, "ask", change)
+    code, out, err = chai()
+    assert judged(posts)[1] == ["account_changed"], (code, out, err)
+    assert not clis.runs("antigravity") and search.verdict(job) is None
+    assert not search.ws.get_settings("matching_runtime")["data"]["started"]
+    assert "notes" not in str(posts) and ACCOUNT not in out + err
 
 
 def test_a_codex_warning_holds_checks_until_the_owner_retries(

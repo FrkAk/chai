@@ -1,8 +1,8 @@
 """Only these programs may be probed by the service."""
 
-from . import claude, codex
+from . import antigravity, claude, codex
 
-SERVICES = {"claude": claude, "codex": codex}
+SERVICES = {"claude": claude, "codex": codex, "antigravity": antigravity}
 
 
 def service(name):

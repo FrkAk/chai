@@ -4,6 +4,7 @@ import type { Schema } from "../../src/api/client";
 import { fakeDirectory, inRecovery, MANY } from "../directory";
 import { expect, type Page } from "../fixtures";
 import {
+  antigravity,
   HELD,
   program,
   readWhatGoes,
@@ -907,6 +908,16 @@ export const screens: Screen[] = [
     },
   },
   {
+    name: "settings-ai-antigravity",
+    route: "settings?section=preparation",
+    prepare: async (page) => {
+      await showAi(page, {
+        claude: program("signed_out"),
+        antigravity: antigravity(),
+      });
+    },
+  },
+  {
     name: "settings-ai-two",
     route: "settings?section=preparation",
     prepare: async (page) => {
@@ -922,8 +933,8 @@ export const screens: Screen[] = [
     prepare: async (page) => {
       await showAi(page);
       await showChecks(page, "judging", {
-        models: { claude: "sonnet", codex: null },
-        efforts: { claude: "low", codex: null },
+        models: { claude: "sonnet", codex: null, antigravity: null },
+        efforts: { claude: "low", codex: null, antigravity: null },
       });
       await page.reload();
       await page

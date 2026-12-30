@@ -64,6 +64,8 @@ def _ask(program, login, folder, deadline, stamp):
         return None
     answer, old = service(program).ask_plan(executable, login, folder, deadline)
     if answer is not None:
+        if "model" in login:
+            login["group"] = answer["name"]
         return _windows(program, answer, stamp)
     return Plan(state="update_required", read_at=stamp, windows=[]) if old else None
 
@@ -85,6 +87,8 @@ def _read(ws, program, permission, deadline):
             return unknown
         data = ws.get_settings("ai_plan")["data"]
         saved = data.get(program)
+        if saved and saved.get("model") != allowed.get("model"):
+            saved = None
         attempted = datetime.fromisoformat(saved["attempt"]) if saved else None
         if attempted and stamp - timedelta(minutes=15) < attempted <= stamp:
             if saved["grant"] != allowed["id"]:
@@ -100,9 +104,13 @@ def _read(ws, program, permission, deadline):
             "attempt": stamp.isoformat(),
             "state": "unknown",
         }
+        if "model" in allowed:
+            entry["model"] = allowed["model"]
         # A failed refresh must not erase a limit whose reset is still ahead.
         if attempted and attempted <= stamp and saved["grant"] == allowed["id"] and "last" in saved:
             entry["last"] = saved["last"]
+            if "group" in saved:
+                entry["group"] = saved["group"]
         data[program] = entry
         ws.set_settings("ai_plan", data)
     with run_folder("plan") as folder:
@@ -122,7 +130,18 @@ def _read(ws, program, permission, deadline):
             result = Plan(state="update_required", read_at=stamp, windows=[])
         elif login["state"] == "signed_in" and time.monotonic() < deadline:
             try:
+                if "model" in allowed:
+                    login.update(model=allowed["model"], workspace=allowed.get("workspace"))
                 result = _ask(program, login, folder, deadline, stamp)
+                if program == "antigravity" and result and result.state == "known":
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return missed
+                    fresh = detection.probe(
+                        program, account=settings.login_of(allowed), timeout=min(5, left)
+                    )
+                    if fresh["state"] != "signed_in":
+                        return missed
             except READ_ERRORS:
                 return missed
         else:
@@ -131,6 +150,9 @@ def _read(ws, program, permission, deadline):
         if grant() != allowed:
             return unknown
         if result:
+            if "group" in login and entry.get("group") != login["group"]:
+                entry.pop("last", None)
+                entry["group"] = login["group"]
             entry["state"] = result.state
             if result.state == "known":
                 if "last" in entry:

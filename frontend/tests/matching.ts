@@ -16,6 +16,9 @@ export const program = (
   account_unanswered: false,
   plan: state === "signed_in" ? "Example plan" : null,
   adds_global_instructions: false,
+  models: null,
+  cleanup_warning: false,
+  startup: null,
   ...more,
 });
 
@@ -33,6 +36,7 @@ export async function showAi(
   const shown: Schema<"AIPrograms"> = {
     claude: program("not_installed"),
     codex: program("not_installed"),
+    antigravity: program("not_installed"),
     ...programs,
   };
   await page.route(/\/api\/v1\/ai(\?|$)/, (route) =>
@@ -57,10 +61,14 @@ export async function allowChecks(page: Page) {
 /** The yes to all that goes as it stands, for a grant without the page. */
 export const agreed = async (
   page: Page,
-  provider: "claude" | "codex" = "claude",
+  provider: keyof Schema<"AIPrograms"> = "claude",
 ) => ({
-  model: provider === "claude" ? "sonnet" : "gpt-6.1-terra",
-  effort: "medium",
+  model: {
+    claude: "sonnet",
+    codex: "gpt-6.1-terra",
+    antigravity: "gemini-helium-medium",
+  }[provider],
+  effort: provider === "antigravity" ? null : "medium",
   person_version: (await call(page, "/career/background")).person_version,
 });
 
@@ -133,10 +141,14 @@ export async function showChecks(
     daily_limit: 150,
     account: harness ? "reader@example.org" : null,
     background: !!harness,
-    models: { claude: null, codex: null },
-    efforts: { claude: null, codex: null },
+    models: { claude: null, codex: null, antigravity: null },
+    efforts: { claude: null, codex: null, antigravity: null },
     defaults: {
-      models: { claude: "sonnet", codex: "gpt-6.1-terra" },
+      models: {
+        claude: "sonnet",
+        codex: "gpt-6.1-terra",
+        antigravity: "gemini-helium-medium",
+      },
       effort: "medium",
     },
     since,
@@ -244,10 +256,14 @@ export async function allowMeanwhile(
   const chosen: Schema<"Preparation"> = {
     version: 1,
     harness: null,
-    models: { claude: null, codex: null },
-    efforts: { claude: null, codex: "low" },
+    models: { claude: null, codex: null, antigravity: null },
+    efforts: { claude: null, codex: "low", antigravity: null },
     defaults: {
-      models: { claude: "opus", codex: "gpt-6.2-sol" },
+      models: {
+        claude: "opus",
+        codex: "gpt-6.2-sol",
+        antigravity: "gemini-helium-medium",
+      },
       effort: "medium",
     },
   };
@@ -294,7 +310,7 @@ export async function allowMeanwhile(
   expect(sent()).toEqual([]);
 }
 
-/** One program reported cached input. The other ended without a count. */
+/** One program reported cached input. Another ended without a count. */
 export async function showUsage(page: Page) {
   const none = { runs: 0, tokens: 0, cached_input_tokens: 0, unreported: 0 };
   const today = { ...none, runs: 1, tokens: 960 };
@@ -318,7 +334,28 @@ export async function showUsage(page: Page) {
         },
       },
       { program: "codex", total: reading, work: { read_cv: reading } },
+      {
+        program: "antigravity",
+        total: { today, week: today },
+        work: { chat: { today, week: today } },
+      },
     ],
   };
   await page.route("**/api/v1/ai/usage", (route) => route.fulfill({ json }));
 }
+
+/** One account with named additions and the model labels its harness returned. */
+export const antigravity = (more: Partial<Program> = {}) =>
+  program("signed_in", {
+    login_version: "a".repeat(64),
+    models: {
+      "gemini-helium-medium": "Gemini Helium (Medium)",
+      "gemini-helium-high": "Gemini Helium (High)",
+    },
+    startup: {
+      hooks: ["BeforeTool"],
+      servers: ["Notes"],
+      plugins: ["Calendar"],
+    },
+    ...more,
+  });

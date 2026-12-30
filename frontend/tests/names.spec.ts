@@ -746,6 +746,7 @@ test("Ask again checks the sign-in after the search for names lost its account",
       json: {
         claude: program("signed_in", { account: "new@example.org" }),
         codex: program("not_installed"),
+        antigravity: program("not_installed"),
       },
     }),
   );

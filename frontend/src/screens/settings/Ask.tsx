@@ -2,19 +2,20 @@ import { useRef } from "react";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { Get } from "../ai/Get";
 import { isDemo, PROVIDERS, readyOf } from "../ai/programs";
 import { AiList } from "../ai/WhichAi";
-import { Get, LookAgain, Problem, ProgramProblem } from "./AiParts";
+import { LookAgain, Problem, ProgramProblem } from "./AiParts";
 import { AllowChecks } from "./Background";
 import type { Checks, Chosen, Saving } from "./useYourAi";
 import { thisComputer } from "../../ui/computer";
 
-/** Neither program is on the computer of chai. */
+/** No harness is on the computer of chai. */
 export const NoneHere = ({ ai }: { ai: Chosen }) => (
   <div className="ch-rows">
     <Problem
       title={`No AI found on ${thisComputer()}`}
-      text="Chai works without one. If you want it, install Claude Code or Codex, then look again."
+      text="Chai works without one. If you want it, install a harness, then look again."
     >
       <LookAgain ai={ai} />
       {PROVIDERS.map((id) => (

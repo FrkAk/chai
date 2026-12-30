@@ -495,7 +495,7 @@ export default function FindJobs() {
                   <div className="ch-row wrap">
                     <span className="grow">
                       {checking ||
-                        "Chai can check new jobs against what you look for, with your own Claude Code or Codex."}
+                        "Chai can check new jobs against what you look for, with your own harness."}
                     </span>
                     {!checking && (
                       <a

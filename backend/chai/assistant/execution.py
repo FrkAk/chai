@@ -40,6 +40,7 @@ class Result:
     usage: dict[str, int] | None = field(default=None, compare=False)
     hold: Outcome | None = None
     store: str | None = field(default=None, compare=False)
+    grant: tuple[str, str] | None = None
     urls: tuple[str, ...] = ()
     searches_complete: bool = False
 
@@ -51,8 +52,9 @@ class Invocation:
     argv: list[str]
     prompt: str
     limits: dict
-    events: list
+    events: list | None  # None asks for the shared JSON Lines reader.
     decode: Callable[[int, list, str], Result]
+    cleanup: Callable[[], None] | None = None
 
 
 def answer_text(text):

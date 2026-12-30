@@ -7,7 +7,7 @@ On **What I look for**, write plain sentences, one wish in each:
 - *I look for:* "AI engineer, remote or hybrid", "At least 30 hours a week".
 - *I rule out:* "Temporary work agencies", "More than one hour by train".
 
-Claude Code or Codex uses these sentences and the languages you list here.
+Claude Code, Codex or Antigravity uses these sentences and the languages you list here.
 **Only languages I speak** hides jobs that require a language you don’t speak. If the ad offers a choice, one is enough.
 **Language of the ad** uses the check. Ads without a known language stay visible.
 
@@ -31,7 +31,7 @@ Try one title and place, like "backend engineer" in your city. Indeed searches k
 ### Names of your work
 
 Under **Where jobs come from**, **Find names of your work** makes several searches. Enter titles one per line
-or let [Claude Code or Codex](your-ai.md) suggest three to five. Choose searches and sites or just add titles to
+or let [Claude Code, Codex or Antigravity](your-ai.md) suggest three to five. Choose searches and sites or just add titles to
 **What I look for**.
 
 ### Sites that do not want this
@@ -50,7 +50,7 @@ For incomplete ads, open the job and press **Paste the full text**.
 
 ## Read the checks
 
-[Claude Code or Codex](your-ai.md) gives a reason with each answer:
+[Claude Code, Codex or Antigravity](your-ai.md) gives a reason with each answer:
 
 - **Fits.** You want this work, and the employer has reason to invite you. Never an incomplete ad.
 - **Maybe.** It can go either way: a level above yours, or a language you speak a little.

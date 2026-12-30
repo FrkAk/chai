@@ -22,6 +22,26 @@ USED = {"short": {"under": 12, "stop": 30, "high": 50.4},
         "long": {"under": 12, "notice": 45, "stop": 60, "high": 80.4}}  # fmt: skip
 
 
+def test_an_answer_for_another_model_group_does_not_release_the_limit(desk, monkeypatch):
+    """A shared reset and percentage do not identify a model group."""
+    desk.read(long=70)
+    original = settings.last_plan
+
+    def reading(*args):
+        """Keep the same reading apart from the reported group."""
+        current = original(*args)
+        return current._replace(group=group)
+
+    group = "Helium"
+    monkeypatch.setattr(settings, "last_plan", reading)
+    previous = desk.view()["plan"]["long"]["version"]
+    group = "Hydrogen"
+    with pytest.raises(DomainError) as error:
+        desk.say("long", "go_on", expected_version=previous)
+    assert error.value.status == 409
+    assert desk.state("long") == "limit"
+
+
 class Desk:
     """A person with one job waiting, their plan, and what they see and say of it."""
 

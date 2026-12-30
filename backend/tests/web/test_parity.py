@@ -257,6 +257,7 @@ WALKED = {
 
 def test_every_dashboard_operation_answers_one_minimal_call(app, client, monkeypatch):
     """One call each, on the route the operation declares: its binding reaches the service."""
+    monkeypatch.setattr("chai.assistant.detection.find_cli", lambda name: None)
     workspace, documents, discovery = app.state.workspace, app.state.documents, app.state.discovery
     patch_discovery(monkeypatch, "public_url", lambda url: url)
     patch_discovery(monkeypatch, "fetch_postings", lambda source, *args, **kwargs: [])

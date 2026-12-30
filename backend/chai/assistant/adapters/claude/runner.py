@@ -82,7 +82,7 @@ def prepare(
             outcome = _failed("claude", exit_code, f"unrecognized output. {stderr}")
         return replace(outcome, usage=_usage(events))
 
-    return Invocation(argv, prompt, limits, events, decode)
+    return Invocation(argv, prompt, limits, None if schema_path else events, decode)
 
 
 def _claude_arguments(executable, schema_path, tools, model, effort):

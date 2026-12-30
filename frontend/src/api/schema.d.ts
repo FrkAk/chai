@@ -2915,6 +2915,8 @@ export interface components {
     };
     /** AIEfforts */
     AIEfforts: {
+      /** Antigravity */
+      antigravity: null;
       /** Claude */
       claude: ("low" | "medium" | "high") | null;
       /** Codex */
@@ -2922,6 +2924,8 @@ export interface components {
     };
     /** AIModels */
     AIModels: {
+      /** Antigravity */
+      antigravity: string | null;
       /** Claude */
       claude: string | null;
       /** Codex */
@@ -2929,7 +2933,7 @@ export interface components {
     };
     /**
      * AIProgram
-     * @description Only fields the local CLI reported, plus the presence of global instructions.
+     * @description What the owner can see about a local harness.
      */
     AIProgram: {
       /** Account */
@@ -2944,12 +2948,26 @@ export interface components {
       /** Auth Method */
       auth_method: string | null;
       /**
+       * Cleanup Warning
+       * @description Chai could not confirm that it removed local run history.
+       */
+      cleanup_warning: boolean;
+      /**
        * Login Version
        * @description Opaque version of the account and workspace shown when asking permission.
        */
       login_version?: string | null;
+      /**
+       * Models
+       * @description Model names and their labels, or null if the harness supplied no list.
+       */
+      models: {
+        [key: string]: string;
+      } | null;
       /** Plan */
       plan: string | null;
+      /** @description For Antigravity, null means chai could not check. Empty lists mean none found. Other harnesses return null. */
+      startup: components["schemas"]["AIStartup"] | null;
       /**
        * State
        * @enum {string}
@@ -2968,6 +2986,7 @@ export interface components {
     };
     /** AIPrograms */
     AIPrograms: {
+      antigravity: components["schemas"]["AIProgram"];
       claude: components["schemas"]["AIProgram"];
       codex: components["schemas"]["AIProgram"];
     };
@@ -2986,7 +3005,7 @@ export interface components {
        * Program
        * @enum {string}
        */
-      program: "claude" | "codex";
+      program: "claude" | "codex" | "antigravity";
       /**
        * Purpose
        * @enum {string}
@@ -3002,6 +3021,18 @@ export interface components {
       since?: string | null;
       /** Subject */
       subject?: string | null;
+    };
+    /**
+     * AIStartup
+     * @description Names of components that may start with a run.
+     */
+    AIStartup: {
+      /** Hooks */
+      hooks: string[];
+      /** Plugins */
+      plugins: string[];
+      /** Servers */
+      servers: string[];
     };
     /**
      * AIUsage
@@ -4186,7 +4217,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /** Question Id */
       question_id: string | null;
       /** Search State */
@@ -4205,7 +4236,7 @@ export interface components {
     /** ChatPart */
     ChatPart: {
       /** Checked By */
-      checked_by?: ("claude" | "codex") | null;
+      checked_by?: ("claude" | "codex" | "antigravity") | null;
       /**
        * Checking
        * @default false
@@ -4289,7 +4320,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /** Question Id */
       question_id?: string | null;
       /** Retry Id */
@@ -4325,7 +4356,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /** Question Id */
       question_id?: string | null;
       /** Retry Id */
@@ -4533,7 +4564,7 @@ export interface components {
        * Program
        * @enum {string}
        */
-      program: "claude" | "codex";
+      program: "claude" | "codex" | "antigravity";
       /** Version */
       version: number;
     };
@@ -4837,7 +4868,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /** Sent */
       sent: string;
       /** Text */
@@ -4898,7 +4929,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /**
        * Reopened
        * @default false
@@ -5012,7 +5043,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /**
        * Wish
        * @default
@@ -5333,7 +5364,7 @@ export interface components {
       /** Version */
       version: number;
       /** Written By */
-      written_by?: ("claude" | "codex") | null;
+      written_by?: ("claude" | "codex" | "antigravity") | null;
     } & {
       [key: string]: unknown;
     };
@@ -5494,7 +5525,7 @@ export interface components {
       /** Version */
       version: number;
       /** Written By */
-      written_by?: ("claude" | "codex") | null;
+      written_by?: ("claude" | "codex" | "antigravity") | null;
     } & {
       [key: string]: unknown;
     };
@@ -7017,7 +7048,7 @@ export interface components {
        * Program
        * @enum {string}
        */
-      program: "claude" | "codex";
+      program: "claude" | "codex" | "antigravity";
       /**
        * Step
        * @description The step the person was asked about.
@@ -7115,7 +7146,7 @@ export interface components {
        */
       notice?: string | null;
       /** Provider */
-      provider?: ("claude" | "codex") | null;
+      provider?: ("claude" | "codex" | "antigravity") | null;
     };
     /**
      * LookupPreview
@@ -7123,7 +7154,7 @@ export interface components {
      */
     LookupPreview: {
       /** Allowed */
-      allowed: ("claude" | "codex") | null;
+      allowed: ("claude" | "codex" | "antigravity") | null;
       /**
        * Allowed Account
        * @description Only in Settings, when the last sign-in check matches the permission.
@@ -7147,7 +7178,7 @@ export interface components {
        */
       notice: string | null;
       /** Provider */
-      provider: ("claude" | "codex") | null;
+      provider: ("claude" | "codex" | "antigravity") | null;
       /** Remaining */
       remaining: number;
       /**
@@ -7196,12 +7227,12 @@ export interface components {
       /** Daily Limit */
       daily_limit: number;
       defaults: components["schemas"]["RunDefaults"];
-      /** @description Null uses defaults.effort. */
+      /** @description Null uses defaults.effort except for Antigravity, which takes no separate effort. */
       efforts: components["schemas"]["AIEfforts"];
       /** Enabled */
       enabled: boolean;
       /** Harness */
-      harness: ("claude" | "codex") | null;
+      harness: ("claude" | "codex" | "antigravity") | null;
       /** @description For job checks. Null uses defaults.models. */
       models: components["schemas"]["AIModels"];
       /** @description How much of the allowed harness's plan is used, or null while not known. */
@@ -7316,7 +7347,7 @@ export interface components {
        * Harness
        * @enum {string}
        */
-      harness: "claude" | "codex";
+      harness: "claude" | "codex" | "antigravity";
       job: components["schemas"]["MatchingJob"];
       /** Looking For */
       looking_for: string[];
@@ -7383,7 +7414,7 @@ export interface components {
       /** Effort */
       effort: ("low" | "medium" | "high") | null;
       /** Harness */
-      harness: ("claude" | "codex") | null;
+      harness: ("claude" | "codex" | "antigravity") | null;
       /** Model */
       model: string | null;
       /** Permission */
@@ -7429,7 +7460,7 @@ export interface components {
        * Harness
        * @enum {string}
        */
-      harness: "claude" | "codex";
+      harness: "claude" | "codex" | "antigravity";
       /** Job Id */
       job_id?: string | null;
       /**
@@ -7515,7 +7546,7 @@ export interface components {
        */
       model?: string | null;
       /** Provider */
-      provider?: ("claude" | "codex") | null;
+      provider?: ("claude" | "codex" | "antigravity") | null;
       /**
        * Recheck
        * @description Send recheck.version with expected_version alone to check the offered jobs again with the current model, within the daily limit.
@@ -7622,7 +7653,7 @@ export interface components {
       /** Version */
       version: number;
       /** Written By */
-      written_by?: ("claude" | "codex") | null;
+      written_by?: ("claude" | "codex" | "antigravity") | null;
     } & {
       [key: string]: unknown;
     };
@@ -7914,7 +7945,7 @@ export interface components {
       used_percent: number | null;
       /**
        * Version
-       * @description Send it with an answer. It is 0 before the first one.
+       * @description Send this version with the answer to this limit.
        */
       version: number;
     };
@@ -8014,13 +8045,13 @@ export interface components {
     /** Preparation */
     Preparation: {
       defaults: components["schemas"]["RunDefaults"];
-      /** @description Null uses defaults.effort. */
+      /** @description Null uses defaults.effort except for Antigravity, which takes no separate effort. */
       efforts: components["schemas"]["AIEfforts"];
       /**
        * Harness
-       * @description The CLI that prepares documents: claude (Claude Code), codex (Codex), or null until the owner chooses one.
+       * @description The harness that prepares documents, or null until the owner chooses one.
        */
-      harness: ("claude" | "codex") | null;
+      harness: ("claude" | "codex" | "antigravity") | null;
       /** @description Except job checks and Codex web searches. Null uses defaults.models. */
       models: components["schemas"]["AIModels"];
       /** Version */
@@ -8042,16 +8073,16 @@ export interface components {
       expected_version?: number | null;
       /**
        * Harness
-       * @description Choose claude (Claude Code), codex (Codex) or null to clear the choice. Omit to keep it.
+       * @description Choose a harness or null to clear the choice. Omit to keep it.
        */
-      harness?: ("claude" | "codex") | null;
+      harness?: ("claude" | "codex" | "antigravity") | null;
       /**
        * Model
        * @description Model name, or an empty string to use the default.
        */
       model?: string | null;
       /** Provider */
-      provider?: ("claude" | "codex") | null;
+      provider?: ("claude" | "codex" | "antigravity") | null;
     };
     /**
      * Preview
@@ -8172,7 +8203,7 @@ export interface components {
        * Program
        * @enum {string}
        */
-      program: "claude" | "codex";
+      program: "claude" | "codex" | "antigravity";
       total: components["schemas"]["Periods"];
       /** Work */
       work: {
@@ -8772,6 +8803,7 @@ export interface components {
     RunDefaults: {
       /**
        * Effort
+       * @description Default for Claude Code and Codex. Antigravity takes no separate effort.
        * @enum {string}
        */
       effort: "low" | "medium" | "high";
@@ -8883,7 +8915,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
       /**
        * Reset
        * @description When the plan limit ends, in the words of the harness: 3:45pm.
@@ -8959,7 +8991,7 @@ export interface components {
        * Provider
        * @enum {string}
        */
-      provider: "claude" | "codex";
+      provider: "claude" | "codex" | "antigravity";
     };
     /**
      * SelectionConfirm
@@ -10873,7 +10905,7 @@ export interface operations {
   ai_plan_get: {
     parameters: {
       query: {
-        program: "claude" | "codex";
+        program: "claude" | "codex" | "antigravity";
       };
       header?: never;
       path?: never;
@@ -18053,7 +18085,7 @@ export interface operations {
     parameters: {
       query?: {
         job_id?: string | null;
-        provider?: ("claude" | "codex") | null;
+        provider?: ("claude" | "codex" | "antigravity") | null;
       };
       header?: never;
       path?: never;

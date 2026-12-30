@@ -4,13 +4,13 @@ Most circled jobs need a CV.
 
 ## Let chai put a CV together
 
-You need checked facts in [Profile](profile.md), [Claude Code or Codex](your-ai.md) signed in, and
+You need checked facts in [Profile](profile.md), [Claude Code, Codex or Antigravity](your-ai.md) signed in, and
 Chrome, Edge, Brave or Chromium.
 
 1. Under **More**, choose **Let chai put a CV together**. Pick a language from Profile or type one.
 2. Read **Show the text chai sends**. Check the facts and Writing rules for missed names and
    addresses. Tick only the **In short** texts you want to share.
-3. Check who gets it, Anthropic or OpenAI, then press **Allow and make it**.
+3. Check who gets it, Anthropic, OpenAI or Google, then press **Allow and make it**.
 
 The agent writes the whole CV for this job in one go, from your facts. Chai does not check its words:
 **read every line**. At most two pages and three links print. Profile links stay local.

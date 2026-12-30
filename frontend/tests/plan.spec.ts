@@ -846,3 +846,18 @@ test("it stays in the window with larger letters, down to the smallest phone", a
     }
   }
 });
+
+test("the plan question names Antigravity and sends the answer to that harness", async ({
+  page,
+}) => {
+  const { sent } = await showLimits(page, hours(), null, {
+    harness: "antigravity",
+  });
+  await expect(line(page).getByRole("status")).toContainText(
+    "the Antigravity limit for these 5 hours",
+  );
+  await line(page).getByRole("button", { name: "Wait" }).press("Enter");
+  await expect
+    .poll(() => sent)
+    .toMatchObject([{ program: "antigravity", answer: "stop" }]);
+});

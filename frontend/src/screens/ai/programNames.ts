@@ -17,6 +17,13 @@ export const PROGRAMS = {
     signIn: "codex login",
     install: "https://learn.chatgpt.com/docs/codex/cli",
   },
+  antigravity: {
+    name: "Antigravity",
+    short: "Antigravity",
+    company: "Google",
+    signIn: "agy login",
+    install: "https://antigravity.google/docs/getting-started/?tab=cli",
+  },
 } as const satisfies Record<keyof Schema<"AIPrograms">, object>;
 
 export type Provider = keyof Schema<"AIPrograms">;

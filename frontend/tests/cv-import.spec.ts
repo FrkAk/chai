@@ -10,6 +10,7 @@ import {
   told,
 } from "./cv";
 import {
+  antigravity,
   allowMeanwhile,
   MEANWHILE,
   program,
@@ -800,7 +801,7 @@ test("without a program that is ready the page says why", async ({ page }) => {
     page.getByText("A connected harness can read your CV."),
   ).toBeVisible();
   await expect(page.getByText("Claude Code is signed out.")).toBeVisible();
-  await expect(page.getByText("Codex is not installed.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get Codex" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Look again" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Allow and read once" }),
@@ -1762,4 +1763,31 @@ test("edited facts keep only their own old lines through import and review", asy
       ),
     )
     .toEqual(["How far ahead did you plan?"]);
+});
+
+test("an Antigravity CV reading with no additions asks only about what goes", async ({
+  page,
+}) => {
+  await showAi(page, {
+    antigravity: antigravity({
+      startup: { hooks: [], servers: [], plugins: [] },
+    }),
+  });
+  await page.route(READ, (route) => route.fulfill({ json: ANSWER }));
+  await paste(page, "Ward nurse");
+  const question = page.getByRole("group", { name: "Allow" });
+  await expect(question).toContainText("Google stores what Antigravity gets");
+  await expect(question).not.toContainText(
+    /hook|tool server|plugin|Claude Code|Codex/,
+  );
+  const sent = page.waitForRequest(READ);
+  await page
+    .getByRole("button", { name: "Allow and read once" })
+    .press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    provider: "antigravity",
+    model: "gemini-helium-medium",
+    effort: null,
+    login_version: "a".repeat(64),
+  });
 });

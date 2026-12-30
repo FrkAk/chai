@@ -3,10 +3,17 @@ import { holding } from "../../shell/ai.ts";
 import { noChecksBefore, onceMore } from "../../shell/limit.ts";
 import { asksForOne } from "../../shell/needs.ts";
 import type { Pot } from "../../shell/plan.ts";
-import { duration, formatNumber, formatTime, plural } from "../../ui/format.ts";
+import {
+  duration,
+  named,
+  formatNumber,
+  formatTime,
+  plural,
+} from "../../ui/format.ts";
 import { isHere, thisComputer } from "../../ui/computer.ts";
 import {
-  MODELS,
+  DETAILS,
+  modelsOf,
   modelName,
   PROGRAMS,
   readyOf,
@@ -41,11 +48,11 @@ type Program = Schema<"AIProgram">;
 export const needsSignIn = (state: Program["state"]) =>
   state === "signed_out" || state === "unsupported_login";
 
-/** What a new look at both programs found, in one sentence. */
+/** What a new look at the harnesses found, in one sentence. */
 export function signedInSummary(programs: Programs) {
   const names = readyOf(programs).map((id) => PROGRAMS[id].name);
   return names.length
-    ? `Signed in: ${names.join(" and ")}.`
+    ? `Signed in: ${named(names)}.`
     : "No AI is signed in yet.";
 }
 
@@ -121,6 +128,7 @@ type Step =
 export function standing(
   data: Omit<Checks, "version" | "runner" | "runner_seen_at">,
   now = new Date(),
+  program?: Program,
 ): { lead: string; text?: string; step?: Step } {
   const { resume_at, waiting, daily_limit } = data;
   // One job the person asked for turns nothing on, but can meet what stops them.
@@ -147,6 +155,11 @@ export function standing(
         text: `${data.harness ? "What goes about you has changed. " : ""}Nothing is sent until you allow it.`,
       };
     case "account_changed":
+      if (data.harness === "antigravity")
+        return {
+          lead: DETAILS.antigravity.changed.what,
+          text: "Check what starts with each run. Nothing is sent until you allow it again.",
+        };
       return {
         lead: `${name} does not show the sign-in you allowed`,
         text: `You allowed it only for ${reported(data.account)}. It can show another account or workspace now, or none. Nothing is sent until you allow it again.`,
@@ -245,7 +258,7 @@ export function standing(
       const { model } = usesOf(data, id);
       return {
         lead: "Your account does not have this model",
-        text: `Chai asked ${name} for ${modelName(id, model)}. Choose another model below. New jobs wait in Not checked.`,
+        text: `Chai asked ${name} for ${modelName(id, model, program)}. Choose another model below. New jobs wait in Not checked.`,
       };
     }
     case "failed": {
@@ -261,23 +274,23 @@ export function standing(
       const { defaults } = data;
       const { model, effort } = usesOf(data, harness);
       const named = model !== defaults.models[harness];
-      const changed = effort !== defaults.effort;
+      const changed = effort !== null && effort !== defaults.effort;
       if (!named && !changed)
         return {
           lead,
           text: `${goesOn} If this keeps happening, check for updates to ${name} and check which models your plan includes.`,
         };
       const chosen = [
-        named && `the model “${modelName(harness, model)}”`,
+        named && `the model “${modelName(harness, model, program)}”`,
         changed && `${effort} effort`,
       ].filter(Boolean);
       const other = named
-        ? `take ${modelName(harness, defaults.models[harness])} again`
+        ? `take ${modelName(harness, defaults.models[harness], program)} again`
         : `try ${defaults.effort} effort`;
       return {
         lead,
         text: `You chose ${chosen.join(" with ")}. ${
-          named && !MODELS[harness].has(model)
+          named && harness !== "antigravity" && !modelsOf(harness).has(model)
             ? "Look at its name, or"
             : "If it goes on like this,"
         } ${other}. ${goesOn}`,
@@ -316,7 +329,9 @@ function notKnown(
   const { harness, state } = data;
   if (!harness) return "Chai asks for this once you allow job checks.";
   if (isOtherAccount(data, program))
-    return "Chai asks for this again once you allow the new account.";
+    return harness === "antigravity"
+      ? "Chai asks for this again once you renew permission for job checks."
+      : "Chai asks for this again once you allow the new account.";
   const { name } = PROGRAMS[harness];
   if (state === "pending_login" || program?.state === "signed_out")
     return `${name} is signed out, so chai cannot ask it.`;

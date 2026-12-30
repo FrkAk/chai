@@ -4,7 +4,7 @@ Everything is in one folder on your computer: `~/.chai`. The folder is hidden. I
 applications, papers and backups. The files are not encrypted, so protect your computer.
 
 You need no account for chai, and it sends no usage numbers. It opens the sites you choose as sources and the addresses
-you paste. If you allow it, it also uses [Claude Code or Codex](your-ai.md).
+you paste. If you allow it, it also uses [Claude Code, Codex or Antigravity](your-ai.md).
 
 ## When your computer stops
 

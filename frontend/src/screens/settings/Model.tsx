@@ -1,7 +1,11 @@
 // Which model a program takes for chai, and how much effort it makes.
 import { useRef, type Dispatch, type SetStateAction } from "react";
 import type { Schema } from "../../api/client";
-import { usePreparation, useUpdatePreparation } from "../../query/ai";
+import {
+  useCheckAi,
+  usePreparation,
+  useUpdatePreparation,
+} from "../../query/ai";
 import { isConflict } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
 import { Input, Select } from "../../ui/Field";
@@ -12,7 +16,7 @@ import { Trouble } from "../../ui/Trouble";
 import { firstAi } from "../ai/firstAi";
 import {
   DETAILS,
-  MODELS,
+  modelsOf,
   modelName,
   PROGRAMS,
   PROVIDERS,
@@ -38,6 +42,7 @@ interface Row {
   id: Provider;
   work: Work;
   defaults: Schema<"RunDefaults">;
+  choices: Map<string, string>;
   kept: Uses;
   now: Shown;
 }
@@ -50,7 +55,7 @@ const isChanged = ({ kept, now }: Row) =>
 
 /** One kind of work: its name, its model and its effort. */
 function Choices({
-  row: { id, work, now, defaults },
+  row: { id, work, now, defaults, choices },
   onChange,
 }: {
   row: Row;
@@ -59,6 +64,9 @@ function Choices({
   const checks = work === "checks";
   const name = checks ? "Checking new jobs" : "Everything else";
   const model = defaults.models[id];
+  const listed = id === "antigravity";
+  const missing =
+    listed && now.model && !choices.has(now.model) ? now.model : null;
   return (
     <tr>
       <th scope="row">
@@ -69,21 +77,28 @@ function Choices({
         <Select
           aria-label={`Model for ${name}, ${PROGRAMS[id].name}`}
           value={now.other ? OTHER : (now.model ?? "")}
-          onChange={({ target: { value } }) =>
-            onChange({
-              model: value === OTHER ? null : value || null,
-              other: value === OTHER,
-            })
-          }
+          onChange={({ target: { value } }) => {
+            const other = !listed && value === OTHER;
+            onChange({ model: other ? null : value || null, other });
+          }}
         >
-          <option value="">{modelName(id, model)}, chai’s choice</option>
-          {[...MODELS[id]].map(([model, short]) => (
+          <option value="">{choices.get(model) ?? model}, chai’s choice</option>
+          {missing && (
+            <option disabled value={missing}>
+              {missing}
+            </option>
+          )}
+          {[...choices].map(([model, short]) => (
             <option key={model} value={model}>
               {short}
             </option>
           ))}
-          <option value={OTHER}>Another one…</option>
+          {!listed && <option value={OTHER}>Another one…</option>}
         </Select>
+        {/* A failed listing can still return the default alone. */}
+        {missing && choices.size > 1 && (
+          <p role="status">This model is no longer listed. Choose another.</p>
+        )}
         {now.other && (
           <Input
             aria-label="Name of the model"
@@ -97,24 +112,26 @@ function Choices({
           />
         )}
       </td>
-      <td data-name="Effort">
-        <Select
-          aria-label={`Effort for ${name}, ${PROGRAMS[id].name}`}
-          value={now.effort ?? ""}
-          onChange={({ target }) =>
-            onChange({
-              effort: EFFORTS.find((one) => one === target.value) ?? null,
-            })
-          }
-        >
-          <option value="">{capital(defaults.effort)}, chai’s choice</option>
-          {EFFORTS.map((effort) => (
-            <option key={effort} value={effort}>
-              {capital(effort)}
-            </option>
-          ))}
-        </Select>
-      </td>
+      {!listed && (
+        <td data-name="Effort">
+          <Select
+            aria-label={`Effort for ${name}, ${PROGRAMS[id].name}`}
+            value={now.effort ?? ""}
+            onChange={({ target }) =>
+              onChange({
+                effort: EFFORTS.find((one) => one === target.value) ?? null,
+              })
+            }
+          >
+            <option value="">{capital(defaults.effort)}, chai’s choice</option>
+            {EFFORTS.map((effort) => (
+              <option key={effort} value={effort}>
+                {capital(effort)}
+              </option>
+            ))}
+          </Select>
+        </td>
+      )}
     </tr>
   );
 }
@@ -137,6 +154,7 @@ export default function Model({
 }) {
   const { say } = useSlip();
   const rest = usePreparation();
+  const check = useCheckAi();
   const update = useUpdatePreparation();
   const heading = useRef<HTMLHeadingElement>(null);
   const busy = update.isPending || !!saving;
@@ -150,12 +168,15 @@ export default function Model({
   ) {
     const key = `${id} ${work}`;
     const kept = { model: models[id], effort: efforts[id] };
-    const other = !!kept.model && !MODELS[id].has(kept.model);
+    const choices = modelsOf(id, programs?.[id]);
+    const other =
+      id !== "antigravity" && !!kept.model && !choices.has(kept.model);
     return {
       key,
       id,
       work,
       defaults,
+      choices,
       kept,
       now: { ...kept, other, ...typed[key] },
     };
@@ -194,7 +215,7 @@ export default function Model({
           settle(row);
           kept = data.harness ? "Kept for new jobs. " : "Kept in part. ";
           if (row.id === data.harness)
-            said = `Kept. The next check uses ${usesWords(row.id, withDefaults(row.id, row.now, row.defaults))}.`;
+            said = `Kept. The next check uses ${usesWords(row.id, withDefaults(row.id, row.now, row.defaults), programs?.[row.id])}.`;
         }
       for (const row of changed)
         if (row.work === "rest") {
@@ -205,6 +226,11 @@ export default function Model({
         }
       say({ text: said });
     } catch (error) {
+      if (isConflict(error) && error.code === "model_unavailable") {
+        check.mutate(false);
+        say({ text: kept + error.message, stays: "refused" });
+        return;
+      }
       say({
         text: !isConflict(error)
           ? `${kept}Chai did not answer${kept && " for the rest"}. Look how it stands before you press again.`
@@ -217,6 +243,15 @@ export default function Model({
   }
   const { harness, recheck } = data;
   const unread = here.length > 0 && !rest.data && rest.isError;
+  const antigravity = programs?.antigravity;
+  const startup = antigravity?.startup;
+  const limited =
+    antigravity?.state === "signed_in" &&
+    antigravity.models &&
+    Object.keys(antigravity.models).length === 1 &&
+    Object.hasOwn(antigravity.models, data.defaults.models.antigravity) &&
+    (!startup || startup.servers.length > 0 || startup.plugins.length > 0);
+  const effort = rows.some((row) => row.id !== "antigravity");
   if (!rows.length && !unread) return null;
   return (
     <section aria-labelledby="model">
@@ -228,11 +263,11 @@ export default function Model({
         }}
       >
         <h2 className="ch-sign" id="model" ref={heading} tabIndex={-1}>
-          Model and effort
+          {effort ? "Model and effort" : "Model"}
         </h2>
         <p>
-          A stronger model or a higher effort takes longer and uses more of your
-          plan.
+          A stronger model{effort && " or a higher effort"} takes longer and
+          uses more of your plan.
         </p>
         <Fields busy={busy}>
           {PROVIDERS.map((id) => {
@@ -244,7 +279,7 @@ export default function Model({
                     <tr>
                       <th scope="col">{PROGRAMS[id].name}</th>
                       <th scope="col">Model</th>
-                      <th scope="col">Effort</th>
+                      {id !== "antigravity" && <th scope="col">Effort</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -266,12 +301,18 @@ export default function Model({
             );
           })}
         </Fields>
+        {limited && <p>{DETAILS.antigravity.moreModels}</p>}
         {harness && recheck && !changed.length && (
           <>
             <p>
               <strong>
                 Check {plural(recheck.jobs, "job")} again with{" "}
-                {modelName(harness, usesOf(data, harness).model)}?
+                {modelName(
+                  harness,
+                  usesOf(data, harness).model,
+                  programs?.[harness],
+                )}
+                ?
               </strong>{" "}
               New ads come first. These checks count toward your daily limit.
               {recheck.later && " Some checks will have to wait."} Ads older

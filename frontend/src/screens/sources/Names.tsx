@@ -443,8 +443,7 @@ function Start({
       </form>
       {ready.length === 0 && (
         <p>
-          Claude Code or Codex on the computer chai runs on could also propose
-          names.{" "}
+          A harness on the computer chai runs on could also propose names.{" "}
           <a
             className="ch-link"
             href={href("settings", {}, { section: "preparation" })}

@@ -3,6 +3,7 @@
 import json
 import re
 import secrets
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -42,6 +43,7 @@ def read():
 
 def receive():
     """Watch the service pipe for permission or the death of the parent."""
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     body = json.loads(sys.stdin.buffer.readline())
     ready = threading.Event()
     pipe = open(0, "rb", buffering=0, closefd=False)  # noqa: SIM115 - follows the service
@@ -70,8 +72,9 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
         print("check" if schema is None else "ready", flush=True)
         if not ready.wait(timeout):
             return {"code": "timeout"}
-        # The service can wait for a database writer between preflight and release.
-        login = check()
+        # Antigravity rechecks the full grant in prepare, after any model listing.
+        if name != "antigravity":
+            login = check()
     if login["state"] in {"failed", "timeout"}:
         return {"code": "login_check_failed"}
     if login["state"] != "signed_in":
@@ -83,7 +86,13 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
         schema_path=schema,
         model=body["model"],
         effort=body["effort"],
-        login=harness.Result("success", store=login["store"]),
+        login=harness.Result(
+            "success",
+            store=login["store"],
+            grant=(body["permission"], body["account"])
+            if body.get("permission") and body["account"]
+            else None,
+        ),
         stream_only=True,
         web=web,
         companies=body.get("companies", 1),

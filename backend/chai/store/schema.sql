@@ -315,7 +315,7 @@ CREATE TABLE idempotency_keys (
 CREATE TABLE preparation_runs (
  id TEXT PRIMARY KEY,
  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
- provider TEXT NOT NULL CHECK(provider IN ('claude','codex')),
+ provider TEXT NOT NULL CHECK(provider IN ('claude','codex','antigravity')),
  uses_ai INTEGER NOT NULL CHECK(uses_ai IN (0,1)),
  state TEXT NOT NULL CHECK(state IN ('running','review','used','thrown_away','stopped','failed')),
  step TEXT CHECK(step IN ('checking','choosing','making_pdf')),
@@ -339,7 +339,7 @@ CREATE TABLE chat_messages (
  number INTEGER NOT NULL CHECK(number>0),
  by TEXT NOT NULL CHECK(by IN ('person','chai')), text TEXT NOT NULL, created_at TEXT NOT NULL,
  state TEXT NOT NULL CHECK(state IN ('writing','complete','stopped','failed')),
- provider TEXT NOT NULL CHECK(provider IN ('claude','codex')), model TEXT NOT NULL,
+ provider TEXT NOT NULL CHECK(provider IN ('claude','codex','antigravity')), model TEXT NOT NULL,
  delivered INTEGER NOT NULL DEFAULT 0 CHECK(delivered IN (0,1)),
  checking INTEGER CHECK(checking IS NULL OR (checking>=0 AND by='chai' AND state='complete')),
  question_id TEXT, as_sent TEXT NOT NULL, code TEXT, parts TEXT NOT NULL DEFAULT '[]' CHECK(json_type(parts)='array'),

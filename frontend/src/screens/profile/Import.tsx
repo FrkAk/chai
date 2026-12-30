@@ -32,7 +32,6 @@ import {
 import { STEPS as FIRST_STEPS } from "../setup/model";
 import { StepBar } from "../setup/StepBar";
 import { failure } from "./failure";
-import { onlyChecked } from "./StaysOut";
 import {
   LINES,
   belowTitle,
@@ -44,7 +43,7 @@ import {
   type FoundEntry,
 } from "./found";
 import { fileGaps, fileRefused } from "./importWords";
-import { KIND_WORDS, ME_WORDS, type Me } from "./display";
+import { onlyChecked, KIND_WORDS, ME_WORDS, type Me } from "./display";
 import {
   MOST,
   bring,
@@ -258,7 +257,7 @@ function Reader({ paste }: { paste: boolean }) {
   const ai = useWhichAi();
   const setup = useFirstSteps();
   const { text } = useBringing();
-  if (ai.pending) return <Waiting>Looking for Claude Code or Codex</Waiting>;
+  if (ai.pending) return <Waiting>Looking for a harness</Waiting>;
   if (!ai.usable.length && !(paste && (text || ai.error)))
     return (
       <div className="stack">

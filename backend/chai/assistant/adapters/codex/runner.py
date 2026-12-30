@@ -77,7 +77,11 @@ def prepare(
     except OSError:
         return Result("failed", "The Codex login location could not be checked.")
     argv = _codex_arguments(executable, schema_path, output, model, effort, login.store, web=web)
-    limits = {"limit": 2 << 20, "observe": codex_event, "live_lines": False}
+    limits = {
+        "limit": 2 << 20,
+        "observe": audit.observe if audit else codex_event,
+        "live_lines": False,
+    }
 
     def decode(exit_code, events, stderr):
         """Check the final message and include usage from the completed turn."""
@@ -87,7 +91,7 @@ def prepare(
             outcome = _failed("codex", exit_code, f"unrecognized output. {stderr}")
         return replace(outcome, usage=_usage(events))
 
-    return Invocation(argv, prompt, limits, [], decode)
+    return Invocation(argv, prompt, limits, None, decode)
 
 
 def _codex_arguments(executable, schema_path, output, model, effort, store, *, web=False):
