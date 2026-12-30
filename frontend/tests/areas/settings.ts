@@ -1,7 +1,13 @@
 // Settings, where jobs come from, the first steps and signing in.
 import { companySearch } from "../company";
 import type { Schema } from "../../src/api/client";
-import { ABROAD, fakeDirectory, inRecovery, MANY } from "../directory";
+import {
+  ABROAD,
+  fakeDirectory,
+  inRecovery,
+  MANY,
+  WITH_TERMS,
+} from "../directory";
 import { expect, type Page } from "../fixtures";
 import {
   antigravity,
@@ -305,6 +311,13 @@ async function confirmedReviewed(page: Page) {
 // The reviewed sources in every state of their one confirmation.
 const DIRECTORY: Screen[] = [
   { name: "directory-review", open: reviewed },
+  {
+    name: "directory-terms",
+    prepare: async (page: Page) => {
+      await fakeDirectory(page, { entries: WITH_TERMS });
+    },
+    open: reviewed,
+  },
   {
     name: "directory-abroad",
     prepare: async (page: Page) => {
