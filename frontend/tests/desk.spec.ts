@@ -4307,18 +4307,24 @@ test("the interview day and offer stay drafts across tabs, width and polling", a
   expect((await read(page, app.id)).stage).toBe("applied");
 });
 
-test("large letters and the dock leave the sent and closed actions in reach", async ({
-  page,
-}) => {
-  test.skip(!isPhone(page), "The dock belongs to narrow windows.");
-  const app = await make(page, unique("Larger text"), {
-    ready: true,
-    stage: "applied",
-    appliedDaysAgo: 60,
-  });
-  await goTimed(page, `applications/${app.id}`);
-  await largeType(page);
-  for (const stage of ["quiet", "interview", "offer", "accepted", "rejected"]) {
+for (const [stage, desk] of [
+  ["quiet", "an application still waiting for a reply"],
+  ["interview", "an interview"],
+  ["offer", "an offer"],
+  ["accepted", "an accepted offer"],
+  ["rejected", "an application they turned down"],
+] as const)
+  test(`large letters and the dock leave the actions in reach for ${desk}`, async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), "The dock belongs to narrow windows.");
+    const app = await make(page, unique("Larger text"), {
+      ready: true,
+      stage: "applied",
+      appliedDaysAgo: 60,
+    });
+    await goTimed(page, `applications/${app.id}`);
+    await largeType(page);
     if (stage !== "quiet") {
       await elsewhere(
         page,
@@ -4355,8 +4361,7 @@ test("large letters and the dock leave the sent and closed actions in reach", as
       }
       await expect(last).toBeFocused();
     }
-  }
-});
+  });
 
 test("the meeting comes before the brief and only the brief prints", async ({
   page,

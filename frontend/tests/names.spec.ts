@@ -28,7 +28,6 @@ import {
   oldLine,
   stopAnswering,
   themes,
-  useTheme,
   poll,
 } from "./session";
 
@@ -962,35 +961,46 @@ test("in the first steps, titles without a search lead back to where chai looks"
   await expect(slip(page)).toContainText("Added 3 titles to What I look for.");
 });
 
-test("every state can be read by all, on every width", async ({ page }) => {
-  const long = "Accountant-for-international-payroll-".repeat(6);
-  const fake = await showProposals(page);
-  for (const theme of themes()) {
-    await useTheme(page, theme);
-    for (const [now, words] of [
-      [null, "Or type them yourself"],
-      [running(), "is looking for names"],
-      [proposal({ state: "failed", code: "timeout" }), "Ask again"],
-      [
-        proposal({
-          outdated: true,
-          searches: [proposed("s-9", long, long), ...SEARCHES],
-        }),
-        "Which of these",
-      ],
-    ] as const) {
-      fake.now = now;
+const long = "Accountant-for-international-payroll-".repeat(6);
+for (const [state, now, words] of [
+  ["before asking", null, "Or type them yourself"],
+  ["while a search is running", running(), "is looking for names"],
+  [
+    "after a search times out",
+    proposal({ state: "failed", code: "timeout" }),
+    "Ask again",
+  ],
+  [
+    "with old suggestions and long names",
+    proposal({
+      outdated: true,
+      searches: [proposed("s-9", long, long), ...SEARCHES],
+    }),
+    "Which of these",
+  ],
+] as const)
+  test(`Names of your work fits and can be read ${state}`, async ({ page }) => {
+    await showProposals(page, now);
+    for (const theme of themes()) {
+      await page.emulateMedia({ colorScheme: theme });
       await page.goto("about:blank");
       await go(page, "sources/names");
       await expect(page.getByText(words).first()).toBeVisible();
-      expect(await findings(page)).toEqual([]);
+      expect(await findings(page), theme).toEqual([]);
       await fitsViewport(page);
     }
-    fake.now = null;
+  });
+
+test("the permission to search for names can be read with the text open", async ({
+  page,
+}) => {
+  await showProposals(page);
+  for (const theme of themes()) {
+    await page.emulateMedia({ colorScheme: theme });
     await page.goto("about:blank");
     await go(page, "sources/names");
     await press(page, "Find names of my work");
     await permission(page).getByText("Show the text chai sends").click();
-    expect(await findings(page)).toEqual([]);
+    expect(await findings(page), theme).toEqual([]);
   }
 });

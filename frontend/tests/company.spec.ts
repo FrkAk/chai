@@ -1,6 +1,6 @@
 import { goTimed, job } from "./ads";
 import { companySearch, notice, webProfile } from "./company";
-import { expect, test } from "./fixtures";
+import { expect, test, type Page } from "./fixtures";
 import { agreed, program } from "./matching";
 import {
   call,
@@ -455,9 +455,8 @@ test("a single ad can show dated sources without local facts and forget them onl
   ]);
 });
 
-test("a search shows what goes, waits for the server and distinguishes nothing found from failure", async ({
-  page,
-}) => {
+/** An ad whose employer profile and company search are supplied by the test. */
+async function companySearchAd(page: Page) {
   const state = await companySearch(page);
   state.data.allowed = "codex";
   await go(page, "today");
@@ -467,8 +466,15 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
   await page.route(`**/jobs/${id}/employer`, (route) =>
     route.fulfill({ json: { employer: null, profile: state.profile } }),
   );
-  await go(page, `jobs?job=${id}`);
   const section = page.getByRole("region", { name: "At this employer" });
+  return { state, id, section };
+}
+
+test("a company search shows what goes, then reports nothing found or a plan limit", async ({
+  page,
+}) => {
+  const { state, id, section } = await companySearchAd(page);
+  await goTimed(page, `jobs?job=${id}`);
   await section.getByText("What chai sends").click();
   await expect(section).toContainText("https://example.org/careers");
   await expect(section).toContainText("Codex · Luna");
@@ -488,6 +494,7 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
   state.profile = { ...webProfile(), program: "codex", lines: [] };
   state.data.digest = "d".repeat(64);
   state.data.running = null;
+  await poll(page);
   await expect(section).toContainText("Codex found nothing on the web");
   await expect(section).not.toContainText("Open the source");
   const again = section.getByRole("button", { name: "Look again" });
@@ -498,13 +505,20 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
   state.data.digest = "e".repeat(64);
   state.data.running = null;
   state.data.code = "pending_quota";
+  await poll(page);
   await expect(section).toContainText(
     "last company search reached the plan limit",
   );
   await expect(again).toBeFocused();
+});
+
+test("an unusable company search keeps earlier findings when there are any", async ({
+  page,
+}) => {
+  const { state, id, section } = await companySearchAd(page);
   state.profile = webProfile();
   state.data.code = "unusable_answer";
-  await page.reload();
+  await go(page, `jobs?job=${id}`);
   await expect(section).toContainText("couldn’t use all the results");
   await expect(section).toContainText("Claude Code found this on the web");
   await expect(section).not.toContainText("found nothing on the web");
@@ -514,14 +528,22 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
   await expect(section).not.toContainText(
     /found this on the web|found nothing on the web/,
   );
+});
+
+test("a company search explains when it was stopped or ran out of time", async ({
+  page,
+}) => {
+  const { state, id, section } = await companySearchAd(page);
   state.data.code = "restricted_page";
-  await page.reload();
+  await go(page, `jobs?job=${id}`);
   await expect(section).toContainText(
     "stopped the company search because the agent tried to open Kununu, Glassdoor or LinkedIn",
   );
   await expect(section).toContainText("Look again");
   await expect(section).not.toContainText("Check the harness");
-  await expect(again).toBeEnabled();
+  await expect(
+    section.getByRole("button", { name: "Look again" }),
+  ).toBeEnabled();
   state.data.code = "tool_violation";
   await page.reload();
   await expect(section).toContainText("Check the harness before trying again");
@@ -531,6 +553,12 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
   await expect(section).not.toContainText(
     /found this on the web|found nothing on the web/,
   );
+});
+
+test("a company search explains why it could not start or finish", async ({
+  page,
+}) => {
+  const { state, id, section } = await companySearchAd(page);
   for (const [code, words] of [
     ["model_unavailable", "couldn’t search the web with this model"],
     ["failed", "couldn’t finish the company search"],
@@ -539,11 +567,18 @@ test("a search shows what goes, waits for the server and distinguishes nothing f
     ["unavailable", "couldn’t start the company search"],
   ]) {
     state.data.code = code;
-    await page.reload();
+    await page.goto("about:blank");
+    await go(page, `jobs?job=${id}`);
     await expect(section).toContainText(words);
   }
+});
+
+test("a company search points to Settings when the sign-in or permission needs attention", async ({
+  page,
+}) => {
+  const { state, id, section } = await companySearchAd(page);
   state.data.code = "signed_out";
-  await page.reload();
+  await go(page, `jobs?job=${id}`);
   await expect(section).toContainText("signed out at the last company search");
   await expect(
     section.getByRole("link", { name: "Check the harness in Settings" }),
