@@ -40,6 +40,7 @@ export type Resource =
   | "tasks"
   | "templates"
   | "tokens"
+  | "updates"
   | "workspace";
 
 /**

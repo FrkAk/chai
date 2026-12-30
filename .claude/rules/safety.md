@@ -17,6 +17,7 @@ is never a source for facts about the person.
 
 ## Nothing leaves the computer unasked
 
+- Unless you turn it off in Settings, chai asks GitHub once a day about new versions without sending your job search data.
 - Before something goes to a harness, the person sees what goes, to which harness and
   which account, and agrees.
 - chai uses the sign-in the person already has in Claude Code, Codex or Antigravity. It takes no API key,

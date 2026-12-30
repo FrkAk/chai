@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSetup } from "../../query/setup";
 import { useLastMatching } from "../../query/shell";
+import { useUpdates } from "../../query/updates";
 import { Main } from "../../shell/Main";
+import { useShell } from "../../shell/context";
 import { OldData } from "../../shell/OldData";
 import { href, navigate, useRoute } from "../../shell/router";
 import { TextButton } from "../../ui/Button";
@@ -10,6 +12,7 @@ import { useChoice } from "../../ui/look";
 import { Waiting } from "../../ui/Trouble";
 import { useLocalDay } from "../../ui/useLocalDay";
 import { StartLink } from "../sources/StartNotice";
+import { UpdateNotice } from "../Update";
 import {
   deskHref,
   languageOf,
@@ -86,6 +89,8 @@ function Standing({
  * the applications stand. A building they go to takes the place of today.
  */
 function MyStreet() {
+  const { demo } = useShell();
+  const updates = useUpdates(!demo);
   // Days read differently after midnight, also when nothing else changed.
   useLocalDay();
   const applications = useApplications();
@@ -108,6 +113,17 @@ function MyStreet() {
   );
   const next = setup.loaded && setup.items.find((item) => !item.done);
   const empty = apps?.length === 0;
+  // Start all reads together. Never hold the day's work for a slow update check.
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setElapsed(true), 180);
+    return () => clearTimeout(timer);
+  }, []);
+  const opening =
+    !demo &&
+    !elapsed &&
+    !empty &&
+    (applications.isPending || updates.isPending);
   const first = next && empty;
   if (next)
     things.push({
@@ -156,7 +172,10 @@ function MyStreet() {
       />
       <Main>
         <h1 className="unseen">Street</h1>
-        <div className="cols street">
+        {!opening && !demo && (
+          <UpdateNotice initial={apps?.length ? updates.data : undefined} />
+        )}
+        <div className="cols street" hidden={opening}>
           {picked ? (
             <Picked
               key={picked.id}

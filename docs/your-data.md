@@ -6,6 +6,9 @@ applications, papers and backups. The files are not encrypted, so protect your c
 You need no account for chai, and it sends no usage numbers. It opens the sites you choose as sources and the addresses
 you paste. If you allow it, it also uses [Claude Code, Codex or Antigravity](your-ai.md).
 
+Chai checks GitHub daily for updates unless you turn this off in Settings. GitHub sees your IP address but gets
+no job search data.
+
 ## When your computer stops
 
 After a power cut or a restart, run
@@ -22,7 +25,8 @@ computer, so they are gone if it breaks or is stolen.
 Press **Download a backup** in **Settings › Your data** now and then, and keep the file somewhere else. It holds
 everything, also your papers and sign-in data, and is not encrypted.
 
-**Restore a backup** replaces all that is in chai now. Your password stays the one you have now. Afterwards:
+**Restore a backup** replaces your job search data. Your password and your choice about daily update checks stay
+as they are. Afterwards:
 
 1. Look at your jobs and applications, then press **Go on with this data**.
 2. Turn your sources on, and confirm the reviewed sources again.

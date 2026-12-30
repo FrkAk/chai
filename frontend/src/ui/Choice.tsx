@@ -77,11 +77,13 @@ export function Switch({
   on,
   onChange,
   disabled,
+  busy,
 }: {
   labelledBy: string;
   on: boolean;
   onChange: (on: boolean) => void;
   disabled?: boolean;
+  busy?: boolean;
 }) {
   return (
     <button
@@ -90,8 +92,10 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-labelledby={labelledBy}
+      aria-busy={busy}
+      aria-disabled={busy || undefined}
       disabled={disabled}
-      onClick={() => onChange(!on)}
+      onClick={busy ? undefined : () => onChange(!on)}
     >
       <span className={on ? "on" : undefined}>On</span>
       <span className={on ? undefined : "on"}>Off</span>

@@ -1,20 +1,25 @@
 import { useState } from "react";
-import type { Schema } from "../../api/client";
+import { ApiError, type Schema } from "../../api/client";
 import { isConflict } from "../../query/mutation";
 import { invalidate, POLL_MS } from "../../query/query";
+import { useCheckUpdates, useUpdates } from "../../query/updates";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { OldData } from "../../shell/OldData";
-import { TextButton } from "../../ui/Button";
+import { Button, TextButton } from "../../ui/Button";
+import { Switch } from "../../ui/Choice";
 import { Input } from "../../ui/Field";
-import { plural } from "../../ui/format";
+import { dayOf, plural } from "../../ui/format";
+import { useOffline } from "../../ui/Frame";
+import { useLocalDay } from "../../ui/useLocalDay";
 import { useSlip } from "../../ui/Slip";
 import { Table } from "../../ui/Table";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { Update } from "../Update";
 import { Terms } from "../sources/Details";
 import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";
 import { useProviders, useUpdateProvider } from "./gate";
-import { gateOf, HELP_LINKS, RISKS, spacing } from "./model";
+import { gateOf, HELP_LINKS, moment, RISKS, spacing } from "./model";
 import { Row } from "./Row";
 
 const COLUMNS = [
@@ -196,6 +201,90 @@ function Visits() {
   );
 }
 
+/** The last good answer and the owner's daily and one-time choices. */
+function Updates() {
+  const offline = useOffline();
+  const today = useLocalDay();
+  const read = useUpdates();
+  const write = useCheckUpdates();
+  const { data } = read;
+  if (!data)
+    return read.isError ? (
+      <Trouble
+        title="Could not read the update settings"
+        onRetry={() => void read.refetch()}
+      />
+    ) : (
+      <Waiting>Reading update settings</Waiting>
+    );
+  const error = write.error;
+  const message = isConflict(error)
+    ? "This setting changed elsewhere. Check the switch and try again."
+    : error instanceof ApiError && error.status === 429
+      ? "GitHub asked chai to wait. Try again later."
+      : error
+        ? "Chai did not answer. Check the setting and try again."
+        : write.variables === "look" &&
+            write.data?.failed &&
+            write.data.checked_at === data.checked_at
+          ? "Could not check GitHub. Try again later."
+          : null;
+  return (
+    <>
+      <Row
+        title={<span id="daily-updates">Check for updates daily</span>}
+        control={
+          <Switch
+            labelledBy="daily-updates"
+            on={data.daily}
+            disabled={offline}
+            busy={write.isPending}
+            onChange={(daily) =>
+              write.mutate({ daily, expected_version: data.version })
+            }
+          />
+        }
+      >
+        GitHub sees your IP address but gets no job search data.
+      </Row>
+      <Row
+        wrap
+        control={
+          <Button
+            busy={write.isPending && write.variables === "look" && "Looking"}
+            disabled={
+              offline || (write.isPending && write.variables !== "look")
+            }
+            onClick={() => write.mutate("look")}
+          >
+            Look now
+          </Button>
+        }
+      >
+        <div role="status">
+          {data.available ? (
+            <div className="ch-acts">
+              <Update data={data} />
+            </div>
+          ) : (
+            data.current &&
+            data.checked_at &&
+            dayOf(data.checked_at).getTime() === today &&
+            !offline &&
+            !read.isError &&
+            !read.failureCount &&
+            !message && <strong>You have the latest version. </strong>
+          )}
+          {data.checked_at
+            ? `Last checked ${moment(data.checked_at, true)}.`
+            : "No answer yet."}
+          {message && <p>{message}</p>}
+        </div>
+      </Row>
+    </>
+  );
+}
+
 /** How politely chai visits each job site, and what this chai is. */
 export default function Sites() {
   const info = useWorkspaceInfo().data;
@@ -217,7 +306,7 @@ export default function Sites() {
           This chai
         </h2>
         <div className="ch-rows">
-          <Row control={info?.version}>Version</Row>
+          {info && !info.demo && <Row control={info.version}>Version</Row>}
           <Row control={info?.schema_version}>Database</Row>
           <Row control={address.replace(/^https?:\/\//, "")}>Address</Row>
           <Row title="Stop and start">
@@ -239,6 +328,11 @@ export default function Sites() {
             </a>
           ))}
         </div>
+        {info && !info.demo && (
+          <div className="ch-rows">
+            <Updates />
+          </div>
+        )}
       </section>
     </>
   );
