@@ -18,8 +18,8 @@ Use a free port. If port 24240 is taken, set
 `CHAI_URL=http://127.0.0.1:8090` for the dashboard command below. A running Chai at the
 chosen address keeps its own workspace and ignores `--database`.
 
-In the clone, choose an empty development folder outside Git for `CHAI_HOME`. Job checks need it
-even when the database is in the checkout.
+Clone `main` to develop chai. In the clone, choose an empty development folder outside Git for
+`CHAI_HOME`. Job checks need it even when the database is in the checkout.
 
 ```bash
 export CHAI_HOME="$HOME/.chai-development"
@@ -85,18 +85,23 @@ with your own SSH or GPG key before making your first commit.
 - Update the guide or skill that describes what you changed.
 
 Mark the pull request ready to start CI. It runs all checks, including the browser tests,
-printing CVs and checking the installed wheel. The browser tests run in eight parts with two
+printing CVs and checking the installed wheel. The browser tests run in twelve parts with two
 workers each. The checks do not run again after the merge.
 
 ## Release a version
 
-After a feature or fix lands on `main`, release-please opens or updates a pull request.
+After a feature or fix lands on `main`, release-please opens or updates a draft pull request.
 It sets the version in the packages and lock files and writes [CHANGELOG.md](CHANGELOG.md).
 
 1. Check the version and read the changelog. For a database change, check which versions
    people can upgrade from.
-2. Wait for the checks to pass and squash the release pull request with its original title.
-3. Look under Releases for the tag `vX.Y.Z` and the notes. Chai publishes no package.
+2. Mark the pull request ready for review, wait for the checks to pass, and squash it with
+   its original title.
+3. Check on GitHub that the release tag `vX.Y.Z` and `stable` point to the same commit.
+   People get the new version when `stable` moves.
+4. If the tag and `stable` point to different commits, update `stable` by hand because a rerun
+   skips the update. Fetch the newest release tag with `git fetch origin tag vX.Y.Z` and run
+   `git push origin 'vX.Y.Z^{commit}:refs/heads/stable'`. Then check both refs again.
 
 After a release its database layout is fixed. A later change needs a new schema number and an
 upgrade ([database rules](.claude/rules/database.md)). The changelog names the versions from which

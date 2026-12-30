@@ -37,10 +37,18 @@ To move to another computer, download a backup, install chai there and restore i
 
 ## Get a new version
 
-Run this in the chai folder:
+In the chai folder, stop chai with `uv run chai stop`.
+
+If you installed chai before version 0.1.1, run these once in the chai folder:
 
 ```bash
-uv run chai stop
+git fetch
+git switch stable
+```
+
+Run this in the chai folder to get the newest release:
+
+```bash
 git pull
 uv run chai
 ```
