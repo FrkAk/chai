@@ -62,6 +62,24 @@ def test_restart_interrupts_only_the_second_look(app, talk):
         assert last["state"] == "complete" and last["parts"] == [draft | {"checking": False}]
 
 
+def test_export_keeps_the_conversation_without_its_permission(client, talk):
+    """The owner can read both sides and the draft marks in the JSON file."""
+    ws, key, _ = talk
+    draft = {"kind": "draft", "text": "37", "complete": True, "looked": True, "marks": []}
+    kept = {"answer": conversation.warning("b", 0, draft)}
+    ws.db.execute("UPDATE chats SET kept=?", (encode(kept),))
+    ws.db.execute(
+        "UPDATE chat_messages SET state='complete',parts=? WHERE id='b'", (encode([draft]),)
+    )
+
+    archive = client.get("/api/v1/export").json()
+    assert archive["chats"] == [{"application_id": key, "version": 1, "kept": kept}]
+    person, answer = sorted(archive["chat_messages"], key=lambda row: row["number"])
+    assert person["application_id"] == answer["application_id"] == key
+    assert person["by"] == "person" and person["text"] == "Why?"
+    assert answer["by"] == "chai" and answer["id"] == "b" and answer["parts"] == [draft]
+
+
 def test_restoring_a_talk_keeps_the_words_but_ends_the_permission(talk, tmp_path):
     """A shortlist with a talk is no longer empty. Only deliberate deletion forgets it."""
     ws, key, _ = talk
