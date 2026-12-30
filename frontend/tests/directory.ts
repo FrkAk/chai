@@ -141,6 +141,29 @@ export const MANY = [
   ),
 ];
 
+/** Unclear terms for two providers, with their employers beyond the first page. */
+export const WITH_TERMS = [
+  ...MANY,
+  ...(["workable", "workable", "softgarden"] as const).map((kind, index) => {
+    const name = kind === "workable" ? "Workable" : "Softgarden";
+    return {
+      ...entry(
+        `terms-${index}`,
+        `Example Terms ${index}`,
+        kind,
+        [kind === "workable" ? "Berlin" : "Amsterdam"],
+        [],
+      ),
+      country: kind === "workable" ? "DE" : "NL",
+      terms: {
+        ...terms(kind, name),
+        status: "unverified" as const,
+        note: `${name} has not said whether automatic checks are allowed.`,
+      },
+    };
+  }),
+];
+
 /** Serve the entries as the directory; returns the confirmations it received. */
 export async function fakeDirectory(
   page: Page,

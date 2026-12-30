@@ -264,6 +264,11 @@ def join_state(body):
         ) from error
 
 
+def workable_url(board):
+    """Return the public job listing for one Workable account."""
+    return f"https://apply.workable.com/api/v1/widget/accounts/{quote(board, safe='')}?details=true"
+
+
 def collect(source, request, text, *, known=None, preview=False, on_item=None):
     """Read a company board and return every matching posting whose text is known.
 
@@ -949,7 +954,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=row.findtext("pubDate"),
             )
     elif kind == "workable":
-        payload = get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true")
+        payload = get(workable_url(board))
         for row, identity in select(
             records(payload, "jobs"),
             lambda row: row.get("title"),
