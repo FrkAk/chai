@@ -1,7 +1,7 @@
 import { goTimed, job } from "./ads";
 import { companySearch, notice, webProfile } from "./company";
 import { expect, test, type Page } from "./fixtures";
-import { antigravity, agreed, program } from "./matching";
+import { antigravity, agreed, program, showChecks } from "./matching";
 import {
   call,
   comeBack,
@@ -11,6 +11,95 @@ import {
   poll,
   settled,
 } from "./session";
+
+test("a blank model draft still needs a name after company searches stop", async ({
+  page,
+}) => {
+  const { data, programs } = await companySearch(page);
+  data.allowed = "claude";
+  programs.antigravity = antigravity();
+  await showChecks(page, "judging", { harness: "codex" });
+  await page.goto("/health");
+  await call(page, "/preparation", "PATCH", {
+    provider: "claude",
+    model: "opus",
+  });
+  await go(page, "settings?section=preparation");
+  const models = page.getByRole("region", { name: "Model and effort" });
+  const claude = models.getByLabel(
+    "Model for CVs, skills, chat, company searches and search suggestions, Claude Code",
+  );
+  await expect(
+    models.getByText("Other harnesses on this computer"),
+  ).toBeVisible();
+  await expect(claude).toHaveValue("opus");
+  await claude.selectOption("Another one…");
+  await page.getByRole("button", { name: "Stop company searches" }).click();
+  await expect(
+    models.getByText("Other harnesses on this computer (unsaved changes)"),
+  ).toBeVisible();
+  const name = models.getByLabel("Name of the model");
+  await expect(name).toBeHidden();
+  await models.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(name).toBeFocused();
+  expect((await call(page, "/preparation")).models.claude).toBe("opus");
+  await name.fill("example-model");
+  await models.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(async () => (await call(page, "/preparation")).models.claude)
+    .toBe("example-model");
+});
+
+test("the other model tables wait for company search status", async ({
+  page,
+}) => {
+  const { data, programs } = await companySearch(page);
+  data.allowed = "claude";
+  programs.antigravity = antigravity();
+  await showChecks(page, "judging", { harness: "codex" });
+  const status = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  await page.route("**/api/v1/profiles", async (route) => {
+    requested.resolve();
+    await status.promise;
+    await route.fallback();
+  });
+  try {
+    await go(page, "settings?section=preparation");
+    await requested.promise;
+    const models = page.getByRole("region", { name: "Model and effort" });
+    await expect(
+      models.getByLabel("Model for Everything else, Codex"),
+    ).toBeVisible();
+    const fold = models.getByText("Other harnesses on this computer");
+    await expect(fold).toHaveCount(0);
+    status.resolve();
+    await expect(fold).toBeVisible();
+    await expect(
+      models.getByRole("columnheader", { name: "Claude Code" }),
+    ).toBeVisible();
+    await expect(
+      models.getByRole("columnheader", { name: "Antigravity" }),
+    ).toHaveCount(0);
+  } finally {
+    status.resolve();
+  }
+  await page.route("**/api/v1/profiles", (route) =>
+    route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
+  );
+  await page.reload();
+  await expect(
+    page.getByText("Could not read the company search"),
+  ).toBeVisible();
+  await page.getByText("Other harnesses on this computer").click();
+  const models = page.getByRole("region", { name: "Model and effort" });
+  await expect(
+    models.getByRole("columnheader", { name: "Claude Code" }),
+  ).toBeVisible();
+  await expect(
+    models.getByRole("columnheader", { name: "Antigravity" }),
+  ).toBeVisible();
+});
 
 test("permission from another window replaces a local choice and its account", async ({
   page,
@@ -53,7 +142,13 @@ test("changing the Claude model suspends its company searches and keeps Stop", a
   await go(page, "settings?section=preparation");
   const section = page.getByRole("region", { name: "Company searches" });
   await expect(section).toContainText("Company searches are on.");
-  const model = page.getByLabel("Model for Everything else, Claude Code");
+  const model = page.getByLabel(
+    "Model for CVs, skills, chat, company searches and search suggestions, Claude Code",
+  );
+  await expect(model).toBeVisible();
+  await expect(page.getByText("Other harnesses on this computer")).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("region", { name: "Model and effort" }),
   ).toContainText("Codex uses Luna for company searches");
@@ -269,7 +364,7 @@ test("Claude Code can use a different model when a company search is refused", a
   await go(page, "settings?section=preparation");
   const section = page.getByRole("region", { name: "Company searches" });
   await expect(section).toContainText(
-    "In Settings, choose another Claude Code model under Everything else.",
+    "In Settings, choose another model in the Claude Code table.",
   );
   await expect(
     page.getByLabel("Model for Everything else, Claude Code"),

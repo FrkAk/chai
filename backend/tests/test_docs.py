@@ -71,7 +71,10 @@ def quick_start(page):
 
 def test_every_quick_start_is_the_same_one_command():
     [command] = quick_start(ROOT / "docs/start.md")
-    assert command.startswith("git clone ") and command.endswith(" && cd chai && uv run chai\n")
+    assert (
+        command
+        == "git clone --branch stable https://github.com/FrkAk/chai.git && cd chai && uv run chai\n"
+    )
     assert quick_start(ROOT / "README.md") == [command]
 
 
