@@ -6,6 +6,8 @@ from contextlib import closing
 from hashlib import file_digest
 from importlib.resources import files
 
+from chai.jobs import places
+
 
 def test_the_place_index_is_complete_and_readable():
     """Check the packaged snapshot and the link from a name to its place."""
