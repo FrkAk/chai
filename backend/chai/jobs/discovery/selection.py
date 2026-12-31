@@ -13,6 +13,7 @@ from ...errors import DomainError, conflict
 from ...store import events
 from ...store.operations import SET_SETTING
 from .. import places as geography
+from ..collectors.map import MapSearch
 from .directory import (
     BoardName,
     DirectoryKey,
@@ -148,6 +149,7 @@ class SelectionReview(SelectionState):
 
     selection: SourceSelection
     lost: list[LostPlace] = Field(default_factory=list, exclude_if=not_)
+    map_search: MapSearch | None = Field(default=None, exclude_if=not_)
     items: list[ReviewedSource]
     stopping: list[DirectoryWatch] = Field(
         description="Active watches outside this proposal, which confirming turns off."
@@ -161,6 +163,9 @@ class SelectionConfirm(SelectionUpdate):
 
     expected_confirmation_version: int = Field(ge=0)
     review_digest: str
+    map_search: MapSearch | None = Field(
+        default=None, description="Send back the exact Map searches shown in the review, if any."
+    )
 
 
 def read(conn, directory: SourceDirectory) -> dict:

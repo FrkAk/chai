@@ -179,7 +179,6 @@ def revoke_confirmation(conn):
     # An interrupted page copy can repeat both the workspace generation and
     # confirmation version, even when the owner has never confirmed a watch.
     conn.execute(SET_SETTING, (REVIEW_EPOCH, encode(new_id()), now()))
-    conn.execute("DELETE FROM settings WHERE key IN ('map_confirmation','map_day')")
     row = conn.execute(
         "SELECT version FROM settings WHERE key=? AND data<>'null'", (CONFIRMATION,)
     ).fetchone()

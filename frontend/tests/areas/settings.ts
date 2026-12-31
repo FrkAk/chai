@@ -6,6 +6,7 @@ import {
   fakeDirectory,
   inRecovery,
   MANY,
+  withMap,
   WITH_TERMS,
 } from "../directory";
 import { expect, type Page } from "../fixtures";
@@ -319,6 +320,13 @@ const DIRECTORY: Screen[] = [
     open: reviewed,
   },
   {
+    name: "directory-map",
+    prepare: async (page: Page) => {
+      await fakeDirectory(page, withMap());
+    },
+    open: reviewed,
+  },
+  {
     name: "directory-abroad",
     prepare: async (page: Page) => {
       await fakeDirectory(page, {
@@ -362,6 +370,9 @@ const DIRECTORY: Screen[] = [
       await fakeDirectory(page, { stopping: true, yours: ["Munich"] });
     },
     open: async (page: Page) => {
+      await reviewed(page);
+      const change = page.getByRole("button", { name: "Change", exact: true });
+      if (await change.isVisible()) await change.click();
       await page.getByRole("checkbox", { name: "Leipzig 1" }).check();
       await page
         .getByRole("checkbox", { name: "Example Board Germany" })

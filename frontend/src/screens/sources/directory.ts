@@ -163,6 +163,20 @@ export function proposal(
   };
 }
 
+/** A new provider joins the proposal once, without changing any saved ticks. */
+export function initialChoice({ directory, state }: DirectoryRead) {
+  const saved = state.selection;
+  if (!saved) {
+    const choice = proposal(directory, state.yours);
+    return choice && state.suggested
+      ? { ...choice, other_countries: undefined, ...state.suggested }
+      : choice;
+  }
+  if (state.confirmed?.map_added && !saved.kinds.includes("career_ops"))
+    return { ...saved, kinds: [...saved.kinds, "career_ops"] };
+  return saved;
+}
+
 /**
  * What can be chosen now, and the selection to review. A choice that the cities
  * do not offer stays in the draft but is not sent, because the service
@@ -212,6 +226,7 @@ const isScope = (scope: Selection["confirmed"], choice: Choice) =>
 /** Whether the reviewed choice is what is confirmed, with nothing left to do. */
 export const isConfirmed = ({ state, review }: DirectoryRead) =>
   !!review &&
+  !state.confirmed?.map_added &&
   sameChoice(state.selection, review.selection) &&
   isScope(state.confirmed, review.selection) &&
   !review.stopping.length &&
@@ -422,6 +437,8 @@ export function reviewChanges(
       ? []
       : [`${label ?? oldLabel}: ${line}. Before: ${oldLine}.`];
   });
+  if (JSON.stringify(before.map_search) !== JSON.stringify(after.map_search))
+    lines.unshift("The searches on the career-ops Map changed.");
   return lines.length
     ? lines
     : ["The same sources start and stop, but their details changed."];
@@ -437,6 +454,7 @@ export function checksLine(sources: (SourceView | undefined)[]) {
     started: "waiting to go on",
     running: "being read now",
     succeeded: "read",
+    partial: "partly read",
     failed: "did not work",
     cancelled: "stopped",
     unknown: "not loaded here",
@@ -444,6 +462,12 @@ export function checksLine(sources: (SourceView | undefined)[]) {
   const states = sources.map((source) => {
     if (!source) return "unknown";
     const run = source.last_run;
+    if (
+      run?.state === "succeeded" &&
+      run.partial &&
+      source.kind === "career_ops"
+    )
+      return "partial";
     return run?.state === "queued" && run.started_at ? "started" : run?.state;
   });
   const found = newJobs(sources);
@@ -478,10 +502,15 @@ export function fieldFirst(
   );
   const wanted = new Set(words(roles).filter((word) => !ignore.has(word)));
   if (!wanted.size) return entries;
-  const local = [],
+  const boards = [],
+    local = [],
     other = [],
     rest = [];
   for (const entry of entries) {
+    if (!entry.industries.length) {
+      boards.push(entry);
+      continue;
+    }
     const fits = words(entry.industries.join(" ")).some(
       (word) =>
         wanted.has(word) ||
@@ -492,5 +521,5 @@ export function fieldFirst(
       local.push(entry);
     else other.push(entry);
   }
-  return [...local, ...other, ...rest];
+  return [...boards, ...local, ...other, ...rest];
 }

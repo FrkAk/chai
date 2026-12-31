@@ -163,6 +163,44 @@ export const WITH_TERMS = [
     };
   }),
 ];
+/** The two sites beside an employer, with the exact words approved by the owner. */
+export function withMap() {
+  const plan: Schema<"MapSearch"> = {
+    destination: "https://mcp.career-ops.org/mcp",
+    days: 14,
+    searches: ["Backend engineer Munich", "Backend-Entwickler München"].map(
+      (query) => ({ query, candidate_country: "DE" }),
+    ),
+  };
+  return {
+    entries: [
+      {
+        ...ENTRIES[0],
+        name: "Arbeitnow Germany",
+        limitations: "Newest two pages.",
+      },
+      {
+        ...entry("career-ops", "career-ops Map", "career_ops", [], [], true),
+        config: { ...plan, searches: [] },
+        schedule: { kind: "interval" as const, minutes: 1440 },
+        limitations: "Sends your search words and city to mcp.career-ops.org.",
+      },
+      {
+        ...entry(
+          "works",
+          "Example Works",
+          "ashby",
+          ["Munich"],
+          ["Software for factories"],
+        ),
+        schedule: { kind: "interval" as const, minutes: 30 },
+        limitations: "",
+      },
+    ],
+    yours: ["Munich"],
+    plan,
+  };
+}
 
 /** Serve the entries as the directory; returns the confirmations it received. */
 export async function fakeDirectory(
@@ -177,6 +215,8 @@ export async function fakeDirectory(
     yours = null as string[] | null,
     /** How many sources the release added to what is confirmed. */
     waiting = 0,
+    plan = undefined as Schema<"MapSearch"> | undefined,
+    mapAdded = false,
   } = {},
 ) {
   const confirmed: Schema<"SelectionConfirm">[] = [];
@@ -191,11 +231,53 @@ export async function fakeDirectory(
     waiting,
   };
   const running = new Set<string>();
+  if (mapAdded && saved) {
+    state.confirmed = {
+      ...saved,
+      revision: 6,
+      selection_version: 1,
+      kinds: saved.kinds as Entry["kind"][],
+      map_added: true,
+    };
+    state.version = state.confirmation_version = state.waiting = 1;
+    for (const item of entries)
+      if (saved.kinds.includes(item.kind)) running.add(item.key);
+  }
+  if (plan) {
+    await page.route(
+      (url) => url.pathname === "/api/v1/sources",
+      async (route) => {
+        const items = entries
+          .filter((item) => running.has(item.key))
+          .map((item) => ({
+            ...item,
+            id: `managed_${item.key}`,
+            version: 1,
+            managed: true,
+            enabled: true,
+            automatic_collection: true,
+            url: "",
+            last_run: {
+              state: "succeeded",
+              counts: { created: 1 },
+              finished_at: new Date().toISOString(),
+            },
+          }));
+        await route.fulfill({ json: { items, total: items.length } });
+      },
+    );
+  }
+  const searches = (selection: Selection) =>
+    selection.kinds.includes("career_ops") &&
+    !selection.excluded_keys.includes("career-ops")
+      ? plan
+      : undefined;
   const review = (selection: Selection): Schema<"SelectionReview"> => ({
     version: state.version,
     generation: state.generation,
     directory_revision: state.directory_revision,
     selection,
+    map_search: searches(selection),
     items: entries
       .filter(
         (item) =>
@@ -219,11 +301,23 @@ export async function fakeDirectory(
       .map((item) => {
         const excluded = selection.excluded_keys.includes(item.key);
         const on = running.has(item.key);
+        const wanted =
+          !excluded && (item.kind !== "career_ops" || !!plan?.searches.length);
+        const changed =
+          item.kind === "career_ops" &&
+          JSON.stringify(state.confirmed?.map_search) !== JSON.stringify(plan);
         return {
           key: item.key,
           status: excluded ? "excluded" : "proposed",
           manual_sources: [],
-          effect: excluded === on ? (on ? "stop" : "start") : "none",
+          effect:
+            wanted !== on
+              ? on
+                ? "stop"
+                : "start"
+              : on && changed
+                ? "change"
+                : "none",
           watch: on
             ? { id: `managed_${item.key}`, name: item.name, enabled: true }
             : null,
@@ -234,7 +328,11 @@ export async function fakeDirectory(
         ? [{ id: "managed_depot", name: "Example Depot", enabled: true }]
         : [],
     expected_confirmation_version: state.confirmation_version,
-    review_digest: JSON.stringify([state.version, selection]),
+    review_digest: JSON.stringify(
+      plan
+        ? [state.version, selection, searches(selection)]
+        : [state.version, selection],
+    ),
   });
   await page.route("**/api/v1/sources/directory", (route) =>
     route.fulfill({
@@ -249,7 +347,11 @@ export async function fakeDirectory(
     confirmed.push(body);
     running.clear();
     for (const item of review(body.selection).items)
-      if (item.status === "proposed") running.add(item.key);
+      if (
+        item.status === "proposed" &&
+        (item.key !== "career-ops" || body.map_search?.searches.length)
+      )
+        running.add(item.key);
     state.version += 1;
     state.confirmation_version += 1;
     state.waiting = 0;
@@ -262,6 +364,7 @@ export async function fakeDirectory(
       country: body.selection.country,
       other_countries: body.selection.other_countries,
       excluded_keys: body.selection.excluded_keys,
+      map_search: body.map_search,
     };
     return route.fulfill({ json: state });
   });

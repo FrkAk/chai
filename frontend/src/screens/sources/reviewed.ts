@@ -37,7 +37,7 @@ export function useConfirmSelection(
     ...confirming,
     onSuccess: onAnswer,
     onError: onAnswer,
-    touches: [...TOUCHES, "automation"],
+    touches: [...TOUCHES, "automation", "providers"],
     networkMode: "always",
     mutationFn: (body: Schema<"SelectionConfirm">) =>
       call(

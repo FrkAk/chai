@@ -56,8 +56,16 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 12
-    item, *employers = directory["items"]
+    assert SourceDirectory.model_validate(directory).revision == 13
+    item, search, *employers = directory["items"]
+    assert search["kind"] == "career_ops" and search["key"] == "career-ops"
+    assert search["schedule"] == {"kind": "interval", "minutes": 1440}
+    assert search["config"] == {
+        "destination": "https://mcp.career-ops.org/mcp",
+        "days": 14,
+        "searches": [],
+    }
+    assert {"DE", *search["other_countries"]} == DIRECTORY.cities().keys()
     assert Counter(entry["kind"] for entry in employers) == {
         "greenhouse": 38,
         "personio": 64,
@@ -116,14 +124,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "9a1161ea8220d2f970b4a4522e24e068b78f79e9878892fda8b0b13e98f4569e"
+    assert found == "bd2d8908725d163dc3fc9f833e4aa5dac6e16dadb35fb34a0201792fa67b7f53"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        12,
-        "a46f1b522ac727ba4ed7284ef19a92a9e26c1d2d4c13ba3ba88b00e41e294b10",
+        13,
+        "511a3aedda98a8919583d8934f309c78865afe3b031e7ddd79c62c1903547163",
     )
 
 

@@ -5,6 +5,7 @@ import { invalidate, POLL_MS } from "../../query/query";
 import { useCheckUpdates, useUpdates } from "../../query/updates";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { OldData } from "../../shell/OldData";
+import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Switch } from "../../ui/Choice";
 import { Input } from "../../ui/Field";
@@ -95,6 +96,12 @@ function Site({
     <tr>
       <th scope="row">
         {name}
+        {id === "career_ops" && (
+          <div className="rules">
+            Once a day. Turn it off in{" "}
+            <a href={href("reviewed")}>Reviewed sources</a>.
+          </div>
+        )}
         {terms && (
           <>
             <br />
@@ -125,26 +132,30 @@ function Site({
         )}
       </td>
       <td>
-        <Input
-          className="y"
-          inputMode="decimal"
-          aria-label={`Seconds for ${name}`}
-          aria-invalid={wrong || undefined}
-          aria-describedby={wrong ? `${id}-wrong` : undefined}
-          value={typed ?? String(stored)}
-          disabled={capability.supported === false}
-          onChange={({ target }) => {
-            setTyped(target.value);
-            setWrong(false);
-          }}
-          onBlur={keep}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") keep();
-            if (event.key !== "Escape") return;
-            setTyped(null);
-            setWrong(false);
-          }}
-        />
+        {id === "career_ops" ? (
+          `${plural(stored, "second")} (fixed)`
+        ) : (
+          <Input
+            className="y"
+            inputMode="decimal"
+            aria-label={`Seconds for ${name}`}
+            aria-invalid={wrong || undefined}
+            aria-describedby={wrong ? `${id}-wrong` : undefined}
+            value={typed ?? String(stored)}
+            disabled={capability.supported === false}
+            onChange={({ target }) => {
+              setTyped(target.value);
+              setWrong(false);
+            }}
+            onBlur={keep}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") keep();
+              if (event.key !== "Escape") return;
+              setTyped(null);
+              setWrong(false);
+            }}
+          />
+        )}
         {wrong && (
           <strong role="alert" id={`${id}-wrong`}>
             {" "}

@@ -359,7 +359,8 @@ class RunOperations:
             (task["next_run_at"] for task in decoded if task["state"] == "queued"), default=None
         )
         record["partial"] = any(
-            task["result"].get("candidate_capped")
+            task["result"].get("map_error")
+            or task["result"].get("candidate_capped")
             or task["result"].get("skipped_ads")
             or task["result"].get("result_capped")
             or task["result"].get("unavailable_descriptions")

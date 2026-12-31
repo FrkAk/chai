@@ -563,6 +563,19 @@ test("a job site says how it stands, and takes sensible seconds", () => {
     provider(on, { cooldown_until: "2026-12-22T11:00:00" }),
     "Ready",
   );
+  const next = "2026-12-23T00:00:00";
+  assert.equal(
+    settings.gateOf(
+      {
+        id: "career_ops",
+        capability: { supported: true },
+        policy: on,
+        runtime: { next_allowed_at: next, cooldown_until: next },
+      },
+      now,
+    ),
+    "Can visit again tomorrow at 00:00",
+  );
   assert.deepEqual(
     ["5", "0", "2,5", "", "-1", "4000", "x"].map(settings.spacing),
     [5, 0, 2.5, null, null, null, null],

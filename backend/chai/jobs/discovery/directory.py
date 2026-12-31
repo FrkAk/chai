@@ -11,7 +11,8 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from ..collectors.arbeitnow import ArbeitnowConfig
-from ..collectors.policy import PROVIDERS, TERMS, refuse_blocked_site
+from ..collectors.map import MapSearch
+from ..collectors.policy import MAP_URL, PROVIDERS, TERMS, refuse_blocked_site
 from ..places import country_code
 from ..posting import CITIES
 from ..scheduling import IntervalSchedule
@@ -24,6 +25,7 @@ Places = dict[str, list[str] | None]
 DirectoryKey = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=80)]
 DirectoryKind = Literal[
     "arbeitnow",
+    "career_ops",
     "greenhouse",
     "personio",
     "dvinci",
@@ -56,8 +58,10 @@ _ANYWHERE = [
 
 
 def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | None]:
-    """Only Arbeitnow has a single feed independent of a board name."""
-    if (kind == "arbeitnow") != (board is None) or (board and board.startswith("xn--")):
+    """Arbeitnow and the Map each have one fixed destination."""
+    if (kind in ("arbeitnow", "career_ops")) != (board is None) or (
+        board and board.startswith("xn--")
+    ):
         raise ValueError("Missing or incompatible directory board.")
     if kind in ("lever", "ashby"):
         slug = board.removeprefix("eu:") if kind == "lever" else board
@@ -109,7 +113,7 @@ class DirectoryEntry(Input):
     key: DirectoryKey
     name: str = Field(min_length=1, max_length=200)
     kind: DirectoryKind
-    config: ArbeitnowConfig | LeverBoard | DirectoryBoard
+    config: ArbeitnowConfig | LeverBoard | DirectoryBoard | MapSearch
     country: Country
     other_countries: dict[Country, list[str]] = Field(default_factory=dict, exclude_if=not_)
     cities: list[str] = Field(
@@ -132,6 +136,10 @@ class DirectoryEntry(Input):
             self.kind == "arbeitnow" and self.other_countries
         ):
             raise ValueError("Invalid country coverage.")
+        if (self.kind == "career_ops") != isinstance(self.config, MapSearch):
+            raise ValueError("Only the Map takes searches.")
+        if self.kind == "career_ops" and self.config.searches:
+            raise ValueError("The directory cannot supply search words.")
         if self.other_countries:
             self.abroad = True
         if self.kind in LISTINGS and not all(self.coverage.values()):
@@ -192,6 +200,8 @@ class DirectoryEntry(Input):
             if self.kind not in LISTINGS:
                 filters = {}
             filters["circles"] = [c.model_dump() for c in circles if country_code(c.id) in selected]
+        if self.kind == "career_ops":
+            return {"kind": self.kind, "config": {"filters": filters}}
         return resolve_source(
             self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
         )
@@ -348,10 +358,12 @@ def read_boards(text: str) -> list[DirectoryEntry]:
     return boards
 
 
+_boards = read_boards(Path(__file__).with_name("directory.json").read_text(encoding="utf-8"))
+
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=12,
+    revision=13,
     items=[
         {
             "key": "arbeitnow-de",
@@ -369,6 +381,28 @@ DIRECTORY = checked_directory(
                 "Remote jobs and jobs with an unknown location may be outside Germany."
             ),
         },
-        *read_boards(Path(__file__).with_name("directory.json").read_text(encoding="utf-8")),
+        {
+            "key": "career-ops",
+            "name": "career-ops Map",
+            "kind": "career_ops",
+            "config": MapSearch(destination=MAP_URL, days=14, searches=[]),
+            "country": "DE",
+            "other_countries": {
+                code: [] for board in _boards for code in board.coverage if code != "DE"
+            },
+            "industries": [],
+            "schedule": {"minutes": 1440},
+            "reviewed_on": date(2026, 12, 31),
+            "provenance": "https://career-ops.org/map",
+            "terms": {
+                "site": "career_ops",
+                "name": "career-ops Map",
+                "status": "ok",
+                "note": "The Map receives search words, work country, date and ad numbers.",
+                "url": "https://career-ops.org/privacy",
+            },
+            "limitations": "Sends your search words and city to mcp.career-ops.org.",
+        },
+        *_boards,
     ],
 )

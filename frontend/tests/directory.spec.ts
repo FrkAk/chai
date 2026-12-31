@@ -5,8 +5,10 @@ import {
   fakeDirectory,
   inRecovery,
   MANY,
+  withMap,
   WITH_TERMS,
 } from "./directory";
+import { showChecks } from "./matching";
 import { test, expect, type Page } from "./fixtures";
 import { startServer, type Server } from "./server";
 import {
@@ -61,6 +63,12 @@ async function openDirectory(page: Page, origin = "") {
   ).toBeVisible();
   await expect(box(page)).not.toContainText("Looking at what starts");
   await expect(box(page).getByRole("status")).not.toBeEmpty();
+  const change = list(page).getByRole("button", {
+    name: "Change",
+    exact: true,
+    expanded: false,
+  });
+  if (isPhone(page) && (await change.isVisible())) await change.click();
 }
 /** Confirm what is on screen; the list of sources follows. */
 async function confirm(page: Page) {
@@ -188,6 +196,220 @@ test.describe("a new workspace", () => {
       "Synthetic platform engineer",
     );
   });
+});
+
+test("First steps shows the Map words and sends them only with Confirm", async ({
+  page,
+}) => {
+  const release = withMap();
+  const sent = await fakeDirectory(page, release);
+  await showChecks(page, "off", {
+    before_start: { collection_version: 0, sources: {} },
+  });
+  await go(page, "setup?step=jobs");
+  await page.getByRole("button", { name: "See the list" }).click();
+  await expect(page).toHaveURL(/#sources\/reviewed\?from=setup$/);
+  const line = list(page)
+    .getByRole("row")
+    .filter({ has: tick(page, "career-ops Map") });
+  await expect(tick(page, "career-ops Map")).toBeChecked();
+  if (isPhone(page)) {
+    await expect(list(page)).toContainText("Munich, Germany");
+    await list(page)
+      .getByRole("button", { name: "Change", exact: true })
+      .click();
+  }
+  await expect(tick(page, "career-ops")).toBeChecked();
+  if (isPhone(page))
+    await list(page)
+      .getByRole("button", { name: "Show list", exact: true })
+      .click();
+  await expect(line).toContainText(
+    "Once a day. Sends your search words and city to mcp.career-ops.org.",
+  );
+  await expect(line).toContainText("Germany, last 14 days. No CV is sent.");
+  for (const { query } of release.plan.searches)
+    await expect(line.getByText(query, { exact: true })).toBeVisible();
+  await expect(box(page)).toContainText("3 sources to save.");
+  await expect(box(page)).toContainText(
+    "Choose Start in First steps when you are ready.",
+  );
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  await line.getByRole("button", { name: "Hide details" }).click();
+  await expect(line).not.toContainText("Backend engineer Munich");
+  expect(sent).toHaveLength(0);
+  await confirmButton(page).click();
+  await expect(page).toHaveURL(/#setup\?step=done$/);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].map_search).toEqual(release.plan);
+});
+
+test("the Map shows the chosen city even when the nearby offices differ", async ({
+  page,
+}) => {
+  const release = withMap();
+  const circles = [{ id: 2867714, km: 18 }];
+  const area = { country: "DE", cities: ["Garching"], circles };
+  const sent = await fakeDirectory(page, {
+    ...release,
+    saved: { ...area, kinds: ["career_ops"], excluded_keys: [] },
+  });
+  await page.route("**/api/v1/sources/directory/places", (route) =>
+    route.fulfill({
+      json: {
+        ...area,
+        centres: [
+          {
+            ...circles[0],
+            name: "Munich",
+            state: "Bavaria",
+            country: "Germany",
+          },
+        ],
+      },
+    }),
+  );
+  await openDirectory(page);
+  await expect(cities(page)).toContainText("Within 18 km");
+  const map = list(page)
+    .getByRole("row")
+    .filter({ has: tick(page, "career-ops Map") });
+  await expect(map.getByText("Backend engineer Munich")).toBeVisible();
+  await expect(map).not.toContainText("Garching");
+  await confirm(page);
+  expect(sent[0].selection.circles).toEqual(circles);
+  expect(sent[0].map_search).toEqual(release.plan);
+});
+
+test("an added Map waits and a changed search needs a new review", async ({
+  page,
+}) => {
+  const release = withMap();
+  const sent = await fakeDirectory(page, {
+    ...release,
+    mapAdded: true,
+    saved: {
+      country: "DE",
+      cities: ["Munich"],
+      kinds: ["arbeitnow", "ashby"],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+  await expect(list(page)).toContainText(
+    "You already follow 2 sources. Confirm to start the new one.",
+  );
+  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  await expect(tick(page, "career-ops Map")).toBeChecked();
+  await expect(list(page).getByText("Backend engineer Munich")).toBeVisible();
+  await expect(
+    list(page).getByRole("link", { name: "What I look for" }),
+  ).toHaveAttribute("href", "#preferences");
+  await list(page)
+    .getByRole("button", { name: "Their terms: career-ops Map" })
+    .click();
+  const terms = page.getByRole("dialog", { name: "Their terms" });
+  await expect(terms.getByRole("link")).toHaveAttribute(
+    "href",
+    "https://example.org/career_ops/terms",
+  );
+  await page.keyboard.press("Escape");
+  await list(page).getByRole("button", { name: "Hide details" }).click();
+  await expect(list(page)).not.toContainText("Backend engineer Munich");
+  await settled(page);
+  release.plan.searches[0].query = "minimum pay EUR 70000 Berlin";
+  await refocus(page);
+  await expect(box(page)).toContainText(
+    "The searches on the career-ops Map changed.",
+  );
+  await expect(confirmButton(page)).toHaveCount(0);
+  await reviewAgain(page);
+  await expect(
+    list(page).getByText("minimum pay EUR 70000 Berlin"),
+  ).toBeVisible();
+  await tick(page, "career-ops Map").uncheck();
+  await expect(box(page)).toContainText("Nothing starts and nothing stops.");
+  await confirm(page);
+  expect(sent[0].map_search).toBeUndefined();
+  await openDirectory(page);
+  await expect(tick(page, "career-ops Map")).not.toBeChecked();
+});
+
+test("changed Map words stay visible while finding an employer, then replace the old searches", async ({
+  page,
+}) => {
+  const release = withMap();
+  const sent = await fakeDirectory(page, release);
+  await openDirectory(page);
+  await confirm(page);
+  const source = row(page, "career-ops Map");
+  await expect(source).toContainText("Just now, 1 new");
+  await expect(source).not.toContainText("One company");
+  release.plan.searches[0].query = "Baker Munich";
+  await openDirectory(page);
+  await list(page).getByLabel("Find one").fill("Works");
+  const map = list(page)
+    .getByRole("row")
+    .filter({ has: tick(page, "career-ops Map") });
+  await expect(map).toContainText(
+    "Chai keeps the previous searches until you confirm.",
+  );
+  await expect(map.getByText("Baker Munich")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await confirm(page);
+  expect(sent[1].map_search).toEqual(release.plan);
+});
+
+test("Job sites shows the confirmed Map and where to turn it off", async ({
+  page,
+}) => {
+  await fakeDirectory(page, withMap());
+  await openDirectory(page);
+  await page.route("**/api/v1/providers", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "career_ops",
+            name: "career-ops Map",
+            capability: { kind: "search", supported: true },
+            policy: { enabled: true, min_interval_seconds: 5 },
+            runtime: { requests_day: 2 },
+          },
+        ],
+      },
+    }),
+  );
+  await confirm(page);
+  await go(page, "settings?section=advanced");
+  const site = page
+    .getByRole("table", { name: "Job sites" })
+    .getByRole("row")
+    .filter({ hasText: "career-ops Map" });
+  await expect(site).toContainText("Once a day");
+  await expect(
+    site.getByRole("cell", { name: "5 seconds (fixed)", exact: true }),
+  ).toBeVisible();
+  await expect(site).toContainText("2 visits");
+  await expect(
+    site.getByRole("link", { name: "Reviewed sources" }),
+  ).toHaveAttribute("href", "#sources/reviewed");
+  await expect(site.getByRole("textbox")).toHaveCount(0);
+});
+
+test("the Map waits without a title and leaves the other sources ready", async ({
+  page,
+}) => {
+  const release = withMap();
+  release.plan.searches = [];
+  await fakeDirectory(page, release);
+  await openDirectory(page);
+  await expect(
+    list(page).getByRole("link", { name: "Names of your work", exact: true }),
+  ).toHaveAttribute("href", "#sources/names");
+  await expect(box(page)).toContainText("2 sources start when you confirm.");
+  await expect(list(page)).not.toContainText("Stays on");
 });
 
 test("an edit is reviewed before it can be confirmed", async ({ page }) => {
