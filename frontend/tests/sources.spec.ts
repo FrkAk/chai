@@ -1217,13 +1217,7 @@ test("the form of a source has no serious accessibility finding", async ({
 test("the first company test uses the saved distance and a changed distance needs another test", async ({
   page,
 }) => {
-  await go(page, "sources");
-  const settings = (await call(page, "/preferences")).settings;
-  await call(page, "/settings", "PATCH", {
-    expected_version: settings.version,
-    city: { id: 2825297, km: 30 },
-  });
-  await page.reload();
+  await inStuttgart(page);
   const matches = [
     "Stuttgart",
     "Stuttgart-Vaihingen",
@@ -1340,4 +1334,136 @@ test("replacing old places shows the lost jobs even if none are near", async ({
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(slip(page)).toContainText("Saved");
   expect(await savedPlaces(page)).toEqual([]);
+});
+
+test("the site keeps its market while chai checks the chosen distance", async ({
+  page,
+}) => {
+  const dialog = await add(page, "Search job sites");
+  await dialog.getByLabel("Words", { exact: true }).fill("Backend engineer");
+  await dialog.getByRole("button", { name: "Choose by distance" }).click();
+  const city = dialog.getByLabel("City", { exact: true });
+  await city.fill("Amsterdam");
+  await dialog
+    .getByRole("button", {
+      name: "Amsterdam, North Holland, Netherlands",
+      exact: true,
+    })
+    .click();
+  await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue(
+    "netherlands",
+  );
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  await dialog.getByLabel("Within (km)").fill("201");
+  await testIt(page);
+  await expect(
+    dialog.getByText("Give a whole number from 0 to 200 km."),
+  ).toBeVisible();
+  await dialog.getByLabel("Within (km)").fill("17");
+  await dialog.getByLabel("Country", { exact: true }).selectOption("germany");
+  await dialog.getByLabel("Arbeitsagentur", { exact: true }).check();
+  const requests: Schema<"SourceTest">[] = [];
+  await page.route("**/api/v1/sources/preview", (r) => {
+    requests.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        ...PREVIEW,
+        read: 3,
+        whole_list: false,
+        place_matches: [
+          {
+            title: "Engineer",
+            location: "Amsterdam",
+            match: "near",
+            lost: false,
+          },
+          { title: "Operator", location: "", match: "unclear", lost: false },
+          { title: "Baker", location: "London", match: "away", lost: false },
+        ],
+      },
+    });
+  });
+  await testIt(page);
+  await expect(headingOf(dialog)).toHaveText("1 job within 17 km of Amsterdam");
+  await expect(dialog).toContainText("1 job with unclear places");
+  await expect(dialog).toContainText("1 job is farther away");
+  expect(requests[0]).toMatchObject({
+    filters: { circles: [{ id: 2759794, km: 17 }] },
+    config: {
+      query: "Backend engineer",
+      country: "germany",
+      location: "Amsterdam",
+      radius_km: 17,
+    },
+  });
+  await dialog.getByRole("button", { name: "Save this search" }).click();
+  await expect(slip(page)).toContainText("Added");
+  expect(await sourceNamed(page, "Backend engineer, Amsterdam")).toMatchObject({
+    filters: { circles: [{ id: 2759794, km: 17 }] },
+    config: { country: "germany", location: "Amsterdam", radius_km: 17 },
+  });
+});
+
+/** Start a fresh visit after choosing a distance in First steps. */
+async function inStuttgart(page: Page) {
+  await go(page, "sources");
+  const { settings } = await call(page, "/preferences");
+  await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    city: { id: 2825297, km: 30 },
+  });
+  await page.goto("about:blank");
+}
+
+for (const clear of [false, true])
+  test(`a company can switch from the First steps city to names ${clear ? "after clearing it" : "directly"}`, async ({
+    page,
+  }) => {
+    await inStuttgart(page);
+    const asked = await answerPlaces(page, FEW_PLACES, { place_matches: [] });
+    const dialog = await add(page, "Follow one company");
+    await dialog.getByLabel("Their careers page").fill(COMPANY);
+    await testIt(page);
+    await expect(dialog.getByLabel("City", { exact: true })).toHaveValue(
+      "Stuttgart",
+    );
+    if (clear) {
+      await dialog.getByRole("button", { name: "Clear city" }).click();
+      await testIt(page);
+    }
+    await dialog.getByRole("button", { name: "Choose by name" }).click();
+    await place(dialog, "Berlin").check();
+    await expect
+      .poll(() => asked.at(-1)?.filters?.locations)
+      .toEqual(["Berlin"]);
+    expect(asked.at(-1)?.filters?.circles ?? []).toEqual([]);
+    await dialog.getByRole("button", { name: "Add another place" }).click();
+    await dialog.getByLabel("Another place").fill("Example town");
+    await dialog.getByRole("button", { name: "Follow this company" }).click();
+    await expect(slip(page)).toContainText("Added");
+    expect(await savedPlaces(page)).toEqual(["Berlin", "Example town"]);
+  });
+
+test("a slow First steps answer still supplies the city to a new search", async ({
+  page,
+}) => {
+  await inStuttgart(page);
+  const slow = hold();
+  await page.route("**/api/v1/preferences", async (route) => {
+    await slow.held;
+    await route.fallback();
+  });
+  await go(page, "sources");
+  await page.getByRole("link", { name: "Add a source" }).first().click();
+  const dialog = form(page);
+  const search = dialog.getByRole("radio", { name: "Search job sites" });
+  await expect(dialog.getByText("Opening the source.")).toBeVisible();
+  slow.release();
+  await search.check();
+  await dialog.getByRole("button", { name: "Go on" }).click();
+  await expect(dialog.getByLabel("City", { exact: true })).toHaveValue(
+    "Stuttgart",
+  );
+  await expect(dialog.getByLabel("Within (km)")).toHaveValue("30");
 });

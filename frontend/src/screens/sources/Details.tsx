@@ -1,3 +1,5 @@
+import { CityPicker } from "./CityPicker";
+import { cityDraft } from "./city";
 import { TermsNotice } from "./Terms";
 import { useRef, useState } from "react";
 import { TextButton } from "../../ui/Button";
@@ -8,6 +10,7 @@ import {
   agesFor,
   detectBoard,
   nameOf,
+  searchCity,
   type Draft,
   type problems,
 } from "./form";
@@ -26,12 +29,18 @@ export const QUESTIONS: Record<Draft["kind"], string> = {
 type Problems = ReturnType<typeof problems>;
 interface FormProps {
   draft: Draft;
+  edit: boolean;
+  submitted: boolean;
   errors: Problems;
   onChange: (part: Partial<Draft>) => void;
 }
 
 /** The words, the place and the sites of a search. */
-function Search({ draft, errors, onChange }: FormProps) {
+function Search({ draft, errors, onChange, edit, submitted }: FormProps) {
+  const cities =
+    draft.places && !Array.isArray(draft.places) ? draft.places.cities : [];
+  const city = cities[0];
+  const agency = draft.sites.includes("arbeitsagentur");
   const terms = useSiteTerms();
   const blocked = terms.filter((site) => site.status === "blocked");
   return (
@@ -52,21 +61,43 @@ function Search({ draft, errors, onChange }: FormProps) {
           Add several at once
         </a>
       </p>
+      {cities.map((entry, index) => (
+        <CityPicker
+          key={index}
+          value={entry}
+          submitted={submitted}
+          unknown="Clear the city to search with your own words."
+          onChange={(next) => {
+            if (cities.length > 1 || draft.location !== entry.text) {
+              const changed = [...cities];
+              if (!next.text && entry.text) changed.splice(index, 1);
+              else changed[index] = next;
+              onChange({ places: { cities: changed } });
+            } else if (!next.text && entry.text)
+              onChange({ places: { cities: [] }, location: "" });
+            else if (entry.picked === next.picked && entry.text === next.text)
+              onChange({ places: { cities: [next] } });
+            else onChange(searchCity(next));
+          }}
+        />
+      ))}
       <div className="cols pair">
-        <Field label="Place">
-          <Input
-            autoComplete="off"
-            maxLength={300}
-            value={draft.location}
-            placeholder="Amsterdam"
-            onChange={({ target: { value } }) =>
-              onChange({
-                location: value,
-                country: draft.country || countryIn(value),
-              })
-            }
-          />
-        </Field>
+        {(!city || cities.length > 1 || draft.location !== city.text) && (
+          <Field label="Place">
+            <Input
+              autoComplete="off"
+              maxLength={300}
+              value={draft.location}
+              placeholder="Amsterdam"
+              onChange={({ target: { value } }) =>
+                onChange({
+                  location: value,
+                  country: draft.country || countryIn(value),
+                })
+              }
+            />
+          </Field>
+        )}
         <Field
           label="Country"
           error={errors.country}
@@ -85,6 +116,34 @@ function Search({ draft, errors, onChange }: FormProps) {
           </Select>
         </Field>
       </div>
+      {!city ? (
+        <div>
+          <TextButton
+            onClick={() =>
+              onChange({
+                places: { cities: [{ ...cityDraft(), text: draft.location }] },
+              })
+            }
+          >
+            Choose by distance
+          </TextButton>
+        </div>
+      ) : (
+        <>
+          {cities.length === 1 && !city.picked && (
+            <div>
+              <TextButton onClick={() => onChange({ places: { cities: [] } })}>
+                Use the words alone
+              </TextButton>
+            </div>
+          )}
+          <p>
+            {agency && !edit && "Arbeitsagentur gets the distance too. "}Chai
+            checks the places after the site sends the ads. Jobs with unclear
+            places stay in Jobs.
+          </p>
+        </>
+      )}
       <div className="stack s" role="group" aria-label="Sites">
         <strong>Sites</strong>
         {SITES.map(([id, label]) => (
@@ -108,7 +167,7 @@ function Search({ draft, errors, onChange }: FormProps) {
       {siteRisks(terms, draft.sites).map((site) => (
         <TermsNotice key={site.name} site={site} />
       ))}
-      {draft.sites.includes("arbeitsagentur") && draft.location.trim() && (
+      {agency && (edit || !city) && draft.location.trim() && (
         <Field label="Radius for Arbeitsagentur">
           <Select
             value={draft.radius ?? 25}

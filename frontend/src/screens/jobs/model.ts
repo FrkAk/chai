@@ -44,6 +44,7 @@ export const groupLabel = (group: Group) =>
 
 /** The filters of the address; each narrows the list and shows as a chip. */
 const FILTERS = [
+  "circle",
   "location",
   "work_mode",
   "employment",
@@ -72,6 +73,8 @@ export interface View {
   sort: Sort;
   /** The page of a long list, from 1. */
   page: number;
+  /** The page to return to from jobs with unclear places. */
+  unclear?: number;
   filters: Record<FilterKey, string>;
 }
 
@@ -114,6 +117,7 @@ export function readView(
   if (spoken && tab === "new") filters.hide_unspoken ||= "true";
   return {
     ...list,
+    unclear: Math.max(0, Math.trunc(Number(query.get("unclear")))) || undefined,
     job: query.get("job") ?? "",
     q: query.get("q") ?? "",
     sort: tab === "new" && query.get("sort") === "found" ? "found" : SORT[tab],
@@ -149,6 +153,7 @@ export const sortsOf = ({ section, group }: ListOf) =>
 /** The address of a view: only what differs from the defaults is written. */
 export function viewQuery(view: View): Record<string, string | undefined> {
   const query: Record<string, string | undefined> = {
+    ...(view.unclear && { unclear: String(view.unclear) }),
     section: view.section === "new" ? undefined : view.section,
     verdict: view.group === "relevant" ? undefined : view.group || undefined,
     q: view.q || undefined,
@@ -199,6 +204,12 @@ export function listQuery(view: View): ListQuery {
     // Always named, so the list says how many jobs the switch would hide.
     hide_unspoken_required: filters.hide_unspoken === "true",
   };
+  query.unclear = !!view.unclear;
+  if (filters.circle) {
+    const [city, km] = filters.circle.split(",");
+    query.city_id = Number(city);
+    query.km = Number(km);
+  }
   if (view.section !== "all") query.triage = view.section;
   if (view.group && view.group !== "all") query.verdict = view.group;
   if (view.q.trim()) query.q = view.q.trim();
@@ -274,6 +285,7 @@ export interface Chip {
 export function chipsOf(view: View, now = new Date()): Chip[] {
   const { filters } = view;
   const words: Record<FilterKey, string> = {
+    circle: "Distance",
     location: filters.location,
     work_mode:
       filters.work_mode === "unknown"

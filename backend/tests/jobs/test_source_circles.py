@@ -284,6 +284,34 @@ def test_an_observation_follows_the_choice_and_the_owners_correction(collection,
     )["n"]
 
 
+@pytest.mark.parametrize("restricted", [True, False])
+def test_a_near_or_unrestricted_copy_wins_over_an_unclear_place(
+    collection, monkeypatch, restricted
+):
+    """The original place and counts survive a merge of observations."""
+    from chai.jobs.discovery import SourceCreate
+
+    workspace, service = collection
+    board, _ = greenhouse(monkeypatch, service, ["Munich", "Several offices"])
+    source = service.create_source(SourceCreate(**board, filters={"circles": [MUNICH]}))
+    service.queue_collection(source["id"])
+    assert run_next(service)["result"]["created"] == 2
+    clear = workspace.list_jobs(unclear=False, include_counts=True)
+    assert clear["total"] == clear["unclear_count"] == 1
+    (other,) = workspace.list_jobs(unclear=True)["items"]
+    assert other["location"] == "Several offices"
+    near = (
+        clear["items"][0]
+        if restricted
+        else workspace.ingest_job(
+            {"title": "Cook", "location": "Elsewhere", "posting": "Make soup."}
+        )
+    )
+    workspace.merge_jobs(near["id"], other["id"], near["version"], other["version"])
+    assert workspace.list_jobs(unclear=True)["total"] == 0
+    assert workspace.list_jobs(unclear=False)["total"] == (1 if restricted else 2)
+
+
 def test_portal_requests_near_before_unknown_and_skips_away(collection, monkeypatch):
     """The search terms stay intact while the detail queue follows the circle."""
     from chai.jobs.discovery import SourceCreate

@@ -23,6 +23,7 @@ import { PROGRAMS, readyOf } from "../ai/programs";
 import { aboutFrom } from "../setup/model";
 import { AskForNames } from "./AskForNames";
 import { useStartNotice } from "./StartNotice";
+import { WithinSearch } from "./WithinSearch";
 import { Terms } from "./Terms";
 import {
   COUNTRIES,
@@ -44,6 +45,7 @@ import {
   withTitles,
   type Proposal,
   type Row,
+  type SearchCity,
 } from "./names";
 import { useProposal } from "./proposal";
 import { useAddRows, useEnd } from "./proposing";
@@ -63,7 +65,7 @@ interface Picked {
 /** What was typed to begin with. */
 interface Titles {
   titles: string;
-  place: string;
+  place: string | SearchCity;
   country: string;
 }
 /** The searches that typed titles became, also while the titles are changed. */
@@ -84,7 +86,13 @@ const picked = (rows: Row[]): Picked => ({
 const typedOf = (from: Titles): Typed => ({
   ...picked(
     linesOf(from.titles).map((query) =>
-      rowOf({ query, place: from.place.trim(), country: from.country }),
+      rowOf({
+        query,
+        ...(typeof from.place === "string"
+          ? { place: from.place.trim() }
+          : { city: from.place, place: from.place.name }),
+        country: from.country,
+      }),
     ),
   ),
   from,
@@ -93,7 +101,8 @@ const wordsOf = (picked: Picked) =>
   JSON.stringify([
     picked.sites,
     picked.keep,
-    picked.rows.map(({ query, place, country, take }) => [
+    picked.rows.map(({ query, place, country, take, city }) => [
+      city,
       query,
       place,
       country,
@@ -119,6 +128,7 @@ export default function Names() {
       : proposal.searches.length
         ? "choose"
         : "start";
+  const home = wishes.data?.settings.city;
   const mine = typed.value;
   const at = mine && !mine.back ? "typed" : step;
   /** Go on with typed titles: with their searches, as they were left. */
@@ -208,9 +218,14 @@ export default function Names() {
       <>
         {trouble}
         <Start
-          start={wishedNames(
-            wishes.data ? aboutFrom({}, wishes.data) : { work: "", place: "" },
-          )}
+          start={{
+            ...wishedNames(
+              wishes.data
+                ? aboutFrom({}, wishes.data)
+                : { work: "", place: "" },
+            ),
+            ...(home && { place: home, country: countryIn(home.country) }),
+          }}
           country={usualCountry(sources.data?.items ?? [])}
           quiet={failed}
           onAsk={again}
@@ -403,7 +418,9 @@ function Start({
             <Input
               autoComplete="off"
               maxLength={200}
-              value={value.place}
+              value={
+                typeof value.place === "string" ? value.place : value.place.name
+              }
               onChange={({ target: { value: place } }) =>
                 change({
                   ...value,
@@ -423,6 +440,24 @@ function Start({
             />
           </Field>
         </div>
+        <WithinSearch
+          city={typeof value.place === "string" ? undefined : value.place}
+          onChange={(city) =>
+            change({
+              ...value,
+              place:
+                city ??
+                (typeof value.place === "string"
+                  ? value.place
+                  : value.place.name),
+              country:
+                city &&
+                (typeof value.place === "string" || value.place.id !== city.id)
+                  ? countryIn(city.country) || value.country
+                  : value.country,
+            })
+          }
+        />
         {asking && before && (
           <Anew
             was="You changed the searches you had."
@@ -670,7 +705,11 @@ function Choose({
                 ...value,
                 rows: [
                   ...rows,
-                  rowOf({ place: rows[0].place, country: rows[0].country }),
+                  rowOf({
+                    place: rows[0].place,
+                    city: rows[0].city,
+                    country: rows[0].country,
+                  }),
                 ],
               });
             }}
@@ -714,6 +753,14 @@ function Choose({
               Try again
             </TextButton>
           </Trouble>
+        )}
+        {rows.some((row) => row.city) && (
+          <p>
+            Chai checks the places after the site sends the ads. Jobs with
+            unclear places stay in Jobs.
+            {sites.includes("arbeitsagentur") &&
+              " Arbeitsagentur gets the distance too."}
+          </p>
         )}
         <div className="stack s" role="group" aria-label="Job sites">
           <strong>Job sites</strong>
@@ -911,7 +958,11 @@ function OneName({
             placeholder={`All of ${market}`}
             value={place}
             onChange={(event) =>
-              onChange({ place: event.target.value, wrong: "" })
+              onChange({
+                place: event.target.value,
+                city: undefined,
+                wrong: "",
+              })
             }
           />
         </Field>
@@ -922,6 +973,22 @@ function OneName({
           onChange={(country) => onChange({ country, wrong: "" })}
         />
       </Field>
+      {!remote && (
+        <WithinSearch
+          city={row.city}
+          onChange={(city) =>
+            onChange({
+              city,
+              place: city?.name ?? place,
+              country:
+                city && city.id !== row.city?.id
+                  ? countryIn(city.country) || country
+                  : country,
+              wrong: "",
+            })
+          }
+        />
+      )}
       {(because || source) && (
         <p>
           {because}

@@ -19,6 +19,7 @@ from ..language_signals import (
     written_languages,
 )
 from ..store.readiness import CURRENT_SQL, READY_SQL
+from . import places
 from .ad_age import AD_DATES_SQL, ad_age
 from .evidence import extract
 from .evidence.provider import discard_guesses, stated_pay
@@ -39,6 +40,7 @@ from .job_signals import (
     DISMISSAL_COLUMNS,
     DISMISSED_BY,
     FORMAT,
+    POSTING_PLACE,
     SIGNAL_FILTERS,
     SIGNALS_SQL,
     UNLISTED_SQL,
@@ -46,7 +48,7 @@ from .job_signals import (
     signal_record,
 )
 from .judging.close_titles import close_titles
-from .posting import stated_countries
+from .posting import circle_match, stated_countries
 from .search import JOB_STATES, search_sql
 from .verdicts import VERDICT_DETAIL_SQL, VERDICT_SQL, can_read_answer, read_verdict, told_now
 
@@ -176,6 +178,34 @@ def _site_fields(job, location=""):
     if hours:
         job["job_type"] = "full_or_part_time" if len(hours) == 2 else hours.pop()
     return facts
+
+
+def _place_filter(connection, city_id, km, unclear):
+    """One nearby or unrestricted copy wins over uncertainty, then over distance."""
+    if city_id is None:
+        if unclear is None:
+            return None, None, None
+        # A job without a marker stays on the ordinary list, even after a source edit.
+        score = "CASE p.payload->>'place_match' WHEN 'unclear' THEN 1 WHEN 'away' THEN 0 ELSE 2 END"
+        rank = f"(SELECT max({score}) FROM postings p WHERE p.job_id=j.id)"
+        return None, rank + (" IS 1" if unclear else " IS NOT 1"), rank + " IS 1"
+    try:
+        city = places.place(city_id) | {"km": km}
+    except ValueError as error:
+        raise DomainError(422, "city", "Choose another city in Filters.") from error
+
+    @cache
+    def distance(location, metadata):
+        """Use the same remote eligibility and distance as collection, once per place."""
+        item = {"location": location, "metadata": json.loads(metadata or "{}")}
+        return {"near": 2, "unclear": 1, "away": 0}[circle_match(item, [city])]
+
+    connection.create_function("distance", 2, distance, deterministic=True)
+    rank = (
+        f"coalesce((SELECT max(distance({POSTING_PLACE})) FROM postings p "
+        "WHERE p.job_id=j.id), distance(j.location,j.metadata))"
+    )
+    return city, rank + {True: "=1", False: "=2", None: ">0"}[unclear], rank + "=1"
 
 
 def _matching_ids(connection, wanted, where, args):
@@ -444,8 +474,11 @@ class JobReads:
         source_id=None,
         verdict=None,
         matching=None,
+        place_filter=None,
     ):
         conditions, args = [], []
+        if place_filter:
+            conditions.append(place_filter)
         if matching is not None:
             conditions.append("j.id IN (SELECT value FROM json_each(?))")
             args.append(matching)
@@ -555,6 +588,9 @@ class JobReads:
         work_mode=None,
         employment=None,
         only_with_pay=False,
+        city_id=None,
+        km=30,
+        unclear=None,
     ):
         if url:
             # The archived jobs posted at a URL (its identities), as resolve_jobs finds them.
@@ -599,7 +635,9 @@ class JobReads:
             )
             hide = bool(hide_unspoken_required and known)
             signal_filters["unspoken"] = hide
+            city, place_filter, uncertain = _place_filter(connection, city_id, km, unclear)
             filters = {
+                "place_filter": place_filter,
                 "q": q,
                 "triage": triage,
                 "company": company,
@@ -674,6 +712,15 @@ class JobReads:
                 "limit": limit,
                 "offset": offset,
             }
+            if city:
+                result["city"] = city
+            if include_counts and place_filter:
+                scope, params = self._job_filters(
+                    **{**filters, "place_filter": uncertain}, **signal_filters
+                )
+                result["unclear_count"] = connection.execute(
+                    "SELECT count(*)" + base + scope, params
+                ).fetchone()[0]
             if hide_unspoken_required is not None:
                 result["unspoken_required"] = self._unspoken_count(
                     connection,

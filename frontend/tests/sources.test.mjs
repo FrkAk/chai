@@ -1148,4 +1148,39 @@ test("a company keeps only the chosen centres and distances, even after clearing
   draft.places.cities = [];
   assert.deepEqual(send().circles, []);
   assert.deepEqual(send().locations, []);
+  draft.places = ["Berlin"];
+  assert.deepEqual(send().circles, []);
+  assert.deepEqual(send().locations, ["Berlin"]);
+});
+
+test("site searches send one distance locally and use it for new Arbeitsagentur requests", () => {
+  const picked = {
+    id: 2867714,
+    name: "Munich",
+    country: "Germany",
+    state: "Bavaria",
+  };
+  const draft = {
+    ...sourceForm.draftOf(undefined),
+    kind: "search",
+    query: "Baker",
+    location: "Munich",
+    country: "germany",
+    sites: ["arbeitsagentur", "linkedin"],
+    places: { cities: [{ text: "Munich", picked, km: "17" }] },
+  };
+  const search = sourceForm.bodyOf(draft);
+  assert.deepEqual(search.filters.circles, [{ id: picked.id, km: 17 }]);
+  assert.equal(search.config.radius_km, 17);
+  assert.equal(search.config.location, "Munich");
+  const legacy = {
+    kind: "sites",
+    config: { ...search.config, radius_km: 25, is_remote: true },
+    filters: { locations: ["Munich"] },
+  };
+  const kept = sourceForm.bodyOf(sourceForm.draftOf(legacy), legacy, true);
+  assert.equal(kept.config.radius_km, 25);
+  assert.equal(kept.config.is_remote, true);
+  assert.deepEqual(kept.filters.locations, ["Munich"]);
+  assert.equal(kept.filters.circles, undefined);
 });

@@ -18,3 +18,11 @@ export const cityName = (city: City) =>
 /** The distance and the exact place chosen in First steps. */
 export const within = (city: Schema<"SearchCity">) =>
   `Within ${city.km} km of ${cityName(city)}`;
+
+/** What must be fixed before the page can use this choice. */
+export function cityError({ text, picked, km }: CityDraft) {
+  if (text.trim() && !picked)
+    return "Choose a city from the list or clear the city.";
+  if (picked && (!/^\d+$/.test(km) || Number(km) > 200))
+    return "Give a whole number from 0 to 200 km.";
+}

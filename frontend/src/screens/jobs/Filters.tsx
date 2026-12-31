@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api, call } from "../../api/client";
 import { useCollection } from "../../query/collection";
 import { href } from "../../shell/router";
+import { TextButton } from "../../ui/Button";
+import { CityPicker } from "../sources/CityPicker";
+import { cityDraft, cityError, type CityDraft } from "../sources/city";
 import { Check, Field, Input, OneOf } from "../../ui/Field";
 import { formatNumber } from "../../ui/format";
 import { languageName } from "../../ui/languages";
@@ -114,6 +117,12 @@ function languageOptions(codes: string[] = [], selected: string) {
 export default function Filters({ find }: { find: Find }) {
   const { view, setFilter, unspoken } = find;
   const { filters } = view;
+  const [editing, setEditing] = useState<CityDraft>();
+  const city = filters.circle
+    ? (editing ?? cityDraft(find.city))
+    : editing?.picked && !cityError(editing)
+      ? undefined
+      : editing;
   const { data: collection } = useCollection();
   const facets = useFacets(listQuery({ ...view, page: 1 }), true).data ?? {};
   /** The value of a filter and how to change it. */
@@ -160,12 +169,49 @@ export default function Filters({ find }: { find: Find }) {
         }
         {...of("company")}
       />
-      <Typed
-        label="Place"
-        placeholder="Any"
-        known={facets.locations ?? []}
-        {...of("location")}
-      />
+      {city ? (
+        <div className="stack s">
+          <CityPicker
+            value={city}
+            submitted={!!city.picked}
+            unknown="Try another spelling or search by place name."
+            onChange={(next) => {
+              setEditing(next);
+              if (next.picked && !cityError(next))
+                find.setPlace(`${next.picked.id},${Number(next.km)}`);
+              else if (filters.circle) find.setPlace("");
+            }}
+          />
+          <div>
+            <TextButton
+              onClick={() => {
+                setEditing(undefined);
+                find.setPlace("");
+              }}
+            >
+              Search by place name
+            </TextButton>
+          </div>
+        </div>
+      ) : (
+        <div className="stack s">
+          <Typed
+            label="Place"
+            placeholder="Any"
+            known={facets.locations ?? []}
+            {...of("location")}
+          />
+          <div>
+            <TextButton
+              onClick={() =>
+                setEditing({ ...cityDraft(), text: filters.location })
+              }
+            >
+              Choose by distance
+            </TextButton>
+          </div>
+        </div>
+      )}
       <OneOf
         label="Language of the ad"
         options={languageOptions(

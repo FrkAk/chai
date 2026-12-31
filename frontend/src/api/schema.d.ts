@@ -4749,12 +4749,14 @@ export interface components {
       kept: boolean;
     };
     JobPage: {
+      city?: components["schemas"]["SearchCity"] | null;
       counts?: components["schemas"]["JobCounts"] | null;
       facets?: Record<string, Array<string>> | null;
       items: Array<components["schemas"]["JobSummary"]>;
       limit?: number | null;
       offset?: number | null;
       total: number;
+      unclear_count?: number | null;
       unknown_fields?: Array<components["schemas"]["UnknownFields"]> | null;
       unspoken_required?: Record<string, unknown> | null;
     } & Record<string, unknown>;
@@ -11748,6 +11750,12 @@ export interface operations {
          * Contains this text.
          */
         location?: string | null;
+        city_id?: number | null;
+        /**
+         * @default 30
+         */
+        km?: number;
+        unclear?: boolean | null;
         /**
          * Board, ATS or manual.
          */

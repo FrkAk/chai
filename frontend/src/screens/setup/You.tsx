@@ -402,6 +402,7 @@ export default function You({
           submitted={submitted}
           unknown="Clear the city and write the town in your own words below."
         />
+        <p>To change where a saved source looks, edit it in Sources.</p>
         <Field
           label="In your own words"
           hint="Other places or remote work. Leave the city and this line empty for any place."

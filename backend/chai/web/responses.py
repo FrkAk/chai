@@ -502,7 +502,21 @@ class UnknownFields(Out):
     count: int
 
 
+class City(Out):
+    hint: str | None = None
+    id: int
+    name: str
+    state: str
+    country: str
+
+
+class SearchCity(City):
+    km: int
+
+
 class JobPage(Page):
+    city: SearchCity | None = None
+    unclear_count: int | None = None
     items: list[JobSummary]
     counts: JobCounts | None = None
     facets: dict[str, list[str]] | None = None
@@ -1078,18 +1092,6 @@ class PreferenceSection(Out):
     hint: str | None = Field(
         default=None, description="On an agent's change to working_with_me: what happens next."
     )
-
-
-class City(Out):
-    hint: str | None = None
-    id: int
-    name: str
-    state: str
-    country: str
-
-
-class SearchCity(City):
-    km: int
 
 
 class Settings(Out):

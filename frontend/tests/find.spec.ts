@@ -1659,3 +1659,37 @@ for (const place of ["jobs", "today"])
     );
     await expect(how).toHaveCount(0);
   });
+
+test("a distance splits unclear ads and keeps the original place and filters", async ({
+  page,
+}) => {
+  const tag = unique("Office");
+  await job(page, tag + " nearby", { location: "Munich, Germany" });
+  await job(page, tag + " unclear", { location: "Several offices" });
+  await job(page, tag + " away", { location: "Berlin" });
+  await go(page, search(tag));
+  await expect(ads(page)).toHaveCount(3);
+  const filters = await openFilters(page);
+  await filters.getByRole("button", { name: "Choose by distance" }).click();
+  await filters.getByLabel("City", { exact: true }).fill("Munich");
+  await filters
+    .getByRole("button", { name: "Munich, Bavaria, Germany", exact: true })
+    .click();
+  await filters.getByLabel("Within (km)").fill("0");
+  if (isPhone(page))
+    await filters.getByRole("button", { name: "Show 1 job" }).click();
+  await expect(ads(page)).toHaveCount(1);
+  await expect(ads(page)).toContainText("Munich, Germany");
+  await page
+    .getByRole("button", { name: "Show 1 more job with unclear places" })
+    .click();
+  await expect(ads(page)).toContainText("Several offices");
+  await page.reload();
+  await page.getByRole("button", { name: "Back to the other jobs" }).click();
+  await expect(ads(page)).toContainText("Munich, Germany");
+  await page
+    .getByRole("button", { name: /Remove Within 0 km of Munich/ })
+    .click();
+  await expect(ads(page)).toHaveCount(3);
+  await fitsViewport(page);
+});

@@ -4,15 +4,8 @@ import { api, call } from "../../api/client";
 import { TextButton } from "../../ui/Button";
 import { Field, Input } from "../../ui/Field";
 import { useSettled } from "../../ui/useSettled";
-import { cityName, cityDraft, type CityDraft } from "./city";
-
-/** What must be fixed before the page can use this choice. */
-export function cityError({ text, picked, km }: CityDraft) {
-  if (text.trim() && !picked)
-    return "Choose a city from the list or clear the city.";
-  if (picked && (!/^\d+$/.test(km) || Number(km) > 200))
-    return "Give a whole number from 0 to 200 km.";
-}
+export { cityError } from "./city";
+import { cityError, cityName, cityDraft, type CityDraft } from "./city";
 
 /** Look up cities locally and keep the distance while changing the centre. */
 export function CityPicker({
@@ -162,7 +155,7 @@ export function CityPicker({
         </div>
       )}
       <p className="ch-soft">
-        Chai measures in a straight line from the city centre.
+        Chai measures in a straight line from the city center.
       </p>
     </div>
   );

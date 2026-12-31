@@ -26,7 +26,9 @@ After **Start**, chai follows the schedules under **Where jobs come from**.
 | A feed | An RSS or Atom address |
 | Hacker News | Its monthly thread "Who is hiring?", mostly for software |
 
-Try one title and place, like "backend engineer" in your city. Indeed searches keep up to 100 ads, others 20.
+Try one title and place, like "backend engineer" in your city. **Choose by distance** keeps nearby jobs and
+jobs with unclear places. Arbeitsagentur gets the distance with a new search. Indeed searches keep up
+to 100 ads, others 20.
 
 ### Names of your work
 
@@ -63,6 +65,9 @@ their name follows the reason.
 "4 of 6 points" counts what the ad asks and the agent found that you have. Open the job to see each point,
 first those you don't fully meet. Only points marked in the ad link to their words there. If the ad breaks one of
 your lines, both stand together. **Ask or check before you apply** lists what is still open.
+
+Under **Filter**, choose a distance or a place name. Jobs with unclear places open separately above
+the ads.
 
 **Job type** shows the hours and contract the site gives or a check reads in the ad.
 **Full time** and **Part time** use the site's hours first, then the check's.
