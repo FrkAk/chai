@@ -293,8 +293,8 @@ def test_after_go_on_each_further_ten_percent_is_asked_once(desk, kind):
             asked.append((limit["step"], limit["holds"]))
             desk.say(kind, "go_on")
         assert not desk.view()["plan"][kind]["asks"]
-    steps = {"short": [30, 40, 60, 70, 90], "long": [40, 60, 70, 90]}[kind]
-    assert asked == [(step, step == reserve.STOP_AT[kind]) for step in steps]
+    steps = {"short": [30, 40, 60, 70, 85], "long": [40, 60, 70, 85]}[kind]
+    assert asked == [(step, step in (reserve.STOP_AT[kind], 85)) for step in steps]
 
 
 @pytest.mark.parametrize("kind", WINDOW)
@@ -309,7 +309,7 @@ def test_go_on_ends_when_the_limit_is_filled_up_again(desk, kind):
     desk.read(**{kind: 2})
     desk.read(**{kind: 97})
     limit = desk.view()["plan"][kind]
-    assert (limit["asks"], limit["holds"], limit["step"], limit["answer"]) == (True, True, 90, None)
+    assert (limit["asks"], limit["holds"], limit["step"], limit["answer"]) == (True, True, 85, None)
     with pytest.raises(DomainError) as error:
         desk.say(kind, "go_on", **seen)
     assert error.value.code == "conflict"
@@ -328,18 +328,71 @@ def test_go_on_lasts_through_a_small_drop(desk):
     assert desk.state("long") == "gone on"
 
 
-def test_the_page_hears_whether_the_checks_go_past_the_stop(desk):
-    """Less can be used than at the stop while the answer still holds, until the refill."""
+def test_the_page_hears_which_stop_comes_next(desk):
+    """A first answer stands through rounding and small drops until a refill."""
     said = []
     for used, reply in ((41, "go_on"), (60, "go_on"), (59, None), (41, None), (40, None)):
         desk.read(long=used)
         if reply:
             desk.say("long", reply)
-        said.append(desk.view()["plan"]["long"]["goes_past"])
-    assert said == [False, True, True, True, False]
+        said.append(desk.view()["plan"]["long"]["stops_at"])
+    assert said == [60, 85, 85, 85, 60]
+
+
+@pytest.mark.parametrize("old_step", [60, 70, 80, 90])
+def test_an_older_saved_answer_covers_only_the_stop_it_reached(desk, old_step):
+    """Saved 80 and 90 answers count at 85. Earlier ones do not."""
     desk.read(long=60)
+    desk.say("long", "go_on")
+    runtime = desk.ws.get_settings("matching_runtime")["data"]
+    runtime["answers"]["claude"]["long"]["step"] = old_step
+    desk.ws.set_settings("matching_runtime", runtime)
+    desk.read(long=95)
+    view = desk.view()["plan"]["long"]
+    assert view["stops_at"] == view["step"] == 85
+    assert view["holds"] == view["asks"] == (old_step < 80)
+    assert view["goes_past"] == (old_step >= 80)
+
+
+@pytest.mark.parametrize("old_step", [80, 90])
+def test_taking_back_an_old_stop_below_85_still_asks_at_85(desk, old_step):
+    """Undo an old Stop without granting the final step."""
+    desk.read(long=70)
     desk.say("long", "stop")
-    assert not desk.view()["plan"]["long"]["goes_past"]
+    runtime = desk.ws.get_settings("matching_runtime")["data"]
+    runtime["answers"]["claude"]["long"]["step"] = old_step
+    desk.ws.set_settings("matching_runtime", runtime)
+    desk.read(long=81)
+    assert desk.poll() == "quota_reserved"
+    with pytest.raises(DomainError) as error:
+        desk.say("long", "go_on", step=85)
+    assert error.value.status == 409
+    desk.say("long", "go_on")
+    assert desk.poll() == "check_cli"
+    desk.read(long=85)
+    assert desk.poll() == "quota_reserved"
+    assert desk.view()["plan"]["long"]["asks"]
+
+
+@pytest.mark.parametrize("previous_answer", [False, True])
+def test_an_answer_for_another_account_cannot_release_the_final_stop(desk, previous_answer):
+    """The version identifies the account even with no plan group."""
+    if previous_answer:
+        desk.read(long=60)
+        desk.say("long", "go_on")
+    desk.read(long=85)
+    old = desk.view()["plan"]["long"]
+    change(desk.ws, provider="claude", allowed=True, account="other@example.org")
+    if previous_answer:
+        desk.read(long=60)
+        desk.say("long", "go_on")
+    desk.read(long=85)
+    with pytest.raises(DomainError) as error:
+        desk.say(
+            "long", "go_on", until=old["until"], step=old["step"], expected_version=old["version"]
+        )
+    assert error.value.status == 409
+    assert desk.poll() == "quota_reserved"
 
 
 def test_go_on_at_the_first_stop_lasts_through_a_tenth_of_a_percent(desk):
@@ -419,12 +472,13 @@ def test_an_answer_from_a_screen_that_is_behind(desk):
     desk.read(long=61, short=31)
     desk.say("long", "go_on", **seen)
     limit = desk.view()["plan"]["long"]
-    assert (limit["holds"], limit["asks"], limit["step"], limit["version"]) == (True, True, 60, 1)
+    assert (limit["holds"], limit["asks"], limit["step"]) == (True, True, 60)
+    assert limit["version"] == old["version"] + 1
 
     # The other limit has its own version. The same answer again changes nothing.
     desk.say("short", "go_on")
     desk.say("long", "go_on", **seen)
-    assert desk.view()["plan"]["long"]["version"] == 1
+    assert desk.view()["plan"]["long"]["version"] == old["version"] + 1
 
     # The other way round it is refused, as is a step that nobody reached.
     refused = [
@@ -443,7 +497,8 @@ def test_an_answer_from_a_screen_that_is_behind(desk):
     desk.say("long", "go_on")
     desk.say("long", "go_on", step=40)
     limit = desk.view()["plan"]["long"]
-    assert (limit["holds"], limit["asks"], limit["version"]) == (False, False, 2)
+    assert (limit["holds"], limit["asks"]) == (False, False)
+    assert limit["version"] == old["version"] + 2
     kinds = [e["kind"] for e in desk.ws.db.all("SELECT kind FROM events WHERE kind LIKE '%limit%'")]
     assert kinds == ["matching_limit_answered"] * 3
 
@@ -774,7 +829,12 @@ def test_a_waiting_runner_brings_a_new_reading_and_hears_no_percent(client, desk
     desk.read(short=52.9)
     desk.poll()
     limit = client.get(path).json()["plan"]["short"]
-    body = {"program": "claude", "limit": "short", "answer": "go_on", "expected_version": 0}
+    body = {
+        "program": "claude",
+        "limit": "short",
+        "answer": "go_on",
+        "expected_version": limit["version"],
+    }
     body |= {name: limit[name] for name in ("until", "step")}
     assert client.patch(path, headers=headers, json={"limit": body}).status_code == 403
     before = desk.ws.get_settings("matching")

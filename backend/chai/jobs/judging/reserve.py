@@ -2,13 +2,13 @@
 
 The percentages are of what is used. A limit is ``short`` up to a day and ``long`` from a week
 to a month. Checks stop at ``STOP_AT`` until the window of the limit starts again, unless the
-person lets them go on. Then each further ten percent is a new step to ask about.
+person lets them go on. After the ordinary steps through 70%, both limits stop again at 85%.
 """
 
 from datetime import datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ...models import Harness, Input, Since
 
@@ -17,7 +17,7 @@ Reply = Literal["go_on", "stop"]
 
 NOTICE_AT = {"short": 30, "long": 40}
 STOP_AT = {"short": 30, "long": 60}
-LAST_STEP = 90
+LAST_STEP = 85
 # So many points under the answered step are a refill. Less can be rounding by the program.
 REFILL = 20
 # An older reading counts only if it was at the stop: use grows until the window starts again.
@@ -44,9 +44,7 @@ class LimitAnswerInput(Input):
     program: Harness
     limit: WindowKind = Field(description="The name it has in the plan of matching_get.")
     until: Since = Field(description="As matching_get shows it for this limit.")
-    step: int = Field(
-        ge=30, le=LAST_STEP, multiple_of=10, description="The step the person was asked about."
-    )
+    step: int = Field(ge=30, le=LAST_STEP, description="The step the person was asked about.")
     expected_version: int = Field(
         ge=0, strict=True, description="The version of this limit, not of the settings."
     )
@@ -55,15 +53,23 @@ class LimitAnswerInput(Input):
         "stop: chai checks none by itself until the limit starts again."
     )
 
+    @field_validator("step")
+    @classmethod
+    def allowed_step(cls, step):
+        """Keep obsolete steps out of new answers."""
+        if step != LAST_STEP and step not in range(30, 71, 10):
+            raise ValueError("Send the step shown in the question.")
+        return step
+
 
 class PlanLimit(BaseModel):
     minutes: int | None = Field(description="How long the limit counts before it starts again.")
     used_percent: int | None = Field(description="Null while it is not known.")
     until: str | None = Field(description="When the limit starts again.")
-    step: int | None = Field(description="The highest step passed, a multiple of ten.")
+    step: int | None = Field(description="The highest step passed, up to 85%.")
     asks: bool = Field(description="Whether to ask the person about this step now.")
     holds: bool = Field(description="Whether automatic checks wait for this limit.")
-    stops_at: int = Field(description="The percent used at which checks stop by themselves.")
+    stops_at: int = Field(description="The stop that holds or comes next.")
     goes_past: bool = Field(description="Whether the person let checks go on past stops_at.")
     answer: Reply | None
     version: int = Field(description="Send this version with the answer to this limit.")
@@ -83,7 +89,7 @@ def step_of(kind, used):
         return None
     if used < STOP_AT[kind]:
         return NOTICE_AT[kind]
-    return min(int(used) // 10 * 10, LAST_STEP)
+    return LAST_STEP if used >= LAST_STEP else min(int(used) // 10 * 10, 70)
 
 
 def counts(kind, window, stamp):
@@ -121,11 +127,16 @@ def limit_view(kind, window, saved, stamp, enabled, initial):
     known = window is not None and counts(kind, window, stamp)
     stopped = saved is not None and saved["answer"] == "stop"
     passed = saved["step"] if saved else 0
+    # Only an old approval at 80 or 90 covers the final stop.
+    if passed in (80, 90):
+        passed = 70 if stopped else LAST_STEP
     step = step_of(kind, window.used_percent) if known else None
     if stopped:
         step = max(step or 0, passed)
-    over = known and window.used_percent >= STOP_AT[kind]
-    goes_past = not stopped and passed >= STOP_AT[kind]
+    first = STOP_AT[kind]
+    stops_at = LAST_STEP if step == LAST_STEP or (not stopped and passed >= first) else first
+    over = known and window.used_percent >= stops_at
+    goes_past = not stopped and passed >= LAST_STEP
     if stopped:  # it ends by itself then, whatever a later reading says
         minutes, until = saved["minutes"], saved["until"]
     elif known:
@@ -139,10 +150,10 @@ def limit_view(kind, window, saved, stamp, enabled, initial):
         "step": step,
         "asks": bool(enabled and step and not stopped and step > passed),
         "holds": enabled and (stopped or (over and not goes_past)),
-        "stops_at": STOP_AT[kind],
+        "stops_at": stops_at,
         "goes_past": goes_past,
         "answer": saved["answer"] if passed else None,
-        "version": saved["version"] if saved else initial,
+        "version": initial + (saved["version"] if saved else 0),
     }
 
 

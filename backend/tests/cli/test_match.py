@@ -1659,6 +1659,242 @@ def test_the_daily_limit_ends_the_run(search, clis, chai):
     )
 
 
+def matching_view(search):
+    """Read the real service as the owner."""
+    return (
+        httpx.get(search.url + "/api/v1/matching", headers=search.owner, timeout=10)
+        .raise_for_status()
+        .json()
+    )
+
+
+def go_on(search, kind=None):
+    """Send the same versioned answer as the dashboard."""
+    view = matching_view(search)
+    path = "/api/v1/matching"
+    if kind is None:
+        method, path = "POST", path + "/daily-more"
+        body = {"expected_version": view["daily_more"]}
+    else:
+        limit = view["plan"][kind]
+        method = "PATCH"
+        body = {
+            "limit": {
+                "program": "claude",
+                "limit": kind,
+                "until": limit["until"],
+                "step": limit["step"],
+                "expected_version": limit["version"],
+                "answer": "go_on",
+            }
+        }
+    return (
+        httpx.request(method, search.url + path, headers=search.owner, json=body, timeout=10)
+        .raise_for_status()
+        .json()
+    )
+
+
+@pytest.fixture
+def plan_reading(search, clock, monkeypatch):
+    """Change what the test program reports, then let the real service read it."""
+    monkeypatch.setattr(plan, "now", clock.stamp)
+    sizes = {"short": 300, "long": 10080}
+    ends = {}
+    observed = {}
+
+    def asked(program, _login, _folder, _deadline, stamp):
+        """Return the test account's current limits."""
+        return settings.Plan(
+            state="known",
+            read_at=stamp,
+            windows=[
+                settings.Window(minutes=sizes[kind], used_percent=used, resets_at=ends[kind])
+                for kind, used in observed.items()
+            ],
+        )
+
+    def read(**used):
+        """Refresh both readings and advance the reset if its window ended."""
+        clock.advance(901)
+        for kind, size in sizes.items():
+            if kind not in ends or ends[kind] <= clock.moment:
+                ends[kind] = clock.moment + timedelta(minutes=size)
+        observed.clear()
+        observed.update(used)
+        address = search.url + "/api/v1/ai/plan"
+        result = httpx.get(address, params={"program": "claude"}, headers=search.owner, timeout=10)
+        assert result.raise_for_status().json()["state"] == "known"
+
+    monkeypatch.setattr(plan, "_ask", asked)
+    return read
+
+
+def test_the_watching_worker_obeys_daily_blocks_and_edits(search, clis, chai, clock, polls):
+    """The real watch loop checks only the allowed number before each stop."""
+    search.allow()
+    search.change(daily_limit=3)
+    for index in range(12):
+        search.add(f"Daily {index}")
+    clis("claude", claude(FITS))
+
+    def stop():
+        """Turn off once the first three have started."""
+        assert len(clis.runs("claude")) == 3
+        assert matching_view(search)["state"] == "daily_limit"
+        search.change(enabled=False)
+
+    def back_on():
+        """The runner has started nothing while off."""
+        assert len(clis.runs("claude")) == 3
+        search.change(provider="claude", enabled=True, allowed=True, daily_limit=3, account=ACCOUNT)
+
+    def more():
+        """The earlier stop still holds. Allow one further block."""
+        assert len(clis.runs("claude")) == 3
+        clock.advance(1)
+        go_on(search)
+
+    def another_day():
+        """A watch poll crosses the actual 24-hour boundary without an owner's action."""
+        assert len(clis.runs("claude")) == 6
+        assert matching_view(search)["state"] == "daily_limit"
+        clock.advance(86401)
+
+    def raise_limit():
+        """After the day changed, another three started. An edit gives one more."""
+        assert len(clis.runs("claude")) == 9
+        search.change(daily_limit=4)
+
+    def manual():
+        """The new stop still allows one ad the owner explicitly asked to check."""
+        assert len(clis.runs("claude")) == 10
+        jobs = search.ws.list_jobs()["items"]
+        job = next(item["id"] for item in jobs if not search.verdict(item["id"]))
+        search.ask(job)
+
+    polls.steps = [stop, back_on, more, another_day, raise_limit, manual]
+    assert chai("--watch")[0] == 130
+    assert len(clis.runs("claude")) == 11
+
+
+@pytest.mark.parametrize(("kind", "first", "last"), [("short", 30, 85), ("long", 60, 95)])
+def test_the_watching_worker_holds_at_both_plan_stops(
+    search, clis, chai, clock, polls, plan_reading, kind, first, last
+):
+    """Each hold stops real starts and a new window brings the first stop back."""
+    search.allow()
+    clis("claude", claude(FITS))
+    plan_reading(**{kind: 20})
+    search.add("Before the first stop")
+
+    def reading_at_first():
+        """Make the next ad wait at the first stop."""
+        assert len(clis.runs("claude")) == 1
+        plan_reading(**{kind: first})
+        search.add("First waiting ad")
+
+    def first_manual():
+        """The first plan stop does not hold a job the owner asks for."""
+        assert len(clis.runs("claude")) == 1
+        assert matching_view(search)["plan"][kind]["step"] == first
+        search.ask(search.add("First manual ad"))
+
+    def first_answer():
+        """The manual ad alone ran under the hold."""
+        assert len(clis.runs("claude")) == 2
+        go_on(search, kind)
+
+    def reading_at_last():
+        """The first waiting ad ran, then the plan reached its final stop."""
+        assert len(clis.runs("claude")) == 3
+        plan_reading(**{kind: last})
+        search.add("Last waiting ad")
+
+    def wait_hours():
+        """Give no answer and let hours go by before the next poll."""
+        assert len(clis.runs("claude")) == 3
+        view = matching_view(search)
+        assert view["state"] == "quota_reserved" and view["plan"][kind]["step"] == 85
+        clock.advance(7200)
+
+    def last_manual():
+        """The final stop persists and a manual job can still run."""
+        assert len(clis.runs("claude")) == 3
+        assert matching_view(search)["state"] == "quota_reserved"
+        search.ask(search.add("Last manual ad"))
+
+    def last_answer():
+        """Only that manual job ran under the final hold."""
+        assert len(clis.runs("claude")) == 4
+        go_on(search, kind)
+
+    def next_window():
+        """The final answer has released the queue until the next reset."""
+        assert len(clis.runs("claude")) == 5
+        reset = datetime.fromisoformat(matching_view(search)["plan"][kind]["until"])
+        clock.advance((reset - clock.moment).total_seconds() + 1)
+        plan_reading(**{kind: first})
+        search.add("New window ad")
+
+    polls.steps = [
+        reading_at_first,
+        first_manual,
+        first_answer,
+        reading_at_last,
+        wait_hours,
+        last_manual,
+        last_answer,
+        next_window,
+    ]
+    assert chai("--watch")[0] == 130
+    assert len(clis.runs("claude")) == 5
+    assert matching_view(search)["plan"][kind]["step"] == first
+
+
+def test_the_watching_worker_needs_both_plan_answers(search, clis, chai, polls, plan_reading):
+    """One allowance does not lift the other window or a later harness refusal."""
+    search.allow()
+    clis("claude", claude(FITS))
+    plan_reading(short=30, long=60)
+    search.add("Both waiting")
+
+    def manual_when_both_hold():
+        """Both reserves leave the owner's explicit request first."""
+        assert not clis.runs("claude")
+        search.ask(search.add("Manual behind both reserves"))
+
+    def answer_week():
+        """Allow the week while the five hours still hold."""
+        assert len(clis.runs("claude")) == 1
+        assert matching_view(search)["plan"]["held_by"] == "long"
+        go_on(search, "long")
+
+    def answer_hours():
+        """No automatic ad ran under the remaining hold."""
+        assert len(clis.runs("claude")) == 1
+        assert matching_view(search)["plan"]["held_by"] == "short"
+        go_on(search, "short")
+
+    def provider_refuses():
+        """Even a job asked for by hand can meet a provider refusal."""
+        assert len(clis.runs("claude")) == 2
+        clis("claude", claude_error(429))
+        search.ask(search.add("Provider refusal"))
+
+    def ask_again():
+        """While the program refuses, another manual request cannot start."""
+        assert len(clis.runs("claude")) == 3
+        assert matching_view(search)["state"] == "pending_quota"
+        with pytest.raises(httpx.HTTPStatusError) as refused:
+            search.ask(search.add("Manual behind refusal"))
+        assert refused.value.response.status_code == 409
+
+    polls.steps = [manual_when_both_hold, answer_week, answer_hours, provider_refuses, ask_again]
+    assert chai("--watch")[0] == 130
+    assert len(clis.runs("claude")) == 3
+
+
 def test_a_share_that_is_used_up_ends_the_run_after_the_job_that_is_out(
     search, clis, chai, monkeypatch
 ):

@@ -363,16 +363,26 @@ function usedByItself({ enabled, plan }: Pick<Checks, "enabled" | "plan">) {
       : [],
   );
   if (!enabled || limits.some(({ answer }) => answer === "stop")) return [];
-  const list = (some: typeof limits, word: string) =>
-    some
-      .map((l) => `${l.stops_at}% of the ${duration(l.minutes)}`)
-      .join(` ${word} `);
   const past = limits.filter(({ goes_past }) => goes_past);
   const ahead = limits.filter(({ goes_past }) => !goes_past);
+  const first = ahead.filter(({ stops_at }) => stops_at < 85);
+  const upcoming = first.map(
+    (l) => `at ${l.stops_at}% of the ${duration(l.minutes)}`,
+  );
+  if (ahead.length === 2) {
+    upcoming.push(upcoming.length ? "at 85% of each" : "at 85% of each limit");
+  } else if (ahead.length === 1) {
+    const limit = ahead[0];
+    upcoming[0] = `at ${first.length ? `${limit.stops_at}% and at ` : ""}85% of the ${duration(limit.minutes)}`;
+  }
+  const stops =
+    upcoming.length === 3
+      ? `${upcoming.slice(0, 2).join(", ")}, and ${upcoming[2]}`
+      : upcoming.join(" and ");
   return [
-    ahead.length &&
-      `Automatic checks stop when ${list(ahead, "or")} is used, unless you press Go on.`,
-    past.length && `You let chai go on past ${list(past, "and")}.`,
+    ahead.length && `Automatic checks stop ${stops}, unless you press Go on.`,
+    past.length &&
+      `You let chai go on past 85% of the ${past.map((l) => duration(l.minutes)).join(" and the ")}.`,
   ].filter((text) => !!text) as string[];
 }
 
