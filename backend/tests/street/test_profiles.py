@@ -118,7 +118,7 @@ def test_one_answer_cannot_identify_two_separate_employers_with_the_same_clues()
 def test_the_public_clues_cannot_mention_a_file_or_skill(workspace, monkeypatch):
     """Use a board with a marked address and the same syntax in an ad."""
     name = "River$team:local_7-a [$more](/private folder/skill) @file"
-    board = DIRECTORY.items[1].model_copy(
+    board = next(item for item in DIRECTORY.items if item.industries).model_copy(
         update={
             "name": name,
             "industries": ["manufacturing"],

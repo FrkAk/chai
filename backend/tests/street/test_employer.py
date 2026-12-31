@@ -47,7 +47,7 @@ def test_nothing_to_show_and_one_reviewed_employer(workspace, monkeypatch):
     """Use a synthetic directory entry. No search link alone warrants a block."""
     job = ad(workspace, "Example Works GmbH")
     assert at_employer(workspace.db, job) is None
-    entry = DIRECTORY.items[1].model_copy(
+    entry = next(item for item in DIRECTORY.items if item.industries).model_copy(
         update={
             "name": "Example Works",
             "industries": ["simulation"],

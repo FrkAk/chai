@@ -2,21 +2,27 @@
 
 import asyncio
 import json
+import re
 from collections import deque
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
 from ..actors import current_actor
 from ..addresses import is_web_address
-from ..common import posting_complete, visible_text
+from ..common import posting_complete, unique_keys, visible_text
 from ..dates import deadline_day, publication
 from ..errors import DomainError
+from ..web_lines import source_url
+from .collectors import company, softgarden
 from .collectors.policy import refuse_blocked_site
-from .discovery.feeds import ashby_places, remote_countries
+from .discovery.feeds import _board_places, ashby_places, remote_countries
+from .discovery.network import MAX_LISTING_BYTES, fetch_public_get
+from .discovery.resolution import _CareersPage
 from .discovery.visible import html_text, plain_text
 from .posting import FIELD_CHARS, shorten_types, stated_countries
+from .source_keys import normalize_url
 
 JOB_POSTING_TYPES = {
     "JobPosting",
@@ -143,7 +149,7 @@ def _job_metadata(node):
     return metadata
 
 
-def structured_posting(body, *, employer_link=False):
+def structured_posting(body, *, employer_link=False, card=None):
     """Return one usable JobPosting, leaving ambiguous pages for manual entry."""
     soup = BeautifulSoup(body, "html.parser")
     candidates = deque()
@@ -181,6 +187,16 @@ def structured_posting(body, *, employer_link=False):
         found = node, text
     if found is None:
         return {}
+    if card:
+        node = found[0]
+        identifier = node.get("identifier")
+        if isinstance(identifier, dict):
+            identifier = identifier.get("value")
+        canonical = soup.find_all("link", rel="canonical", href=True)
+        if not _matches_card(
+            card, identifier, node.get("url"), *(link["href"] for link in canonical)
+        ):
+            return {}
     return job_posting(*found, employer_link=employer_link)
 
 
@@ -210,7 +226,11 @@ def job_posting(node, text, *, employer_link=False):
 
 def ats_posting(kind, body, job_id):
     """Read the posting and structured fields from an ATS API response."""
-    data = json.loads(body)
+    return _ats_posting(kind, json.loads(body), job_id)
+
+
+def _ats_posting(kind, data, job_id):
+    """Extract one description from a decoded board or individual posting."""
     if not isinstance(data, dict):
         return {}
     if kind == "greenhouse":
@@ -264,6 +284,179 @@ def ats_posting(kind, body, job_id):
                 },
             }
     return {}
+
+
+def map_target(card):
+    """Require the public host, board and posting number to agree with the Map lookup."""
+    source = card.get("source")
+    if not source or not source_url(card["url"]):
+        return None
+    kind, board, number = source["ats"], source["board"], source["posting_id"]
+    if not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}", part) for part in (board, number)):
+        return None
+    page = urlsplit(card["url"])
+    if page.scheme != "https" or page.fragment or page.netloc != page.hostname:
+        return None
+    host, path = page.netloc, page.path.removesuffix("/")
+    if kind in ("ashby", "lever", "greenhouse"):
+        if kind == "greenhouse" and not number.isdecimal():
+            return None
+        expected = f"/{board}/jobs/{number}" if kind == "greenhouse" else f"/{board}/{number}"
+        if path != expected:
+            return None
+        if kind in ("lever", "greenhouse"):
+            region = "eu" if ".eu." in host else "us"
+            if source.get("region", region) != region:
+                return None
+        if kind == "greenhouse" and host == "job-boards.eu.greenhouse.io":
+            return f"https://{host}{path}"
+        endpoint = ats_endpoint(card["url"])
+        if endpoint and endpoint[0] == kind and endpoint[2] == number:
+            return endpoint[1]
+    if kind == "softgarden" and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", board):
+        base = f"https://{board}.softgarden.io"
+        if (
+            softgarden.job_number(base, card["url"]) == number
+            and re.fullmatch(r"/job/[0-9]+(?:/[^/%\\?#]+)?", unquote(path))
+            and unquote(path).isprintable()
+            and (not page.query or re.fullmatch(r"(?:jobDbPVId=[0-9]+&)?l=[a-z]{2}", page.query))
+        ):
+            return card["url"]
+    if (
+        kind == "smartrecruiters"
+        and number.isdecimal()
+        and host == "jobs.smartrecruiters.com"
+        and re.fullmatch(f"/{re.escape(board)}/{number}" + r"(?:-[\w-]+)?", unquote(path))
+    ):
+        return f"https://{host}{path}"
+    if kind == "workable" and host == "apply.workable.com" and path == f"/{board}/j/{number}":
+        return company.workable_url(board)
+    if (
+        kind == "recruitee"
+        and host == f"{board}.recruitee.com"
+        and re.fullmatch(r"/o/[\w-]+", unquote(path))
+        and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", board)
+    ):
+        return f"https://{host}/api/offers/"
+    return None
+
+
+def _matches_card(card, identifier, *links):
+    """Reject an employer's conflicting identity before assigning the card's key."""
+    if identifier is not None and str(identifier) != card["source"]["posting_id"]:
+        return False
+    address = card["url"]
+    expected = normalize_url(address)
+    return all(normalize_url(urljoin(address, link)) == expected for link in links if link)
+
+
+def _map_api(card, data):
+    """Read only the agreed ID, even when the employer returns a complete board."""
+    info = card["source"]
+    kind, board, number = info["ats"], info["board"], info["posting_id"]
+    if not isinstance(data, dict):
+        return {}
+    if kind in ("recruitee", "workable"):
+        field, key = ("offers", "id") if kind == "recruitee" else ("jobs", "shortcode")
+        rows = [row for row in data[field] if str(row.get(key)) == number]
+        if len(rows) != 1:
+            return {}
+        source = {"kind": kind, "name": card["employer"], "config": {"board": board}}
+        items = company.collect(
+            source, lambda url: json.dumps({field: rows}).encode(), html_text, preview=True
+        )
+        if not items or not _matches_card(card, rows[0][key], items[0]["url"]):
+            return {}
+        return items[0]
+    row = data
+    if kind == "ashby":
+        rows = [job for job in data["jobs"] if job.get("id") == number]
+        if len(rows) != 1 or rows[0].get("isListed", True) is not True:
+            return {}
+        row = rows[0]
+    elif row.get("id") is None:
+        return {}
+    if not _matches_card(
+        card,
+        row["id"],
+        row.get("jobUrl"),
+        row.get("hostedUrl"),
+        row.get("absolute_url"),
+        row.get("url"),
+    ):
+        return {}
+    result = _bounded_posting(_ats_posting(kind, data, number))
+    if kind == "ashby":
+        result.update(_board_places(ashby_places(row), True))
+    elif kind == "lever":
+        places = (row.get("categories") or {}).get("allLocations") or []
+        result.update(
+            _board_places(
+                [(result["location"], row.get("country")), *((p, None) for p in places)], True
+            )
+        )
+    dates = {"ashby": "publishedAt", "lever": "createdAt", "greenhouse": "first_published"}
+    result["metadata"]["published_at"] = row.get(dates[kind])
+    internal = row.get("internal_job_id")
+    if kind == "greenhouse" and type(internal) is int and internal > 0:
+        result["job_key"] = f"greenhouse:{board}:job:{internal}"
+    return result
+
+
+def map_postings(cards, budget, source):
+    """Read one employer reply for all selected ads at the same board endpoint."""
+    card = cards[0]
+    kind, board = card["source"]["ats"], card["source"]["board"]
+    target = map_target(card)
+    if kind == "softgarden":
+        state = source["checkpoint"]
+        base = f"https://{board}.softgarden.io"
+        if state.get("robots_for") != board:
+            state.update(robots_for=board, policy={})
+        read = softgarden.reader(
+            base,
+            state["policy"],
+            lambda: source["on_checkpoint"](state),
+            budget=budget,
+            maximum=2_000_000,
+        )
+        body = read(target)
+    else:
+        body = bytearray()
+        maximum = MAX_LISTING_BYTES if kind in ("ashby", "workable", "recruitee") else 2_000_000
+        response = fetch_public_get(target, budget=budget, maximum=maximum, consume=body.extend)
+        if response.status != 200:
+            return
+        if "html" in response.content_type.lower() or body.lstrip().startswith(b"<"):
+            page = _CareersPage()
+            page.feed(body.decode("utf-8", "replace"))
+            if page.access_check or page.login_title:
+                raise DomainError(
+                    422, "provider_access", "The employer asked for a sign-in or a robot check."
+                )
+    html = kind in ("softgarden", "smartrecruiters") or target.startswith(
+        "https://job-boards.eu.greenhouse.io/"
+    )
+    if not html:
+        data = json.loads(body, object_pairs_hook=unique_keys)
+    for card in cards:
+        number = card["source"]["posting_id"]
+        try:
+            ad = structured_posting(bytes(body), card=card) if html else _map_api(card, data)
+            if not posting_complete(ad.get("posting"), ad.get("metadata"), {}):
+                continue
+        except ValueError, TypeError, AttributeError, KeyError, RecursionError:
+            continue
+        metadata = ad["metadata"]
+        metadata.update(ats=kind, board=board, external_id=number)
+        if not metadata.get("published_at") and not metadata.get("date_posted"):
+            metadata["date_posted"] = card.get("posted_on")
+        yield ad | {
+            "title": ad.get("title") or card["title"],
+            "company": ad.get("company") or card["employer"],
+            "url": card["url"],
+            "source_key": f"{kind}:{board}:{number}",
+        }
 
 
 async def read_posting(url, discovery):

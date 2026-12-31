@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field, field_validator
 from ...common import unique_keys, visible_text
 from ...errors import DomainError
 from ...web_lines import source_url
-from .policy import refuse_blocked_site
+from .policy import MAP_URL, refuse_blocked_site
 
 CardId = Annotated[str, Field(pattern=r"^jc_[0-9a-f]{24}$")]
+MAX_SEARCHES = 120
 
 
 class Words(BaseModel, strict=True, extra="forbid", frozen=True):
@@ -32,13 +33,12 @@ class Words(BaseModel, strict=True, extra="forbid", frozen=True):
         return value
 
 
-class Approval(BaseModel, strict=True, extra="forbid"):
-    """The private confirmation, bound to one selection and rolling date rule."""
+class MapSearch(BaseModel, strict=True, extra="forbid"):
+    """What the owner sees in the review and confirms with the other sources."""
 
-    generation: int = Field(ge=0)
-    selection_version: int = Field(ge=1)
+    destination: Literal[MAP_URL]
     days: Literal[14]
-    searches: list[Words] = Field(min_length=1, max_length=120)
+    searches: list[Words] = Field(max_length=MAX_SEARCHES)
 
 
 class Search(Words):
@@ -176,10 +176,23 @@ def with_boards(content, cards):
             isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}", v)
             for v in board.values()
         ):
-            if source.get("region") in ("eu", "us"):
+            if source.get("region") not in (None, "eu", "us"):
+                continue
+            if source.get("region"):
                 board["region"] = source["region"]
             selected[key] = {**selected[key], "source": board}
+            posted = item.get("posted_on")
+            if isinstance(posted, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", posted):
+                selected[key]["posted_on"] = posted
     return list(selected.values())
+
+
+def pending_card(state):
+    """Only the next card in the leased checkpoint may name an employer request."""
+    pending = state.get("pending_details")
+    if not pending:
+        return None
+    return state["cards"][pending[0]]
 
 
 def next_call(state, grant, day, known):
@@ -200,4 +213,5 @@ def finish(state, known):
     """Close the day with the candidates saved even if the lookup fails."""
     if "pages" in state:
         state["cards"] = _candidates(state.pop("pages"), known)
-    state["done"] = True
+    state["unavailable_descriptions"] = len(state["cards"])
+    state["complete"] = True

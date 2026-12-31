@@ -1,14 +1,10 @@
 """Which ads have a title close to the work the person looks for, so that they are read early."""
 
-import re
-
 from ...career.preferences import looking_for_lines
 from .. import search_proposal
 from ..duplicate_signals import _fold, words
 
-# How First steps begins the lines with the job titles and the places: BEGINS in
-# frontend/src/screens/setup/model.ts.
-ROLES = "Roles: "
+# How First steps begins a line of places (BEGINS in screens/setup/model.ts).
 WHERE = "Where: "
 
 
@@ -22,12 +18,7 @@ def close_titles(conn):
     for them. None without either.
     """
     near = (search_proposal.load(conn) or {}).get("near_titles", [])
-    own = [
-        title
-        for line in looking_for_lines(conn)
-        if line.startswith(ROLES)
-        for title in re.split(r"[,;/|\n]", line.removeprefix(ROLES))
-    ]
+    own = search_proposal.role_titles(looking_for_lines(conn))
     wished = [title for text in near + own if (title := set(words(_fold(text))))]
     if not wished:
         return None

@@ -61,14 +61,17 @@ export const sourceNow = (id: string) =>
     ?.items.find((source) => source.id === id);
 
 /** The labels of the source kinds ("Greenhouse"), by kind. */
-export function useKindLabels() {
+export function useKindLabels(): Record<string, string> {
   const query = useSchemas();
-  return Object.fromEntries(
-    (query.data?.items ?? []).map((item) => [
-      String(item.kind),
-      String(item.label),
-    ]),
-  );
+  return {
+    career_ops: "career-ops",
+    ...Object.fromEntries(
+      (query.data?.items ?? []).map((item) => [
+        String(item.kind),
+        String(item.label),
+      ]),
+    ),
+  };
 }
 
 /** What the terms of each job site allow, and the sites never contacted. */

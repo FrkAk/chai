@@ -11,8 +11,6 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 
-from ...access import GENERATION
-from ...actors import require_owner
 from ...common import (
     decode_record,
     encode,
@@ -21,7 +19,6 @@ from ...common import (
     now,
     posting_complete,
     posting_complete_sql,
-    unique_keys,
     visible_text,
 )
 from ...dates import published
@@ -32,16 +29,15 @@ from ...store.retention import clear_observations, observation_range
 from ..collectors import map as career_map
 from ..collectors.catalog import COMPANY_ADAPTERS
 from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
-from ..collectors.pinning import TRANSFER_SECONDS
 from ..collectors.policy import ProviderDeferred, end_map_day
 from ..job_signals import board_prefix, refresh_place_matches, unlist_missing
 from ..judging.close_titles import close_titles
 from ..posting import matches_filters
+from ..source_keys import job_identities
 from . import managed
 from .feeds import fetch_postings, normalize_posting
 from .network import HTTP_BUDGET, fetch_map
 from .resolution import require_started, validate_board
-from .runs import BEFORE_START
 
 LOG = logging.getLogger(__name__)
 # Tries, one a minute, before a source without a connection counts as unreachable.
@@ -78,100 +74,123 @@ def live_lease(conn, lease, source_id):
     )
 
 
-def _map_approval(conn):
-    """Only the current owner's exact saved searches can start or continue a day."""
-    row = conn.execute(
-        f"SELECT data,version,{GENERATION} AS generation,"
-        "(SELECT version FROM settings WHERE key='source_selection') AS selection "
-        "FROM settings WHERE key='map_confirmation' AND data<>'null' "
-        "AND NOT EXISTS (SELECT 1 FROM settings WHERE key='collection' "
-        "AND json_extract(data,'$.enabled')=0) AND NOT EXISTS (" + BEFORE_START + ")"
-    ).fetchone()
-    if row:
-        try:
-            data = json.loads(row["data"], object_pairs_hook=unique_keys)
-            grant = career_map.Approval.model_validate(data)
-        except ValueError, RecursionError:
-            return None
-        if grant.generation == row["generation"] and grant.selection_version == row["selection"]:
-            return row["version"], grant
-    return None
-
-
 class TaskOperations:
     """Persisted provider tasks of DiscoveryService and the collection they run."""
 
-    def _map_turn(self, known=()):
-        """Take at most one due turn. Only the checkpoint holds these incomplete ads."""
-        require_owner("search the career-ops Map")
-        with self.db.connect() as conn:
-            approval = _map_approval(conn)
-        if not approval:
-            return
-        version, grant = approval
+    def _map_turn(self, source, budget):
+        """Read one page into the leased task. The gate reserves it before DNS."""
+        from ..fetching import map_target
+
+        state = source["checkpoint"]
         moment = time.time()
         day = datetime.fromtimestamp(moment, UTC).date()
-        saved = self.workspace.get_settings("map_day")
-        state = saved["data"]
         if state.get("day") != day.isoformat():
             # A restore discards the cards, but cannot give back a spent search.
             row = self.db.one("SELECT runtime FROM providers WHERE id='career_ops'")
             visits = json.loads(row["runtime"]).get("events", [])
             pages = [[] for stamp in visits if datetime.fromtimestamp(stamp, UTC).date() == day]
-            state = {"day": day.isoformat(), "version": version, "pages": pages}
-        if state["version"] != version or state.get("done") or state.get("busy", 0) > time.time():
+            state.clear()
+            state.update(day=day.isoformat(), pages=pages, complete=False)
+        if state.get("complete"):
+            source["on_checkpoint"](state)
             return
+        grant = career_map.MapSearch.model_validate(source["config"]["map_search"])
+        keys = [
+            (key, card["id"])
+            for page in state["pages"]
+            for card in page
+            for key in job_identities(card["url"], "career_ops:" + card["id"])
+        ]
+        known = {
+            row["card"]
+            for row in self.db.all(
+                "SELECT json_extract(k.value,'$[1]') AS card FROM json_each(?) k "
+                "CROSS JOIN job_identities i ON i.identity=json_extract(k.value,'$[0]') "
+                "JOIN jobs j ON j.id=i.job_id WHERE " + posting_complete_sql(),
+                (encode(keys),),
+            )
+        }
         call = career_map.next_call(state, grant, day, known)
         if call is None:
-            self.workspace.set_settings("map_day", state, saved["version"])
+            source["on_checkpoint"](state)
             return
-
-        def active():
-            """Check again before resolving the name and before each dial."""
-            with self.db.connect() as conn:
-                return _map_approval(conn) == approval and datetime.now(UTC).date() == day
-
-        def reserve(conn, method, url):
-            """Reserve exactly this turn, together with the provider charge."""
-            row = conn.execute("SELECT version FROM settings WHERE key='map_day'").fetchone()
-            if (
-                (row[0] if row else 0) != saved["version"]
-                or _map_approval(conn) != approval
-                or datetime.now(UTC).date() != day
-            ):
-                raise DomainError(409, "task_cancelled", "Collection was cancelled.")
-            state["busy"] = time.time() + TRANSFER_SECONDS
-            if isinstance(call, career_map.Lookup):
-                end_map_day(conn, moment)
-            conn.execute(SET_SETTING, ("map_day", encode(state), now()))
-
-        budget = self.http_budget("career_ops", active=active, authorize=reserve, max_wait=0)
         try:
             content = fetch_map(budget, call)
             if isinstance(call, career_map.Lookup):
                 state["cards"] = career_map.with_boards(content, state["cards"])
+                pending = [i for i, card in enumerate(state["cards"]) if map_target(card)]
+                state.update(
+                    pending_details=pending,
+                    unavailable_descriptions=len(state["cards"]) - len(pending),
+                    complete=not pending,
+                )
             else:
                 state["pages"][-1] = career_map.read_page(content)
         except DomainError as error:
             if not budget.requests:
-                return
+                raise
             if error.code in ("map_paused", "provider_cooldown"):
+                with self.db.transaction() as conn:
+                    end_map_day(conn, moment)
                 state["paused"] = True
                 career_map.finish(state, known)
+            if error.code != "provider_cooldown":
+                state["map_error"] = error.message
         except ValueError, RecursionError:
             # A malformed reply costs only the turn already reserved.
             if not budget.requests:
                 raise
-        state.pop("busy", None)
-        with self.db.transaction() as conn:
-            if state.get("paused"):
-                end_map_day(conn, moment)
-            if _map_approval(conn) == approval:
-                conn.execute(
-                    "UPDATE settings SET data=?,version=version+1,updated_at=? "
-                    "WHERE key='map_day' AND version=?",
-                    (encode(state), now(), saved["version"] + 1),
-                )
+            state["map_error"] = "Chai could not read the Map reply."
+        source["on_checkpoint"](state)
+
+    def _map_detail(self, source, card, budget):
+        """Read one employer reply. A site refusal leaves unrelated ads available."""
+        from ..fetching import map_postings, map_target
+
+        state = source["checkpoint"]
+        pending, cards = state["pending_details"], state["cards"]
+        target = map_target(card)
+        batch = {}
+        left = []
+        for index in pending:
+            item = cards[index]
+            if map_target(item) != target:
+                left.append(index)
+                continue
+            info = item["source"]
+            batch[f"{info['ats']}:{info['board']}:{info['posting_id']}"] = item
+        known = self.db.all(
+            "SELECT i.identity FROM job_identities i JOIN jobs j ON j.id=i.job_id "
+            "WHERE i.identity IN (SELECT value FROM json_each(?)) AND " + posting_complete_sql(),
+            (encode(list(batch)),),
+        )
+        for row in known:
+            del batch[row["identity"]]
+        refused = False
+        ads = []
+        if batch:
+            try:
+                ads = list(map_postings(list(batch.values()), budget, source))
+            except DomainError as error:
+                if error.status in (403, 409) or (
+                    isinstance(error, ProviderDeferred)
+                    and error.code not in ("provider_cooldown", "provider_paused")
+                ):
+                    raise
+                refused = error.code == "provider_access"
+            except ValueError, RecursionError:
+                # A malformed listing costs only this employer turn.
+                pass
+        for ad in ads:
+            source["on_item"](ad)
+        state["unavailable_descriptions"] += len(batch) - len(ads)
+        if refused or any(row["status"] in (401, 403, 407, 451) for row in budget.responses):
+            state["access_refused"] = True
+            rest = [i for i in left if cards[i]["source"]["ats"] != budget.provider]
+            state["unavailable_descriptions"] += len(left) - len(rest)
+            left = rest
+        state.update(pending_details=left, complete=not left)
+        source["on_checkpoint"](state)
 
     def list_tasks(self, limit=50, offset=0, state=None, kind=None, source_id=None, job_id=None):
         limit, offset = min(max(limit, 1), 200), max(offset, 0)
@@ -533,6 +552,15 @@ class TaskOperations:
             row["identity"]: row["checked_at"] for row in known_rows if row["checked_at"]
         }
         source["checkpoint"] = dict(task["payload"].get("checkpoint") or {})
+        card = None
+        if provider == "career_ops":
+            from ..fetching import map_target
+
+            if not watch or watch["kind"] != "career_ops":
+                raise managed.invalid_watch()
+            card = career_map.pending_card(source["checkpoint"])
+            if card is not None and not map_target(card):
+                raise managed.invalid_watch()
         # Other filters, or another list, make every ad worth a look again.
         scope = {key: value for key, value in source["config"].items() if key != "max_results"}
         row = self.db.one("SELECT data FROM settings WHERE key=?", (OPENED + source["id"],))
@@ -546,14 +574,27 @@ class TaskOperations:
                 return self._active(lease)
             with self.db.connect() as conn:
                 conn.execute("BEGIN")
-                return bool(managed.verify_task(self, conn, task, lease))
+                return bool(managed.verify_task(self, conn, task, lease, card=card))
 
         def authorize(conn, method, url):
             """Charge only a released adapter URL under the same live lease."""
-            managed.require_destination(watch, method, url)
-            managed.verify_task(self, conn, task, lease)
+            managed.require_destination(watch, method, url, card=card)
+            if provider == "career_ops" and card is None:
+                state = source["checkpoint"]
+                if state["day"] != datetime.now(UTC).date().isoformat():
+                    raise ProviderDeferred(provider, "collection_batch")
+                if state.get("complete"):
+                    end_map_day(conn, time.time())
+                persist(conn, result, encode(state))
+            else:
+                managed.verify_task(self, conn, task, lease, card=card)
 
-        budget = self.http_budget(provider, active=active, authorize=authorize if watch else None)
+        budget = self.http_budget(
+            card["source"]["ats"] if card else provider,
+            active=active,
+            authorize=authorize if watch else None,
+            max_wait=0 if provider == "career_ops" else 5,
+        )
         task["budget"] = budget
         result = dict(task["result"])
         for key in ("received", "created", "existing", "invalid"):
@@ -738,11 +779,16 @@ class TaskOperations:
         if source["kind"] in COMPANY_ADAPTERS:
             # A stored board can be on a host that is no longer allowed.
             validate_board(source["config"].get("board", ""), source["kind"])
-        token = HTTP_BUDGET.set(budget)
-        try:
-            postings = fetch_postings(source)
-        finally:
-            HTTP_BUDGET.reset(token)
+        if provider == "career_ops":
+            source["streamed"] = True
+            if card:
+                self._map_detail(source, card, budget)
+            else:
+                self._map_turn(source, budget)
+            postings = []
+        else:
+            with HTTP_BUDGET.set(budget):
+                postings = fetch_postings(source)
         if source["opened"] != remembered:
             with self.db.transaction() as connection:
                 persist(connection, result)
@@ -770,6 +816,16 @@ class TaskOperations:
             for posting in postings:
                 store(posting)
         diagnostic = source.get("diagnostic") or budget.diagnostics()
+        if provider == "career_ops" and source["checkpoint"]["complete"]:
+            reason = source["checkpoint"].get("map_error", "")
+            if source["checkpoint"].get("access_refused"):
+                reason = (
+                    f"{reason} A job site refused access. Chai skipped its remaining ads. "
+                    "Check the site in your browser."
+                ).strip()
+            if reason:
+                result["map_error"] = reason
+                diagnostic.setdefault("warnings", []).append(reason)
         if skipped := source.get("skipped_ads"):
             result["skipped_ads"] = skipped
         for key, message in (
@@ -790,7 +846,7 @@ class TaskOperations:
                 result[key] = True
                 diagnostic.setdefault("warnings", []).append(message)
         result["diagnostics"] = [diagnostic]
-        if budget.blocked:
+        if budget.blocked and not card:
             raise budget.blocked
         if source.get("collection_error"):
             raise source["collection_error"]
@@ -964,6 +1020,7 @@ class TaskOperations:
                     return
                 current, last = self._check_scope(connection, task, lease)
                 if current and state == "succeeded":
+                    message = result.get("map_error")
                     self._finish_listing(
                         connection,
                         source,
@@ -997,7 +1054,10 @@ class TaskOperations:
                     unreachable = offline and error_code == "network_unavailable"
                     connection.execute(
                         "UPDATE sources SET last_error=? WHERE id=?",
-                        (message if unreachable or state == "failed" else None, task["source_id"]),
+                        (
+                            message if unreachable or state in ("failed", "succeeded") else None,
+                            task["source_id"],
+                        ),
                     )
 
         next_run = now()

@@ -7,7 +7,13 @@ import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
 import { named, plural } from "../../ui/format";
 import { within } from "../sources/city";
-import { countryName, covered, reach } from "../sources/directory";
+import {
+  countryName,
+  covered,
+  offices,
+  proposal,
+  reach,
+} from "../sources/directory";
 import { NamesOffer } from "../sources/NamesOffer";
 import { useDirectory, useSelection } from "../sources/reviewed";
 import { Looking } from "./Looking";
@@ -30,7 +36,8 @@ const NEXT = href("setup", {}, { step: "done" });
 
 /** What the reviewed list holds, once it is known. */
 function useReviewed() {
-  const items = useDirectory().data?.items;
+  const directory = useDirectory().data;
+  const items = directory?.items;
   const { data: chosen, isPending } = useSelection();
   /** "11 sources in Munich and 17 for all of Germany. " */
   function count() {
@@ -41,6 +48,19 @@ function useReviewed() {
       return count
         ? plural(count, "source") + " for your choice. "
         : "No reviewed sources cover this city. ";
+    }
+    if (
+      items.some((entry) =>
+        Object.keys(offices(entry)).some((code) => code !== items[0].country),
+      )
+    ) {
+      const places = proposal(directory!, chosen?.yours ?? null)!;
+      const count = items.filter(
+        (entry) => covered(entry, places).length,
+      ).length;
+      return chosen?.yours
+        ? `${plural(count, "source")} for ${named(chosen.yours)}. `
+        : `${plural(count, "source")} in several countries. `;
     }
     const country = countryName(items[0].country);
     if (!chosen?.yours)

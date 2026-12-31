@@ -27,6 +27,7 @@ import {
   cityChoices,
   countryName,
   effectLine,
+  listed,
   reach,
   reviewLines,
   scopeLine,
@@ -87,6 +88,32 @@ function TermsOf({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   );
 }
 
+/** Group the reviewed words by work country, exactly as they will be sent. */
+function MapWords({ plan }: { plan: NonNullable<Review["map_search"]> }) {
+  const { searches, days } = plan;
+  const countries = new Set(
+    searches.map(({ candidate_country }) => candidate_country),
+  );
+  return (
+    <>
+      {[...countries].map((code) => (
+        <span key={code} className="map-words">
+          {searches
+            .filter((item) => item.candidate_country === code)
+            .map(({ query }) => (
+              <strong key={query} dir="auto">
+                {query}
+              </strong>
+            ))}
+          {countryName(code)}, last {days} days.{" "}
+          {countries.size === 1 && "No CV is sent."}
+        </span>
+      ))}
+      {countries.size > 1 && "No CV is sent."}
+    </>
+  );
+}
+
 /** One source of the list: take it or leave it, and what it reads. */
 function Row({
   entry,
@@ -95,6 +122,10 @@ function Row({
   home,
   checked,
   effect,
+  plan,
+  showWords,
+  centres,
+  setup,
   onChange,
   onTerms,
 }: {
@@ -105,14 +136,28 @@ function Row({
   checked: boolean;
   /** What confirming does to it, when that is not simply its start. */
   effect: string;
+  plan?: Review["map_search"];
+  showWords: boolean;
+  centres?: string[];
+  setup: boolean;
   onChange: (on: boolean) => void;
   onTerms: () => void;
 }) {
   const locations = covered(entry, draft);
   const country = countryName(locations[0][0]);
-  const cities = places(draft)[locations[0][0]];
+  const chosen = places(draft);
+  const cities = chosen[locations[0][0]];
   const all = `all of ${country}`;
   const there = cities?.length ? `in ${named(cities)} or ` : "";
+  const map = entry.kind === "career_ops";
+  // Hiding one review must not hide a later set of words.
+  const [toggle, setToggle] = useState<{ plan: typeof plan; open: boolean }>();
+  const details = toggle && toggle.plan === plan ? toggle.open : showWords;
+  const where = centres
+    ? locations.length === Object.keys(chosen).length
+      ? centres
+      : locations.map(([code]) => countryName(code))
+    : locations.flatMap(([code]) => chosen[code] ?? [countryName(code)]);
   return (
     <tr>
       <th scope="row">
@@ -123,39 +168,78 @@ function Row({
           {entry.name}
         </Check>
         <span className="thin">
-          {[
-            `${capital(scheduleWords(entry))}.`,
-            entry.limitations,
-            entry.industries.length > 0 && `${entry.industries.join(", ")}.`,
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          {draft.circles?.length ? (
-            needsCity(entry) && (
-              <>
-                <br />
-                Only jobs that name a listed city, or a town around a large one.
-                Those clearly outside your distance are left out.
-              </>
-            )
-          ) : needsCity(entry) ? (
+          {map ? (
             <>
-              <br />
-              Only jobs that name a city you chose from this list, or a town
-              around a large one.
+              {checked && plan && !plan.searches.length ? (
+                where.length ? (
+                  <>
+                    Add a job title in{" "}
+                    <a href={href("names", {}, setup ? { from: "setup" } : {})}>
+                      Names of your work
+                    </a>
+                    , then confirm here.
+                  </>
+                ) : (
+                  "Choose a city or a whole country, then confirm here."
+                )
+              ) : (
+                <>
+                  Once a day.{" "}
+                  {plan
+                    ? `Sends your search words and ${draft.circles?.length || namedCities(draft).length ? "city" : "work country"} to ${new URL(plan.destination).hostname}.`
+                    : entry.limitations}
+                </>
+              )}
+              {details && !!plan?.searches.length && (
+                <>
+                  <MapWords plan={plan} />
+                  Change your words in{" "}
+                  <a href={href("preferences")}>What I look for</a>.{" "}
+                  <TextButton
+                    aria-label={`Their terms: ${entry.name}`}
+                    onClick={onTerms}
+                  >
+                    Their terms
+                  </TextButton>
+                </>
+              )}
             </>
           ) : (
-            (entry.abroad || (cities && entry.cities.length > 1)) && (
+            [
+              `${capital(scheduleWords(entry))}.`,
+              entry.limitations,
+              entry.industries.length > 0 && `${entry.industries.join(", ")}.`,
+            ]
+              .filter(Boolean)
+              .join(" ")
+          )}
+          {!map &&
+            (draft.circles?.length ? (
+              needsCity(entry) && (
+                <>
+                  <br />
+                  Only jobs that name a listed city, or a town around a large
+                  one. Those clearly outside your distance are left out.
+                </>
+              )
+            ) : needsCity(entry) ? (
               <>
                 <br />
-                {locations.length > 1
-                  ? "Chai checks this board once for the places you chose."
-                  : home === country
-                    ? `Only jobs ${cities ? `${there}for ${all}` : `in ${country}`}.`
-                    : `Only jobs in ${named(cities ?? locations[0][1])} or open nationwide.`}
+                Only jobs that name a city you chose from this list, or a town
+                around a large one.
               </>
-            )
-          )}
+            ) : (
+              (entry.abroad || (cities && entry.cities.length > 1)) && (
+                <>
+                  <br />
+                  {locations.length > 1
+                    ? "Chai checks this board once for the places you chose."
+                    : home === country
+                      ? `Only jobs ${cities ? `${there}for ${all}` : `in ${country}`}.`
+                      : `Only jobs in ${named(cities ?? locations[0][1])} or open nationwide.`}
+                </>
+              )
+            ))}
           {entry.terms.status !== "ok" && (
             <>
               <br />
@@ -172,12 +256,26 @@ function Row({
       </th>
       <td>{labels[entry.kind] ?? capital(entry.kind)}</td>
       <td>
-        {locations.flatMap(([, names]) => names).join(", ") || capital(all)}
+        {map
+          ? listed(where)
+          : locations.flatMap(([, names]) => names).join(", ") || capital(all)}
       </td>
-      <td>
-        <TextButton aria-label={`Their terms: ${entry.name}`} onClick={onTerms}>
-          Their terms
-        </TextButton>
+      <td className="act">
+        {map && plan?.searches.length ? (
+          <TextButton
+            aria-expanded={details}
+            onClick={() => setToggle({ plan, open: !details })}
+          >
+            {details ? "Hide details" : "Details"}
+          </TextButton>
+        ) : (
+          <TextButton
+            aria-label={`Their terms: ${entry.name}`}
+            onClick={onTerms}
+          >
+            Their terms
+          </TextButton>
+        )}
       </td>
     </tr>
   );
@@ -353,12 +451,36 @@ function Choices({
   onFind: (name: string) => void;
 }) {
   const { draft, offer } = form;
+  const oneCity =
+    !draft?.circles?.length &&
+    draft?.cities?.length === 1 &&
+    !Object.keys(draft.other_countries ?? {}).length &&
+    offer?.sources.length
+      ? draft.cities[0]
+      : null;
+  const [expanded, setExpanded] = useState(!oneCity);
   if (!draft || !offer) return null;
   const kinds = offer.kinds
     .map((kind) => [kind, labels[kind] ?? capital(kind)])
     .sort(([, a], [, b]) => a.localeCompare(b));
   return (
-    <aside className="stack" aria-label="Which sources">
+    <aside
+      className={oneCity && !expanded ? "stack folded" : "stack"}
+      aria-label="Which sources"
+    >
+      {oneCity && (
+        <div className="ch-row only-phone">
+          <strong>
+            {oneCity}, {countryName(draft.country)}
+          </strong>
+          <TextButton
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show list" : "Change"}
+          </TextButton>
+        </div>
+      )}
       <div className="stack s">
         {!draft.circles?.length && (
           <Cities form={{ ...form, draft }} country={country} />
@@ -584,7 +706,7 @@ function Confirm({
           )}
           {action === "confirm" && (
             <>
-              {starts && !waiting.length && (
+              {starts && !waiting.length && (held || !review?.map_search) && (
                 <>
                   <br />
                   {held
@@ -595,7 +717,7 @@ function Confirm({
               {lines.slice(1).map((line) => (
                 <p key={line}>{line}</p>
               ))}
-              {confirmed && (
+              {confirmed && !confirmed.map_added && (
                 <p>
                   Until then your earlier choice counts: {scope(confirmed)}.
                 </p>
@@ -652,7 +774,10 @@ function Confirm({
           </p>
         )}
       {!form.draft?.circles?.length &&
-        offer?.sources.some((entry) => entry.abroad && !needsCity(entry)) && (
+        offer?.sources.some(
+          (entry) =>
+            entry.abroad && entry.kind !== "career_ops" && !needsCity(entry),
+        ) && (
           <p className="later">
             On Ashby, Lever, Personio and Greenhouse boards with jobs abroad,
             chai skips jobs that only say “Remote” or “Anywhere”. It keeps jobs
@@ -669,6 +794,7 @@ function List({
   sources,
   gate,
   country,
+  setup,
 }: {
   form: Form & {
     draft: Choice;
@@ -677,6 +803,7 @@ function List({
   sources: ReturnType<typeof useSources>;
   gate: Gate;
   country: string;
+  setup: boolean;
 }) {
   const { draft, offer, review } = form;
   const labels = useKindLabels();
@@ -717,13 +844,16 @@ function List({
       .filter(Boolean),
   );
   const wanted = find.trim().toLowerCase();
-  const found = rows.filter(({ entry }) =>
-    [entry.name, ...entry.industries].some((words) =>
-      words.toLowerCase().includes(wanted),
-    ),
+  const found = rows.filter(
+    ({ entry, item }) =>
+      // Keep an outgoing search in sight even while the owner finds another employer.
+      (entry.kind === "career_ops" && item && begins(item)) ||
+      [entry.name, ...entry.industries].some((words) =>
+        words.toLowerCase().includes(wanted),
+      ),
   );
   /** What confirming does to a source, where the box does not say it all. */
-  function effect({ item, on, source }: (typeof rows)[number]) {
+  function effect({ entry, item, on, source }: (typeof rows)[number]) {
     const off = item?.status === "excluded" && item.effect === "none";
     if (
       !item ||
@@ -731,6 +861,9 @@ function List({
       (off && !item.manual_sources.length)
     )
       return "";
+    if (entry.kind === "career_ops" && item.effect === "change")
+      return "Chai keeps the previous searches until you confirm.";
+    if (item.status === "proposed" && !on) return "";
     return effectLine(
       item,
       source
@@ -787,6 +920,14 @@ function List({
                 labels={labels}
                 draft={draft}
                 home={country}
+                setup={setup}
+                centres={
+                  row.entry.kind === "career_ops" && draft.circles?.length
+                    ? form.read?.nearby?.centres.map((city) => city.name)
+                    : undefined
+                }
+                showWords={setup || !!(row.item && begins(row.item))}
+                plan={review?.map_search}
                 effect={effect(row)}
                 onTerms={() => setTerms(row.entry)}
                 {...tick(row.entry.key)}
@@ -887,13 +1028,20 @@ export default function Reviewed() {
     say({
       text:
         starting && !held
-          ? `${plural(starting, "source")} ${starting === 1 ? "starts" : "start"} now. The first jobs arrive in a few minutes.`
+          ? `${plural(starting, "source")} ${starting === 1 ? "starts" : "start"} now.${review.map_search ? "" : " The first jobs arrive in a few minutes."}`
           : "Your choice is confirmed.",
     });
     if (here.current)
       navigate(setup ? href("setup", {}, { step: "done" }) : href("sources"));
   });
   const { draft, offer } = form;
+  const added =
+    form.read?.state.confirmed?.map_added &&
+    !form.edited &&
+    form.review?.items.filter(begins).length === 1;
+  const following = form.review?.items.filter(
+    (item) => item.watch?.enabled,
+  ).length;
   const sources = useSources();
   const gate = useGate(true);
   return (
@@ -916,13 +1064,23 @@ export default function Reviewed() {
           {draft && offer ? (
             <>
               <p className="lede">
-                We read the rules of each site before it came on this list. Take
-                off what you do not want, then confirm once.
+                {added &&
+                following &&
+                form.review?.map_search?.searches.length ? (
+                  `You already follow ${plural(following, "source")}. Confirm to start the new one.`
+                ) : (
+                  <>
+                    {!setup &&
+                      "We read the rules of each site before it came on this list. "}
+                    Take off what you do not want, then confirm once.
+                  </>
+                )}
               </p>
               <List
                 form={{ ...form, draft, offer }}
                 sources={sources}
                 gate={gate}
+                setup={setup}
                 country={countryName(
                   form.read!.directory.items[0]?.country ?? draft.country,
                 )}

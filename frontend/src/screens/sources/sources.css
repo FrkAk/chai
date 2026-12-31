@@ -114,6 +114,13 @@
   .reviewed .tail {
     padding: 14px 0;
   }
+  .map-words,
+  .map-words > strong {
+    display: block;
+  }
+  .map-words {
+    margin-top: 6px;
+  }
   .cities {
     columns: 140px 2;
     column-gap: 20px;
@@ -124,6 +131,9 @@
   }
   .reviewed .later {
     margin-top: 12px;
+  }
+  .reviewed .ch-note {
+    margin-top: var(--s4);
   }
   /* Names of your work. */
   .names:focus {
@@ -171,6 +181,44 @@
     clip-path: inset(50%);
   }
   @container app (max-width: 699px) {
+    .stack.l:has(> .reviewed aside.folded) {
+      gap: var(--s2);
+    }
+    .reviewed:has(aside.folded) {
+      display: block;
+    }
+    .reviewed > aside.folded {
+      border-bottom: 3px solid var(--ink);
+    }
+    .reviewed > aside.folded > :not(.only-phone),
+    .reviewed:has(aside.folded) .ch-table td:not(.act),
+    .lede:has(+ .reviewed aside.folded) {
+      display: none;
+    }
+    .reviewed .ch-note {
+      margin-top: 12px;
+      padding: 10px 12px;
+      gap: var(--s1);
+      justify-content: flex-end;
+    }
+    .reviewed .ch-note > .grow {
+      flex-basis: 210px;
+    }
+    .reviewed .ch-table tr:has(.act) th {
+      padding-right: 0;
+    }
+    .reviewed .ch-table tr {
+      padding-block: 6px;
+    }
+    .reviewed .ch-table td.act {
+      top: 7px;
+    }
+    .reviewed .ch-table .ch-check {
+      padding-right: 110px;
+    }
+    .reviewed .ch-table td:not(.act) {
+      padding-left: 32px;
+    }
     /* The foot has its own padding, whether the page above it scrolls or not. */
     .ch-over .in:has(> .source-editor) {
       padding-bottom: 0;

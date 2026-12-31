@@ -177,6 +177,7 @@ export const RISKS: Record<string, string> = {
 /** How a job site stands now. */
 export function gateOf(
   provider: {
+    id?: string;
     capability: Record<string, unknown>;
     policy: Record<string, unknown>;
     runtime: Record<string, unknown>;
@@ -190,7 +191,9 @@ export function gateOf(
   if (
     typeof next === "string" &&
     new Date(next) > now &&
-    (typeof until !== "string" || new Date(next) > new Date(until))
+    (provider.id === "career_ops" ||
+      typeof until !== "string" ||
+      new Date(next) > new Date(until))
   )
     return `Can visit again ${atTime(next, now)}`;
   if (typeof until === "string" && new Date(until) > now)

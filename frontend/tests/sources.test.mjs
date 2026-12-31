@@ -967,6 +967,11 @@ test("a check of a reviewed source says why it waits", () => {
   });
   assert.equal(why(cooling(1)), "Arbeitnow asked chai to wait until 13:00");
   assert.equal(why(cooling(-1)), "");
+  const map = { ...cooling(1).providers[0], id: "career_ops" };
+  assert.equal(
+    waiting.waitingReason("career_ops", { providers: [map] }, NOW),
+    "chai can visit the Map again at 13:00",
+  );
 });
 
 test("the confirmed sources sum up where their checks stand", () => {
@@ -978,11 +983,15 @@ test("the confirmed sources sum up where their checks stand", () => {
       checked("running"),
       checked("succeeded", 4),
       checked("succeeded", 1),
+      source({
+        kind: "career_ops",
+        last_run: { state: "succeeded", partial: true },
+      }),
       checked("failed"),
       source({ last_run: { state: "queued", started_at: "2026-01-01" } }),
       undefined,
     ]),
-    "1 waiting for their first look, 1 waiting to go on, 1 being read now, 2 read, 1 did not work, 1 not loaded here, 5 new jobs",
+    "1 waiting for their first look, 1 waiting to go on, 1 being read now, 2 read, 1 partly read, 1 did not work, 1 not loaded here, 5 new jobs",
   );
 });
 

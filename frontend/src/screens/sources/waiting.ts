@@ -64,9 +64,10 @@ export function waitingReason(kind: string, gate: Gate, now = new Date()) {
   if (!provider) return "";
   if (!provider.policy.enabled) return `requests to ${provider.name} are off`;
   const until = provider.runtime.cooldown_until;
-  return until && new Date(until) > now
-    ? `${provider.name} asked chai to wait until ${clock(until, now)}`
-    : "";
+  if (!until || !(new Date(until) > now)) return "";
+  return kind === "career_ops"
+    ? `chai can visit the Map again ${atTime(until, now)}`
+    : `${provider.name} asked chai to wait until ${clock(until, now)}`;
 }
 
 /** That chai may not ask `name` before `until`. */

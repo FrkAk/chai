@@ -64,6 +64,7 @@ export function scheduleWords(source: Pick<SourceView, "schedule">) {
 /** What a source looks into, below its name. Arbeitnow is named by a link. */
 export function lookedInto(source: SourceView, labels: Record<string, string>) {
   const { config } = source;
+  if (source.kind === "career_ops") return "career-ops";
   switch (kindOf(source)) {
     case "search":
       return [
@@ -148,14 +149,18 @@ function numbersOf(counts: unknown) {
 }
 
 /** Why a check that worked did not read everything, or "". */
-function notAll(check: { partial?: unknown; counts?: unknown }) {
+function notAll(check: Partial<CheckView>) {
   const { unread } = numbersOf(check.counts);
   return `${unread ? ` ${plural(unread, "ad")} could not be read.` : ""}${notComplete(check)}`;
 }
 
 /** Why there is more on the site than the check brought, or "". */
-function notComplete(check: { partial?: unknown; counts?: unknown }) {
+function notComplete(check: Partial<CheckView>) {
   if (check.partial !== true) return "";
+  const reason = check.tasks?.find(
+    (task) => task.provider === "career_ops",
+  )?.error;
+  if (reason) return ` Incomplete. ${reason}`;
   const counts = (check.counts ?? {}) as Record<string, unknown>;
   const without = number(counts.unavailable_descriptions);
   const skipped = number(counts.skipped_ads);
@@ -340,11 +345,17 @@ export function overview(sources: SourceView[], gate: Gate = {}) {
   const all = sources.length;
   const is = sources.map((source) => {
     const { is } = standing(source, gate);
+    if (
+      is === "works" &&
+      source.kind === "career_ops" &&
+      source.last_run?.partial
+    )
+      return "partial";
     const waits = is === "waiting" || is === "held";
     // One that waits for its very first check is new to the person.
     return waits && !source.last_run_at ? "new" : is;
   });
-  const of = (...kinds: Standing["is"][]) =>
+  const of = (...kinds: (typeof is)[number][]) =>
     is.filter((kind) => kinds.includes(kind)).length;
   const works = of("works");
   if (works === all)
@@ -360,6 +371,7 @@ export function overview(sources: SourceView[], gate: Gate = {}) {
   const rest = (
     [
       [blocked, "was blocked", "were blocked"],
+      [of("partial"), "was partly read", "were partly read"],
       [of("failed") - blocked, "could not be read", "could not be read"],
       [of("unable"), "cannot be checked by chai", "cannot be checked by chai"],
       [of("checking"), "is being checked", "are being checked"],

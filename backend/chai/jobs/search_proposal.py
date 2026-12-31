@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .._vendor.sites.model import Country
 from ..access import GENERATION
@@ -24,14 +24,17 @@ from ..career.outgoing import (
     title_without,
     without,
 )
-from ..career.preferences import spoken_languages
+from ..career.preferences import looking_for_lines, spoken_languages
 from ..common import comparable, encode, new_id, now
 from ..language_signals import NAMES
 from ..store import events
 from ..store.operations import SET_SETTING
+from .collectors.map import MAX_SEARCHES, Words
 from .search_places import without_country
 
 KEY = "search_proposal"
+# How First steps begins a line of job titles (BEGINS in screens/setup/model.ts).
+ROLES = "Roles: "
 QUERY_CHARS, PLACE_CHARS, BECAUSE_CHARS = 80, 100, 160
 NEAR_TITLES = 20
 PROMPT = Path(__file__).parent.parent / "cli" / "propose.prompt.txt"
@@ -96,6 +99,43 @@ def _facts(conn):
         skills += [without(tag, private) for tag in json.loads(tags)]
     found = wishes | {"languages": languages, "titles": titles, "skills": skills}
     return {key: list(dict.fromkeys(filter(None, lines))) for key, lines in found.items()}
+
+
+def role_titles(lines):
+    """Split only the role lines saved by First steps."""
+    return [
+        title
+        for line in lines
+        if line.startswith(ROLES)
+        for title in re.split(r"[,;/|\n]", line.removeprefix(ROLES))
+    ]
+
+
+def map_searches(conn, places):
+    """Pair the owner's titles and current suggestions with the selected work locations."""
+    private = private_words(conn)
+    titles = role_titles(without(line, private) for line in looking_for_lines(conn))
+    saved = load(conn)
+    if saved and saved.get("searches_from") == digest(_facts(conn)):
+        titles.extend(item["query"] for item in saved["searches"])
+        for title in saved.get("near_titles", []):
+            titles.append(title.replace(" — ", ": ").rpartition(": ")[2])
+    searches = {}
+    for title in titles:
+        title = without(title, private)
+        if _fault(title, ""):
+            continue
+        for country, cities in places.items():
+            for city in cities if cities is not None else [""]:
+                query = f"{title} {city}".strip()
+                try:
+                    words = Words(query=query, candidate_country=country)
+                except ValidationError:
+                    continue
+                searches.setdefault((query.casefold(), country), words)
+                if len(searches) == MAX_SEARCHES:
+                    return list(searches.values())
+    return list(searches.values())
 
 
 def preview(conn):

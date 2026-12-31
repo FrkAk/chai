@@ -3675,6 +3675,7 @@ export interface components {
       excluded_keys: Array<string>;
       kinds: Array<
         | "arbeitnow"
+        | "career_ops"
         | "greenhouse"
         | "personio"
         | "dvinci"
@@ -3684,6 +3685,8 @@ export interface components {
         | "softgarden"
         | "workable"
       >;
+      map_added?: boolean;
+      map_search?: components["schemas"]["MapSearch"] | null;
       other_countries?: Record<string, Array<string> | null>;
       pending?: Record<string, components["schemas"]["PendingPlaces"]>;
       place_revision?: string | null;
@@ -3817,12 +3820,14 @@ export interface components {
       config:
         | components["schemas"]["ArbeitnowConfig"]
         | components["schemas"]["LeverBoard"]
-        | components["schemas"]["DirectoryBoard"];
+        | components["schemas"]["DirectoryBoard"]
+        | components["schemas"]["MapSearch"];
       country: string;
       industries: Array<string>;
       key: string;
       kind:
         | "arbeitnow"
+        | "career_ops"
         | "greenhouse"
         | "personio"
         | "dvinci"
@@ -5076,6 +5081,14 @@ export interface components {
      * A possible overlap, even when the owner has paused or filtered the source.
      */
     ManualSource: { enabled: boolean; id: string };
+    /**
+     * What the owner sees in the review and confirms with the other sources.
+     */
+    MapSearch: {
+      days: 14;
+      destination: "https://mcp.career-ops.org/mcp";
+      searches: Array<components["schemas"]["Words"]>;
+    };
     Matching: {
       /**
        * The account allowed to check jobs, or null if none.
@@ -6290,6 +6303,10 @@ export interface components {
       expected_directory_revision: number;
       expected_generation: number;
       expected_version: number;
+      /**
+       * Send back the exact Map searches shown in the review, if any.
+       */
+      map_search?: components["schemas"]["MapSearch"] | null;
       review_digest: string;
       selection: components["schemas"]["SourceSelection"];
     };
@@ -6302,6 +6319,7 @@ export interface components {
       generation: number;
       items: Array<components["schemas"]["ReviewedSource"]>;
       lost?: Array<components["schemas"]["LostPlace"]>;
+      map_search?: components["schemas"]["MapSearch"] | null;
       /**
        * Send it back unchanged to confirm this review.
        */
@@ -7374,6 +7392,10 @@ export interface components {
      * A limit on the whole account, irrespective of the model used.
      */
     Window: { minutes: number; resets_at: string | null; used_percent: number };
+    /**
+     * The exact search and country the owner saw.
+     */
+    Words: { candidate_country: string; query: string };
     /**
      * workspace_context: what to know before deciding or writing.
      */

@@ -11,7 +11,6 @@ from ...career.outgoing import private_words, without
 from ...career.preferences import looking_for_lines
 from ...common import encode
 from .. import search_proposal
-from .close_titles import ROLES
 
 
 def _terms(lines):
@@ -24,9 +23,9 @@ def queries(conn):
     """Keep alternative titles without a language label together."""
     private = private_words(conn)
     roles = [
-        without(line.removeprefix(ROLES), private, wishes=True)
+        without(line.removeprefix(search_proposal.ROLES), private, wishes=True)
         for line in looking_for_lines(conn)
-        if line.startswith(ROLES)
+        if line.startswith(search_proposal.ROLES)
     ]
     groups = defaultdict(list)
     for title in (search_proposal.load(conn) or {}).get("near_titles", []):

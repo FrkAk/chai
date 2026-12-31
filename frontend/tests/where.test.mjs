@@ -41,6 +41,20 @@ const line = (overrides, gate) =>
   plain(words.standing(source(overrides), gate, NOW).line);
 const is = (overrides, gate) => words.standing(source(overrides), gate, NOW).is;
 
+test("a partial Map visit names the lost search in the row and history", () => {
+  const error = "The career-ops Map is paused until tomorrow.";
+  const visit = checked({
+    partial: true,
+    tasks: [{ provider: "career_ops", error }],
+  });
+  assert.ok(line({ kind: "career_ops", ...visit }).includes(error));
+  assert.ok(words.checkWords(visit.last_run).includes(error));
+  assert.equal(
+    words.overview([source({ kind: "career_ops", ...visit })]),
+    "Your source was partly read.",
+  );
+});
+
 test("a moment is said in whole words, and a coming one with its day", () => {
   assert.equal(waiting.longAgo(ago(1), NOW), "1 hour ago");
   assert.equal(waiting.longAgo(ago(2), NOW), "2 hours ago");

@@ -5,9 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError, api, call, type Schema } from "../../api/client";
 import {
   afterConfirmation,
+  initialChoice,
   isConfirmed,
   options,
-  proposal,
   reviewChanges,
   reviewStatus,
   sameChoice,
@@ -22,15 +22,6 @@ import { useSettled } from "../../ui/useSettled";
 import { sourceKeys } from "./queries";
 import { useConfirmSelection } from "./reviewed";
 
-/** The saved choice, or what chai proposes without one. */
-function start({ directory, state }: DirectoryRead) {
-  if (state.selection) return state.selection;
-  const choice = proposal(directory, state.yours);
-  return choice && state.suggested
-    ? { ...choice, other_countries: undefined, ...state.suggested }
-    : choice;
-}
-
 /**
  * Read the directory and the saved choice, then what confirming `draft` (or,
  * without one, the saved or proposed choice) would do. A refused review still
@@ -42,7 +33,7 @@ async function readDirectory(draft: string, signal: AbortSignal) {
     call(api.GET("/api/v1/sources/directory/selection", { signal })),
   ]);
   const read: DirectoryRead = { directory, state };
-  let choice: Choice | null = draft ? JSON.parse(draft) : start(read);
+  let choice: Choice | null = draft ? JSON.parse(draft) : initialChoice(read);
   if (!choice) return read;
   try {
     if (choice.circles?.length) {
@@ -141,7 +132,7 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
   const next = updateSnapshot(shown, fresh);
   if (next !== shown) {
     // Also what the first cities do not offer: other ones may.
-    if (!choice) setDraft(fresh ? start(fresh) : null);
+    if (!choice) setDraft(fresh ? initialChoice(fresh) : null);
     setShown(next);
   }
 
@@ -196,7 +187,8 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
     offer,
     name,
     edited:
-      !!offer && !sameChoice(offered(start(read!)!).selection, offer.selection),
+      !!offer &&
+      !sameChoice(offered(initialChoice(read!)!).selection, offer.selection),
     /** An edit replaces the old draft, including any previous confirmation result. */
     change(part: Partial<Choice>) {
       if (locked) return;
@@ -208,7 +200,7 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
     /** Go back to what is saved, or to what chai proposes. */
     undo() {
       forgetDraft(KEPT);
-      setDraft(start(read!));
+      setDraft(initialChoice(read!));
       setShown({ reviewing: true, read: read! });
     },
     review,
@@ -236,6 +228,7 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
         ...current.body,
         expected_confirmation_version: review.expected_confirmation_version,
         review_digest: review.review_digest,
+        map_search: review.map_search,
       });
     },
   };

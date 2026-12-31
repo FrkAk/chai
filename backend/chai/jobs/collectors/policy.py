@@ -463,11 +463,17 @@ class ProviderStore:
         return self.db.one("SELECT * FROM providers WHERE id=?", (provider,))
 
     def get(self, provider):
-        row = self._row(provider)
+        """Describe a configurable site."""
+        return self._describe(self._row(provider), PROVIDERS[provider])
+
+    @staticmethod
+    def _describe(row, details):
+        """Show the gate's pace and counters without its private request history."""
+        provider = row["id"]
         policy, runtime = json.loads(row["policy"]), json.loads(row["runtime"])
         moment = time.time()
         events = runtime.get("events", [])
-        name, kind, description = PROVIDERS[provider]
+        name, kind, description = details
         public_runtime = {
             key: runtime.get(key)
             for key in (
@@ -511,7 +517,16 @@ class ProviderStore:
         }
 
     def list(self):
-        return {"items": [self.get(provider) for provider in PROVIDERS], "total": len(PROVIDERS)}
+        """Include the confirmed Map without making its gate configurable."""
+        items = [self.get(provider) for provider in PROVIDERS]
+        if row := self.db.one(
+            "SELECT * FROM providers WHERE id='career_ops' AND EXISTS "
+            "(SELECT 1 FROM sources WHERE kind='career_ops' AND enabled)"
+        ):
+            items.append(
+                self._describe(row, ("career-ops Map", "search", "Once a day. Fixed pace."))
+            )
+        return {"items": items, "total": len(items)}
 
     def update(self, provider, value: ProviderPatch, clear_cooldown=False):
         """Change a provider's policy; ``clear_cooldown`` lifts a server-requested pause."""
