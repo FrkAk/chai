@@ -6,6 +6,7 @@ import { useAnswer } from "./useAnswer";
 import { Button, CloseButton, TextButton } from "../../ui/Button";
 import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { Field, Textarea } from "../../ui/Field";
+import { useOffline } from "../../ui/Frame";
 import { inert } from "../../ui/format";
 import { Over } from "../../ui/Over";
 import { Sheet } from "../../ui/Sheet";
@@ -266,7 +267,7 @@ export function ChatSheet({
 }: {
   state: ReturnType<typeof useChat>;
   talk: {
-    data?: unknown;
+    data?: { version: number };
     error: Error | null;
     refetch: () => Promise<unknown>;
   };
@@ -306,14 +307,16 @@ export function ChatSheet({
   } = state;
   const last = messages.at(-1);
   const writing = state.stream.answering?.id;
-  const [clearing, clear] = useState(false);
+  const [clearing, clear] = useState<number>();
+  const changed = state.profile && clearing !== talk.data?.version;
   const full =
     messages.filter((m) => m.by === "person" && m.delivered).length >= 30;
   const others = PROVIDERS.filter(
     (id) => id !== provider && ai.data?.[id].state !== "not_installed",
   );
   const missing = ai.data && notReady(ai.data[provider], provider);
-  const unavailable = choosing || !!missing || tooLong || !ai.data;
+  const offline = useOffline() && state.profile;
+  const unavailable = choosing || !!missing || tooLong || !ai.data || offline;
   const moved = preview && state.changedLogin(preview);
   const readOnly = preview && (!!preview.code || !preview.account || moved);
 
@@ -366,7 +369,13 @@ export function ChatSheet({
   const enterSends = !more && !writing && !busy && !cannotSend;
   const sheet = (
     <Sheet
-      className={sent ? "chat any chat-sent" : "chat any"}
+      className={
+        state.profile
+          ? "chat any profile-talk"
+          : sent
+            ? "chat any chat-sent"
+            : "chat any"
+      }
       title={
         (missing && !last) || choosing
           ? "Chai"
@@ -386,6 +395,11 @@ export function ChatSheet({
         </span>
       }
     >
+      {offline && (
+        <p role="alert">
+          You’re offline. Your draft stays here until you can connect to chai.
+        </p>
+      )}
       {!talk.data ? (
         talk.error ? (
           <Trouble
@@ -417,7 +431,11 @@ export function ChatSheet({
                     action.error instanceof ApiError &&
                     action.error.code === "account_changed"
                       ? DETAILS.antigravity.changed.what
-                      : refusal(action.error)}
+                      : state.profile &&
+                          action.error instanceof ApiError &&
+                          action.error.currentVersion !== undefined
+                        ? "This talk changed in another window. Read it again before you go on."
+                        : refusal(action.error)}
                   </p>
                 )}
                 {moved ? (
@@ -430,14 +448,18 @@ export function ChatSheet({
                 )}
                 {!sent && (
                   <div className="ch-acts">
-                    {!preview && !writing && !full && !unavailable && (
-                      <Button
-                        disabled={busy}
-                        onClick={() => action.mutate("preview")}
-                      >
-                        Read again
-                      </Button>
-                    )}
+                    {!preview &&
+                      !writing &&
+                      !full &&
+                      !unavailable &&
+                      (!state.profile || text.trim()) && (
+                        <Button
+                          disabled={busy}
+                          onClick={() => action.mutate("preview")}
+                        >
+                          Read again
+                        </Button>
+                      )}
                     {others.map((other) => (
                       <TextButton
                         key={other}
@@ -451,30 +473,41 @@ export function ChatSheet({
                       </TextButton>
                     ))}
                     {!!messages.length && !writing && (
-                      <TextButton disabled={busy} onClick={() => clear(true)}>
+                      <TextButton
+                        disabled={busy}
+                        onClick={() => clear(talk.data!.version)}
+                      >
                         Delete the talk
                       </TextButton>
                     )}
                   </div>
                 )}
-                {clearing && !sent && !writing && (
-                  <Over title="Delete the talk" onClose={() => clear(false)}>
+                {clearing !== undefined && !sent && !writing && (
+                  <Over
+                    title="Delete the talk"
+                    onClose={() => clear(undefined)}
+                  >
                     <h2 className="ch-sign">
                       Delete the talk and its permission?
                     </h2>
+                    {changed && (
+                      <p role="alert">
+                        This talk changed. Read it again before deleting it.
+                      </p>
+                    )}
                     <p>
                       {state.profile
                         ? "Your saved profile changes stay."
                         : "Your kept answers stay."}
                     </p>
                     <div className="foot">
-                      <TextButton data-focus onClick={() => clear(false)}>
+                      <TextButton data-focus onClick={() => clear(undefined)}>
                         Keep it
                       </TextButton>
                       <Button
-                        disabled={busy}
+                        disabled={busy || changed}
                         onClick={() => {
-                          clear(false);
+                          clear(undefined);
                           action.mutate("clear");
                         }}
                       >

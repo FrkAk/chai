@@ -17,7 +17,7 @@ import type { Kind } from "./model";
 import type { CvRecord } from "./records";
 
 /** Load only the requested form. A missing script leaves the profile and its drafts in place. */
-function editor<Props extends { onClose: () => void }>(
+export function editor<Props extends { onClose: () => void }>(
   name: string,
   load: () => Promise<ComponentType<Props>>,
 ) {

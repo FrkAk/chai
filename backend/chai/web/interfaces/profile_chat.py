@@ -123,6 +123,12 @@ class ProfileReplacement(Choice):
     always_include: bool | None = None
 
 
+class ProfileSkillGroup(BaseModel):
+    heading: str
+    destination: str | None
+    skills: list[str]
+
+
 class ProfileComparison(BaseModel):
     message_id: str
     index: int
@@ -130,6 +136,7 @@ class ProfileComparison(BaseModel):
     labels: list[str] = Field(alias="from")
     targets: dict[str, ProfileTarget]
     into: list[ProfileReplacement]
+    skill_groups: list[ProfileSkillGroup]
     digest: str
 
 

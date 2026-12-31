@@ -15,6 +15,7 @@ class Item(Input):
 
     kind: Literal["entry", "fact", "skill", "language", "wish"]
     text: str
+    heading: str | None
     organization: str | None
     place: str | None
     start: str | None
@@ -25,6 +26,10 @@ class Item(Input):
         """An edit must be representable without guessing or dropping fields."""
         if not self.text.strip():
             raise ValueError
+        if self.heading is not None and (
+            self.kind != "skill" or not self.heading.strip() or len(self.heading) > 300
+        ):
+            raise ValueError
         if self.kind != "entry" and any(
             v is not None
             for v in (self.organization, self.place, self.start, self.end, self.ongoing)
@@ -32,7 +37,7 @@ class Item(Input):
             raise ValueError
         CareerDates.valid_partial_date(self.start)
         CareerDates.valid_partial_date(self.end)
-        for value in (self.text, self.organization, self.place):
+        for value in (self.text, self.heading, self.organization, self.place):
             if value and chat_line(value, private) != one_line(value):
                 raise ValueError
 
@@ -65,6 +70,12 @@ def checked(raw, preview, private):
     """Keep local target versions beside each change. A replacement keeps its own parent."""
     answer = Reply.model_validate(raw)
     parts, used = [], set()
+    headings = {
+        (item.heading or "Skills").strip().casefold()
+        for change in answer.changes
+        for item in change.into
+        if item.kind == "skill"
+    }
     for words in (answer.reply, answer.question):
         if words and chat_line(words, private) != one_line(words):
             raise ValueError
@@ -86,6 +97,16 @@ def checked(raw, preview, private):
         new = [item.kind for item in change.into]
         if "entry" in old and new and "entry" not in new:
             raise ValueError
+        # Only skill lists have entry labels that cannot take facts. A rename
+        # and an addition must agree in either order the person saves them.
+        entries = (label for label, t in targets.items() if t.kind == "entry")
+        for label, item in zip(
+            entries, (i for i in change.into if i.kind == "entry"), strict=False
+        ):
+            if label not in preview.fact_parents and (
+                "skill" in old or "skill" in new or item.text.strip().casefold() in headings
+            ):
+                raise ValueError
         if "fact" in new and "fact" not in old and "entry" not in new:
             if change.where not in preview.fact_parents:
                 raise ValueError

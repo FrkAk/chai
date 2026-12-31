@@ -31,9 +31,9 @@ Without an old CV, type it yourself: press **Add work**, **Add education** or th
 
 ## Changes from Profile chat
 
-Compare each change with what you have. Edit the new words if needed and choose a type for each new entry.
-Saving confirms the whole change as checked. Removing an entry hides its facts with it. Saved papers stay as they are.
-Undo can put the old words back while the records are unchanged and you still have the chat.
+Choose **Chat with chai** to add, rewrite or organize facts, or ask what could improve your chances. Change your name and contacts with **Edit** beside your name.
+
+Compare each change, edit its words or skill headings, and choose a type for new entries. Saving marks the whole change as checked. Removing an entry hides its facts too. Saved papers stay the same. Undo works while nothing else has changed and you still have the chat.
 
 ## Is this true?
 

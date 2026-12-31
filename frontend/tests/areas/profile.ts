@@ -30,6 +30,20 @@ export const pages: Address[] = [
 
 export const screens: Screen[] = [
   { name: "profile", route: "profile", wide: true },
+  {
+    name: "profile-chat",
+    route: "profile",
+    sheet: true,
+    prepare: async (page) => {
+      await showAi(page, { codex: program() });
+    },
+    open: async (page) => {
+      await press(page, "Chat with chai");
+      await expect(
+        page.getByRole("region", { name: "Messages" }),
+      ).toBeVisible();
+    },
+  },
   { name: "profile-empty", route: "profile", workspace: "empty" },
   {
     name: "profile-edit-me",

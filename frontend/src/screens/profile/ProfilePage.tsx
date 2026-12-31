@@ -19,7 +19,7 @@ import {
   type Kind,
 } from "./model";
 import { StaysOut } from "./StaysOut";
-import { Editing, useEdit } from "./Editing";
+import { Editing, editor, useEdit } from "./Editing";
 import {
   EMPLOYMENTS,
   LEVELS,
@@ -44,6 +44,10 @@ import "./profile.css";
 
 /** Entries of one part shown before "Show all". */
 const FIRST = 8;
+const ProfileTalk = editor(
+  "chat",
+  async () => (await import("./ProfileTalk")).ProfileTalk,
+);
 
 /** Go to a part of the profile, with the focus on its heading. */
 function jump(id: string) {
@@ -85,18 +89,10 @@ export default function ProfilePage() {
     );
 
   const { name, headline, summary } = cv.profile;
-  if (
+  const empty =
     !toLanguages &&
     !cv.records.length &&
-    ![name, headline, summary].some((it) => it.trim())
-  )
-    return (
-      <Main>
-        <Editing {...cv}>
-          <FirstDay />
-        </Editing>
-      </Main>
-    );
+    ![name, headline, summary].some((it) => it.trim());
   return (
     <Main>
       {failed && (
@@ -110,14 +106,14 @@ export default function ProfilePage() {
         </div>
       )}
       <Editing {...cv}>
-        <Career {...cv} />
+        <Career {...cv} empty={empty} />
       </Editing>
     </Main>
   );
 }
 
 /** The page before anything is known about the person. */
-function FirstDay() {
+function FirstDay({ open }: { open: () => void }) {
   const edit = useEdit();
   return (
     <div className="ch-sheet window">
@@ -139,6 +135,9 @@ function FirstDay() {
               </a>
               <Button onClick={() => edit({ what: "me" })}>
                 Start with my name
+              </Button>
+              <Button className="open-talk" onClick={open}>
+                Chat with chai
               </Button>
             </div>
           </div>
@@ -171,16 +170,32 @@ const forEvery = (
 function Career({
   profile,
   records,
+  empty,
 }: {
   profile: Profile;
   records: CvRecord[];
+  empty: boolean;
 }) {
+  const [talk, setTalk] = useState(false);
+  const open = () => setTalk(true);
+  /** Saving the first entry can replace the original opener. */
+  function close() {
+    setTalk(false);
+    requestAnimationFrame(() =>
+      document
+        .querySelectorAll<HTMLButtonElement>(".open-talk")
+        .forEach((button) => {
+          if (button.checkVisibility()) button.focus();
+        }),
+    );
+  }
   const [jumping, setJumping] = useState(false);
   const partsId = useId();
   const skills = allSkills(records.map(({ entry }) => entry));
   const byPart = groups(records, ({ entry }) => partOf(entry.kind));
   const toCheck = records.flatMap(({ checks }) => checks).length;
   const toAsk = useQuestions().data?.length ?? 0;
+  if (empty && !talk) return <FirstDay open={open} />;
   const stops: Stop[] = [
     { id: "me", title: "About me" },
     ...PARTS.map(({ id, title }) => ({
@@ -221,6 +236,9 @@ function Career({
         <div>
           <Me profile={profile} />
           <div className="cv-jump">
+            <Button className="open-talk" onClick={open}>
+              Chat with chai
+            </Button>
             <div className="ch-acts">
               {toCheck > 0 && (
                 <a className="ch-link" href={href("facts")}>
@@ -256,7 +274,17 @@ function Career({
           />
         ))}
       </div>
-      <aside className="stack l">
+      {talk && <ProfileTalk onClose={close} unchecked={toCheck} />}
+      <aside className="stack l" hidden={talk}>
+        <section className="stack s start-talk">
+          <h2>Tell chai what changed</h2>
+          <p>
+            Describe a new job or correct a detail. You choose what to save.
+          </p>
+          <Button className="open-talk" onClick={open}>
+            Chat with chai
+          </Button>
+        </section>
         {toCheck > 0 ? (
           <section className="ch-note" aria-labelledby={`${partsId}-check`}>
             <div className="stack">
@@ -417,6 +445,14 @@ function Entries({
 }) {
   const edit = useEdit();
   const [all, setAll] = useState(false);
+  const shown = records.slice(0, all ? undefined : FIRST);
+  const grouped =
+    skills &&
+    new Set(
+      shown.flatMap(({ entry }) =>
+        entry.skills.map((word) => word.toLowerCase()),
+      ),
+    );
   return (
     <PartOfCv
       id={part.id}
@@ -431,16 +467,18 @@ function Entries({
         )
       }
     >
-      {skills && <Skills items={skills} />}
-      {records
-        .slice(0, all ? undefined : FIRST)
-        .map((record) =>
-          ["languages", "skills"].includes(part.id) && isShort(record) ? (
-            <Short key={record.entry.id} record={record} />
-          ) : (
-            <Item key={record.entry.id} record={record} />
-          ),
-        )}
+      {grouped && (
+        <Skills
+          items={skills.filter((word) => !grouped.has(word.toLowerCase()))}
+        />
+      )}
+      {shown.map((record) =>
+        ["languages", "skills"].includes(part.id) && isShort(record) ? (
+          <Short key={record.entry.id} record={record} />
+        ) : (
+          <Item key={record.entry.id} record={record} />
+        ),
+      )}
       {!all && records.length > FIRST && (
         <TextButton onClick={() => setAll(true)}>
           Show all {records.length}
@@ -459,7 +497,7 @@ const isShort = ({ entry, lines, files }: CvRecord) =>
     ? !entry.narrative && !entry.organization && !placeOf(entry)
     : !entry.skills.length);
 
-/** How many skills a list has: their names stand above, with all the others. */
+/** How many skills belong to this heading. */
 const countOf = ({ kind, skills }: Entry) =>
   kind === "skill" && skills.length > 0 && plural(skills.length, "skill");
 
@@ -517,6 +555,7 @@ function Short({ record }: { record: CvRecord }) {
         <div>
           <h3>{entryLabel(entry)}</h3> {countOf(entry) || entry.narrative}
         </div>
+        <Skills items={entry.skills} />
       </div>
       <span className="ch-acts">
         <StateOf fact={entry} />
@@ -603,7 +642,7 @@ function Item({ record }: { record: CvRecord }) {
           ))}
         </ul>
       )}
-      {entry.kind !== "skill" && <Skills items={entry.skills} />}
+      <Skills items={entry.skills} />
       <StaysOut entry={entry} lines={lines} />
       {files.map((file) => (
         <p className="any" key={file.id}>

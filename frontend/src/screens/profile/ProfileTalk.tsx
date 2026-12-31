@@ -1,0 +1,265 @@
+import { useLayoutEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, ApiError, call, type Schema } from "../../api/client";
+import { afterRefusal } from "../../query/ai";
+import { useApiMutation } from "../../query/mutation";
+import { TextButton } from "../../ui/Button";
+import { dropDraft } from "../../ui/drafts";
+import { Fold } from "../../ui/Fold";
+import { inert, plural } from "../../ui/format";
+import { GoesAndStays } from "../../ui/Sheet";
+import { Waiting } from "../../ui/Trouble";
+import {
+  ChatAccount,
+  ChatSheet,
+  MyWords,
+  interruption,
+  useChat,
+  words,
+  type ChatAction,
+} from "../ai/ChatSheet";
+import { PROGRAMS } from "../ai/programs";
+import { conversation, profileChat as chat } from "../ai/talk";
+import { useEdit } from "./Editing";
+import { Decision, draftKey } from "./Decision";
+
+type Preview = Schema<"ProfilePreview">;
+
+/** One standing permission. Each send still names the exact preview and account. */
+export function ProfileTalk({
+  onClose,
+  unchecked,
+}: {
+  onClose: () => void;
+  unchecked: number;
+}) {
+  const edit = useEdit();
+  const [phone, narrow] = useState(
+    () => document.querySelector(".ch-app")!.clientWidth < 1100,
+  );
+  useLayoutEffect(() => {
+    const size = new ResizeObserver(([entry]) =>
+      narrow(entry.contentRect.width < 1100),
+    );
+    size.observe(document.querySelector(".ch-app")!);
+    return () => size.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    if (phone) return;
+    /** An editor over the chat handles its own Escape. */
+    function leave(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog:modal") &&
+        document.querySelector(".profile-talk:focus-within")
+      )
+        onClose();
+    }
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, [phone, onClose]);
+  const talk = useQuery({
+    queryKey: conversation().queryKey,
+    queryFn: ({ signal }) => call(api.GET(chat, { signal })),
+    staleTime: 0,
+  });
+  const { messages = [], version: expected_version = 0 } = talk.data ?? {};
+  const state = useChat(messages);
+  const { provider, text, retry, delivered, stream, setMore, program } = state;
+  const [preview, show] = useState<Preview>();
+  const again = delivered === false && retry?.text === text;
+  const action = useApiMutation({
+    touches: [],
+    mutationFn: async (what: ChatAction) => {
+      if (what === "clear") {
+        await call(
+          api.DELETE(chat, { params: { query: { expected_version } } }),
+        );
+        for (const m of messages)
+          m.changes.forEach((_, i) => dropDraft(draftKey(m.id, i)));
+        state.pick(undefined);
+      } else if (what === "stop") {
+        state.box.current?.focus({ preventScroll: true });
+        await call(
+          api.POST(`${chat}/{message_id}/stop`, {
+            params: {
+              path: { message_id: stream.answering!.id },
+              query: { expected_version },
+            },
+          }),
+        );
+      } else {
+        if (!text.trim() || state.tooLong) {
+          setMore(true);
+          return;
+        }
+        const body = { expected_version, provider, text };
+        const readOnly =
+          preview &&
+          (preview.code || !preview.account || state.changedLogin(preview));
+        const seen =
+          preview && !readOnly
+            ? preview
+            : await call(api.POST(`${chat}/preview`, { body }));
+        const changed = state.changedLogin(seen);
+        if (changed) await state.check.mutateAsync(false);
+        if (
+          what === "preview" ||
+          changed ||
+          seen.code ||
+          !seen.account ||
+          (seen !== preview && (!seen.allowed || readOnly))
+        ) {
+          state.pick(provider);
+          show(seen);
+          setMore(true);
+          return;
+        }
+        await call(
+          api.POST(chat, {
+            body: {
+              ...body,
+              account: seen.account,
+              digest: seen.digest,
+              allow: seen === preview && !seen.allowed,
+            },
+          }),
+        );
+        state.submitted();
+      }
+      state.bottom.current = true;
+      await talk.refetch();
+      show(undefined);
+      setMore(false);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError) void afterRefusal(error.code);
+      void talk.refetch();
+      show(undefined);
+      setMore(true);
+    },
+  });
+  const company = PROGRAMS[provider].company;
+  const contacts = (
+    <TextButton onClick={() => edit({ what: "me" })}>
+      Edit my name and contact details
+    </TextButton>
+  );
+  return (
+    <ChatSheet
+      state={state}
+      talk={talk}
+      action={action}
+      preview={preview}
+      active
+      request={state.input}
+      phone={phone}
+      close={onClose}
+      retrying={again}
+      back={(stay = false) => {
+        setMore(stay);
+        show(undefined);
+        action.reset();
+      }}
+      permission={
+        <>
+          {preview ? (
+            <ChatAccount
+              shown={preview}
+              program={program}
+              provider={provider}
+            />
+          ) : (
+            <h2 className="ch-sign">What goes to {company}</h2>
+          )}
+          {preview?.maker && preview.maker !== company && (
+            <p>{preview.maker} makes this model.</p>
+          )}
+          <p>
+            {preview && !preview.maker
+              ? "Chai cannot tell who makes this model. It will ask again next time."
+              : "One yes covers this chat. Chai asks again if the harness, account, workspace, model maker or kinds of data change."}{" "}
+            {provider === "codex" && "Codex may add your own instructions."}
+          </p>
+          <GoesAndStays
+            to={company}
+            goes={[
+              "Checked, visible entries, employers, facts, skills and languages",
+              "Your job wishes and what job checks found missing or unclear",
+              "This talk and what you type, including pay",
+            ]}
+            stays={[
+              "Saved name and contact details",
+              "Hidden and unchecked facts",
+              "Saved pay, notes, files and other chats",
+            ]}
+          />
+          <p>
+            Chai removes contacts it recognizes. Check the text for anything it
+            missed.
+          </p>
+          {preview ? (
+            <Fold title="Show the exact text" key={preview.digest}>
+              <div className="talk-copy">{inert(preview.sent)}</div>
+            </Fold>
+          ) : !text.trim() ? (
+            <p>Write a message to see the exact text.</p>
+          ) : null}
+          {contacts}
+        </>
+      }
+      reminder={
+        <>
+          {unchecked > 0 && (
+            <>Chai can’t see your {plural(unchecked, "unchecked fact")}. </>
+          )}
+          {contacts}
+        </>
+      }
+    >
+      {!messages.length && (
+        <>
+          <h2 className="ch-sign">What changed?</h2>
+          <p>
+            Tell chai what you did. Ask it to rewrite or organize your profile,
+            or suggest what could improve your chances.
+          </p>
+          <p>You choose what to save.</p>
+        </>
+      )}
+      {messages.map((m, i) =>
+        m.by === "person" ? (
+          again && m.id === retry?.id ? null : (
+            <MyWords key={m.id}>{inert(m.text)}</MyWords>
+          )
+        ) : (
+          <div key={m.id} className="stack s">
+            {words(m.text)}
+            {state.receipt(i) && <strong>{state.receipt(i)}</strong>}
+            {interruption(m)}
+            {!!m.changes.length && (
+              <>
+                <h2 className="ch-sign">
+                  {plural(m.changes.length, "change")}
+                </h2>
+                {m.changes.some((c) => c.status === "pending") && (
+                  <p>Save only what’s true. Saved facts can go into your CV.</p>
+                )}
+                {m.changes.map((change, index) => (
+                  <Decision
+                    key={index}
+                    message={m.id}
+                    index={index}
+                    change={change}
+                  />
+                ))}
+              </>
+            )}
+          </div>
+        ),
+      )}
+      {stream.answering && <Waiting>Chai is writing</Waiting>}
+    </ChatSheet>
+  );
+}
