@@ -2769,7 +2769,7 @@ test("how full the plan is stands before what chai used, from one question", asy
   ]);
   await expect(planOf(page).getByRole("paragraph")).toHaveText([
     "Claude Code counts everything you do on this account, not only what chai asks for.",
-    "Automatic checks stop when 30% of the 5 hours or 60% of the week is used, unless you press Go on.",
+    "Automatic checks stop at 30% of the 5 hours, at 60% of the week, and at 85% of each, unless you press Go on.",
     "Read at 12:00. Chai asks at most every 15 minutes.",
   ]);
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });

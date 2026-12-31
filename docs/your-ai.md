@@ -89,7 +89,8 @@ default. Press
 **Check again** to put those jobs after new ads. Checks count toward your daily limit.
 Ads older than 14 days drop out of the queue. The old answers stay until you get new ones.
 
-At 30% of a 5-hour limit or 60% of a weekly one, checks wait until it starts again, unless you press **Go on** under
-the header, in the teapot or in Settings › AI. At 40% of the week you can **Stop** them there.
-After Go on, chai asks again every 10%.
+Checks stop at 30% of a 5-hour limit or 60% of a weekly one, and again at 85% of either,
+unless you press **Go on** under the header, in the teapot or in Settings › AI.
+At 40% of the week you can **Stop** them there. After Go on, chai asks again at each further 10% up to 70%,
+and stops once more at 85%.
 A single job you ask to check now can still go ahead. Settings shows the usage.

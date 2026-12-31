@@ -293,8 +293,8 @@ def test_after_go_on_each_further_ten_percent_is_asked_once(desk, kind):
             asked.append((limit["step"], limit["holds"]))
             desk.say(kind, "go_on")
         assert not desk.view()["plan"][kind]["asks"]
-    steps = {"short": [30, 40, 60, 70, 90], "long": [40, 60, 70, 90]}[kind]
-    assert asked == [(step, step == reserve.STOP_AT[kind]) for step in steps]
+    steps = {"short": [30, 40, 60, 70, 85], "long": [40, 60, 70, 85]}[kind]
+    assert asked == [(step, step in (reserve.STOP_AT[kind], 85)) for step in steps]
 
 
 @pytest.mark.parametrize("kind", WINDOW)
@@ -309,7 +309,7 @@ def test_go_on_ends_when_the_limit_is_filled_up_again(desk, kind):
     desk.read(**{kind: 2})
     desk.read(**{kind: 97})
     limit = desk.view()["plan"][kind]
-    assert (limit["asks"], limit["holds"], limit["step"], limit["answer"]) == (True, True, 90, None)
+    assert (limit["asks"], limit["holds"], limit["step"], limit["answer"]) == (True, True, 85, None)
     with pytest.raises(DomainError) as error:
         desk.say(kind, "go_on", **seen)
     assert error.value.code == "conflict"
@@ -328,18 +328,30 @@ def test_go_on_lasts_through_a_small_drop(desk):
     assert desk.state("long") == "gone on"
 
 
-def test_the_page_hears_whether_the_checks_go_past_the_stop(desk):
-    """Less can be used than at the stop while the answer still holds, until the refill."""
+def test_the_page_hears_which_stop_comes_next(desk):
+    """A first answer stands through rounding and small drops until a refill."""
     said = []
     for used, reply in ((41, "go_on"), (60, "go_on"), (59, None), (41, None), (40, None)):
         desk.read(long=used)
         if reply:
             desk.say("long", reply)
-        said.append(desk.view()["plan"]["long"]["goes_past"])
-    assert said == [False, True, True, True, False]
+        said.append(desk.view()["plan"]["long"]["stops_at"])
+    assert said == [60, 85, 85, 85, 60]
+
+
+@pytest.mark.parametrize("old_step", [60, 70, 80, 90])
+def test_an_older_saved_answer_covers_only_the_stop_it_reached(desk, old_step):
+    """Saved 80 and 90 answers count at 85. Earlier ones do not."""
     desk.read(long=60)
-    desk.say("long", "stop")
-    assert not desk.view()["plan"]["long"]["goes_past"]
+    desk.say("long", "go_on")
+    runtime = desk.ws.get_settings("matching_runtime")["data"]
+    runtime["answers"]["claude"]["long"]["step"] = old_step
+    desk.ws.set_settings("matching_runtime", runtime)
+    desk.read(long=95)
+    view = desk.view()["plan"]["long"]
+    assert view["stops_at"] == view["step"] == 85
+    assert view["holds"] == view["asks"] == (old_step < 80)
+    assert view["goes_past"] == (old_step >= 80)
 
 
 def test_go_on_at_the_first_stop_lasts_through_a_tenth_of_a_percent(desk):
