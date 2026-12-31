@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.1.3](https://github.com/FrkAk/chai/compare/v0.1.2...v0.1.3) (2026-12-31)
+
+
+### Features
+
+* **jobs:** choose a city and distance in searches and on Jobs ([#69](https://github.com/FrkAk/chai/issues/69)) ([7c6b8f8](https://github.com/FrkAk/chai/commit/7c6b8f860d2f63aeb3c097f3135a089e79e88e51))
+* **jobs:** tell how near the place of an ad is, with a list of the world's towns ([#64](https://github.com/FrkAk/chai/issues/64)) ([812a643](https://github.com/FrkAk/chai/commit/812a643aca2cb6a230388eeea3a47e0adc602884))
+* **matching:** stop once more at 85% of the AI plan ([#65](https://github.com/FrkAk/chai/issues/65)) ([cf4ad2e](https://github.com/FrkAk/chai/commit/cf4ad2e732f17da608c2207baf46334a175d0649))
+* **profile:** ask an agent about the profile ([#73](https://github.com/FrkAk/chai/issues/73)) ([df3e8c5](https://github.com/FrkAk/chai/commit/df3e8c5feab0a188ffcc23ea67ebf3223bdda4f8))
+* **profile:** chat with chai about your facts and decide on each change ([#76](https://github.com/FrkAk/chai/issues/76)) ([6fce36c](https://github.com/FrkAk/chai/commit/6fce36cc30620aee4fd4661c4f3b2e742c41448f))
+* **profile:** keep a chat about the profile in the database ([#72](https://github.com/FrkAk/chai/issues/72)) ([b244aa7](https://github.com/FrkAk/chai/commit/b244aa71acbb27529d801e5aa5e308d5e5dcff41))
+* **profile:** save one change of the Profile chat ([#74](https://github.com/FrkAk/chai/issues/74)) ([1763a53](https://github.com/FrkAk/chai/commit/1763a532c311fe9e0135f42cc7280896a3041d8e))
+* **settings:** answer the limit of the AI plan in Settings ([#63](https://github.com/FrkAk/chai/issues/63)) ([37dd950](https://github.com/FrkAk/chai/commit/37dd950c97cd23be9f021414d29eaa139cf3952c))
+* **settings:** let checks go on past the daily limit, up to 5,000 ([#61](https://github.com/FrkAk/chai/issues/61)) ([f756865](https://github.com/FrkAk/chai/commit/f756865802072a969aa32acccd2b98c05b9141a0))
+* **setup:** choose a city and a distance for your job search ([#66](https://github.com/FrkAk/chai/issues/66)) ([8a7e4a7](https://github.com/FrkAk/chai/commit/8a7e4a770d7c0febc51d0ee15c6f737abba68c69))
+* **sources:** add DAS Environmental Experts and Fenergo ([#62](https://github.com/FrkAk/chai/issues/62)) ([4238c54](https://github.com/FrkAk/chai/commit/4238c54066b9e269f07211bb717a5dd868bd2252))
+* **sources:** add ELTEL, GRN and Scheidt to the reviewed list ([#77](https://github.com/FrkAk/chai/issues/77)) ([3abb136](https://github.com/FrkAk/chai/commit/3abb13689ad65e7d4a61a7632f48e207fc843b6c))
+* **sources:** add employers on Workable to the reviewed list ([#57](https://github.com/FrkAk/chai/issues/57)) ([2c6fa38](https://github.com/FrkAk/chai/commit/2c6fa3854ac45cfab2ecd05af763d32b144f981c))
+* **sources:** choose a city and distance for a company ([#67](https://github.com/FrkAk/chai/issues/67)) ([38c84ac](https://github.com/FrkAk/chai/commit/38c84ac15ae0dcb21c8fcde5560ae409cd831610))
+* **sources:** find reviewed employers around a city ([#68](https://github.com/FrkAk/chai/issues/68)) ([a202a91](https://github.com/FrkAk/chai/commit/a202a91f4521ad949c4f26f0acadbff75a1d8c21))
+* **sources:** offer the career-ops Map among the reviewed sources ([#71](https://github.com/FrkAk/chai/issues/71)) ([f0cdb12](https://github.com/FrkAk/chai/commit/f0cdb125293a8f252ef39b886891e21b2bc4b8c8))
+* **sources:** read the jobs of Google's own careers page ([#60](https://github.com/FrkAk/chai/issues/60)) ([4fcac7b](https://github.com/FrkAk/chai/commit/4fcac7b547ed6a69820657c3ab83968183c314d4))
+* **sources:** search the career-ops Map ([#70](https://github.com/FrkAk/chai/issues/70)) ([9b549bb](https://github.com/FrkAk/chai/commit/9b549bbcd3f8bcced3ac0a830fcc82320c4768e4))
+
+
+### Documentation
+
+* ask agents to report faults instead of repairing one copy ([#58](https://github.com/FrkAk/chai/issues/58)) ([14df3e3](https://github.com/FrkAk/chai/commit/14df3e30c7efddb6c14fedee7a08930373366181))
+
 ## [0.1.2](https://github.com/FrkAk/chai/compare/v0.1.1...v0.1.2) (2026-12-30)
 
 
