@@ -5,11 +5,20 @@ from chai.jobs.discovery.sources import SOURCE_COUNTS
 from chai.jobs.discovery.tasks import DETECTION_SQL
 from chai.jobs.groups import GROUPS, NEWEST_SQL, OFFER_SQL, REFUSAL_SQL, best_match_sql
 from chai.jobs.reads import SAVED_SOURCE_SQL
+from chai.jobs.verdicts import PROFILE_DEMANDS_SQL
 from chai.street.employer import EMPLOYER_JOBS
 
 QUERIES = [
-    ("SELECT * FROM chat_messages WHERE application_id=? ORDER BY number", "chat_messages"),
-    ("DELETE FROM chat_messages WHERE application_id=?", "chat_messages"),
+    (PROFILE_DEMANDS_SQL, "v"),
+    ("SELECT * FROM chat_messages WHERE chat_key=? ORDER BY number", "chat_messages"),
+    ("DELETE FROM chat_messages WHERE chat_key=?", "chat_messages"),
+    ("SELECT * FROM chat_messages WHERE application_id IS ? ORDER BY number", "chat_messages"),
+    ("DELETE FROM chat_messages WHERE application_id IS ?", "chat_messages"),
+    ("DELETE FROM chat_messages WHERE application_id IS ? AND number IN (?,?)", "chat_messages"),
+    (
+        "SELECT coalesce(max(number),0)+1 FROM chat_messages WHERE application_id IS ?",
+        "chat_messages",
+    ),
     (EMPLOYER_JOBS, "ad"),
     ("DELETE FROM settings WHERE key GLOB 'company:abc:*'", "settings"),
     (

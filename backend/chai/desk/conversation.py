@@ -9,7 +9,7 @@ from ..assistant.answer import failure
 from ..common import check_version, encode, get_row, new_id
 from ..errors import DomainError, conflict, invalid
 from ..models import ApplicationPatch, Question
-from ..store import events
+from ..store import chats, events
 from ..store.idempotency import fingerprint
 from ..web_lines import source_url
 from . import chat
@@ -24,36 +24,18 @@ def application(ws, conn, request, key, *, writing=False):
     return row
 
 
-def current(conn, key):
-    """The version survives deletion, so an old window cannot add to a new talk."""
-    return conn.execute("SELECT * FROM chats WHERE application_id=?", (key,)).fetchone() or {
-        "version": 0,
-        "permission": None,
-        "kept": "{}",
-    }
-
-
 def settings(row):
     """The search switch starts on. Only a separate grant allows a request."""
     return json.loads(row["permission"]) if row["permission"] else {"chat": "", "on": True}
-
-
-def save_settings(conn, key, values):
-    """Switches advance the version without replacing the attempt that Stop addresses."""
-    conn.execute(
-        "INSERT INTO chats(application_id,permission) VALUES(?,?) ON CONFLICT(application_id) "
-        "DO UPDATE SET permission=excluded.permission,version=version+1",
-        (key, encode(values)),
-    )
 
 
 def switch(ws, key, body, request):
     """Change this talk only. A change during a search withdraws that run's permission."""
     with ws.db.transaction() as conn:
         app = application(ws, conn, request, key, writing=True)
-        row = current(conn, key)
+        row = chats.current(conn, key)
         check_version(row, body.expected_version)
-        save_settings(conn, key, settings(row) | {"on": body.search})
+        chats.save_settings(conn, key, settings(row) | {"on": body.search})
         events.record(conn, "chat_search_changed", job_id=app["job_id"], application_id=key)
     return read(ws, key, request)
 
@@ -63,25 +45,10 @@ def evidence(parts):
     return parts[-1] if parts and parts[-1]["kind"] == "web" else {}
 
 
-def messages(conn, key):
-    """Return both sides in the order they were written."""
-    return conn.execute(
-        "SELECT * FROM chat_messages WHERE application_id=? ORDER BY number", (key,)
-    ).fetchall()
-
-
-def delivery(row):
-    """Before release nothing went. After release only a receipt settles delivery."""
-    if row["delivered"]:
-        return True
-    if row["code"] == "not_delivered":
-        return False
-    return None
-
-
 def message(row):
     """Show only the words between draft marks, even during a partial answer."""
     data = dict(row)
+    del data["chat_key"]
     data["parts"] = json.loads(row["parts"])
     checking = data.pop("checking")
     web = evidence(data["parts"])
@@ -94,7 +61,7 @@ def message(row):
         dict.fromkeys(line["url"] for line in web.get("lines", []) if source_url(line["url"]))
     )
     if row["by"] == "person":
-        data["delivered"] = delivery(row)
+        data["delivered"] = chats.delivery(row)
         data["code"] = None
     else:
         data["delivered"] = None
@@ -123,7 +90,7 @@ def read(ws, key, request):
     with ws.db.connect() as conn:
         conn.execute("BEGIN")
         app = application(ws, conn, request, key)
-        talk = current(conn, key)
+        talk = chats.current(conn, key)
         kept = json.loads(talk["kept"])
         answers = {}
         for question, text in json.loads(app["answers"]).items():
@@ -136,7 +103,7 @@ def read(ws, key, request):
             "version": talk["version"],
             "search": settings(talk)["on"],
             "read_only": bool(app["applied_at"]),
-            "messages": [message(row) for row in messages(conn, key)],
+            "messages": [message(row) for row in chats.messages(conn, key)],
             "kept": answers,
         }
 
@@ -144,13 +111,8 @@ def read(ws, key, request):
 def clear(ws, key, version, request):
     """Forget the talk and its permission, leaving the form and its warnings alone."""
     with ws.db.transaction() as conn:
-        app = application(ws, conn, request, key, writing=True)
-        check_version(current(conn, key), version)
-        conn.execute("DELETE FROM chat_messages WHERE application_id=?", (key,))
-        conn.execute(
-            "UPDATE chats SET version=version+1,permission=NULL WHERE application_id=?", (key,)
-        )
-        events.record(conn, "chat_cleared", job_id=app["job_id"], application_id=key)
+        application(ws, conn, request, key, writing=True)
+        chats.clear(conn, key, version)
     return {"deleted": True}
 
 
@@ -206,7 +168,7 @@ def keep(ws, key, body, request):
         except ValidationError as error:
             raise invalid(error) from None
         saved = ws.update_application(key, change, connection=conn)
-        kept = json.loads(current(conn, key)["kept"])
+        kept = json.loads(chats.current(conn, key)["kept"])
         digest = fingerprint({"question": question, "answer": draft["text"]})
         kept[digest] = warning(body.message_id, body.part, draft)
         conn.execute("UPDATE chats SET kept=? WHERE application_id=?", (encode(kept), key))

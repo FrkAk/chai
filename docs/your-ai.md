@@ -55,6 +55,7 @@ To add them later, choose **Look at the text** in Settings, then **Allow this te
 If you edit or remove a ticked line, it stays out until you allow it again.
 
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
+Profile chat leaves out saved pay, notes and files. Pay or other details you type in a message can go with it.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
 
 Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai

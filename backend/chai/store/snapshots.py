@@ -115,6 +115,8 @@ def export_records(db):
                         item[key] = json.loads(item[key])
                 if table == "job_verdicts":
                     item["basis"].pop("score", None)
+                if table in ("chats", "chat_messages"):
+                    del item["chat_key"]
                 if table == "chats":
                     del item["permission"]
                 if table == "sources":

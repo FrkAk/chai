@@ -9,12 +9,11 @@ from .. import ai_runs
 from ..access import GENERATION
 from ..assistant import answer
 from ..career.outgoing import one_line, private_words, without
-from ..common import check_version, encode, new_id, now
+from ..common import check_version, encode
 from ..dates import day_zone
 from ..errors import DomainError, conflict, missing
 from ..models import Question
-from ..store import events
-from ..store.db import STOP_CHAT
+from ..store import chats
 from ..store.idempotency import fingerprint
 from . import chat, chat_web, conversation, inputs, second_look
 
@@ -76,9 +75,9 @@ def _look(talk, draft, marker):
 def _prepare(ws, conn, key, request, body, account, code=None):
     """Rebuild what goes from the same snapshot used to reserve the turn or the look."""
     app = conversation.application(ws, conn, request, key)
-    current = conversation.current(conn, key)
+    current = chats.current(conn, key)
     check_version(current, body.expected_version)
-    rows = conversation.messages(conn, key)
+    rows = chats.messages(conn, key)
     if app["applied_at"]:
         code = "sent"
     elif any(row["state"] == "writing" or row["checking"] is not None for row in rows):
@@ -97,7 +96,7 @@ def _prepare(ws, conn, key, request, body, account, code=None):
     )
     retry = draft = None
     for person, reply in zip(rows[::2], rows[1::2], strict=True):
-        delivered = conversation.delivery(person)
+        delivered = chats.delivery(person)
         if not delivered:
             if (
                 not body.message_id
@@ -240,7 +239,7 @@ def _reserve(ws, key, body, request, message_id):
             raise DomainError(
                 409, "permission", "Read what goes and allow this conversation first."
             )
-        conversation.save_settings(conn, key, permission)
+        chats.save_settings(conn, key, permission)
         if body.message_id:
             parts = json.loads(
                 conn.execute(
@@ -255,42 +254,21 @@ def _reserve(ws, key, body, request, message_id):
                 (body.part, encode(parts), message_id),
             )
             _refresh_kept(conn, key, message_id, body.part, draft)
+            chats.record(conn, key, "chat_check_started", message_id)
         else:
             if not shown["as_sent"] and not body.question_id:
                 raise DomainError(422, "empty", "Write a message or choose a question on the form.")
-            if retry:
-                conn.execute(
-                    "DELETE FROM chat_messages WHERE application_id=? AND number IN (?,?)",
-                    (key, retry["number"], retry["number"] + 1),
-                )
-            number = conn.execute(
-                "SELECT coalesce(max(number),0)+1 FROM chat_messages WHERE application_id=?", (key,)
-            ).fetchone()[0]
-            common = (key, now(), body.provider, shown["model"], body.question_id)
-            conn.executemany(
-                "INSERT INTO chat_messages(id,number,by,text,as_sent,state,code,application_id,created_at,provider,model,question_id) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                [
-                    (
-                        retry["id"] if retry else new_id(),
-                        number,
-                        "person",
-                        body.text,
-                        shown["as_sent"],
-                        "complete",
-                        "not_delivered",
-                        *common,
-                    ),
-                    (message_id, number + 1, "chai", "", "", "writing", None, *common),
-                ],
+            chats.reserve(
+                conn,
+                key,
+                message_id,
+                text=body.text,
+                as_sent=shown["as_sent"],
+                provider=body.provider,
+                model=shown["model"],
+                question_id=body.question_id,
+                retry_id=retry["id"] if retry else None,
             )
-        events.record(
-            conn,
-            "chat_check_started" if body.message_id else "chat_started",
-            application_id=key,
-            job_id=events.application_job(conn, key),
-            payload={"message_id": message_id},
-        )
         run = ai_runs.AiRun(
             purpose="chat",
             program=body.provider,
@@ -335,7 +313,7 @@ def _drafts(talk, text, marker):
 
 def _refresh_kept(conn, key, message_id, index, item):
     """Leave other drafts and answers edited since Keep alone."""
-    kept = json.loads(conversation.current(conn, key)["kept"])
+    kept = json.loads(chats.current(conn, key)["kept"])
     answers = conn.execute("SELECT answers FROM applications WHERE id=?", (key,)).fetchone()[0]
     for question, text in json.loads(answers).items():
         digest = fingerprint({"question": question, "answer": text})
@@ -370,13 +348,7 @@ def _finish_look(conn, key, row, reply, reason, provider):
     )
     if result.looked:
         _refresh_kept(conn, key, row["id"], index, item)
-    events.record(
-        conn,
-        "chat_checked" if result.looked else "chat_unchecked",
-        application_id=key,
-        job_id=events.application_job(conn, key),
-        payload={"message_id": row["id"]},
-    )
+    chats.record(conn, key, "chat_checked" if result.looked else "chat_unchecked", row["id"])
 
 
 async def _write(ws, request, answering, body, run, shown, talk, scope, markers):
@@ -390,11 +362,9 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
 
     def check(conn, ready):
         """Check the row on each poll and the material before disclosure and acceptance."""
+        chats.check_active(conn, key, message_id, body.expected_version + 1)
         app = conn.execute(
-            "SELECT a.* FROM applications a JOIN chat_messages m ON a.id=m.application_id "
-            "JOIN chats c ON c.application_id=a.id WHERE m.id=? AND json_extract(c.permission,'$.turn')=? "
-            "AND (m.state='writing' OR m.checking IS NOT NULL) AND a.applied_at IS NULL",
-            (message_id, body.expected_version + 1),
+            "SELECT * FROM applications WHERE id=? AND applied_at IS NULL", (key,)
         ).fetchone()
         if not app:
             raise InterruptedError
@@ -407,7 +377,7 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
     def searching(conn, ready):
         """Switching off ends only the search. Even a quick off and on cancels this one."""
         check(conn, ready)
-        if conversation.current(conn, key)["version"] != body.expected_version + 1:
+        if chats.current(conn, key)["version"] != body.expected_version + 1:
             raise InterruptedError
         if ready:
             # The web child now has the lock, a matching account and permission to send.
@@ -420,19 +390,11 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
         """Only the interval between permission to send and the receipt is uncertain."""
         check(conn, ready)
         if ready:
-            conn.execute(
-                "UPDATE chat_messages SET code=NULL WHERE application_id=? "
-                "AND number=(SELECT number-1 FROM chat_messages WHERE id=?)",
-                (key, message_id),
-            )
+            chats.release(conn, key, message_id)
 
     def delivered():
-        """Only the child's completed write makes this pair part of later prompts."""
-        ws.db.execute(
-            "UPDATE chat_messages SET delivered=1 WHERE application_id=? "
-            "AND number=(SELECT number-1 FROM chat_messages WHERE id=?)",
-            (key, message_id),
-        )
+        """Record the receipt even if Stop came just after sending."""
+        chats.delivered(ws.db, key, message_id)
 
     def save(snapshot):
         """Save the final marks and reserve the look in a single transaction."""
@@ -457,28 +419,20 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
                 return None
             except DomainError:
                 state, code = "stopped", "material_changed"
-            if state == "stopped":
-                # Keep only the last published snapshot, including any sources.
-                prompt = None
-                conn.execute(
-                    "UPDATE chat_messages SET state='stopped',code=? WHERE id=?", (code, message_id)
-                )
-            else:
-                if web["lines"] or web.get("status"):
-                    parts.append(web)
-                conn.execute(
-                    "UPDATE chat_messages SET text=?,as_sent=?,state=?,code=?,parts=?,checking=? WHERE id=?",
-                    (text, cleaned, state, code, encode(parts), checking, message_id),
-                )
-            if state != "writing":
-                events.record(
-                    conn,
-                    "chat_" + state,
-                    application_id=key,
-                    job_id=events.application_job(conn, key),
-                    payload={"message_id": message_id},
-                )
-        return prompt
+            if web["lines"] or web.get("status"):
+                parts.append(web)
+            chats.save(
+                conn,
+                key,
+                message_id,
+                state=state,
+                code=code,
+                text=text,
+                as_sent=cleaned,
+                parts=parts,
+                checking=checking,
+            )
+        return prompt if state == "complete" else None
 
     def finish(reply, reason):
         """A stop, restore, or newer turn wins over a late result."""
@@ -588,27 +542,5 @@ def snapshot(ws, key, message_id, request, *, stop_version=None):
     with ws.db.transaction() if stop else ws.db.connect() as conn:
         if not stop:
             conn.execute("BEGIN")
-        app = conversation.application(ws, conn, request, key, writing=stop)
-        if stop:
-            check_version(conversation.current(conn, key), stop_version)
-        if (
-            stop
-            and conn.execute(
-                STOP_CHAT + " AND id=? AND application_id=?",
-                (message_id, key),
-            ).rowcount
-        ):
-            events.record(
-                conn,
-                "chat_stopped",
-                application_id=key,
-                job_id=app["job_id"],
-                payload={"message_id": message_id},
-            )
-        row = conn.execute(
-            "SELECT * FROM chat_messages WHERE id=? AND application_id=? AND by='chai'",
-            (message_id, key),
-        ).fetchone()
-        if not row:
-            missing("Answer")
-        return conversation.message(row)
+        conversation.application(ws, conn, request, key, writing=stop)
+        return conversation.message(chats.snapshot(conn, key, message_id, stop_version))
