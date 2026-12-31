@@ -376,6 +376,13 @@ function usedByItself({ enabled, plan }: Pick<Checks, "enabled" | "plan">) {
   ].filter((text) => !!text) as string[];
 }
 
+/** The plan hold shown in the status box, including a Stop with no jobs waiting. */
+export function planHold({ state, plan }: Pick<Checks, "state" | "plan">) {
+  return state === "quota_reserved" || state === "nothing_waiting"
+    ? (plan?.held_by ?? null)
+    : null;
+}
+
 /** What else is true of the limits of the plan, a sentence each. */
 export function aboutPlan(
   data: Pick<Checks, "account" | "enabled" | "harness" | "plan" | "state">,

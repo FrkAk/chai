@@ -109,17 +109,14 @@ export function PlanLine() {
   if (limit && !said && opened!.heard !== last.asked)
     setOpened({ ...opened!, heard: last.asked });
 
+  if (id === "settings" && sectionOf(query.get("section")).id === "preparation")
+    return null;
+
   if (checks && dailyStopNow) {
     const daily = checks.daily_more ?? checks.resume_at;
     const time =
       checks.resume_at && onceMore(checks.resume_at, new Date(), true);
-    if (
-      id === "application" ||
-      (id === "settings" &&
-        sectionOf(query.get("section")).id === "preparation") ||
-      daily === closed
-    )
-      return null;
+    if (id === "application" || daily === closed) return null;
     return (
       <Line
         status={

@@ -90,5 +90,6 @@ default. Press
 Ads older than 14 days drop out of the queue. The old answers stay until you get new ones.
 
 At 30% of a 5-hour limit or 60% of a weekly one, checks wait until it starts again, unless you press **Go on** under
-the header or teapot. At 40% of the week you can **Stop** them there. After Go on, chai asks again every 10%.
+the header, in the teapot or in Settings › AI. At 40% of the week you can **Stop** them there.
+After Go on, chai asks again every 10%.
 A single job you ask to check now can still go ahead. Settings shows the usage.

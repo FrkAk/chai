@@ -82,7 +82,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   );
   const used = (
     <>
-      <PlanNow data={data} ai={ai} />
+      <PlanNow data={data} ai={ai} stale={stale || asks} />
       <Used />
     </>
   );

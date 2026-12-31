@@ -6,12 +6,13 @@ import {
   type RefObject,
 } from "react";
 import { useCollection } from "../../query/collection";
+import Answers from "../../shell/Answers";
 import { DailyMore } from "../../shell/DailyMore";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { Input } from "../../ui/Field";
-import { OLDEST_CHECKED } from "../../shell/limit";
+import { answersTo, OLDEST_CHECKED, openLimits } from "../../shell/limit";
 import { formatDay } from "../../ui/format";
 import { Over } from "../../ui/Over";
 import { Code } from "../../ui/Paper";
@@ -21,7 +22,7 @@ import { Startup } from "../ai/Startup";
 import { Get } from "../ai/Get";
 import { planWords, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { atTime } from "../sources/waiting";
-import { canStart, matchCommand, standing, usageLine } from "./ai";
+import { canStart, matchCommand, planHold, standing, usageLine } from "./ai";
 import { NEW_ISSUE } from "./model";
 import { useCreateToken, useRetryMatching, useTokens } from "./queries";
 import { Held, LookAgain, Problem, ProgramProblem, Sharing } from "./AiParts";
@@ -71,7 +72,16 @@ function Status({
     data.harness ? ai.programs.data?.[data.harness] : undefined,
   );
   const daily = !stale && !data.checking && data.daily_more;
-  const Stop = daily ? TextButton : Button;
+  const hold = planHold(data);
+  const planMore =
+    !stale &&
+    !asks &&
+    !data.checking &&
+    hold &&
+    openLimits(data).includes(hold) &&
+    answersTo(data.plan![hold]!).some(([answer]) => answer === "go_on");
+  const status = useRef<HTMLDivElement>(null);
+  const Stop = daily || planMore ? TextButton : Button;
   const link = (id: "preferences" | "sources", name: string) => (
     <a className="ch-btn" href={href(id)}>
       {name}
@@ -113,7 +123,7 @@ function Status({
       className={cx("ch-trouble", (step === "sign_in" || help) && "stack s")}
     >
       <div className="ch-row wrap">
-        <div className="grow" role="status" tabIndex={-1}>
+        <div className="grow" role="status" tabIndex={-1} ref={status}>
           <div className="ch-lead">
             {stale ? "How it stands now is not known" : lead}
           </div>
@@ -122,6 +132,14 @@ function Status({
         </div>
         {daily && (
           <DailyMore key={daily} version={daily} main onPress={onHelp} />
+        )}
+        {planMore && (
+          <Answers
+            checks={data}
+            limit={hold}
+            onlyGoOn
+            onLost={() => status.current?.focus({ preventScroll: true })}
+          />
         )}
         <Held>
           {data.enabled ? (
