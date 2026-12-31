@@ -13,7 +13,7 @@ import { PROGRAMS } from "../ai/programNames";
 import { SavedVersion, useChange } from "./data";
 import { CopyAnswer } from "./Marked";
 import { MarkedText } from "./MarkedText";
-import { chat } from "./talk";
+import { chat } from "../ai/talk";
 
 /** Choose the destination first. A replacement applies only to the version shown. */
 function Keep({

@@ -5,7 +5,8 @@ import { focusPage, onceGone } from "../../shell/Main";
 import { Panel, Tabs } from "../../ui/Tabs";
 import type { Application } from "../applications/data";
 import { nameOf } from "../applications/words";
-import { AskChai, useTalk } from "./talk";
+import { AskChai } from "./talk";
+import { useTalk } from "../ai/talk";
 import { KIND_LABEL, type Current, type Kind } from "./papers";
 import { PaperSheet, sheet } from "./sheets";
 

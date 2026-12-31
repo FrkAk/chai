@@ -4,7 +4,8 @@ import { TextButton } from "../../ui/Button";
 import { Menu } from "../../ui/Menu";
 import { CopyButton } from "../../ui/Paper";
 import type { Application } from "../applications/data";
-import { AskChai, useTalk } from "./talk";
+import { AskChai } from "./talk";
+import { useTalk } from "../ai/talk";
 import { useChange } from "./data";
 import { sheet } from "./sheets";
 
