@@ -109,8 +109,8 @@ def run(
     runner = runner_for(harness)
     if web and (schema_path is None or on_text is not None):
         raise ValueError("A web search requires a schema and streams no text.")
-    if schema_path is not None and on_sent is not None:
-        raise ValueError("Only text answers report when the prompt was sent.")
+    if schema_path is not None and on_sent is not None and on_text is None:
+        raise ValueError("Only chat answers report when the prompt was sent.")
     adapter = service(harness)
     if notice is not None and not (web and adapter.NOTICE_ERROR):
         raise ValueError("Only Codex web searches accept an instruction notice.")

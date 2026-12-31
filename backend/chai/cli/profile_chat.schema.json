@@ -1,0 +1,24 @@
+{"type": "object", "properties": {
+  "changes": {"type": "array", "items": {"type": "object", "properties": {
+    "quotes": {"type": "array",
+      "items": {"type": "object", "properties": {"message": {"type": "integer"}, "text": {"type": "string"}}, "required": ["message", "text"], "additionalProperties": false},
+      "description": "Exact words of the person with their message number. Empty for wording or ordering existing items."},
+    "from": {"type": "array", "items": {"type": "string"}, "description": "Labels of the items replaced, or empty for a new item."},
+    "into": {"type": "array", "items": {"type": "object",
+      "description": "A corrected entry repeats the fields that stay the same.",
+      "properties": {
+        "kind": {"type": "string", "enum": ["entry", "fact", "skill", "language", "wish"]},
+        "text": {"type": "string", "description": "Entry title or the words of a fact, skill, language or wish."},
+        "organization": {"type": ["string", "null"], "description": "Entry organization. Null on other items."},
+        "place": {"type": ["string", "null"], "description": "Entry place. Null on other items."},
+        "start": {"type": ["string", "null"], "description": "Entry start as YYYY or YYYY-MM. Null if unknown or not an entry."},
+        "end": {"type": ["string", "null"], "description": "Entry end as YYYY or YYYY-MM. Null if unknown or not an entry."},
+        "ongoing": {"type": ["boolean", "null"], "description": "Whether the entry is still going. Null if unknown or not an entry."}
+      }, "required": ["kind", "text", "organization", "place", "start", "end", "ongoing"],
+      "additionalProperties": false},
+      "description": "What remains: zero items for removal, one or more for replacement, splitting or an entry with facts."},
+    "where": {"type": ["string", "null"], "description": "Existing entry label for a new fact. Null if the entry is proposed in the same change. Replacements keep their place and ignore this field."}
+  }, "required": ["quotes", "from", "into", "where"], "additionalProperties": false}, "maxItems": 8},
+  "reply": {"type": "string", "description": "Short reply. Do not repeat changes or say anything is saved."},
+  "question": {"type": ["string", "null"], "description": "One question, or null."}
+}, "required": ["changes", "reply", "question"], "additionalProperties": false}

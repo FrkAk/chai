@@ -1,6 +1,7 @@
 """One text answer through the installed program, with no tools or saved files."""
 
 import json
+from pathlib import Path
 
 from ..assistant.cv_run import TIMEOUT
 from ..assistant.harness import runner_for
@@ -18,7 +19,9 @@ def main():
             print(json.dumps({"delta": text}), flush=True)
 
     schema = None
-    if body.get("checking"):
+    if body.get("profile_chat"):
+        schema = Path(__file__).with_name("profile_chat.schema.json")
+    elif body.get("checking"):
         from ..desk.second_look import SCHEMA
 
         schema = SCHEMA
@@ -27,4 +30,6 @@ def main():
         result = chat(body, ready, folder, send, schema)
     else:
         result = ask(body, ready, folder, body["sent"], schema, TIMEOUT, on_text=send)
+    if body.get("profile_chat") and result.get("code") == "schema_rejected":
+        result = {"proposal": None}
     print(json.dumps(result), flush=True)

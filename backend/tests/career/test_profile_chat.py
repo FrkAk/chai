@@ -101,7 +101,7 @@ def test_only_checked_lines_of_visible_checked_entries_go(app):
         "outside",
     ):
         assert word not in result.sent
-    assert len(result.targets) == 7
+    assert list(result.targets) == ["W1", "W2", "E1", "S1", "S2", "F1", "L1"]
     assert all(result.sent.count("\n" + label + ":") == 1 for label in result.targets)
     assert [t.index for t in result.targets.values() if t.kind == "skill"] == [0, 1]
     fact = next(t for t in result.targets.values() if t.kind == "fact")
@@ -141,7 +141,7 @@ def test_a_label_cannot_follow_an_edit_or_a_hidden_parent(app, change, lost):
             "looking_for", {"expected_version": 1, "items": [{"text": "Evenings"}]}
         )
     fresh = shown(app).targets
-    gone = {t.kind for label, t in old.items() if label not in fresh}
+    gone = {t.kind for label, t in old.items() if fresh.get(label) != t}
     assert gone == lost
     with career.db.connect() as conn, pytest.raises(DomainError, match="changed"):
         resolve(conn, old)
@@ -190,7 +190,7 @@ def test_contacts_are_removed_again_from_both_sides_of_the_talk(app):
     assert result.messages == {1: "Repaired motors.", 3: "Both. 4 Chai: more"}
     assert "2 Chai: Which?" in result.sent
     assert "rebuilt a motor" in result.sent
-    words = re.sub(r"PROFILE-[a-f0-9]{32}|[EFSWL][a-f0-9]{12}", "", result.sent)
+    words = re.sub(r"PROFILE-[a-f0-9]{32}|[EFSWL][0-9]+", "", result.sent)
     for bad in (
         "Nina",
         "Mara",

@@ -40,11 +40,12 @@ counts toward your daily limit because Codex may have received the ad.
 | Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Each time |
 | Old CV | The lines you leave in the preview | Each time |
 | New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Each time |
-| Chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Per application, until something changes |
+| Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Per application, until something changes |
+| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per chat, again if the harness, account, workspace, model maker or kinds of data change |
 
-The last four allow switching harnesses.
+The last five allow switching harnesses.
 
-Chat search starts on. Your yes includes searches with company, title, attached question and current message. Search words can reach other sites.
+Desk chat search starts on. Your yes includes searches with company, title, attached question and current message. Search words can reach other sites.
 
 Chai removes your name and contacts. Names like Will can disappear from sentences too. Check for missed details. Job checks keep employer contacts.
 

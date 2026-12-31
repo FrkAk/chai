@@ -1,0 +1,200 @@
+"""One Profile conversation, using the same supervised answer process as the Desk."""
+
+import asyncio
+import json
+from pathlib import Path
+
+from .. import ai_runs
+from ..access import GENERATION, check_owner
+from ..assistant import answer
+from ..career import profile_chat
+from ..career.outgoing import chat_line, private_words
+from ..career.profile_changes import checked
+from ..common import check_version
+from ..errors import DomainError, conflict
+from ..jobs.verdicts import profile_demands
+from ..store import chats
+from ..store.idempotency import fingerprint
+from .chat_run import preview_for
+
+QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
+SHARING = (
+    "Your checked, visible Profile entries, employers, facts, skills and languages, your wishes, "
+    "unmet job requirements and this conversation. Saved pay, notes and files stay here. "
+    "Pay you type in a message goes with it. Check for missed contact details."
+)
+
+
+def _material(conn, body, account, answering=None):
+    """Bind the standing grant to who receives which kinds of data, the preview to every word."""
+    model, effort = ai_runs.choice(conn, "chat", body.provider)
+    maker = {"claude": "Anthropic", "codex": "OpenAI"}.get(body.provider)
+    if body.provider == "antigravity":
+        maker = {"gemini": "Google", "claude": "Anthropic", "gpt": "OpenAI"}.get(
+            model.split("-")[0]
+        )
+    generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0]
+    scope = {"account": account, "maker": maker, "sharing": SHARING}
+    grant = fingerprint(scope | {"provider": body.provider, "generation": generation})
+    marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
+    material = profile_chat.preview(
+        conn,
+        body.text,
+        template=QUESTION.read_text(),
+        demands=profile_demands(conn),
+        marker=marker,
+        answering=answering,
+    )
+    choice = {"model": model, "effort": effort}
+    digest = fingerprint(choice | {"material": material, "grant": grant})
+    shown = (
+        scope | choice | {"digest": digest, "sent": material.sent, "unchecked": material.unchecked}
+    )
+    return shown, material, grant
+
+
+def _prepare(ws, conn, request, body, account, code=None):
+    """Rebuild the preview under the same lock as the reservation."""
+    check_owner(ws, conn, request, "open this conversation")
+    current = chats.current(conn, None)
+    check_version(current, body.expected_version)
+    rows = chats.messages(conn, None)
+    if any(row["state"] == "writing" for row in rows):
+        code = "busy"
+    elif ai_runs.held(ws, conn):
+        code = code or "unavailable"
+    elif sum(row["delivered"] for row in rows) >= 30:
+        code = "chat_full"
+    shown, material, grant = _material(conn, body, account)
+    saved = json.loads(current["permission"] or "{}")
+    shown.update(
+        code=code, allowed=bool(not code and shown["maker"] and saved.get("chat") == grant)
+    )
+    return shown, material, grant
+
+
+async def preview(ws, body, request):
+    """Show the exact text even when the owner cannot send yet."""
+    return await preview_for(ws, request, body, _prepare)
+
+
+def _reserve(ws, body, request, message_id):
+    """Only one window can use a preview. Never resend an uncertain message."""
+    with ws.db.transaction() as conn:
+        shown, material, grant = _prepare(ws, conn, request, body, body.account)
+        if code := shown["code"]:
+            raise DomainError(
+                409, code, answer.MESSAGES.get(code, "Delete the talk to ask another question.")
+            )
+        if shown["digest"] != body.digest:
+            conflict("What goes changed. Read the text again.")
+        if not shown["allowed"] and not body.allow:
+            raise DomainError(
+                409, "permission", "Read what goes and allow this conversation first."
+            )
+        text = material.messages[max(material.messages)]
+        retry = None
+        for row in chats.messages(conn, None):
+            if row["by"] == "person" and row["as_sent"] == text and not chats.delivery(row):
+                if chats.delivery(row) is None:
+                    conflict("Chai does not know whether this message arrived.")
+                retry = row["id"]
+        chats.save_settings(conn, None, {"chat": grant, "turn": body.expected_version + 1})
+        run = ai_runs.AiRun(
+            purpose="chat", program=body.provider, model=shown["model"], effort=shown["effort"]
+        )
+        chats.reserve(
+            conn,
+            None,
+            message_id,
+            text=text,
+            as_sent=text,
+            provider=run.program,
+            model=run.model,
+            retry_id=retry,
+        )
+        return material, run
+
+
+async def _write(ws, body, request, writer, material, run):
+    """Retry a malformed proposal once. No unvalidated fragments reach the page."""
+    key = writer.id
+
+    def check(conn, ready, *, sending=True):
+        """Check the attempt, then current material at release and completion."""
+        chats.check_active(conn, None, key, body.expected_version + 1)
+        if ready:
+            shown, _, _ = _material(conn, body, body.account, key)
+            if shown["digest"] != body.digest:
+                conflict("What goes changed. Read the text again.")
+            if sending:
+                chats.release(conn, None, key)
+
+    def save(raw, state, code, last):
+        """Finish in one transaction, or return false to request a second answer."""
+        with ws.db.transaction() as conn:
+            text = ""
+            parts = [material.sources]
+            try:
+                check(conn, state == "complete", sending=False)
+                if state == "complete":
+                    check_owner(ws, conn, request, "open this conversation")
+                    private = private_words(conn)
+                    try:
+                        parts.extend(checked(raw, material, private))
+                    except ValueError:
+                        if not last:
+                            return False
+                        parts.append({"kind": "omitted"})
+                    if isinstance(raw, dict):
+                        text = "\n\n".join(
+                            chat_line(raw[k], private)
+                            for k in ("reply", "question")
+                            if isinstance(raw.get(k), str)
+                        )
+            except InterruptedError:
+                return True
+            except DomainError:
+                state, code = "stopped", "material_changed"
+            shown = text
+            if parts[-1]["kind"] == "omitted":
+                shown = (text + "\n\nChai left out a change it could not check.").strip()
+            chats.save(
+                conn, None, key, state=state, code=code, text=shown, as_sent=text, parts=parts
+            )
+            return True
+
+    for last in (False, True):
+        raw = await writer.run(
+            ws,
+            request,
+            run,
+            account=body.account,
+            sent=material.sent,
+            profile=True,
+            check=check,
+            background=True,
+            on_sent=lambda: chats.delivered(ws.db, None, key),
+        )
+        if await asyncio.to_thread(save, raw, *writer.outcome, last):
+            break
+        writer = answer.Answer()
+
+
+async def send(ws, body, request):
+    """Keep the turn alive on a page reload."""
+    answer.local(request)
+    writer = answer.Answer()
+    work = await asyncio.to_thread(_reserve, ws, body, request, writer.id)
+    tasks = ws.helper.answers
+    task = asyncio.create_task(_write(ws, body, request, writer, *work))
+    tasks[writer.id] = task
+    task.add_done_callback(lambda _: tasks.pop(writer.id))
+    return {"message_id": writer.id, "version": body.expected_version + 1}
+
+
+def stop(ws, message_id, version, request):
+    """Only the owner can stop this version of this Profile answer."""
+    with ws.db.transaction() as conn:
+        check_owner(ws, conn, request, "stop this conversation")
+        chats.snapshot(conn, None, message_id, version)
