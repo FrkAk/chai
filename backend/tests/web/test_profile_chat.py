@@ -37,7 +37,7 @@ def ask(http):
     return CHAT + "/" + started.json()["message_id"]
 
 
-@pytest.mark.parametrize("place", [None, "Berlin"])
+@pytest.mark.parametrize("place", [None, "Berlin", "Hamburg, DE"])
 def test_a_title_edit_keeps_a_structured_place_unless_its_replacement_is_shown(
     app,
     http,
@@ -58,13 +58,13 @@ def test_a_title_edit_keeps_a_structured_place_unless_its_replacement_is_shown(
     before = plan["before"]["entries"][key]
     assert before["title"] == "Developer" and plan["into"][0]["text"] == "Engineer"
     if place:
-        assert json.loads(before["place"]) == location
+        assert before["place"] == "Hamburg, DE"
     else:
         assert before["place"] is None
     assert http.post(path + "/save", json={"index": 0, "digest": plan["digest"]}).is_success
     saved = career.get_entry(key)
     assert saved["title"] == "Engineer"
-    assert saved["metadata"] == metadata | {"location": place or location}
+    assert saved["metadata"] == metadata | {"location": "Berlin" if place == "Berlin" else location}
     assert http.post(path + "/undo", json={"index": 0}).is_success
     assert career.get_entry(key)["metadata"] == metadata
 

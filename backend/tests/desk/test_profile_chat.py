@@ -23,6 +23,7 @@ page = test_answer.page
 ITEM = {
     "kind": "skill",
     "text": "SQL",
+    "heading": None,
     "organization": None,
     "place": None,
     "start": None,
@@ -159,6 +160,9 @@ async def test_changed_material_and_account_cannot_use_an_old_preview(page):
             for date in ("2024-02-01", "2024-13")
         ),
         {"into": [ITEM | {"place": "Bonn"}]},
+        {"into": [ITEM | {"kind": "wish", "heading": "Tools"}]},
+        {"into": [ITEM | {"heading": "  "}]},
+        {"into": [ITEM | {"heading": "lea@example.org"}]},
         {"into": [ITEM | {"text": "lea@example.org"}]},
     ],
 )

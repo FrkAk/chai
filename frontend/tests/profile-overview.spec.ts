@@ -238,6 +238,7 @@ test("a list of skills keeps its words, lines, files and state in Skills", async
   const list = page
     .getByRole("region", { name: "Skills" })
     .getByRole("article", { name: "At the bedside" });
+  await expect(list.getByText("Wound care", { exact: true })).toBeVisible();
   for (const words of ["Learned on three wards.", "Trained eight colleagues."])
     await expect(list.getByText(words)).toBeVisible();
   await expect(list.getByRole("link", { name: "course.pdf" })).toBeVisible();

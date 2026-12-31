@@ -3703,6 +3703,7 @@ export interface components {
         | "language"
         | "other"
         | null;
+      heading?: string | null;
       kind: "entry" | "fact" | "skill" | "language" | "wish";
       ongoing: boolean | null;
       organization: string | null;
@@ -5945,6 +5946,7 @@ export interface components {
       index: number;
       into: Array<components["schemas"]["ProfileReplacement"]>;
       message_id: string;
+      skill_groups: Array<components["schemas"]["ProfileSkillGroup"]>;
       targets: Record<string, components["schemas"]["ProfileTarget"]>;
     };
     ProfileConversation: {
@@ -6036,6 +6038,7 @@ export interface components {
         | "language"
         | "other"
         | null;
+      heading?: string | null;
       kind: "entry" | "fact" | "skill" | "language" | "wish";
       ongoing: boolean | null;
       options?: Array<string> | null;
@@ -6062,6 +6065,11 @@ export interface components {
       expected_version: number;
       provider: "claude" | "codex" | "antigravity";
       text: string;
+    };
+    ProfileSkillGroup: {
+      destination: string | null;
+      heading: string;
+      skills: Array<string>;
     };
     ProfileTarget: {
       id: string;

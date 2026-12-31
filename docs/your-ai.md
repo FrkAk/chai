@@ -41,7 +41,7 @@ counts toward your daily limit because Codex may have received the ad.
 | Old CV | The lines you leave in the preview | Each time |
 | New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Each time |
 | Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Per application, until something changes |
-| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per chat, again if the harness, account, workspace, model maker or kinds of data change |
+| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per chat, until something changes |
 
 The last five allow switching harnesses.
 
@@ -56,7 +56,8 @@ To add them later, choose **Look at the text** in Settings, then **Allow this te
 If you edit or remove a ticked line, it stays out until you allow it again.
 
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
-Profile chat leaves out saved pay, notes and files. Pay or other details you type in a message can go with it.
+Profile chat leaves out saved pay, notes and files. What you type goes with the chat, including pay.
+Chai removes contacts it recognizes. Choose **See what goes** to check the text.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
 
 Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai

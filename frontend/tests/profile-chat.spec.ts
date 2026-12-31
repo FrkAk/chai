@@ -1,0 +1,544 @@
+import { test, expect, type Page } from "./fixtures";
+import { answerAt, findings, fitsViewport, go, useTheme } from "./session";
+import { program, showAi } from "./matching";
+import type { Schema } from "../src/api/client";
+
+const path = "/api/v1/career/chat";
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const input = (page: Page) =>
+  page.getByRole("textbox", { name: "Write to chai" });
+const messages = (page: Page) => page.getByRole("region", { name: "Messages" });
+
+/** The real profile, with only the program and its conversation replaced. */
+async function setup(page: Page) {
+  await showAi(page, { codex: program() });
+  const data: Schema<"ProfileConversation"> = { version: 0, messages: [] };
+  const seen: Schema<"ProfilePreview"> = {
+    sent: "I used SQL.",
+    sharing: "",
+    unchecked: 0,
+    account: "reader@example.org",
+    maker: "OpenAI",
+    model: "gpt-6.2-sol",
+    effort: "medium",
+    digest: "a".repeat(64),
+    allowed: false,
+    code: null,
+  };
+  const sent: Schema<"ProfileSend">[] = [];
+  await page.route("**" + path + "/preview", (r) => r.fulfill({ json: seen }));
+  await page.route("**" + path, (r) => {
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      const n = data.messages.length + 1;
+      const common = {
+        state: "complete",
+        model: seen.model,
+        provider: body.provider,
+        code: null,
+        created_at: "2026-01-01",
+        changes: [],
+      } as const;
+      data.messages.push(
+        {
+          ...common,
+          id: "p" + n,
+          number: n,
+          by: "person",
+          text: body.text,
+          delivered: true,
+          changes: [],
+        },
+        {
+          ...common,
+          id: "m" + n,
+          number: n + 1,
+          by: "chai",
+          text: "Chai left out a change it could not check.",
+          delivered: null,
+          changes: [],
+        },
+      );
+      data.version += 2;
+      seen.allowed = true;
+      return r.fulfill({
+        status: 202,
+        json: { message_id: "m" + n, version: data.version - 1 },
+      });
+    }
+    return r.fulfill({ json: data });
+  });
+  return { seen, sent, data };
+}
+
+/** Open from the first row on a phone or from beside the profile. */
+async function open(page: Page) {
+  await go(page, "profile");
+  await button(page, "Chat with chai").press("Enter");
+  await expect(input(page)).toBeFocused();
+}
+
+test("one permission covers later messages, and a refused change stays out", async ({
+  page,
+}) => {
+  const { seen, sent } = await setup(page);
+  await open(page);
+  await input(page).fill("I used SQL. lea@example.org");
+  await button(page, "Send").click();
+  await expect(messages(page)).toBeFocused();
+  await expect(messages(page)).toContainText("May chai send this to OpenAI?");
+  await expect(messages(page)).toContainText("Saved pay, notes, files");
+  await expect(messages(page)).toContainText("if the harness, account");
+  await page.getByText("Show the exact text").click();
+  await expect(messages(page)).toContainText(seen.sent);
+  await expect(messages(page)).not.toContainText("lea@example.org");
+  expect(sent).toHaveLength(0);
+  await button(page, "Allow and send").click();
+  await expect(messages(page)).toContainText("left out a change");
+  expect(sent[0]).toMatchObject({
+    allow: true,
+    digest: seen.digest,
+    account: seen.account,
+  });
+  await input(page).fill("What else?");
+  await button(page, "Send").click();
+  await expect(messages(page)).toContainText("What else?");
+  expect(sent[1].allow).toBe(false);
+  await fitsViewport(page);
+});
+
+test("a busy preview sends nothing, Escape keeps the draft and Edit opens the personal form", async ({
+  page,
+}) => {
+  const { seen, sent } = await setup(page);
+  seen.code = "busy";
+  await open(page);
+  await input(page).fill("I used SQL.");
+  await button(page, "Send").click();
+  await expect(messages(page)).toContainText("busy");
+  await button(page, "Back").click();
+  await button(page, "Edit my name and contact details").click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit about me" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await input(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Chat with chai")).toBeFocused();
+  await button(page, "Chat with chai").click();
+  await expect(input(page)).toHaveValue("I used SQL.");
+  expect(sent).toHaveLength(0);
+});
+
+test("an empty profile opens chat even without an installed harness", async ({
+  page,
+}) => {
+  await setup(page);
+  await showAi(page, {});
+  await page.route("**/api/v1/career/entries?*", (r) =>
+    r.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route("**/api/v1/career/profile", async (r) => {
+    const current = await (await r.fetch()).json();
+    await r.fulfill({
+      json: { ...current, name: "", headline: "", summary: "" },
+    });
+  });
+  await open(page);
+  await expect(button(page, "Look again")).toBeVisible();
+  await expect(button(page, "Send")).toBeDisabled();
+  await expect(messages(page)).toContainText("rewrite or organize");
+});
+
+test("a new entry needs a type, edits are compared again, and a conflict takes a fresh press", async ({
+  page,
+}) => {
+  const { data } = await setup(page);
+  await useTheme(page, "dark");
+  const change: Schema<"ProfileProposal"> = { status: "pending", quotes: [] };
+  const message = {
+    state: "complete",
+    model: "sol",
+    provider: "codex",
+    code: null,
+    created_at: "2026-01-01",
+  } as const;
+  data.messages.push(
+    {
+      ...message,
+      by: "person",
+      number: 1,
+      id: "p",
+      text: "Add a course.",
+      delivered: true,
+      changes: [],
+    },
+    {
+      ...message,
+      by: "chai",
+      number: 2,
+      id: "a",
+      text: "",
+      delivered: null,
+      changes: [change],
+    },
+  );
+  data.version = 2;
+  const entry: Schema<"ProfileReplacement"> = {
+    kind: "entry",
+    text: "Data",
+    organization: null,
+    place: null,
+    start: "2021",
+    end: null,
+    ongoing: false,
+    entry_kind: null,
+    destination: "new:0",
+  };
+  let saved = 0;
+  let compared = 0;
+  await page.route("**" + path + "/a/compare", (r) => {
+    const into = r.request().postDataJSON().edits ?? [entry];
+    return r.fulfill({
+      json: {
+        before: { entries: {}, sections: {} },
+        from: [],
+        targets: {},
+        message_id: "a",
+        index: 0,
+        into,
+        digest: String(++compared).padStart(64, "0"),
+      },
+    });
+  });
+  await page.route("**" + path + "/a/save", (r) => {
+    const { digest, edits } = r.request().postDataJSON();
+    expect(digest).toEqual(String(compared).padStart(64, "0"));
+    expect(edits[0]).toMatchObject({
+      entry_kind: "course",
+      text: "Data systems",
+    });
+    if (!saved++)
+      return r.fulfill({
+        status: 409,
+        json: { error: { code: "conflict", message: "Changed." } },
+      });
+    change.status = "saved";
+    data.version++;
+    return r.fulfill({ json: { saved: true } });
+  });
+  await page.route("**" + path + "/a/undo", (r) => {
+    change.status = "undone";
+    data.version++;
+    return r.fulfill({ json: { undone: true } });
+  });
+  await open(page);
+  const region = page.getByRole("region", { name: "Change 1" });
+  const save = region.getByRole("button", { name: "Add entry" });
+  await expect(save).toBeDisabled();
+  const kind = region.getByLabel("Type of entry");
+  await expect(kind).toHaveValue("");
+  await kind.selectOption("course");
+  await expect(save).toBeEnabled();
+  await region.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Edit the change" })
+    .getByLabel("Title")
+    .fill("Data systems");
+  await button(page, "Compare").click();
+  await expect(region).toContainText("Data systems");
+  await save.click();
+  await expect(region).toContainText("Check the comparison again");
+  await expect(save).toBeEnabled();
+  expect(saved).toBe(1);
+  await save.click();
+  await region.getByRole("button", { name: "Undo" }).click();
+  await expect(region).toContainText("Put back");
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+});
+
+test("the old place, star, attached facts and files are visible before a decision", async ({
+  page,
+}) => {
+  const { data } = await setup(page);
+  const old = { kind: "entry", id: "work", index: null, parent_id: null };
+  const job = {
+    kind: "experience",
+    title: "Developer",
+    organization: "Example",
+    place: "Hamburg, DE",
+    dates: null,
+    narrative: "",
+    skills: ["SQL"],
+    facts: { f: { text: "Checked the reports.", always_include: true } },
+    files: { a: "Evidence.pdf" },
+  };
+  const line = {
+    kind: "entry",
+    entry_kind: "experience",
+    destination: "work",
+    text: "Developer",
+    organization: "Example",
+    place: "Berlin",
+    start: null,
+    end: null,
+    ongoing: false,
+  };
+  data.messages.push({
+    state: "complete",
+    model: "sol",
+    provider: "codex",
+    code: null,
+    created_at: "2026-01-01",
+    by: "chai",
+    number: 2,
+    id: "a",
+    text: "",
+    delivered: null,
+    changes: [
+      { status: "pending", quotes: [] },
+      { status: "pending", quotes: [] },
+    ],
+  });
+  data.version = 2;
+  await page.route("**" + path + "/a/compare", (r) => {
+    const { index } = r.request().postDataJSON();
+    return r.fulfill({
+      json: {
+        before: { entries: { work: job }, sections: {} },
+        from: ["E1"],
+        targets: { E1: old },
+        message_id: "a",
+        index,
+        into: index === 0 ? [line] : [],
+        digest: "a".repeat(64),
+      },
+    });
+  });
+  await page.route("**" + path + "/a/skip", (r) => {
+    data.messages[0].changes[r.request().postDataJSON().index].status =
+      "skipped";
+    data.version++;
+    return r.fulfill({ json: { skipped: true } });
+  });
+  await open(page);
+  const first = page.getByRole("region", { name: "Change 1" });
+  const second = page.getByRole("region", { name: "Change 2" });
+  await expect(first).toContainText("Hamburg, DE");
+  await expect(first).not.toContainText('"city"');
+  await expect(first).toContainText("Berlin");
+  await expect(second).toContainText("Checked the reports.");
+  await expect(second).toContainText("Always in my CV");
+  await expect(second).toContainText("Evidence.pdf");
+  await first.getByRole("button", { name: "Leave out" }).click();
+  await expect(first).toContainText("Left out.");
+  await expect(second.getByRole("button", { name: "Hide" })).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await fitsViewport(page);
+});
+
+test("a disconnected phone keeps its message and never queues a send", async ({
+  page,
+  context,
+}) => {
+  await go(page, "profile");
+  const origin = "http://localhost.example.test";
+  await answerAt(page, origin);
+  const { sent } = await setup(page);
+  await page.goto(origin + "/#profile");
+  await button(page, "Chat with chai").click();
+  await input(page).fill("I write test plans.");
+  await context.setOffline(true);
+  await expect(page.locator(".profile-talk")).toContainText("offline");
+  await expect(button(page, "Send")).toBeDisabled();
+  await context.setOffline(false);
+  await expect(input(page)).toHaveValue("I write test plans.");
+  await expect(button(page, "Send")).toBeEnabled();
+  expect(sent).toHaveLength(0);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+/** One proposal ready to compare, with the answer available for later saves. */
+function proposal(data: Schema<"ProfileConversation">) {
+  const change: Schema<"ProfileProposal"> = { status: "pending", quotes: [] };
+  data.messages.push({
+    state: "complete",
+    model: "sol",
+    provider: "codex",
+    code: null,
+    created_at: "2026-01-01",
+    by: "chai",
+    number: 2,
+    id: "a",
+    text: "",
+    delivered: null,
+    changes: [change],
+  });
+  data.version = 2;
+  return change;
+}
+
+test("two spells in the same job show their dates in profile order even when the facts are reversed", async ({
+  page,
+}) => {
+  const { data } = await setup(page);
+  proposal(data);
+  const job = {
+    kind: "experience",
+    title: "Developer",
+    organization: "Fir",
+    place: null,
+    narrative: "",
+    skills: [],
+    files: {},
+  };
+  const entries = {
+    a: {
+      ...job,
+      dates: { kind: "single", start: "2018" },
+      facts: { first: { text: "Used SQL" } },
+    },
+    z: {
+      ...job,
+      dates: { kind: "period", start: "2024", current: true },
+      facts: { second: { text: "Used Go" } },
+    },
+  };
+  await page.route("**" + path + "/a/compare", (r) => {
+    const edits = r.request().postDataJSON().edits;
+    return r.fulfill({
+      json: {
+        before: { entries, sections: {} },
+        from: ["F1", "F2"],
+        targets: {
+          F1: { kind: "fact", id: "first", parent_id: "a" },
+          F2: { kind: "fact", id: "second", parent_id: "z" },
+        },
+        message_id: "a",
+        index: 0,
+        into: [
+          {
+            kind: "fact",
+            text: "Used SQL and Go",
+            options: ["z", "a"],
+            destination: edits?.[0].destination ?? null,
+          },
+        ],
+        digest: "a".repeat(64),
+      },
+    });
+  });
+  await open(page);
+  const region = page.getByRole("region", { name: "Change 1" });
+  const jobs = ["Developer at Fir, 2024 to now", "Developer at Fir, 2018"];
+  const where = region.getByLabel("Where to save it");
+  await expect(where.getByRole("option")).toHaveText(["Choose where", ...jobs]);
+  await expect(
+    region.locator("strong").filter({ hasText: "Developer" }),
+  ).toHaveText(jobs);
+  await where.selectOption("a");
+  await expect(region).toContainText("Fact for " + jobs[1]);
+  await fitsViewport(page);
+});
+
+test("one heading edit moves all its skills, keeps job skills and saves the compared groups once", async ({
+  page,
+}) => {
+  const { data } = await setup(page);
+  const change = proposal(data);
+  const entry = {
+    kind: "skill",
+    title: "Tools",
+    organization: "",
+    place: null,
+    dates: null,
+    narrative: "",
+    skills: ["SQL", "Git"],
+    facts: {},
+    files: {},
+  };
+  const job = {
+    ...entry,
+    kind: "experience",
+    title: "Developer",
+    organization: "Fir",
+    skills: ["Python", "Linux", "On-call"],
+  };
+  const words = ["SQL", "Python", "Linux"].map((text, i) => ({
+    kind: "skill",
+    text,
+    heading: i === 2 ? "Operations" : "Backend",
+    place: null,
+    organization: null,
+    start: null,
+    end: null,
+    ongoing: null,
+    options: [],
+    destination: null,
+  }));
+  await page.route("**" + path + "/a/compare", (r) => {
+    const into = r.request().postDataJSON().edits ?? words;
+    const target = { kind: "skill", index: 0, parent_id: null };
+    return r.fulfill({
+      json: {
+        before: { entries: { tools: entry, job }, sections: {} },
+        from: ["S1", "S2"],
+        targets: {
+          S1: { ...target, id: "tools" },
+          S2: { ...target, id: "job" },
+        },
+        message_id: "a",
+        index: 0,
+        into,
+        digest: "b".repeat(64),
+        skill_groups: [
+          {
+            heading: into[0].heading,
+            destination: null,
+            skills: ["SQL", "Python"],
+          },
+          { heading: "Operations", destination: null, skills: ["Linux"] },
+        ],
+      },
+    });
+  });
+  let saves = 0;
+  await page.route("**" + path + "/a/save", (r) => {
+    const body = r.request().postDataJSON();
+    expect(body.edits.map((x: Schema<"Choice">) => x.heading)).toEqual([
+      "Data",
+      "Data",
+      "Operations",
+    ]);
+    expect(body.edits[0]).not.toHaveProperty("options");
+    saves++;
+    change.status = "saved";
+    data.version++;
+    return r.fulfill({ json: { saved: true } });
+  });
+  await open(page);
+  const region = page.getByRole("region", { name: "Change 1" });
+  await expect(region).toContainText("Backend");
+  await expect(region).toContainText("SQL, Python");
+  await expect(region).toContainText("Tools");
+  await expect(region).toContainText("On-call");
+  await expect(region).toContainText("Operations");
+  await region.getByRole("button", { name: "Edit", exact: true }).click();
+  const heading = page
+    .getByRole("dialog", { name: "Edit the change" })
+    .getByLabel("Heading");
+  await expect(heading).toHaveCount(2);
+  await heading.first().fill("Data");
+  await button(page, "Compare").click();
+  await expect(region).toContainText("Data");
+  await expect(region).not.toContainText("Backend");
+  await fitsViewport(page);
+  await region.getByRole("button", { name: "Save groups" }).click();
+  await expect(region.getByRole("button", { name: "Undo" })).toBeVisible();
+  expect(saves).toBe(1);
+});

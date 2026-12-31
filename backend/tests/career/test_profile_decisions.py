@@ -24,6 +24,7 @@ def item(kind, text, **fields):
     return {
         "kind": kind,
         "text": text,
+        "heading": None,
         "organization": None,
         "start": None,
         "end": None,
@@ -299,13 +300,23 @@ def test_a_restored_decision_and_an_agent_cannot_write(owner, tmp_path):
 def test_a_merge_between_two_entries_needs_a_destination(owner):
     """No entry is guessed and choosing a destination changes the comparison."""
     ws, request = owner
-    entries = [career_entry(ws.career, title) for title in ("Mechanic", "Welder")]
+    entries = sorted(
+        (career_entry(ws.career, "Mechanic", organization="Fir") for _ in range(2)), reverse=True
+    )
+    # Put the two jobs in the opposite order to their ids.
+    for i, key in enumerate(entries):
+        ws.career.update_entry(
+            key,
+            EntryUpdate(
+                expected_version=2, position=i, dates={"kind": "single", "start": str(2018 + 6 * i)}
+            ),
+        )
     for parent in entries:
         highlight(ws.career, parent, "Repaired bikes")
     fact = item("fact", "Repaired bikes in two jobs")
     propose(ws, change(["F1", "F2"], fact))
     shown = compare(ws, request, "a", 0)
-    assert set(shown["into"][0]["options"]) == set(entries)
+    assert shown["into"][0]["options"] == entries
     with pytest.raises(DomainError, match="where"):
         save(ws, request, "a", 0, shown["digest"])
     edits = [fact | {"destination": entries[1]}]
@@ -357,3 +368,159 @@ def test_a_language_correction_keeps_the_record_and_undo_restores_the_level(owne
     assert not ws.career.get_entry(key)["narrative"]
     undo(ws, request, "a", 0)
     assert ws.career.get_entry(key)["narrative"] == "B1"
+
+
+def skill_lists(ws):
+    """The visible skill lists in creation order, including empty ones."""
+    return [
+        (r["title"], json.loads(r["skills"]))
+        for r in ws.db.all(
+            "SELECT title,skills FROM knowledge WHERE kind='skill' AND visibility='visible' ORDER BY rowid"
+        )
+    ]
+
+
+def test_one_press_groups_skills_in_order_without_taking_them_off_a_job(owner):
+    """A heading can reuse a visible list. Hidden lists and job skills stay intact."""
+    ws, request = owner
+    job = career_entry(ws.career, "Developer", skills=["SQL", "Go", "Linux", "On-call"])
+    hidden = career_entry(ws.career, "Backend", kind="skill", skills=["PHP"], visibility="hidden")
+    career_entry(ws.career, "Operations", kind="skill", skills=["Git", "Linux"])
+    propose(
+        ws,
+        change(
+            ["S1", "S2", "S3"],
+            *[
+                item("skill", name, heading=heading)
+                for heading, name in (
+                    ("Backend", "SQL"),
+                    ("Operations", "Linux"),
+                    ("Backend", "Go"),
+                    ("Backend", "sql"),
+                    ("Operations", "Docker"),
+                    ("Operations", "Grafana"),
+                )
+            ],
+        ),
+    )
+    seen = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, seen["digest"])
+    assert skill_lists(ws) == [
+        ("Operations", ["Git", "Linux", "Docker", "Grafana"]),
+        ("Backend", ["SQL", "Go"]),
+    ]
+    assert ws.career.get_entry(job)["skills"] == ["SQL", "Go", "Linux", "On-call"]
+    assert ws.career.get_entry(hidden)["skills"] == ["PHP"]
+    undo(ws, request, "a", 0)
+    assert skill_lists(ws) == [("Operations", ["Git", "Linux"])]
+
+
+@pytest.mark.parametrize("existing", [[], ["Go"]])
+def test_unheaded_skills_in_an_older_answer_share_one_default_list(owner, existing):
+    """The saved form before headings did not have that key at all."""
+    ws, request = owner
+    if existing:
+        career_entry(ws.career, "Skills", kind="skill", skills=existing)
+    original = skill_lists(ws)
+    propose(ws, change([], item("skill", "Rust"), item("skill", "SQL")))
+    parts = json.loads(ws.db.one("SELECT parts FROM chat_messages WHERE id='a'")["parts"])
+    for value in parts[1]["into"]:
+        value.pop("heading", None)
+    ws.db.execute("UPDATE chat_messages SET parts=? WHERE id='a'", (json.dumps(parts),))
+    save(ws, request, "a", 0, compare(ws, request, "a", 0)["digest"])
+    assert skill_lists(ws) == [("Skills", [*existing, "Rust", "SQL"])]
+    undo(ws, request, "a", 0)
+    assert skill_lists(ws) == original
+
+
+def test_an_edited_heading_moves_only_the_selected_skills_and_detects_a_changed_destination(owner):
+    """Both the source and the actual destination are part of comparison and Undo."""
+    ws, request = owner
+    career_entry(ws.career, "Tools", kind="skill", skills=["Go", "SQL", "Git"])
+    key = career_entry(ws.career, "Databases", kind="skill", skills=["SQLite"])
+    propose(ws, change(["S2"], item("skill", "SQL", heading="Data")))
+    edits = [item("skill", "SQL", heading="Databases")]
+    plan = compare(ws, request, "a", 0, edits)
+    assert plan["before"]["entries"][key]["skills"] == ["SQLite"]
+    ws.career.update_entry(key, EntryUpdate(expected_version=2, skills=["PostgreSQL"]))
+    with pytest.raises(DomainError, match="changed"):
+        save(ws, request, "a", 0, plan["digest"], edits)
+    fresh = compare(ws, request, "a", 0, edits)
+    save(ws, request, "a", 0, fresh["digest"], edits)
+    assert skill_lists(ws) == [("Tools", ["Go", "Git"]), ("Databases", ["PostgreSQL", "SQL"])]
+    undo(ws, request, "a", 0)
+    assert skill_lists(ws) == [("Tools", ["Go", "SQL", "Git"]), ("Databases", ["PostgreSQL"])]
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_taking_the_last_skill_out_hides_the_heading_until_undo(owner, move):
+    """A heading must never become a standalone skill in the next message."""
+    ws, request = owner
+    skills = ["Go", "SQL"] if move else ["Go"]
+    key = career_entry(ws.career, "Tools", kind="skill", skills=skills)
+    line = highlight(ws.career, key, "Used Go on the reporting team")
+    into = [item("skill", word, heading="Backend") for word in skills] if move else []
+    propose(ws, change(["S1", "S2"] if move else ["S1"], *into))
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    assert ws.career.get_entry(key)["visibility"] == "hidden"
+    assert skill_lists(ws) == ([("Backend", skills)] if move else [])
+    with ws.db.connect() as conn:
+        assert "Tools" not in preview(conn, "Next?", template=TEMPLATE, demands="").sent
+    assert plan["from"] == ["S1"] and plan["targets"]["S1"]["index"] is None
+    assert line in plan["before"]["entries"][key]["facts"]
+    undo(ws, request, "a", 0)
+    assert skill_lists(ws) == [("Tools", skills)]
+
+
+def test_two_additions_to_an_unchecked_heading_share_a_separate_checked_list(owner):
+    """The second comparison must pick up the first decision without approving other words."""
+    ws, request = owner
+    key = career_entry(ws.career, "Tools", kind="skill", skills=["Rust"], verified=False)
+    propose(ws, *(change([], item("skill", word, heading="Tools")) for word in ("SQL", "Go")))
+    stale = compare(ws, request, "a", 1)
+    first = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, first["digest"])
+    assert ws.career.get_entry(key)["skills"] == ["Rust"]
+    assert not ws.career.get_entry(key)["verified"]
+    with pytest.raises(DomainError, match="changed"):
+        save(ws, request, "a", 1, stale["digest"])
+    second = compare(ws, request, "a", 1)
+    save(ws, request, "a", 1, second["digest"])
+    assert skill_lists(ws) == [("Tools", ["Rust"]), ("Tools", ["SQL", "Go"])]
+    with ws.db.connect() as conn:
+        sent = preview(conn, "Next?", template=TEMPLATE, demands="").sent
+    assert "SQL" in sent and "Go" in sent and "Rust" not in sent
+
+
+def test_adding_a_heading_does_not_turn_a_standalone_skill_into_a_list(owner):
+    """A skill with no members is itself a fact, even if its title matches."""
+    ws, request = owner
+    career_entry(ws.career, "Python", kind="skill")
+    propose(ws, change([], item("skill", "Pandas", heading="Python")))
+    save(ws, request, "a", 0, compare(ws, request, "a", 0)["digest"])
+    assert skill_lists(ws) == [("Python", []), ("Python", ["Pandas"])]
+
+
+@pytest.mark.parametrize("heading", ["Tools", "Backend"])
+def test_renaming_a_list_and_adding_to_it_in_one_change_needs_a_new_answer(owner, heading):
+    """Neither the old nor the proposed name identifies an unambiguous destination."""
+    ws, request = owner
+    career_entry(ws.career, "Tools", kind="skill", skills=["Go"])
+    rename = item("entry", "Backend")
+    edits = [rename, item("skill", "SQL", heading=heading)]
+    with pytest.raises(ValueError):
+        propose(ws, change(["E1"], *edits))
+    propose(ws, change(["E1"], rename))
+    with pytest.raises(DomainError, match="separately"):
+        compare(ws, request, "a", 0, edits)
+
+
+def test_a_separate_addition_cannot_create_a_second_copy_of_a_proposed_heading(owner):
+    """Saving the addition first would leave two lists after the rename."""
+    ws, _ = owner
+    career_entry(ws.career, "Tools", kind="skill", skills=["Go"])
+    add = change([], item("skill", "SQL", heading="Backend"))
+    rename = change(["E1"], item("entry", "Backend"))
+    with pytest.raises(ValueError):
+        propose(ws, add, rename)

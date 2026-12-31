@@ -21,6 +21,8 @@ from .profile_chat import Target, resolve
 class Choice(Item):
     """The owner can edit the words, choose an entry kind and settle an ambiguous destination."""
 
+    # Earlier stored proposals have no heading.
+    heading: str | None = None
     entry_kind: EntryKind | None = None
     destination: str | None = None
 
@@ -50,8 +52,9 @@ def _pending(ws, conn, request, message_id, index, undo=False):
 def _state(conn, entries, sections):
     """Include child facts and files. Either can change without advancing an entry's version."""
     parents, wishes = {}, {}
-    for key in entries:
-        row = get_row(conn, "knowledge", key, "Entry")
+    rows = (get_row(conn, "knowledge", key, "Entry") for key in entries)
+    for row in sorted(rows, key=lambda r: (r["position"], r["created_at"], r["id"])):
+        key = row["id"]
         fields = ("kind", "title", "organization", "narrative", "visibility", "verified", "version")
         parent = {k: row[k] for k in fields}
         metadata = json.loads(row["metadata"])
@@ -79,6 +82,60 @@ def _state(conn, entries, sections):
         row = _section_row(conn, name)
         wishes[name] = {"items": json.loads(row["items"]), "version": row["version"]}
     return {"entries": parents, "sections": wishes}
+
+
+def _skill_groups(conn, before, old, into):
+    """Compare the lists exactly as they will be saved, including any existing members."""
+    items = [item for item in into if item["kind"] == "skill"]
+    sources = [t for t in old if t.kind == "skill"]
+    entries = before["entries"]
+    # An unheaded correction on a job or a standalone skill keeps its original place.
+    if not items or (
+        not any(item["heading"] for item in items)
+        and (
+            any(entries[t.id]["kind"] != "skill" for t in sources)
+            or len(items) <= sum(t.index is None for t in sources)
+        )
+    ):
+        return []
+    titles = {}
+    for key, title in conn.execute(
+        "SELECT id,title FROM knowledge WHERE kind='skill' AND verified AND visibility='visible' "
+        "AND json_array_length(skills)>0 ORDER BY position,created_at,id"
+    ):
+        titles.setdefault(title.casefold(), (key, title))
+    groups = {}
+    for item in items:
+        heading = (item["heading"] or "Skills").strip()
+        name = heading.casefold()
+        if name not in groups:
+            key, title = titles.get(name, (None, heading))
+            if key and key not in entries:
+                entries.update(_state(conn, [key], [])["entries"])
+            gone = {t.index for t in sources if t.id == key}
+            words = entries[key]["skills"] if key else []
+            groups[name] = {
+                "heading": title,
+                "destination": key,
+                "skills": [w for i, w in enumerate(words) if i not in gone],
+            }
+        group = groups[name]
+        item.update(heading=group["heading"], destination=group["destination"], options=[])
+        group["skills"].append(item["text"])
+    for group in groups.values():
+        group["skills"] = EntryCreate(
+            kind="skill", title=group["heading"], skills=group["skills"]
+        ).skills
+    return list(groups.values())
+
+
+def _place(value):
+    """Compare the same words the person sees, keeping the original parts for Undo."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return ", ".join(filter(None, map(_place, value)))
+    return "" if value is None else str(value)
 
 
 def _comparison(conn, change, message_id, index, edits):
@@ -117,9 +174,11 @@ def _comparison(conn, change, message_id, index, edits):
             key = existing.pop(0) if existing else f"new:{i}"
             if key in parents:
                 parent = before["entries"][key]
+                if parent["kind"] == "skill" and any(i.kind == "skill" for i in [*old, *choices]):
+                    _refuse("Change the heading and the skills separately.")
                 item["entry_kind"] = parent["kind"]
                 if item["place"] and parent["location"] and parent["place"] is None:
-                    parent["place"] = encode(parent["location"]["location"])
+                    parent["place"] = _place(parent["location"]["location"]) or None
             new.append(key)
             item["destination"] = key
         elif choice.kind == "language":
@@ -128,6 +187,7 @@ def _comparison(conn, change, message_id, index, edits):
             item["destination"] = standalone.pop(0)
             item["options"] = [item["destination"]]
         into.append(item)
+    groups = _skill_groups(conn, before, old, into)
     places = {
         "fact": {t.parent_id for t in old if t.kind == "fact"} or set(new),
         "skill": {t.id for t in old if t.kind == "skill" and t.index is not None},
@@ -137,6 +197,7 @@ def _comparison(conn, change, message_id, index, edits):
         _refuse("Keep the entry or hide it.")
     if change["where"]:
         places["fact"] = {targets[change["where"]].id}
+    order = dict.fromkeys([*before["entries"], *new, *sorted(sections)])
     for item in into:
         options = places.get(item["kind"])
         if options is None or "options" in item:
@@ -145,12 +206,31 @@ def _comparison(conn, change, message_id, index, edits):
             item["destination"] = next(iter(options))
         if item["destination"] and item["destination"] not in options:
             _refuse("Choose a destination from this change.")
-        item["options"] = sorted(options)
+        item["options"] = [key for key in order if key in options]
+    # Hiding a whole list also shows its facts and files in the comparison.
+    # An empty visible list would make its heading a standalone skill.
+    leaving = defaultdict(list)
+    for label in change["from"]:
+        target = targets[label]
+        if target.kind == "skill" and target.index is not None:
+            leaving[target.id].append(label)
+    labels = change["from"].copy()
+    for key, members in leaving.items():
+        entry = before["entries"][key]
+        if entry["kind"] != "skill" or len(members) != len(entry["skills"]):
+            continue
+        if any(i["kind"] == "skill" and i["destination"] == key for i in into):
+            continue
+        if key not in existing:
+            targets[members.pop(0)] = Target("skill", key, entry["version"])
+        for label in members:
+            labels.remove(label)
     plan = {
         "before": before,
-        "from": change["from"],
+        "from": labels,
         "targets": {label: t._asdict() for label, t in targets.items()},
         "into": into,
+        "skill_groups": groups,
         "message_id": message_id,
         "index": index,
     }
@@ -227,6 +307,15 @@ def _apply(career, conn, plan):
     created, destinations = [], {}
     lists = defaultdict(list)
     removed = defaultdict(set)
+    groups = plan["skill_groups"]
+    for group in groups:
+        if key := group["destination"]:
+            _list(conn, "skill", key, group["skills"])
+            destinations[key] = key
+        else:
+            created.append(
+                _create(career, conn, kind="skill", title=group["heading"], skills=group["skills"])
+            )
     facts = [t for t in old if t.kind == "fact"]
     replacements = [item for item in plan["into"] if item["kind"] == "fact"]
     position, metadata = None, {}
@@ -237,11 +326,18 @@ def _apply(career, conn, plan):
             metadata = json.loads(first["metadata"])
     for target in old:
         if target.index is not None:
+            # Grouping copies from a job. Only skills in another list move.
+            if (
+                target.kind == "skill"
+                and groups
+                and (target.id in destinations or before["entries"][target.id]["kind"] != "skill")
+            ):
+                continue
             removed[target.kind, target.id].add(target.index)
     standalone = {t.id for t in old if t.kind == "skill" and t.index is None}
     for item in plan["into"]:
         key = item["destination"]
-        if item["kind"] == "skill" and key in standalone:
+        if item["kind"] == "skill" and not groups and key in standalone:
             _edit(conn, key, {"title": item["text"]})
             destinations[key] = key
         if item["kind"] == "language" and key:
@@ -252,7 +348,7 @@ def _apply(career, conn, plan):
         fields = _entry_fields(item)
         location = {"location": item["place"]} if item["place"] else {}
         if key in before["entries"]:
-            if location or before["entries"][key]["place"]:
+            if (item["place"] or None) != (before["entries"][key]["place"] or None):
                 fields["location"] = location
             _edit(conn, key, fields)
             destinations[key] = key
@@ -277,7 +373,7 @@ def _apply(career, conn, plan):
         if (
             kind == "entry"
             or (kind == "language" and dest)
-            or (kind == "skill" and dest in standalone)
+            or (kind == "skill" and (groups or dest in standalone))
         ):
             continue
         if item.get("options") and not dest:
@@ -298,8 +394,6 @@ def _apply(career, conn, plan):
             career._insert_highlight(conn, value, new_id(), now())
         elif kind == "language":
             created.append(_create(career, conn, kind=kind, title=text))
-        elif kind == "skill" and not dest:
-            created.append(_create(career, conn, kind=kind, title="Skills", skills=[text]))
         else:
             lists[kind, dest].append(text if kind == "skill" else {"text": text})
     for kind, key in removed.keys() | lists.keys():

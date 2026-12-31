@@ -325,3 +325,82 @@
     }
   }
 }
+@layer screens {
+  .cv-jump .open-talk {
+    margin-top: 16px;
+  }
+  .cv .start-talk {
+    border-bottom: var(--line-row);
+    padding-bottom: 20px;
+  }
+  .cv .start-talk > button {
+    align-self: flex-start;
+  }
+  .cv > aside[hidden] {
+    display: none;
+  }
+  .cv:has(> .profile-talk) {
+    grid-template-columns: 200px minmax(0, 1fr) clamp(390px, 36vw, 516px);
+  }
+  .cv > .profile-talk {
+    position: sticky;
+    top: 16px;
+    height: calc(100dvh - 164px);
+    min-height: min(480px, 94dvh);
+  }
+  .cv .profile-talk .bar .ch-acts {
+    gap: 12px;
+  }
+  .cv .profile-talk .talk {
+    gap: 16px;
+  }
+  .cv .talk-copy {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .cv .pick-change {
+    border-top: var(--line-row);
+    padding-top: 16px;
+    gap: 12px;
+  }
+  .cv .pick-change .ch-acts {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .cv .compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .cv .compare > div {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding-right: 16px;
+  }
+  .cv .compare > div + div {
+    border-left: var(--line-row);
+    padding-inline: 16px 0;
+  }
+  .cv .compare > div > div + div {
+    border-top: var(--line-row);
+    padding-top: 8px;
+  }
+  .cv .chat-phone .talk {
+    gap: 12px;
+    padding-block: 16px;
+  }
+  .cv .chat-phone .bar .ch-acts {
+    gap: 6px;
+  }
+  .cv .chat-phone .pick-change .ch-acts {
+    gap: 14px;
+  }
+  .cv .chat-phone .chat-write .ch-btn {
+    padding-inline: 12px;
+  }
+  @container app (max-width:1099px) {
+    .cv .start-talk {
+      display: none;
+    }
+  }
+}

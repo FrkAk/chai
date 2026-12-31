@@ -8,13 +8,14 @@
       "description": "A corrected entry repeats the fields that stay the same.",
       "properties": {
         "kind": {"type": "string", "enum": ["entry", "fact", "skill", "language", "wish"]},
-        "text": {"type": "string", "description": "Entry title or the words of a fact, skill, language or wish."},
+        "text": {"type": "string", "description": "Entry title or the words of one fact, skill, language or wish."},
+        "heading": {"type": ["string", "null"], "description": "Only for a skill that stands in the list of skills and not on a job or another entry: the short heading it stands under, in the language of the profile. Null otherwise."},
         "organization": {"type": ["string", "null"], "description": "Entry organization. Null on other items."},
         "place": {"type": ["string", "null"], "description": "Entry place. Null on other items."},
         "start": {"type": ["string", "null"], "description": "Entry start as YYYY or YYYY-MM. Null if unknown or not an entry."},
         "end": {"type": ["string", "null"], "description": "Entry end as YYYY or YYYY-MM. Null if unknown or not an entry."},
         "ongoing": {"type": ["boolean", "null"], "description": "Whether the entry is still going. Null if unknown or not an entry."}
-      }, "required": ["kind", "text", "organization", "place", "start", "end", "ongoing"],
+      }, "required": ["kind", "text", "heading", "organization", "place", "start", "end", "ongoing"],
       "additionalProperties": false},
       "description": "What remains: zero items for removal, one or more for replacement, splitting or an entry with facts."},
     "where": {"type": ["string", "null"], "description": "Existing entry label for a new fact. Null if the entry is proposed in the same change. Replacements keep their place and ignore this field."}
