@@ -616,31 +616,45 @@ test("what is said beside the limits of the plan is true in every state", () => 
   const hours = (used, more) => limit(300, used, 30, more);
   const week = (used, more) => limit(10_080, used, 60, more);
   const until = (what) =>
-    `Automatic checks stop when ${what} is used, unless you press Go on.`;
+    `Automatic checks stop ${what}, unless you press Go on.`;
 
   assert.deepEqual(says({ short: hours(12), long: week(41) }), [
     all,
-    until("30% of the 5 hours or 60% of the week"),
+    until("at 30% of the 5 hours, at 60% of the week, and at 85% of each"),
     read,
   ]);
   assert.deepEqual(says({ long: limit(43_200, 41, 60) }), [
     all,
-    until("60% of the month"),
+    until("at 60% and at 85% of the month"),
     "Codex names no other limit.",
     read,
   ]);
+  assert.equal(
+    says({ short: hours(45, { stops_at: 85 }), long: week(41) })[1],
+    until("at 60% of the week and at 85% of each"),
+  );
+  assert.equal(
+    says({
+      short: hours(45, { stops_at: 85 }),
+      long: week(72, { stops_at: 85 }),
+    })[1],
+    until("at 85% of each limit"),
+  );
   // "Go on" before the stop does not lead past it, and past it less can be used
   // for a while. The service knows, the percent does not.
   const goOn = { answer: "go_on", holds: false };
   const past = { ...goOn, goes_past: true };
   assert.deepEqual(
     says({ short: hours(45, past), long: week(41, goOn) }).slice(1, 3),
-    [until("60% of the week"), "You let chai go on past 30% of the 5 hours."],
+    [
+      until("at 60% and at 85% of the week"),
+      "You let chai go on past 85% of the 5 hours.",
+    ],
   );
   for (const used of [41, 59, 60, 72])
     assert.equal(
       says({ long: week(used, past) })[1],
-      "You let chai go on past 60% of the week.",
+      "You let chai go on past 85% of the week.",
     );
   const stop = { answer: "stop", holds: true };
   assert.deepEqual(says({ short: hours(12), long: week(41, stop) }), [
@@ -650,7 +664,7 @@ test("what is said beside the limits of the plan is true in every state", () => 
   assert.deepEqual(says({ short: hours(100), long: week(41) }), [
     all,
     "Until a used-up limit starts again, Codex can refuse all work, also what you start yourself.",
-    until("60% of the week"),
+    until("at 60% and at 85% of the week"),
     read,
   ]);
   // The checks know a newer number, or one from before an answer without any.

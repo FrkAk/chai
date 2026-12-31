@@ -722,8 +722,9 @@ def end_answers(workspace, program):
 
 
 def _initial_version(grant, plan):
-    """Bind the first answer to the account and group within JavaScript's exact integer range."""
-    return int(account_key(grant, plan)[:13], 16) if plan and plan.group else 0
+    """Bind versions to the account and group within JavaScript's exact integer range."""
+    account = account_key(grant, plan) if grant else None
+    return int(account[:13], 16) if account else 0
 
 
 def _limits(workspace, conn, history, grant, stamp, enabled):
@@ -1196,19 +1197,25 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
         said = {"answer": value.answer, "step": value.step}
         if saved and saved["answer"] == "go_on":
             said["step"] = max(value.step, saved["step"])  # no step is asked about twice
-        if saved is None or said != {name: saved[name] for name in said}:
-            shown = reserve.limit_view(
-                kind, window, saved, stamp, data["enabled"], _initial_version(grant, plan)
-            )
-            until, version = shown["until"], shown["version"]
+        shown = reserve.limit_view(
+            kind, window, saved, stamp, data["enabled"], _initial_version(grant, plan)
+        )
+        until, version = shown["until"], shown["version"]
+        repeat = (
+            saved
+            and said == {name: saved[name] for name in said}
+            and value.expected_version in (version, version - 1)
+        )
+        if not repeat:
             if window:
                 reset = window.ends if window.resets_at else None
             else:
                 reset = saved and saved["resets_at"]
+            approved = saved["step"] if saved and saved["answer"] == "go_on" else 0
             if (
                 until is None
                 or value.expected_version != version
-                or value.step > max(shown["step"] or 0, saved["step"] if saved else 0)
+                or value.step > max(shown["step"] or 0, approved)
                 or value.until <= stamp
                 or not (reserve.is_close(value.until, until) if reset else value.until <= until)
             ):
@@ -1221,7 +1228,7 @@ def answer_limit(workspace, request, value: reserve.LimitAnswerInput):
                 "minutes": shown["minutes"],
                 "resets_at": reset,
                 "until": reset or until,
-                "version": version + 1,
+                "version": 1 + (saved["version"] if saved else 0),
             }
             conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
             events.record(

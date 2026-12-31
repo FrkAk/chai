@@ -5495,11 +5495,11 @@ export interface components {
        */
       minutes: number | null;
       /**
-       * The highest step passed, a multiple of ten.
+       * The highest step passed, up to 85%.
        */
       step: number | null;
       /**
-       * The percent used at which checks stop by themselves.
+       * The stop that holds or comes next.
        */
       stops_at: number;
       /**

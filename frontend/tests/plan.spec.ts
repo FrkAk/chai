@@ -132,7 +132,7 @@ async function hears(page: Page, checks: Checks, now: Partial<Checks>) {
   await settled(page);
 }
 /** Another page: what comes with a page comes now. */
-async function next(page: Page, hash = "settings") {
+async function next(page: Page, hash = "settings?section=data") {
   await page.evaluate((hash) => (location.hash = hash), hash);
   await expect(heading(page)).not.toHaveText("More");
   await settled(page);
@@ -263,22 +263,39 @@ test("it comes with the next page, and nothing moves while one is open", async (
   await expect(line(page)).toHaveCount(1);
 });
 
-test("after Go on it asks again with the next step", async ({ page }) => {
-  const step = (step: number, more: Partial<Limit>) =>
-    week({ step, used_percent: step, ...more });
-  const { checks, sent } = await showLimits(page, null, step(70, {}));
-  await button(page, "Ignore").click();
+test("after Go on it asks again at 70% and holds again at 85%", async ({
+  page,
+}) => {
+  const { checks, sent } = await showLimits(page, null, week(STOPPED));
+  await button(page, "Go on").click();
   await expect(line(page)).toHaveCount(0);
-  const answered = { answer: "go_on", version: 1 } as const;
-  await hears(page, checks, withLimits(null, step(80, answered)));
+  const answered = { answer: "go_on", version: 1, stops_at: 85 } as const;
+  await hears(
+    page,
+    checks,
+    withLimits(null, week({ ...answered, step: 70, used_percent: 70 })),
+  );
   await expect(line(page)).toHaveCount(0);
   await next(page);
-  await expect(line(page)).toContainText("80% of this week's");
+  await expect(line(page)).toContainText("70% of this week's");
   await expect(button(page, "Stop")).toBeVisible();
-  // Another 10% on an open page is only another number.
-  await hears(page, checks, withLimits(null, step(90, answered)));
-  await expect(line(page)).toContainText("90% of this week's");
-  expect(sent).toMatchObject([{ step: 70, answer: "go_on" }]);
+  await hears(
+    page,
+    checks,
+    withLimits(
+      null,
+      week({ ...answered, step: 85, used_percent: 95, holds: true }),
+    ),
+  );
+  await expect(line(page)).toContainText("No automatic checks before");
+  await expect(line(page).getByRole("button")).toHaveCount(0);
+  await next(page, "jobs");
+  await expect(line(page)).toContainText("95% of this week's");
+  await button(page, "Go on").click();
+  expect(sent).toMatchObject([
+    { step: 60, answer: "go_on" },
+    { step: 85, answer: "go_on" },
+  ]);
 });
 
 test("of two limits the week asks first, and the hours with the next page", async ({
@@ -794,7 +811,7 @@ test("where nothing is left, no button promises more", async ({ page }) => {
   await showLimits(
     page,
     null,
-    week({ ...STOPPED, step: 90, used_percent: 100 }),
+    week({ ...STOPPED, step: 85, used_percent: 100 }),
   );
   await expect(line(page).getByRole("status")).toHaveText(
     "This week's Claude limit is used up. No automatic checks before Saturday at 09:00.",
@@ -808,7 +825,7 @@ test("where nothing is left, no button promises more", async ({ page }) => {
   // While one limit is used up, the program refuses also what the person starts.
   await showLimits(
     page,
-    hours({ holds: false, asks: false, step: 90, used_percent: 100 }),
+    hours({ holds: false, asks: false, step: 85, used_percent: 100 }),
     week(STOPPED),
   );
   await pot(page).click();
@@ -869,6 +886,138 @@ test("the plan question names Antigravity and sends the answer to that harness",
   await expect
     .poll(() => sent)
     .toMatchObject([{ program: "antigravity", answer: "stop" }]);
+});
+
+test("Settings answers plan limits beside their readings, including after Stop", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program() });
+  const below = hours({
+    holds: false,
+    asks: false,
+    step: null,
+    used_percent: 29,
+  });
+  const { checks, sent } = await showLimits(page, below, week());
+  await go(page, "settings");
+  const plan = page.getByRole("region", {
+    name: "How much of the plan is used",
+  });
+  const short = plan.getByRole("listitem").filter({ hasText: "5 hours:" });
+  const long = plan.getByRole("listitem").filter({ hasText: "Week:" });
+  const box = page.locator(".ch-trouble").filter({
+    has: page.getByRole("button", { name: "Turn off", exact: true }),
+  });
+  const goOn = (row: typeof short) =>
+    row.getByRole("button", { name: /^Go on, / });
+  await expect(short).toContainText("29% used");
+  await expect(short.getByRole("button")).toHaveCount(0);
+  await expect(long.getByRole("button", { name: /^Ignore, / })).toBeVisible();
+  await long.getByRole("button", { name: /^Stop, / }).click();
+  await expect(line(page).getByRole("button")).toHaveCount(0);
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await goOn(box).click();
+  await expect(long.getByRole("button")).toHaveCount(0);
+
+  const letOn = week({
+    ...STOPPED,
+    holds: false,
+    asks: false,
+    answer: "go_on",
+    goes_past: true,
+    version: 3,
+  });
+  Object.assign(checks, withLimits(hours(), letOn));
+  await comeBack(page);
+  await expect(box).toContainText("No automatic checks before 18:00");
+  await expect(plan).not.toContainText("No automatic checks before");
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await expect(
+    box.getByRole("button", { name: "Turn off", exact: true }),
+  ).toHaveClass(/ch-link/);
+  await expect(box.getByRole("button", { name: /^Wait, / })).toHaveCount(0);
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await goOn(box).click();
+  await expect(box.getByRole("status")).toBeFocused();
+  await expect(short.getByRole("button")).toHaveCount(0);
+
+  Object.assign(
+    checks,
+    withLimits(
+      hours({
+        used_percent: 40,
+        step: 40,
+        holds: false,
+        answer: "go_on",
+        goes_past: true,
+        version: 1,
+      }),
+      letOn,
+    ),
+  );
+  await comeBack(page);
+  await expect(short.getByRole("button", { name: /^Ignore, / })).toBeVisible();
+  await short.getByRole("button", { name: /^Stop, / }).click();
+  const stopped = { ...checks.plan!.short!, used_percent: null };
+  Object.assign(checks, withLimits(stopped, letOn));
+  await comeBack(page);
+  await expect(short).toContainText("5 hours: not known");
+  await goOn(box).click();
+  await expect(short.getByRole("button")).toHaveCount(0);
+
+  Object.assign(
+    checks,
+    withLimits(
+      hours({
+        version: 3,
+        step: 60,
+        used_percent: 60,
+        asks: false,
+        answer: "stop",
+      }),
+      week({ ...STOPPED, version: 3 }),
+    ),
+  );
+  await comeBack(page);
+  await expect(short.getByRole("button")).toHaveCount(0);
+  await expect(goOn(box)).toHaveClass(/ch-btn main/);
+  await goOn(box).click();
+  await expect(
+    box.getByRole("button", { name: /^Go on, the Claude limit/ }),
+  ).toHaveClass(/ch-btn main/);
+  await expect(goOn(short)).toHaveCount(0);
+  await expect(long.getByRole("button")).toHaveCount(0);
+
+  Object.assign(checks, withLimits(null, null));
+  await comeBack(page);
+  await expect(plan.getByRole("button", { name: /^Go on, / })).toHaveCount(0);
+  Object.assign(
+    checks,
+    withLimits(null, week({ ...STOPPED, used_percent: 100, step: 85 })),
+    { state: "pending_quota" },
+  );
+  await comeBack(page);
+  await expect(
+    page.getByText("The limit of your plan is reached", { exact: true }),
+  ).toBeVisible();
+  await expect(long).toContainText("100% used");
+  await expect(plan.getByRole("button", { name: /^Go on, / })).toHaveCount(0);
+  expect(
+    sent.map(({ limit, answer, expected_version, step }) => [
+      limit,
+      answer,
+      expected_version,
+      step,
+    ]),
+  ).toEqual([
+    ["long", "stop", 0, 40],
+    ["long", "go_on", 1, 40],
+    ["short", "go_on", 0, 30],
+    ["short", "stop", 1, 40],
+    ["short", "go_on", 2, 40],
+    ["long", "go_on", 3, 60],
+  ]);
 });
 
 test("the daily stop can go on in the header or Settings", async ({ page }) => {

@@ -72,6 +72,17 @@
       grid-column: 2;
     }
   }
+  .plan-limit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  @container app (max-width: 699px) {
+    .plan-limit {
+      grid-template-columns: 1fr;
+    }
+  }
   .rules {
     font-weight: 400;
   }
