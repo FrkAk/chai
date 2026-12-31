@@ -12,6 +12,7 @@ import { Over } from "../../ui/Over";
 import { GoesAndStays, Sheet } from "../../ui/Sheet";
 import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble } from "../../ui/Trouble";
+import { within } from "./city";
 import { Check } from "./Checks";
 import { kindOf, list, refusal, type SourceView } from "./model";
 import { useChecksOf, useDeleteSource } from "./queries";
@@ -302,6 +303,10 @@ export default function Chosen({
         is={is}
         first={is.is === "failed" ? onlySome(source, checks.data?.[0]) : ""}
       />
+      {source.circle_error && <Trouble short={source.circle_error} />}
+      {source.circles?.map((city, index) => (
+        <p key={index}>{within(city)}</p>
+      ))}
       {!source.managed && places.length > 0 && (
         <p>
           Keeps ads in <bdi>{named(places, 6)}</bdi>

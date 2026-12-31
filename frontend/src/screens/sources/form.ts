@@ -10,6 +10,7 @@ import {
   type SourceKind,
   type SourceView,
 } from "./model.ts";
+import { cityDraft, cityName, type CityDraft } from "./city.ts";
 import { capital } from "../../ui/format.ts";
 
 /** Sites that search one country's site, and so need a country. */
@@ -113,7 +114,7 @@ export interface Draft {
   exclude: string;
   companies: string;
   /** Where the jobs of a company may be. Null before a test has shown its places. */
-  places: string[] | null;
+  places: string[] | { cities: CityDraft[] } | null;
   url: string;
   /** The version of the saved source that it changes. */
   version: number;
@@ -137,7 +138,11 @@ export function draftOf(source: SourceView | undefined, country = ""): Draft {
     include: commas(filters.titles),
     exclude: commas(filters.exclude_titles),
     companies: commas(filters.exclude_companies),
-    places: source ? list(filters.locations) : null,
+    places: source?.circles?.length
+      ? { cities: source.circles.map(cityDraft) }
+      : source
+        ? list(filters.locations)
+        : null,
     url: source?.url || text(config.url),
     version: source?.version ?? 0,
   };
@@ -183,6 +188,15 @@ const PARTS: Partial<Record<keyof Draft, string>> = {
 export function differences(mine: Draft, other: Draft) {
   const said = (draft: Draft, part: keyof Draft) => {
     const value = draft[part] ?? "";
+    if (typeof value === "object" && !Array.isArray(value))
+      return (
+        value.cities
+          .map(({ text, km, picked }) =>
+            picked ? cityName(picked) + " (" + km + " km)" : text,
+          )
+          .filter(Boolean)
+          .join(", ") || "every place"
+      );
     return (
       (Array.isArray(value) ? value.join(", ") : String(value)) ||
       (part === "places" ? "every place" : "nothing")
@@ -226,6 +240,7 @@ export const PLACE_CHARS = 150;
 /** The draft with a place that is typed and not added yet. */
 export function withTyped(draft: Draft, word: string): Draft {
   const [name, places] = [word.trim(), draft.places ?? []];
+  if (!Array.isArray(places)) return draft;
   const there = places.some((one) => one.toLowerCase() === name.toLowerCase());
   const fits = name.length <= PLACE_CHARS && places.length < MOST_PLACES;
   return name && !there && fits
@@ -233,17 +248,27 @@ export function withTyped(draft: Draft, word: string): Draft {
     : draft;
 }
 
+/** Send only confirmed centres. Display names come back from the server. */
+export function circlesOf(cities: CityDraft[]) {
+  return cities.flatMap(({ picked, km }) =>
+    picked ? [{ id: picked.id, km: Number(km) }] : [],
+  );
+}
+
 /** What is sent for a draft. `from` is the source it changes or copies. */
 export function bodyOf(draft: Draft, from?: SourceView, changes = false) {
   const kept = from?.config ?? {};
-  const filters = {
+  const filters: Schema<"Filters"> = {
     ...(from?.filters ?? {}),
     titles: terms(draft.include),
     exclude_titles: terms(draft.exclude),
     exclude_companies: terms(draft.companies),
     // Only the test of a company shows them, so only a company is sent them.
     ...(draft.kind === "company" &&
-      draft.places && { locations: draft.places }),
+      draft.places &&
+      (Array.isArray(draft.places)
+        ? { locations: draft.places }
+        : { locations: [], circles: circlesOf(draft.places.cities) })),
   };
   const url = draft.url.trim();
   switch (draft.kind) {

@@ -1,6 +1,8 @@
 import { TextButton } from "../../ui/Button";
 import { Trouble } from "../../ui/Trouble";
 import { capital, named } from "../../ui/format";
+import { Distances, Matches } from "./Distances";
+import { cityDraft, type CityDraft } from "./city";
 import ListedPlaces from "./ListedPlaces";
 import { shortUrl, SITES } from "./model";
 import { waits } from "./waiting";
@@ -38,6 +40,7 @@ export default function Tested({
   unread,
   word,
   onWord,
+  onCities,
   onPlaces,
   onNarrow,
   onCompany,
@@ -51,6 +54,7 @@ export default function Tested({
   /** Another place that is typed and not added yet. */
   word: string;
   onWord: (word: string) => void;
+  onCities: (cities: CityDraft[]) => void;
   /** The person ticked other places. */
   onPlaces: (places: string[]) => void;
   /** Back to the words a title must have. */
@@ -61,15 +65,22 @@ export default function Tested({
   const labels = { ...useKindLabels(), ...Object.fromEntries(SITES) };
   const { phase, result, error, fetched, fetching, uncounted } = test;
   if (phase === "listing") return <p>This can take a minute.</p>;
-  const items = uncounted ? [] : (result?.items ?? []).slice(0, SHOWN);
+  const cities =
+    draft.kind === "company" && !Array.isArray(draft.places)
+      ? (draft.places?.cities ?? (unread ? null : [cityDraft()]))
+      : null;
+  const measured = !!result?.filters.circles?.length;
+  const items =
+    uncounted || measured ? [] : (result?.items ?? []).slice(0, SHOWN);
   const more = (result?.listed ?? result?.total ?? 0) > items.length;
   const places = result?.where ?? [];
-  const grouped = places.length > 1 || places.some(({ chosen }) => chosen);
+  const grouped =
+    !cities && (places.length > 1 || places.some(({ chosen }) => chosen));
   const kind = result?.kind;
   const address = result?.url && shortUrl(result.url);
   const same = address === shortUrl(draft.url.trim());
   const notes = answers(result, labels);
-  const kept = draft.places ?? [];
+  const kept = Array.isArray(draft.places) ? draft.places : [];
   return (
     <>
       {result && !error && (
@@ -83,7 +94,8 @@ export default function Tested({
             !OWN.includes(kind) &&
             `, read through ${labels[kind] ?? capital(kind)}`}
           {address && !same && ` (${address})`}.
-          {!grouped &&
+          {!measured &&
+            !grouped &&
             more &&
             items.length > 1 &&
             ` These are the first ${items.length}.`}
@@ -110,7 +122,7 @@ export default function Tested({
           </>
         ) : (
           <Trouble short={error}>
-            {unread
+            {unread || cities
               ? test.badAddress && !test.tooLarge
                 ? "Nothing is saved. You can still add single jobs by hand."
                 : "Nothing is saved."
@@ -125,6 +137,34 @@ export default function Tested({
       {notes.map((note) => (
         <p key={note}>{note}</p>
       ))}
+      {cities ? (
+        <>
+          <Distances cities={cities} onChange={onCities} />
+          {!draft.places && places.length > 1 && (
+            <div>
+              <TextButton onClick={() => onPlaces([])}>
+                Choose by name
+              </TextButton>
+            </div>
+          )}
+        </>
+      ) : (
+        draft.kind === "company" &&
+        (!unread || !fresh) && (
+          <div>
+            <TextButton onClick={() => onCities([cityDraft()])}>
+              Choose by distance
+            </TextButton>
+          </div>
+        )
+      )}
+      {cities && measured && result && !uncounted && (
+        <Matches
+          jobs={result.place_matches}
+          cities={cities}
+          part={result.read != null ? readWords(result) : undefined}
+        />
+      )}
       {grouped && result && (
         <ListedPlaces
           places={places}
@@ -172,7 +212,7 @@ export default function Tested({
         <p>{`Chai reads their texts now, ${fetched} of ${fetching} so far.`}</p>
       )}
       {phase === "done" &&
-        (items.length > 0 ? (
+        (items.length > 0 || (measured && result?.place_matches.length) ? (
           <p>
             Too many that do not fit?{" "}
             <TextButton onClick={onNarrow}>

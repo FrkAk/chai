@@ -439,7 +439,12 @@ export function useSourceTest() {
       let found = { ...body, kind, url, config };
       const yours = result.where.filter((place) => place.yours);
       let uncounted = false;
-      if (!body.filters.locations && result.where.length > 1 && yours.length) {
+      if (
+        !body.filters.circles &&
+        !body.filters.locations &&
+        result.where.length > 1 &&
+        yours.length
+      ) {
         const locations = yours.map(({ text }) => text);
         found = { ...found, filters: { ...body.filters, locations } };
         const answer = await count(found);

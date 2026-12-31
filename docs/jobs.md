@@ -20,7 +20,7 @@ After **Start**, chai follows the schedules under **Where jobs come from**.
 
 | Source | Good to know |
 |---|---|
-| A company you like | Paste its careers address, choose **Test it** and tick where you could work |
+| A company you like | Paste its careers address and choose **Test it**. Pick a city and distance, then test again. Jobs with unclear places stay. |
 | Reviewed sources | Employers and a job board whose rules we have read. Tick your cities and confirm. Later additions wait for you |
 | Search on a job site | Words and a place, on LinkedIn, Indeed, Glassdoor or Arbeitsagentur. [Read this first](#sites-that-do-not-want-this) |
 | A feed | An RSS or Atom address |

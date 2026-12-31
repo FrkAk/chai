@@ -1,6 +1,7 @@
 // What the page about sources says, in words: how a source stands, why a check
 // did not work and when chai looks again. No React: tests/where.test.mjs runs
 // it directly.
+import type { CityDraft } from "./city.ts";
 import type { Schema } from "../../api/client.ts";
 import {
   capital,
@@ -172,7 +173,7 @@ function notComplete(check: { partial?: unknown; counts?: unknown }) {
   const postponed = number(counts.postponed_descriptions);
   return ` Not complete: ${
     postponed
-      ? `chai has looked at ${listed - postponed} of ${listed} ads so far and opens more at the next check.`
+      ? `chai has looked at ${listed - postponed} of ${listed} ads. ${plural(postponed, "ad")} still ${postponed === 1 ? "needs" : "need"} a check.`
       : without
         ? `${plural(without, "ad")} had no text.`
         : "it has more ads than chai reads at once."
@@ -449,16 +450,37 @@ export function fitWords({
 }
 
 /** The heading of a test: what it is doing or what it found. */
-export function testWords({
-  phase,
-  result,
-  error,
-  uncounted,
-}: Pick<
-  ReturnType<typeof useSourceTest>,
-  "phase" | "result" | "error" | "uncounted"
->) {
+export function testWords(
+  {
+    phase,
+    result,
+    error,
+    uncounted,
+  }: Pick<
+    ReturnType<typeof useSourceTest>,
+    "phase" | "result" | "error" | "uncounted"
+  >,
+  cities: CityDraft[] = [],
+) {
   if (phase === "listing") return "Looking there now";
+  if (
+    result?.filters.circles?.length &&
+    !error &&
+    !result.diagnostics.some(
+      (d) => d.state === "error" || d.state === "deferred",
+    )
+  ) {
+    const near = result.place_matches.filter(
+      (job) => job.match === "near",
+    ).length;
+    const picked = cities.filter((city) => city.picked);
+    return (
+      plural(near, "job") +
+      (picked.length === 1
+        ? " within " + picked[0].km + " km of " + picked[0].text
+        : " within your distances")
+    );
+  }
   const fits = result && !uncounted && fitWords(result);
   if (fits) return fits;
   // Without a count for the ticks, the number of the whole list is still true.

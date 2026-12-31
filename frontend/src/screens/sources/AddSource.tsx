@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { isConflict } from "../../query/mutation";
-import { usePreferences } from "../../query/preferences";
+import { usePreferences, type Settings } from "../../query/preferences";
 import { useAnswered } from "../../query/query";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { loaded } from "../../shell/Broken";
@@ -19,6 +19,8 @@ import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble } from "../../ui/Trouble";
 import { aboutFrom, type About } from "../setup/model";
 import { StepBar } from "../setup/StepBar";
+import { cityError } from "./CityPicker";
+import { cityDraft } from "./city";
 import { Details, QUESTIONS } from "./Details";
 import {
   bodyOf,
@@ -135,6 +137,7 @@ export default function AddSource() {
             from={from}
             edit={edit}
             about={setup && !asked ? said : undefined}
+            home={wishes.data?.settings.city}
             work={said?.work ?? ""}
             kind={query.get("kind")}
             country={usualCountry(list)}
@@ -152,6 +155,7 @@ function Form({
   from,
   edit,
   about,
+  home,
   work,
   kind,
   country,
@@ -163,6 +167,7 @@ function Form({
   edit: boolean;
   /** What the person said in the first steps, to begin with. */
   about?: About;
+  home?: Settings["city"];
   /** Their job titles, in their own words. */
   work: string;
   /** The kind the address asks for. */
@@ -204,6 +209,12 @@ function Form({
   const errors = submitted ? problems(value, board) : {};
 
   const test = useSourceTest();
+  const byDistance =
+    value.kind === "company" && value.places && !Array.isArray(value.places)
+      ? value.places.cities
+      : null;
+  const changedDistance =
+    byDistance && JSON.stringify(value.places) !== JSON.stringify(start.places);
   const sitemap = useSitemapTest();
   const workspace = useWorkspaceInfo();
   const owner = workspace.isSuccess && workspace.data.actor === "owner";
@@ -257,22 +268,41 @@ function Form({
     requestAnimationFrame(() => wrong()?.focus());
     return false;
   }
-  const body = () => ({
-    ...bodyOf(withTyped(value, word), opened, edit),
-    name: nameOf(value),
+  const body = (next = withTyped(value, word)) => ({
+    ...bodyOf(next, opened, edit),
+    name: nameOf(next),
   });
 
   function look() {
     if (!complete()) return;
     go("test");
+    if (byDistance?.some(cityError)) {
+      test.reset();
+      return;
+    }
     // A second test stays on this step, and its button goes away.
     page.current?.querySelector<HTMLElement>("h2")?.focus();
-    void test.run(body(), (places) => draft.change({ ...value, places }));
+    const next =
+      value.kind === "company" && !opened && !value.places && home
+        ? { ...value, places: { cities: [cityDraft(home)] } }
+        : withTyped(value, word);
+    if (next !== value) draft.change(next);
+    const preview = body(next);
+    void test.run(
+      {
+        ...preview,
+        ...(opened &&
+          preview.filters.circles?.length &&
+          !opened.circle_error && { previous_filters: opened.filters }),
+      },
+      (places) => draft.change({ ...next, places }),
+    );
   }
 
   const notice = useStartNotice();
   async function save() {
     if (saving || !complete()) return;
+    if (changedDistance && step === "details") return look();
     try {
       const saved = edit
         ? await update.mutateAsync({
@@ -307,7 +337,9 @@ function Form({
   const unread = !!test.error && !test.result && opensFirst(body());
   /** Asking the same address again does not help. */
   const otherAddress =
-    unread && (test.badAddress || test.refused || test.silent);
+    !opened?.circle_error &&
+    unread &&
+    (test.badAddress || test.refused || test.silent);
   const toDetails = () => {
     test.reset();
     create.reset();
@@ -318,7 +350,9 @@ function Form({
     kind: "Where should chai look?",
     details: QUESTIONS[value.kind],
     test: !otherAddress
-      ? testWords(test)
+      ? test.phase === "idle"
+        ? "Where could you work?"
+        : testWords(test, byDistance ?? [])
       : test.badAddress
         ? "Chai could not find jobs there"
         : "This site does not answer chai",
@@ -367,7 +401,10 @@ function Form({
               update.reset();
               const now = sourceNow(opened!.id);
               setOpened(now);
-              if (now) draft.change({ ...value, version: now.version });
+              if (now) {
+                draft.change({ ...value, version: now.version });
+                if (byDistance) test.reset();
+              }
             }}
             onOther={async () => {
               await readAgain();
@@ -433,10 +470,15 @@ function Form({
                 unread={unread}
                 word={word}
                 onWord={setWord}
+                onCities={(cities) => {
+                  setWord("");
+                  draft.change({ ...value, places: { cities } });
+                  test.reset();
+                }}
                 onPlaces={(places) => {
                   // The list stays: only its numbers and titles follow the ticks.
                   draft.change({ ...value, places });
-                  void test.narrow(places);
+                  if (value.places || places.length) void test.narrow(places);
                 }}
                 onNarrow={() => go("details", true)}
                 onCompany={
@@ -482,7 +524,7 @@ function Form({
                 <TextButton onClick={() => onClose()}>Cancel</TextButton>
                 <span className="ch-acts">
                   <Button onClick={look}>Test it</Button>
-                  {keep()}
+                  {!changedDistance && keep()}
                 </span>
               </>
             ) : (
@@ -509,8 +551,19 @@ function Form({
               <Button disabled={saving} onClick={toDetails}>
                 Back
               </Button>
-              {unread ? (
-                <Button key="again" main onClick={look}>
+              {unread ||
+              test.phase === "idle" ||
+              (byDistance &&
+                (test.error ||
+                  test.result?.diagnostics.some(
+                    (d) => d.state === "error" || d.state === "deferred",
+                  ))) ? (
+                <Button
+                  key="again"
+                  main
+                  disabled={byDistance?.some(cityError)}
+                  onClick={look}
+                >
                   Test it again
                 </Button>
               ) : (

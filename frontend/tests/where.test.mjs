@@ -175,7 +175,7 @@ test("a check that did not read everything says why", () => {
       postponed_descriptions: 50,
       unavailable_descriptions: 2,
     }),
-    "2 hours ago, 3 new. Not complete: chai has looked at 100 of 150 ads so far and opens more at the next check.",
+    "2 hours ago, 3 new. Not complete: chai has looked at 100 of 150 ads. 50 ads still need a check.",
   );
   assert.equal(
     partial({ received: 41, listed: 120 }),
