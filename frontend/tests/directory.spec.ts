@@ -776,6 +776,23 @@ test("many cities: yours first, then the most, and the others on request", async
   expect(await findings(page)).toEqual([]);
 });
 
+test("a running source with new places is not announced as a new board", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/sources/directory/selection", (route) =>
+    route.fulfill({
+      json: {
+        waiting: 1,
+        confirmed: { pending: { harbor: { ids: [2759794], offices: [] } } },
+      },
+    }),
+  );
+  await go(page, "sources");
+  await expect(list(page)).toContainText(
+    "Changes to 1 reviewed source need your confirmation.",
+  );
+});
+
 test("new sources of the list are told and start after one more confirmation", async ({
   page,
 }) => {
@@ -1314,4 +1331,122 @@ test("the country box stays when only a nationwide source is listed", async ({
   await expect(germany).toBeFocused();
   await page.keyboard.press("Space");
   await expect(germany).not.toBeChecked();
+});
+
+test("the first review takes the city alone and confirms the distances on screen", async ({
+  page,
+}) => {
+  await go(page, "sources");
+  const settings = (await call(page, "/preferences")).settings;
+  await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    city: { id: 2867714, km: 18 },
+  });
+  await openDirectory(page);
+  await expect(cities(page)).toContainText("Munich, Bavaria, Germany");
+  await expect(cities(page)).toContainText("Within 18 km");
+  await expect(tick(page)).toBeChecked();
+  await cities(page).getByRole("button", { name: "Change" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a city" });
+  await dialog.getByLabel("Within (km)").fill("30");
+  await dialog.getByRole("button", { name: "See the sources" }).click();
+  await expect(cities(page)).toContainText("Within 30 km");
+  await page.getByRole("button", { name: "Add another city" }).click();
+  await dialog.getByLabel("City", { exact: true }).fill("Amsterdam");
+  await dialog
+    .getByRole("button", {
+      name: "Amsterdam, North Holland, Netherlands",
+      exact: true,
+    })
+    .click();
+  await dialog.getByRole("button", { name: "See the sources" }).click();
+  await expect(cities(page)).toContainText(
+    "Amsterdam, North Holland, Netherlands",
+  );
+  await expect(confirmButton(page)).toBeEnabled();
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  await confirm(page);
+  const state = await call(page, "/sources/directory/selection");
+  expect(state.confirmed.circles).toEqual([
+    { id: 2867714, km: 30 },
+    { id: 2759794, km: 30 },
+  ]);
+  const { items } = await call(page, "/sources?limit=500");
+  expect(
+    items.find((entry: Schema<"Source">) => entry.managed).filters.circles,
+  ).toEqual([{ id: 2867714, km: 30 }]);
+});
+
+test("the old list stays until the person sees what a shorter distance leaves out", async ({
+  page,
+}) => {
+  await fakeDirectory(page, {
+    entries: ABROAD,
+    saved: {
+      country: "DE",
+      cities: ["Munich", "Leipzig"],
+      kinds: ["personio", "greenhouse", "arbeitnow"],
+      excluded_keys: [],
+    },
+  });
+  await page.route("**/api/v1/sources/directory/places", (route) =>
+    route.fulfill({
+      json: {
+        circles: [{ id: 2867714, km: 30 }],
+        country: "DE",
+        cities: ["Munich"],
+        centres: [
+          {
+            id: 2867714,
+            name: "Munich",
+            state: "Bavaria",
+            country: "Germany",
+            km: 30,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/sources/directory/review", async (route) => {
+    const { selection } = route.request().postDataJSON();
+    if (!selection.circles) return route.fallback();
+    return route.fulfill({
+      json: {
+        selection,
+        version: 0,
+        generation: 0,
+        directory_revision: 7,
+        items: [],
+        stopping: [],
+        lost: [{ title: "Baker", location: "Leipzig" }],
+        expected_confirmation_version: 0,
+        review_digest: "changed",
+      },
+    });
+  });
+  const sent = confirmations(page);
+  await openDirectory(page);
+  await expect(tick(page, "Example Bakeries")).toBeChecked();
+  await page.getByRole("button", { name: "Choose by distance" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a city" });
+  await dialog.getByLabel("City", { exact: true }).fill("Munich");
+  await dialog
+    .getByRole("button", { name: "Munich, Bavaria, Germany", exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "See the sources" }).click();
+  await expect(list(page)).toContainText(
+    "1 job would no longer match the changed sources",
+  );
+  await expect(list(page)).toContainText("BakerLeipzig");
+  await expect(tick(page, "Example Bakeries")).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await page.getByRole("button", { name: "Choose a whole country" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Germany" })
+    .click();
+  await expect(tick(page, "Example Bakeries")).toBeChecked();
+  await expect(list(page)).not.toContainText("BakerLeipzig");
+  expect(sent).toEqual([]);
 });

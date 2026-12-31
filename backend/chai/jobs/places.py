@@ -13,6 +13,8 @@ from heapq import nlargest
 from pathlib import Path
 from typing import Literal, NamedTuple
 
+# The data test checks the snapshot that reviewed distances refer to.
+REVISION = "df5cb31bf39cb10f9e47543327334524a2a0445c5e6328d8c184e43767393689"
 _SMALL = 5000
 _local = threading.local()
 

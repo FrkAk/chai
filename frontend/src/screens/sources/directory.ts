@@ -16,6 +16,7 @@ export type Review = Schemas["SelectionReview"];
 export interface DirectoryRead {
   directory: Directory;
   state: Selection;
+  nearby?: Schemas["NearbyOffices"];
   /** What was reviewed; none when the release has nothing to offer. */
   body?: Schemas["SelectionUpdate"];
   review?: Review;
@@ -41,7 +42,7 @@ export const countryName = (code: string) =>
 /** How many cities one choice can name. */
 export const MOST_CITIES = 20;
 
-type Area = Choice | Schemas["ConfirmedScope"];
+type Area = Schemas["Geography"] | Schemas["ConfirmedScope"];
 type Entry = Directory["items"][number];
 type Places = Record<string, string[] | null>;
 
@@ -80,6 +81,7 @@ function samePlaces(a: Area, b: Area) {
   const left = places(a),
     right = places(b);
   return (
+    JSON.stringify(a.circles ?? []) === JSON.stringify(b.circles ?? []) &&
     sameItems(Object.keys(left), Object.keys(right)) &&
     Object.keys(left).every((code) => sameCities(left[code], right[code]))
   );
@@ -234,7 +236,11 @@ export function afterConfirmation(
     return { ...shown, answer: refused ? result : "lost" };
   }
   return {
-    read: { directory: shown.read.directory, state: result },
+    read: {
+      directory: shown.read.directory,
+      state: result,
+      nearby: shown.read.nearby,
+    },
     answer: "accepted",
   };
 }
@@ -283,14 +289,17 @@ export function scopeLine(
 ) {
   if (!scope.kinds.length) return "nothing";
   const kinds = scope.kinds.map((kind) => labels[kind] ?? capital(kind));
-  const where = listed(
-    Object.entries(places(scope)).flatMap(([code, cities]) => {
-      const all = `all of ${countryName(code)}`;
-      if (!cities) return code === items[0]?.country ? all : countryName(code);
-      if (!cities.length) return `only those for ${all}`;
-      return code === items[0]?.country ? [...cities, all] : cities;
-    }),
-  );
+  const where = scope.circles?.length
+    ? plural(scope.circles.length, "chosen city", "chosen cities")
+    : listed(
+        Object.entries(places(scope)).flatMap(([code, cities]) => {
+          const all = `all of ${countryName(code)}`;
+          if (!cities)
+            return code === items[0]?.country ? all : countryName(code);
+          if (!cities.length) return `only those for ${all}`;
+          return code === items[0]?.country ? [...cities, all] : cities;
+        }),
+      );
   const excludedKeys = new Set(scope.excluded_keys);
   const excluded = items.filter(
     (item) =>

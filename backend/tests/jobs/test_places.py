@@ -13,8 +13,10 @@ def test_the_place_index_is_complete_and_readable():
     """Check the packaged snapshot and the link from a name to its place."""
     path = files("chai.jobs").joinpath("places.sqlite")
     with path.open("rb") as file:
-        assert file_digest(file, "sha256").hexdigest() == (
-            "df5cb31bf39cb10f9e47543327334524a2a0445c5e6328d8c184e43767393689"
+        assert (
+            file_digest(file, "sha256").hexdigest()
+            == places.REVISION
+            == ("df5cb31bf39cb10f9e47543327334524a2a0445c5e6328d8c184e43767393689")
         )
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]

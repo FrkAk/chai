@@ -9,6 +9,7 @@ from pydantic import Field
 
 from ...assistant import search_run
 from ...assistant.cv_run import CVPermission
+from ...career.preferences import Circle
 from ...jobs.discovery import (
     CollectionWrite,
     SourceBulk,
@@ -29,6 +30,7 @@ from ...jobs.discovery.models import (
     SourcesSave,
 )
 from ...jobs.discovery.selection import (
+    Geography,
     SelectionConfirm,
     SelectionReview,
     SelectionState,
@@ -43,6 +45,7 @@ from ..responses import (
     Deleted,
     Provider,
     ProviderList,
+    SearchCity,
     SearchProposal,
     SearchProposalPreview,
     SitemapPreviewResult,
@@ -126,6 +129,24 @@ def sources_directory(ws: WS) -> SourceDirectory:
     Reading these options contacts no site and saves no sources.
     """
     return ws.discovery.source_directory()
+
+
+class DirectoryDistances(Input):
+    """Cities and distances to look up in the local directory."""
+
+    circles: list[Circle] = Field(min_length=1, max_length=20)
+
+
+class NearbyOffices(Geography):
+    """The centres and the offices that fall within their distances."""
+
+    centres: list[SearchCity]
+
+
+@operation("POST /sources/directory/places", access=OWNER, tags=["sources"])
+def source_selection_places(ws: WS, body: DirectoryDistances) -> NearbyOffices:
+    """Find reviewed offices and nationwide sources near the chosen cities."""
+    return ws.discovery.directory_places(body.circles)
 
 
 @operation("GET /sources/directory/selection", access=OWNER, tags=["sources"])

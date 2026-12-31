@@ -2126,3 +2126,208 @@ def test_inline_board_keeps_the_country_and_limit(collection, monkeypatch, kind,
     expected = ["Ilmenau", "Munich"] + (["Amsterdam"] if mixed else [])
     assert {job["location"] for job in workspace.list_jobs()["items"]} == set(expected[:limit])
     assert result.get("result_capped", False) == (len(expected) > limit)
+
+
+def test_reviewed_distances_bind_the_radius_even_with_the_same_offices(offline, monkeypatch):
+    """Only the distance shown at review may start the watch."""
+    release(monkeypatch, 2, employer())
+    centre = {"id": 2944388, "km": 10}
+    area = offline.directory_places([selection.Circle(**centre)])
+    assert area["country"] == "DE" and "Bremen" in area["cities"]
+    assert area["centres"][0]["name"] == "Bremen"
+    body = proposal(offline, kinds=["greenhouse"], circles=[centre])
+    checked = offline.review_source_confirmation(body)
+    assert [row["key"] for row in checked["items"]] == ["greenhouse-care"]
+    bigger = proposal(offline, kinds=["greenhouse"], circles=[centre | {"km": 11}])
+    with pytest.raises(DomainError, match="reviewed sources changed"):
+        confirm(offline, bigger, checked)
+    assert not offline.db.one("SELECT 1 FROM sources")
+    result = confirm(offline, body, checked)
+    assert result["confirmed"]["circles"] == [centre]
+    filters = json.loads(offline.db.one("SELECT config FROM sources")["config"])["filters"]
+    assert filters["circles"] == [centre]
+    assert matches_filters({"location": "Bremen"}, filters)
+    assert not matches_filters({"location": "Berlin, DE"}, filters)
+    offline.save_source_selection(
+        proposal(offline, kinds=["greenhouse"], circles=[centre | {"km": 11}])
+    )
+    assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
+
+
+def test_circle_review_shows_lost_jobs_and_rechecks_data(collection, monkeypatch):
+    """The cached ad stays, but the owner sees which watches would miss it."""
+    ws, service = collection
+    release(
+        monkeypatch,
+        2,
+        employer() | {"cities": ["Munich", "Berlin"], "other_countries": {"NL": ["Amsterdam"]}},
+    )
+    open_gate(service, "greenhouse")
+    confirm(service, proposal(service, kinds=["greenhouse"]))
+    ads = [
+        greenhouse_post(i, i, f"Nurse {i}", city) for i, city in enumerate(["Berlin", "Munich"], 1)
+    ]
+    greenhouse_board(monkeypatch, {"jobs": {"jobs": ads}, "etag": None})
+    service.run_task(service.claim_task("worker"), "worker")
+    body = proposal(
+        service,
+        kinds=["greenhouse"],
+        circles=[{"id": 2867714, "km": 30}, {"id": 2759794, "km": 30}],
+    )
+    review = service.review_source_confirmation(body)
+    assert len(review["items"]) == 1
+    assert review["lost"] == [{"title": "Nurse 1", "location": "Berlin"}]
+    original = selection.geography.REVISION
+    monkeypatch.setattr(selection.geography, "REVISION", "new")
+    with pytest.raises(DomainError, match="reviewed sources changed"):
+        confirm(service, body, review)
+    monkeypatch.setattr(selection.geography, "REVISION", original)
+    result = confirm(service, body, review)
+    assert result["confirmed"]["other_countries"] == {"NL": ["Amsterdam"]}
+    assert (
+        ws.db.one("SELECT count(*) n FROM postings WHERE payload->>'place_match'='away'")["n"] == 1
+    )
+    before = ws.db.all("SELECT * FROM sources")
+    monkeypatch.setattr(selection.geography, "REVISION", "new")
+    monkeypatch.setattr(selection.geography, "judge", lambda *args: "near")
+    with service.db.transaction() as conn:
+        managed.reconcile(service, conn, service._directory[0])
+    state = service.source_selection()
+    assert state["confirmed"]["place_revision"] == "new"
+    assert state["waiting"] == 0
+    assert ws.db.all("SELECT * FROM sources") == before
+    assert (
+        ws.db.one("SELECT count(*) n FROM postings WHERE payload->>'place_match'='near'")["n"] == 2
+    )
+    assert [
+        row["effect"]
+        for row in service.review_source_confirmation(proposal(service, **state["selection"]))[
+            "items"
+        ]
+    ] == ["none"]
+
+
+def test_new_town_data_keeps_existing_requests_and_only_new_boards_wait(offline, monkeypatch):
+    """No new release of the directory, just a town now recognized inside the radius."""
+    other = employer() | {"key": "bakery", "cities": ["Hamburg"], "config": {"board": "bakery"}}
+    release(monkeypatch, 2, employer(), other)
+    choice = {"circles": [{"id": 2944388, "km": 10}], "kinds": ["greenhouse"]}
+    confirm(offline, proposal(offline, **choice))
+    before = offline.db.all("SELECT id,version,enabled,config,schedule FROM sources")
+    monkeypatch.setattr(selection.geography, "REVISION", "new")
+    monkeypatch.setattr(
+        selection.geography,
+        "judge",
+        lambda text, *args: "near" if text == "Hamburg, DE" else "away",
+    )
+    offline.providers.closed = False
+    assert offline.claim_task("owner")["source_id"] == before[0]["id"]
+    assert offline.db.all("SELECT id,version,enabled,config,schedule FROM sources") == before
+    assert offline.source_selection()["waiting"] == 1
+    body = proposal(offline, **choice)
+    review = offline.review_source_confirmation(body)
+    assert [(row["key"], row["effect"]) for row in review["items"]] == [
+        ("greenhouse-care", "none"),
+        ("bakery", "start"),
+    ]
+    confirm(offline, body, review)
+    assert offline.source_selection()["waiting"] == 0
+
+
+def test_new_office_needs_confirmation_before_a_distance_watch_expands(offline, monkeypatch):
+    """A later release adding a Dutch office cannot widen a shared German watch."""
+    board = employer() | {"cities": ["Munich"]}
+    release(monkeypatch, 7, board)
+    choice = {
+        "circles": [{"id": 2867714, "km": 30}, {"id": 2759794, "km": 30}],
+        "kinds": ["greenhouse"],
+    }
+    confirm(offline, proposal(offline, **choice))
+    offline.providers.closed = False
+    open_gate(offline, "greenhouse")
+    [before] = offline.list_sources()["items"]
+    release(monkeypatch, 8, board | {"other_countries": {"NL": ["Amsterdam"]}})
+    task = offline.claim_task("worker")
+    assert task and task["source_id"] == before["id"]
+    [running] = offline.list_sources()["items"]
+    assert running["enabled"] and running["version"] == before["version"]
+    assert running["filters"]["circles"] == choice["circles"][:1]
+    assert offline.source_selection()["waiting"] == 1
+    review = offline.review_source_confirmation(proposal(offline, **choice))
+    assert [row["effect"] for row in review["items"]] == ["change"]
+    confirm(offline, proposal(offline, **choice), review)
+    [expanded] = offline.list_sources()["items"]
+    assert expanded["id"] == before["id"] and expanded["enabled"]
+    assert expanded["filters"]["circles"] == choice["circles"]
+    assert offline.source_selection()["waiting"] == 0
+
+
+def test_a_higher_request_limit_still_needs_confirmation(offline, monkeypatch):
+    """A changed provider request is not a local addition of places."""
+    board = employer()
+    release(monkeypatch, 2, board)
+    choice = {"circles": [{"id": 2944388, "km": 10}], "kinds": ["greenhouse"]}
+    confirm(offline, proposal(offline, **choice))
+    release(monkeypatch, 3, board | {"config": {**board["config"], "max_results": 200}})
+    offline.schedule_due()
+    assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
+    assert offline.source_selection()["waiting"] == 1
+    confirm(offline, proposal(offline, **choice))
+    [source] = offline.list_sources()["items"]
+    assert source["enabled"] and source["config"]["max_results"] == 200
+
+
+def test_withdrawing_the_last_confirmed_place_does_not_start_a_pending_one(offline, monkeypatch):
+    """Narrowing a selection can only take away authority on a partially running board."""
+    board = employer() | {"cities": ["Munich"]}
+    release(monkeypatch, 7, board)
+    munich = {"id": 2867714, "km": 30}
+    amsterdam = {"id": 2759794, "km": 30}
+    confirm(offline, proposal(offline, circles=[munich, amsterdam], kinds=["greenhouse"]))
+    release(monkeypatch, 8, board | {"other_countries": {"NL": ["Amsterdam"]}})
+    offline.schedule_due()
+    offline.save_source_selection(proposal(offline, circles=[amsterdam], kinds=["greenhouse"]))
+    assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
+    assert offline.source_selection()["waiting"] == 1
+    assert offline.claim_task("worker") is None
+
+
+def test_new_office_on_a_full_feed_waits_without_stopping_the_previous_office(offline, monkeypatch):
+    """The confirmed German office still runs before another listed city is approved."""
+    from jobs import test_dvinci_boards as dv
+
+    [entry] = read_boards(
+        json.dumps([LINE | {"kind": "dvinci", "board": dv.HOME[8:], "cities": ["Bremen"]}])
+    )
+    release(monkeypatch, 2, entry)
+    choice = {"circles": [{"id": 2944388, "km": 150}], "kinds": ["dvinci"]}
+    confirm(offline, proposal(offline, **choice))
+    release(monkeypatch, 3, entry.model_copy(update={"cities": ["Bremen", "Hamburg"]}))
+    offline.schedule_due()
+    [running] = offline.list_sources()["items"]
+    assert running["enabled"] and running["filters"]["only_cities"] == ["Bremen"]
+    assert offline.source_selection()["waiting"] == 1
+    confirm(offline, proposal(offline, **choice))
+    [expanded] = offline.list_sources()["items"]
+    assert expanded["filters"]["only_cities"] == ["Bremen", "Hamburg"]
+    assert offline.source_selection()["waiting"] == 0
+
+
+def test_town_update_recomputes_local_offices_on_the_same_feed(offline, monkeypatch):
+    """The same full feed needs no new approval when a second listed office comes within reach."""
+    from jobs import test_dvinci_boards as dv
+
+    [entry] = read_boards(
+        json.dumps(
+            [LINE | {"kind": "dvinci", "board": dv.HOME[8:], "cities": ["Bremen", "Hamburg"]}]
+        )
+    )
+    release(monkeypatch, 2, entry)
+    confirm(offline, proposal(offline, circles=[{"id": 2944388, "km": 10}], kinds=["dvinci"]))
+    monkeypatch.setattr(selection.geography, "REVISION", "new")
+    monkeypatch.setattr(selection.geography, "judge", lambda *args: "near")
+    with offline.db.transaction() as conn:
+        managed.reconcile(offline, conn, offline._directory[0])
+    [source] = offline.list_sources()["items"]
+    assert source["enabled"] and source["filters"]["only_cities"] == ["Bremen", "Hamburg"]
+    assert offline.source_selection()["waiting"] == 0

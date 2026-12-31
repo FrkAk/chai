@@ -7,10 +7,12 @@ from typing import Literal
 from pydantic import Field, TypeAdapter
 
 from ...access import GENERATION
+from ...career.preferences import Circle
 from ...common import encode, now
 from ...errors import DomainError, conflict
 from ...store import events
 from ...store.operations import SET_SETTING
+from .. import places as geography
 from .directory import (
     BoardName,
     DirectoryKey,
@@ -41,17 +43,44 @@ class Geography(Input):
 
     country: str
     cities: list[str] | None = Field(
-        max_length=20,
-        description="null for every city. Else the employers that hire in one of them or all over "
-        "the country. Of an employer with several cities or jobs abroad, chai keeps only the jobs "
-        "there and those that name no city. SuccessFactors and d.vinci require a listed city.",
+        description="null for all cities, otherwise listed cities and nationwide sources. "
+        "When circles are given, chai derives the countries and offices from them. "
+        "SuccessFactors and d.vinci require a listed city.",
     )
+    circles: list[Circle] = Field(default_factory=list, max_length=20, exclude_if=not_)
     other_countries: Places = Field(default_factory=dict, exclude_if=not_)
 
     @property
     def places(self) -> Places:
         """Combine the original country and any further ones."""
         return {self.country: self.cities, **self.other_countries}
+
+
+def nearby(directory, circles, saved=None):
+    """Expand the centres to reviewed offices without ever guessing a country by name."""
+    known = directory.cities()
+    groups = {}
+    # Corrected coordinates change the ads a watch keeps, not the boards already approved.
+    prior = SourceSelection.model_validate(saved) if saved else None
+    before = prior.places if prior and prior.circles == circles else {}
+    try:
+        for circle in circles:
+            code = geography.country_code(circle.id)
+            cities = groups.setdefault(code, set(before.get(code) or ()) & known.get(code, set()))
+            cities.update(
+                city
+                for city in known.get(code, ())
+                if geography.judge(f"{city}, {code}", circle.id, circle.km) == "near"
+            )
+    except ValueError as error:
+        raise DomainError(422, "city", "Choose the city again in Reviewed sources.") from error
+    primary = next(iter(groups))
+    return Geography(
+        country=primary,
+        cities=sorted(groups.pop(primary)),
+        other_countries={code: sorted(names) for code, names in groups.items()},
+        circles=circles,
+    )
 
 
 class SourceSelection(Geography):
@@ -107,10 +136,18 @@ class ReviewedSource(Input):
     watch: DirectoryWatch | None = Field(description="The current watch, null if none exists.")
 
 
+class LostPlace(Input):
+    """A listed job the changed watches would no longer find."""
+
+    title: str
+    location: str
+
+
 class SelectionReview(SelectionState):
     """The unsaved proposal at the current versions, in directory order."""
 
     selection: SourceSelection
+    lost: list[LostPlace] = Field(default_factory=list, exclude_if=not_)
     items: list[ReviewedSource]
     stopping: list[DirectoryWatch] = Field(
         description="Active watches outside this proposal, which confirming turns off."
@@ -185,7 +222,7 @@ def new_reservations(conn, directory, previous, selection, chosen):
     if previous:
         unknown = set(previous["excluded_keys"]) - by_key.keys()
         before = SourceSelection.model_validate(previous).places
-        more_cities = any(
+        more_cities = previous.get("circles") != selection.get("circles") or any(
             code not in before
             or (
                 before[code] is not None
@@ -236,12 +273,15 @@ def checked_selection(conn, directory: SourceDirectory, body: SelectionUpdate):
 
     choice = body.selection
     previous = current["selection"]
+    area = nearby(directory, choice.circles, previous) if choice.circles else choice
     before = SourceSelection.model_validate(previous).places if previous else {}
     known = directory.cities()
-    places = choice.places
-    if choice.country in choice.other_countries or places.keys() - known.keys() - before.keys():
+    places = area.places
+    if area.country in area.other_countries or (
+        not choice.circles and places.keys() - known.keys() - before.keys()
+    ):
         raise DomainError(422, "country", "Choose a country of the reviewed sources.")
-    if sum(len(names or []) for names in places.values()) > 20:
+    if not choice.circles and sum(len(names or []) for names in places.values()) > 20:
         raise DomainError(422, "city", "One choice can have 20 cities.")
     for code, names in places.items():
         # A saved city stays, also when a later release does not have it any more.
@@ -263,9 +303,9 @@ def checked_selection(conn, directory: SourceDirectory, body: SelectionUpdate):
         raise DomainError(422, "kinds", "Choose each available provider kind at most once.")
     if len(excluded) != len(choice.excluded_keys) or excluded - keys:
         raise DomainError(422, "excluded_keys", "Exclude each available source at most once.")
-    cities = places.pop(choice.country)
+    cities = places.pop(area.country)
     normalized = choice.model_copy(
-        update={"cities": cities, "other_countries": places}
+        update={"country": area.country, "cities": cities, "other_countries": places}
     ).model_dump() | {
         "kinds": sorted(selected),
         "excluded_keys": sorted(excluded),

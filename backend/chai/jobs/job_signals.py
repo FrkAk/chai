@@ -153,6 +153,26 @@ _POSTING_PLACE = (
 )
 
 
+def lost_places(conn, changes):
+    """Compare live ads from changed or stopped watches with their proposed filters."""
+    lost, kept = {}, set()
+    for source_id, filters in changes.items():
+        for key, title, location, metadata in conn.execute(
+            "SELECT j.id,j.title,"
+            + _POSTING_PLACE
+            + " FROM postings p JOIN jobs j ON j.id=p.job_id WHERE p.source_id=? "
+            "AND p.unlisted_at IS NULL AND json_extract(p.payload,'$.place_match') IS NOT 'away'",
+            (source_id,),
+        ):
+            if filters and matches_filters(
+                {"location": location, "metadata": json.loads(metadata)}, filters
+            ):
+                kept.add(key)
+            else:
+                lost[key] = {"title": title, "location": location}
+    return [lost[key] for key in sorted(lost.keys() - kept)]
+
+
 def refresh_place_matches(conn, *, job_id=None, source_id=None):
     """Keep the current circle decision per posting, respecting a corrected job place."""
     where = "p.job_id=?" if job_id else "p.source_id=?"

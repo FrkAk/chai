@@ -12,6 +12,7 @@ from pydantic import Field, model_validator
 
 from ..collectors.arbeitnow import ArbeitnowConfig
 from ..collectors.policy import PROVIDERS, TERMS, refuse_blocked_site
+from ..places import country_code
 from ..posting import CITIES
 from ..scheduling import IntervalSchedule
 from .models import Input, SiteTerms
@@ -171,7 +172,7 @@ class DirectoryEntry(Input):
             return {"cities": cities}
         return {}
 
-    def resolve(self, places: Places) -> dict:
+    def resolve(self, places: Places, circles=()) -> dict:
         """Resolve the same reviewed settings for validation, creation and later releases."""
         selected = self.selected(places) if len(places) > 1 else places
         if self.kind in LISTINGS:
@@ -187,6 +188,10 @@ class DirectoryEntry(Input):
         else:
             choices = [self._filters(code, cities) for code, cities in selected.items()]
             filters = choices[0] if len(choices) == 1 else {"any_of": choices}
+        if circles:
+            if self.kind not in LISTINGS:
+                filters = {}
+            filters["circles"] = [c.model_dump() for c in circles if country_code(c.id) in selected]
         return resolve_source(
             self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
         )

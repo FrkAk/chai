@@ -23,8 +23,13 @@ import { sourceKeys } from "./queries";
 import { useConfirmSelection } from "./reviewed";
 
 /** The saved choice, or what chai proposes without one. */
-const start = ({ directory, state }: DirectoryRead) =>
-  state.selection ?? proposal(directory, state.yours);
+function start({ directory, state }: DirectoryRead) {
+  if (state.selection) return state.selection;
+  const choice = proposal(directory, state.yours);
+  return choice && state.suggested
+    ? { ...choice, other_countries: undefined, ...state.suggested }
+    : choice;
+}
 
 /**
  * Read the directory and the saved choice, then what confirming `draft` (or,
@@ -37,15 +42,25 @@ async function readDirectory(draft: string, signal: AbortSignal) {
     call(api.GET("/api/v1/sources/directory/selection", { signal })),
   ]);
   const read: DirectoryRead = { directory, state };
-  const choice: Choice | null = draft ? JSON.parse(draft) : start(read);
+  let choice: Choice | null = draft ? JSON.parse(draft) : start(read);
   if (!choice) return read;
-  read.body = {
-    expected_version: state.version,
-    expected_generation: state.generation,
-    expected_directory_revision: directory.revision,
-    selection: options(directory, state.selection, choice).selection,
-  } satisfies Schema<"SelectionUpdate">;
   try {
+    if (choice.circles?.length) {
+      read.nearby = await call(
+        api.POST("/api/v1/sources/directory/places", {
+          body: { circles: choice.circles },
+          signal,
+        }),
+      );
+      const { country, cities, other_countries } = read.nearby;
+      choice = { ...choice, country, cities, other_countries };
+    }
+    read.body = {
+      expected_version: state.version,
+      expected_generation: state.generation,
+      expected_directory_revision: directory.revision,
+      selection: options(directory, state.selection, choice).selection,
+    } satisfies Schema<"SelectionUpdate">;
     read.review = await call(
       api.POST("/api/v1/sources/directory/review", { body: read.body, signal }),
     );
@@ -76,8 +91,14 @@ let unanswered: Snapshot | null = null;
  * not confirmed is kept as a draft.
  */
 export function useDirectoryForm(onAccepted: (review: Review) => void) {
-  const [draft, setDraft] = useState(
+  const [choice, setDraft] = useState(
     () =>
+      readDraft<Choice>(KEPT, { ...NO_CHOICE, circles: [] }) ??
+      readDraft<Choice>(KEPT, {
+        ...NO_CHOICE,
+        circles: [],
+        other_countries: {},
+      }) ??
       readDraft(KEPT, NO_CHOICE) ??
       readDraft<Choice>(KEPT, { ...NO_CHOICE, other_countries: {} }),
   );
@@ -104,7 +125,7 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
     // A new review came after the lost answer.
     if (unanswered?.answer && shown && !shown.answer) unanswered = null;
   }, [shown]);
-  const wanted = draft ? JSON.stringify(draft) : "";
+  const wanted = choice ? JSON.stringify(choice) : "";
   // A review follows the edits.
   const asked = useSettled(wanted, 300);
   const ready = !confirm.pending && asked === wanted;
@@ -120,11 +141,23 @@ export function useDirectoryForm(onAccepted: (review: Review) => void) {
   const next = updateSnapshot(shown, fresh);
   if (next !== shown) {
     // Also what the first cities do not offer: other ones may.
-    if (!draft) setDraft(fresh ? start(fresh) : null);
+    if (!choice) setDraft(fresh ? start(fresh) : null);
     setShown(next);
   }
 
   const read = shown?.read;
+  const area = read?.nearby;
+  const draft =
+    choice?.circles?.length &&
+    area &&
+    JSON.stringify(area.circles) === JSON.stringify(choice.circles)
+      ? {
+          ...choice,
+          country: area.country,
+          cities: area.cities,
+          other_countries: area.other_countries,
+        }
+      : choice;
   const saved = read?.state.selection ?? null;
   const offered = (choice: Choice) => options(read!.directory, saved, choice);
   const offer = read && draft ? offered(draft) : null;

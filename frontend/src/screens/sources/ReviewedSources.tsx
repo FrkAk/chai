@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePreferences } from "../../query/preferences";
 import { useLastMatching } from "../../query/shell";
 import { BEGINS, sectionOf } from "../setup/model";
+import { part } from "../../shell/part";
 import { Main } from "../../shell/Main";
 import { OldData } from "../../shell/OldData";
 import { href, navigate, useRoute } from "../../shell/router";
@@ -33,7 +34,7 @@ import {
   type Review,
 } from "./directory";
 import { Recovery } from "../settings/Recovery";
-import { Terms, TermsNotice } from "./Details";
+import { Terms, TermsNotice } from "./Terms";
 import type { SourceView } from "./model";
 import { inRecovery, waitingReason, type Gate } from "./waiting";
 import { scheduleWords, standing } from "./words";
@@ -46,6 +47,8 @@ import {
 import type { useDirectory } from "./reviewed";
 import { useDirectoryForm, type Form } from "./useDirectoryForm";
 import "./sources.css";
+
+const ReviewedCities = part(() => import("./ReviewedCities"), null);
 
 /** How many sources the list shows, and how many more each time. */
 const PAGE = 20;
@@ -127,7 +130,15 @@ function Row({
           ]
             .filter(Boolean)
             .join(" ")}
-          {needsCity(entry) ? (
+          {draft.circles?.length ? (
+            needsCity(entry) && (
+              <>
+                <br />
+                Only jobs that name a listed city, or a town around a large one.
+                Those clearly outside your distance are left out.
+              </>
+            )
+          ) : needsCity(entry) ? (
             <>
               <br />
               Only jobs that name a city you chose from this list, or a town
@@ -240,22 +251,28 @@ function Cities({
     [],
   );
   if (!shown.country) return null;
-  const proposed = !selection && yours?.every((city) => ticked.includes(city));
+  const proposed =
+    !selection &&
+    !read?.state.suggested &&
+    yours?.every((city) => ticked.includes(city));
   return (
     <div className="stack s" role="group" aria-label="Cities">
       <strong>Cities</strong>
       {proposed && (
         <p>Chai ticked {named(yours!)}, because you look for work there.</p>
       )}
-      {!selection && !yours && (everywhereChosen || (!multiple && whole)) && (
-        <p>
-          Chai found no city it knows in{" "}
-          <a href={href("preferences")}>What I look for</a>.
-          {multiple
-            ? " It ticked all cities in all countries on this list."
-            : ` It cannot say which of these sources are near you, so it ticked all of ${country}.`}
-        </p>
-      )}
+      {!selection &&
+        !read?.state.suggested &&
+        !yours &&
+        (everywhereChosen || (!multiple && whole)) && (
+          <p>
+            Chai found no city it knows in{" "}
+            <a href={href("preferences")}>What I look for</a>.
+            {multiple
+              ? " It ticked all cities in all countries on this list."
+              : ` It cannot say which of these sources are near you, so it ticked all of ${country}.`}
+          </p>
+        )}
       <div className="cities">
         <Check
           checked={whole}
@@ -342,7 +359,12 @@ function Choices({
     .sort(([, a], [, b]) => a.localeCompare(b));
   return (
     <aside className="stack" aria-label="Which sources">
-      <Cities form={{ ...form, draft }} country={country} />
+      <div className="stack s">
+        {!draft.circles?.length && (
+          <Cities form={{ ...form, draft }} country={country} />
+        )}
+        <ReviewedCities form={{ ...form, draft }} />
+      </div>
       <div className="stack s" role="group" aria-label="Offered by">
         <strong>Offered by</strong>
         {kinds.map(([kind, label]) => (
@@ -525,6 +547,24 @@ function Confirm({
   }
   return (
     <>
+      {!!review?.lost?.length && (
+        <div className="stack s">
+          <strong>
+            {plural(review.lost.length, "job")} would no longer match the
+            changed sources
+          </strong>
+          <p>Jobs already saved stay in Jobs.</p>
+          <div className="ch-rows">
+            {review.lost.map((job, index) => (
+              <div key={index}>
+                <strong>{job.title}</strong>
+                <br />
+                {job.location || "No place given"}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div
         ref={news}
         tabIndex={-1}
@@ -602,21 +642,23 @@ function Confirm({
           by itself.
         </p>
       )}
-      {offer?.sources.some(
-        ({ cities, abroad }) => !cities.length && !abroad,
-      ) && (
-        <p className="later">
-          Sources for all of {country} can also bring remote jobs from other
-          countries.
-        </p>
-      )}
-      {offer?.sources.some((entry) => entry.abroad && !needsCity(entry)) && (
-        <p className="later">
-          On Ashby, Lever, Personio and Greenhouse boards with jobs abroad, chai
-          skips jobs that only say “Remote” or “Anywhere”. It keeps jobs without
-          a place and those open to all of Europe or the world.
-        </p>
-      )}
+      {!form.draft?.circles?.length &&
+        offer?.sources.some(
+          ({ cities, abroad }) => !cities.length && !abroad,
+        ) && (
+          <p className="later">
+            Sources for all of {country} can also bring remote jobs from other
+            countries.
+          </p>
+        )}
+      {!form.draft?.circles?.length &&
+        offer?.sources.some((entry) => entry.abroad && !needsCity(entry)) && (
+          <p className="later">
+            On Ashby, Lever, Personio and Greenhouse boards with jobs abroad,
+            chai skips jobs that only say “Remote” or “Anywhere”. It keeps jobs
+            without a place and those open to all of Europe or the world.
+          </p>
+        )}
     </>
   );
 }
@@ -777,7 +819,9 @@ function List({
         </fieldset>
         {!found.length && (
           <p className="tail">
-            {empty && picked.length ? (
+            {empty && draft.circles?.length ? (
+              "No reviewed sources cover these places yet. Choose another city or a whole country."
+            ) : empty && picked.length ? (
               <>
                 Chai has no reviewed employers in {named(picked)} yet. Choose
                 another city or{" "}

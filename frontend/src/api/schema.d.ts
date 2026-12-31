@@ -1755,6 +1755,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sources/directory/places": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Find reviewed offices and nationwide sources near the chosen cities.
+     * Find reviewed offices and nationwide sources near the chosen cities.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["source_selection_places"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sources/directory/review": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -3649,8 +3666,9 @@ export interface components {
      * The remaining grant, narrowed by later saves. Manual overlaps hold a board separately.
      */
     ConfirmedScope: {
+      circles?: Array<components["schemas"]["Circle"]>;
       /**
-       * null for every city. Else the employers that hire in one of them or all over the country. Of an employer with several cities or jobs abroad, chai keeps only the jobs there and those that name no city. SuccessFactors and d.vinci require a listed city.
+       * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
        */
       cities: Array<string> | null;
       country?: string;
@@ -3667,6 +3685,8 @@ export interface components {
         | "workable"
       >;
       other_countries?: Record<string, Array<string> | null>;
+      pending?: Record<string, components["schemas"]["PendingPlaces"]>;
+      place_revision?: string | null;
       revision: number;
       selection_version: number;
     };
@@ -3682,13 +3702,14 @@ export interface components {
       directory_revision: number;
       generation: number;
       selection: components["schemas"]["SourceSelection"] | null;
+      suggested?: components["schemas"]["Geography"] | null;
       version: number;
       /**
-       * How many sources fit the confirmed scope and do not run. A later release adds them, and they start when the owner confirms again.
+       * How many sources await confirmation of a new board or additional places.
        */
       waiting: number;
       /**
-       * The cities to choose from that the owner names after 'Where:' in I look for, null for none.
+       * Reviewed cities near the city chosen in First steps or named after 'Where:', null for none.
        */
       yours: Array<string> | null;
     };
@@ -3770,6 +3791,10 @@ export interface components {
        */
       max_results: number;
     };
+    /**
+     * Cities and distances to look up in the local directory.
+     */
+    DirectoryDistances: { circles: Array<components["schemas"]["Circle"]> };
     /**
      * A suggested source. Coverage describes the board as a whole.
      */
@@ -4294,6 +4319,18 @@ export interface components {
       sources: Record<string, Array<string>>;
       summary: components["schemas"]["WrittenLine"];
       titles?: Record<string, components["schemas"]["WrittenLine"]>;
+    };
+    /**
+     * Cities by country. Omitted countries are outside the search.
+     */
+    Geography: {
+      circles?: Array<components["schemas"]["Circle"]>;
+      /**
+       * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
+       */
+      cities: Array<string> | null;
+      country: string;
+      other_countries?: Record<string, Array<string> | null>;
     };
     Highlight: {
       always_include: boolean;
@@ -5030,6 +5067,10 @@ export interface components {
       sent: string;
     };
     /**
+     * A listed job the changed watches would no longer find.
+     */
+    LostPlace: { location: string; title: string };
+    /**
      * A possible overlap, even when the owner has paused or filtered the source.
      */
     ManualSource: { enabled: boolean; id: string };
@@ -5317,6 +5358,19 @@ export interface components {
        */
       version: string;
     };
+    /**
+     * The centres and the offices that fall within their distances.
+     */
+    NearbyOffices: {
+      centres: Array<components["schemas"]["SearchCity"]>;
+      circles?: Array<components["schemas"]["Circle"]>;
+      /**
+       * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
+       */
+      cities: Array<string> | null;
+      country: string;
+      other_countries?: Record<string, Array<string> | null>;
+    };
     NewDocument: {
       application_id: string;
       /**
@@ -5485,6 +5539,10 @@ export interface components {
       cut: boolean;
       text: string;
     } & Record<string, unknown>;
+    /**
+     * Places added to a running board since its last confirmation.
+     */
+    PendingPlaces: { ids: Array<number>; offices: Array<string> };
     /**
      * Today is included in the seven days.
      */
@@ -6241,6 +6299,7 @@ export interface components {
       expected_confirmation_version: number;
       generation: number;
       items: Array<components["schemas"]["ReviewedSource"]>;
+      lost?: Array<components["schemas"]["LostPlace"]>;
       /**
        * Send it back unchanged to confirm this review.
        */
@@ -6869,8 +6928,9 @@ export interface components {
      * Select provider kinds and places, except for individual sources.
      */
     SourceSelection: {
+      circles?: Array<components["schemas"]["Circle"]>;
       /**
-       * null for every city. Else the employers that hire in one of them or all over the country. Of an employer with several cities or jobs abroad, chai keeps only the jobs there and those that name no city. SuccessFactors and d.vinci require a listed city.
+       * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
        */
       cities: Array<string> | null;
       country: string;
@@ -14180,6 +14240,58 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ConfirmedSelection"];
         };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  source_selection_places: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DirectoryDistances"];
+      };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["NearbyOffices"] };
       };
       /**
        * unauthorized

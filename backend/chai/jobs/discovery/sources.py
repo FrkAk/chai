@@ -460,6 +460,14 @@ class SourceOperations:
         require_owner("read the reviewed sources")
         return DIRECTORY.model_dump()
 
+    def directory_places(self, circles):
+        """Show the exact centres and offices for a choice before checking the providers."""
+        require_owner("read the reviewed sources")
+        with self.db.connect() as conn:
+            saved = selection.read(conn, DIRECTORY)["selection"]
+        area = selection.nearby(DIRECTORY, circles, saved).model_dump()
+        return area | {"centres": source_circles(area)}
+
     def source_selection(self):
         """Read the owner's saved choices and confirmed scope without activating anything."""
         require_owner("read the source selection")

@@ -23,7 +23,7 @@ import { PROGRAMS, readyOf } from "../ai/programs";
 import { aboutFrom } from "../setup/model";
 import { AskForNames } from "./AskForNames";
 import { useStartNotice } from "./StartNotice";
-import { Terms } from "./Details";
+import { Terms } from "./Terms";
 import {
   COUNTRIES,
   countryIn,
