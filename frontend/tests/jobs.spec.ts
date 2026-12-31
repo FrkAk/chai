@@ -522,7 +522,7 @@ test("an ad too old for the automatic check does not promise one", async ({
   await page.reload();
   await go(page, "jobs?verdict=unchecked");
   await expect(page.getByRole("main")).toContainText(
-    "Claude checks up to 150 a day.",
+    "Claude checks up to 150 a day, unless you let it go on.",
   );
   await go(page, search(old.title) + "&verdict=unchecked");
   const main = page.getByRole("main");

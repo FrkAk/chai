@@ -1,13 +1,22 @@
 import type { Schema } from "../src/api/client";
 import { test, expect, type Page } from "./fixtures";
-import { CHECKING, HELD, showChecks, showPlan } from "./matching";
+import {
+  CHECKING,
+  HELD,
+  program,
+  showAi,
+  showChecks,
+  showPlan,
+} from "./matching";
 import {
   answerAt,
   call,
+  comeBack,
   findings,
   go,
   heading,
   isPhone,
+  judgedJobs,
   settled,
 } from "./session";
 
@@ -860,4 +869,133 @@ test("the plan question names Antigravity and sends the answer to that harness",
   await expect
     .poll(() => sent)
     .toMatchObject([{ program: "antigravity", answer: "stop" }]);
+});
+
+test("the daily stop can go on in the header or Settings", async ({ page }) => {
+  await judgedJobs(page);
+  const reply = await showChecks(page, "daily_limit", {
+    daily_more: "1:0:150",
+    used_today: 150,
+    resume_at: at(11, 1),
+  });
+  await showAi(page, { claude: program() });
+  const versions: string[] = [];
+  await page.route("**/api/v1/matching/daily-more", async (route) => {
+    versions.push(route.request().postDataJSON().expected_version);
+    reply.state = "quota_reserved";
+    reply.daily_more = null;
+    reply.plan = {
+      held_by: "short",
+      short: hours({ until: at(18, 1) }),
+      long: null,
+    };
+    reply.resume_at = reply.plan.short!.until;
+    await route.fulfill({ json: reply });
+  });
+  const button = page.getByRole("button", { name: "Go on", exact: true });
+  const question = page
+    .getByRole("status")
+    .filter({ hasText: "Go on with 150 more?" });
+  await go(page, "jobs");
+  await page.reload();
+  await settled(page);
+  await expect(button).toHaveCount(1);
+  await expect(question).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click();
+  await expect(button).toHaveCount(0);
+  Object.assign(reply, { daily_more: "next-day", resume_at: at(11, 2) });
+  await page.clock.fastForward(86_400_000);
+  await comeBack(page);
+  await expect(button).toHaveCount(1);
+  await go(page, "settings");
+  await settled(page);
+  await expect(
+    page.getByText(
+      "It goes on by itself tomorrow at 11:00. Go on now with 150 more?",
+    ),
+  ).toBeVisible();
+  await expect(button).toHaveClass(/ch-btn main/);
+  await expect(page.getByRole("button", { name: "Turn off" })).toHaveClass(
+    /ch-link/,
+  );
+  await expect(button).toHaveCount(1);
+  await expect(
+    page.getByRole("spinbutton", { name: "Checks a day" }),
+  ).toHaveAttribute("max", "5000");
+  await button.click();
+  await expect(button).toHaveCount(0);
+  expect(versions).toEqual(["next-day"]);
+  Object.assign(reply, {
+    used_today: 300,
+    state: "daily_limit",
+    daily_more: null,
+    resume_at: at(11, 2),
+  });
+  await go(page, "settings");
+  await page.reload();
+  await expect(
+    page.getByText(
+      "It goes on by itself tomorrow at 11:00. New jobs wait in Not checked.",
+    ),
+  ).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await go(page, "jobs?verdict=unchecked");
+  await page.reload();
+  await expect(
+    page.getByText("Claude checks up to 150 a day, unless you let it go on."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("You reached 300 checks in a day.", { exact: true }),
+  ).toBeVisible();
+  await expect(button).toHaveCount(0);
+  Object.assign(reply, { daily_more: "after-reserve", plan: null });
+  await comeBack(page);
+  await button.click();
+  await expect(question).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Go on, the Claude limit/ }),
+  ).toBeVisible();
+  expect(versions).toEqual(["next-day", "after-reserve"]);
+});
+
+test("the daily status stays in place when its button code is late or fails", async ({
+  page,
+}) => {
+  await showChecks(page, "daily_limit", {
+    daily_more: "1:0:150",
+    used_today: 150,
+  });
+  let fail = true;
+  let finish = () => {};
+  const late = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route(/\/assets\/DailyMore[^/]*\.js$/, async (route) => {
+    if (!fail) return route.fallback();
+    await late;
+    await route.abort();
+  });
+  await go(page, "jobs");
+  await page.reload();
+  const status = line(page).getByRole("status");
+  await expect(status).toContainText(
+    "Your limit of 150 checks a day is reached.",
+  );
+  const close = line(page).getByRole("button", { name: "Close", exact: true });
+  const held = await close.boundingBox();
+  expect(held).not.toBeNull();
+  finish();
+  const retry = line(page).getByRole("button", { name: "Load again" });
+  await expect(retry).toBeVisible();
+  expect(await close.boundingBox()).toEqual(held);
+  await expect(status).toContainText("Go on with 150 more?");
+  fail = false;
+  await retry.click();
+  await expect(
+    line(page).getByRole("button", { name: "Go on", exact: true }),
+  ).toBeVisible();
+  expect(await close.boundingBox()).toEqual(held);
 });

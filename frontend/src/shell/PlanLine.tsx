@@ -2,34 +2,54 @@
 // whether job checks go on. chai keeps the answer, so every window knows it.
 import { lazy, Suspense, useState } from "react";
 import { useChecks } from "../query/shell";
+import { sectionOf } from "../screens/settings/model";
 import { Line } from "../ui/Frame";
 import { TextButton } from "../ui/Button";
 import type Buttons from "./Answers";
 import { answers } from "./Broken";
-import { askedOf, outcome, question, type LimitKind } from "./limit";
+import {
+  askedOf,
+  dailyQuestion,
+  dailyStop,
+  onceMore,
+  outcome,
+  question,
+  type LimitKind,
+} from "./limit";
 import { focusPage, pageInUse } from "./Main";
 import { useRoute } from "./router";
 
-/** In place of the buttons when their code did not come, as for a page. */
-const LoadAgain: typeof Buttons = () => [
-  <TextButton
-    key="again"
-    onClick={async () => {
-      if (await answers()) location.reload();
-    }}
-  >
-    Load again
-  </TextButton>,
-];
+/** In place of a button whose code did not come, as for a page. */
+function LoadAgain({ className }: { className?: string }) {
+  return (
+    <TextButton
+      className={className}
+      onClick={async () => {
+        if (await answers()) location.reload();
+      }}
+    >
+      Load again
+    </TextButton>
+  );
+}
 
 const Answers = lazy(() =>
-  import("./Answers").catch(() => ({ default: LoadAgain })),
+  import("./Answers").catch(() => ({
+    default: (() => [<LoadAgain key="again" />]) satisfies typeof Buttons,
+  })),
+);
+
+const DailyMore = lazy(() =>
+  import("./DailyMore")
+    .then(({ DailyMore }) => ({ default: DailyMore }))
+    .catch(() => ({ default: () => <LoadAgain className="daily-answer" /> })),
 );
 
 /** What was asked when this page was opened. */
 interface Opened {
   page: string;
   limit: LimitKind | null;
+  daily: boolean;
   /** Whether the checks were stopped: the buttons mean something else then. */
   holds?: boolean;
   /** The last question before, which nobody needs to hear again. */
@@ -43,19 +63,22 @@ interface Opened {
  * place for it. The sheet of the teapot has the question everywhere.
  */
 export function PlanLine() {
-  const { id, params } = useRoute();
+  const { id, params, query } = useRoute();
   const { checks, failed } = useChecks();
+  const [closed, close] = useState<string>();
   const [opened, setOpened] = useState<Opened>();
   const [last, setLast] = useState<{ asked?: string; used?: number | null }>(
     {},
   );
   const page = `${id}:${params.id ?? ""}`;
 
-  if (checks && opened?.page !== page) {
+  const dailyStopNow = checks?.state === "daily_limit" && checks.waiting > 0;
+  if (checks && (opened?.page !== page || opened.daily !== dailyStopNow)) {
     const late = !opened && pageInUse();
     const limit = late || id === "application" ? null : askedOf(checks);
     setOpened({
       page,
+      daily: dailyStopNow,
       limit,
       holds: limit ? checks.plan![limit]!.holds : undefined,
       heard: last.asked,
@@ -85,6 +108,59 @@ export function PlanLine() {
   // What comes back to this page was heard before.
   if (limit && !said && opened!.heard !== last.asked)
     setOpened({ ...opened!, heard: last.asked });
+
+  if (checks && dailyStopNow) {
+    const daily = checks.daily_more ?? checks.resume_at;
+    const time =
+      checks.resume_at && onceMore(checks.resume_at, new Date(), true);
+    if (
+      id === "application" ||
+      (id === "settings" &&
+        sectionOf(query.get("section")).id === "preparation") ||
+      daily === closed
+    )
+      return null;
+    return (
+      <Line
+        status={
+          <>
+            <strong>{dailyStop(checks)}.</strong>{" "}
+            {checks.daily_more
+              ? dailyQuestion(checks)
+              : time && `It goes on by itself ${time}.`}
+          </>
+        }
+      >
+        {checks.daily_more && (
+          <Suspense
+            fallback={
+              <TextButton
+                className="daily-answer"
+                style={{ visibility: "hidden" }}
+              >
+                Go on
+              </TextButton>
+            }
+          >
+            <DailyMore
+              key={checks.daily_more}
+              version={checks.daily_more}
+              className="daily-answer"
+              onLost={focusPage}
+            />
+          </Suspense>
+        )}
+        <TextButton
+          onClick={() => {
+            close(daily ?? undefined);
+            focusPage();
+          }}
+        >
+          Close
+        </TextButton>
+      </Line>
+    );
+  }
 
   return (
     <Line

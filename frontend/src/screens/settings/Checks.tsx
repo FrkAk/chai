@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { useCollection } from "../../query/collection";
+import { DailyMore } from "../../shell/DailyMore";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
@@ -69,6 +70,8 @@ function Status({
     new Date(),
     data.harness ? ai.programs.data?.[data.harness] : undefined,
   );
+  const daily = !stale && !data.checking && data.daily_more;
+  const Stop = daily ? TextButton : Button;
   const link = (id: "preferences" | "sources", name: string) => (
     <a className="ch-btn" href={href(id)}>
       {name}
@@ -117,16 +120,19 @@ function Status({
           {!stale &&
             (text || (data.state === "nothing_waiting" && <NextJobs />))}
         </div>
+        {daily && (
+          <DailyMore key={daily} version={daily} main onPress={onHelp} />
+        )}
         <Held>
           {data.enabled ? (
-            <Button
+            <Stop
               key={`stop ${data.version}`}
               data-stop=""
               busy={saving?.enabled === false && "Turning off"}
               onClick={() => save({ enabled: false })}
             >
               Turn off
-            </Button>
+            </Stop>
           ) : (
             !asks &&
             ai.ready && (
@@ -358,7 +364,7 @@ function Limits({
             type="number"
             aria-label="Checks a day"
             min={1}
-            max={1000}
+            max={5000}
             required
             readOnly={busy}
             value={limit}
@@ -369,8 +375,8 @@ function Limits({
         <p className="ch-soft">
           {used !== undefined && `${usageLine(used)} `}
           Checking a job again after the ad or your wishes change uses another
-          check. A check you ask for can go past the daily limit. All checks
-          count against your plan.
+          check. You can let checks go on at the daily limit, or ask for one job
+          to be checked. All checks count against your plan.
         </p>
         <p className="ch-soft">
           Chai skips ads older than {OLDEST_CHECKED}&nbsp;days during automatic

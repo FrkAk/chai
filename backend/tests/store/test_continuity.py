@@ -348,6 +348,23 @@ def test_an_unsafe_marker_is_removed_unfollowed(path, tmp_path, unsafe):
         assert elsewhere.read_bytes() == secret
 
 
+def test_opening_a_backup_keeps_starts_without_the_daily_grant(path, tmp_path):
+    """Opening a stamped backup revokes the extra allowance like restoring it."""
+    stamp = "2026-03-02T08:00:00.000000+00:00"
+    with serve(path) as client:
+        workspace = client.app.state.workspace
+        started = [[stamp, "synthetic"]]
+        workspace.set_settings(
+            "matching_runtime", {"started": started, "daily_grant": [stamp, 150]}
+        )
+        written = backups.run_backup(workspace.db, tmp_path / "backups", 1)
+    backup = tmp_path / "backups" / written["name"]
+    with serve(backup) as client:
+        assert held(client) == ("recovery_required", "recovery_required", "marker_mismatch")
+        history = client.app.state.workspace.get_settings("matching_runtime")["data"]
+        assert history["started"] == started and "daily_grant" not in history
+
+
 @pytest.mark.parametrize("made", ["scheduled", "downloaded"])
 def test_a_backup_copied_over_after_a_crash_holds_everything(path, monkeypatch, tmp_path, made):
     """A backup made while serving and copied over the database after a crash reads as a

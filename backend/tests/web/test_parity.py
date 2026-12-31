@@ -187,6 +187,7 @@ OWNER_ONLY_CALLS = {
     "automation_update": {"json": {"paused": True}},
     "recovery_complete": {},
     "matching_get": {},
+    "matching_daily_more": {"json": {"expected_version": "shown"}},
     "matching_update": {
         "json": {
             "expected_version": 0,

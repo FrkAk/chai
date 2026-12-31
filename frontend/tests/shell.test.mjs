@@ -659,7 +659,11 @@ test("a notice says what is used, what the checks do and until when", async () =
   ])
     assert.deepEqual(
       says(null, week(40, false), state, { resume_at }),
-      does ? [`${used(40)} ${does} ${lasts}`, does] : [null, null],
+      state === "daily_limit"
+        ? [null, does]
+        : does
+          ? [`${used(40)} ${does} ${lasts}`, does]
+          : [null, null],
       state,
     );
   assert.deepEqual(

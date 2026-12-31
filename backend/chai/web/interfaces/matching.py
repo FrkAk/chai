@@ -32,6 +32,12 @@ def matching_update(ws: WS, request: Request, body: settings.MatchingUpdate) -> 
     return settings.update(ws, request, body)
 
 
+@operation("POST /matching/daily-more", access=OWNER, tags=["matching"])
+def matching_daily_more(ws: WS, request: Request, body: settings.DailyMore) -> Matching:
+    """Let checks go on once past the daily stop shown in matching_get."""
+    return settings.answer_daily(ws, request, body)
+
+
 @operation("POST /matching/retry", access=OWNER, tags=["matching"])
 def matching_retry(ws: WS, request: Request, body: settings.MatchingAsk | None = None) -> Matching:
     """Look for waiting jobs now, and start chai's own checking again after it failed.

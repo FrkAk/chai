@@ -1387,6 +1387,23 @@ export interface paths {
     patch: operations["matching_update"];
     trace?: never;
   };
+  "/api/v1/matching/daily-more": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Let checks go on once past the daily stop shown in matching_get.
+     * Let checks go on once past the daily stop shown in matching_get.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["matching_daily_more"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/matching/next": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -3659,6 +3676,10 @@ export interface components {
       search: boolean;
       version: number;
     };
+    /**
+     * The stop the owner saw before allowing another day's worth of checks.
+     */
+    DailyMore: { expected_version: string };
     DailySchedule: {
       /**
        * @default "daily"
@@ -5008,6 +5029,7 @@ export interface components {
        */
       checking: boolean;
       daily_limit: number;
+      daily_more?: string | null;
       defaults: components["schemas"]["RunDefaults"];
       /**
        * Null uses defaults.effort except for Antigravity, which takes no separate effort.
@@ -12756,6 +12778,56 @@ export interface operations {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     requestBody: {
       content: { "application/json": components["schemas"]["MatchingUpdate"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Matching"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  matching_daily_more: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["DailyMore"] };
     };
     responses: {
       /**

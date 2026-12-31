@@ -1520,6 +1520,7 @@ class Matching(BaseModel):
     enabled: bool
     harness: Harness | None
     daily_limit: int
+    daily_more: str | None = None
     defaults: RunDefaults
     models: AIModels = Field(description="For job checks. Null uses defaults.models.")
     efforts: AIEfforts = Field(

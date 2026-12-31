@@ -1,6 +1,11 @@
 import type { Schema } from "../../api/client";
 import { holding } from "../../shell/ai.ts";
-import { noChecksBefore, onceMore } from "../../shell/limit.ts";
+import {
+  dailyQuestion,
+  dailyStop,
+  noChecksBefore,
+  onceMore,
+} from "../../shell/limit.ts";
 import { asksForOne } from "../../shell/needs.ts";
 import type { Pot } from "../../shell/plan.ts";
 import {
@@ -130,12 +135,13 @@ export function standing(
   now = new Date(),
   program?: Program,
 ): { lead: string; text?: string; step?: Step } {
-  const { resume_at, waiting, daily_limit } = data;
+  const { resume_at, waiting } = data;
   // One job the person asked for turns nothing on, but can meet what stops them.
   const state = data.enabled || !goesOnAlone(data) ? data.state : "off";
   const name = data.harness ? PROGRAMS[data.harness].name : "AI";
   const at = resume_at && onceMore(resume_at, now, true);
-  const goesOn = `${at ? `It goes on by itself ${at}.` : "It goes on by itself."} New jobs wait in Not checked.`;
+  const byItself = at ? `It goes on by itself ${at}.` : "It goes on by itself.";
+  const goesOn = `${byItself} New jobs wait in Not checked.`;
   // The one the person asked for is next, also while the others wait for the plan.
   if (data.checking || (state === "judging" && asksForOne(data)))
     return { lead: "Checking a job now", text: counted(data) };
@@ -209,8 +215,10 @@ export function standing(
       return { lead: "No jobs are waiting for a check" };
     case "daily_limit":
       return {
-        lead: `Your limit of ${plural(daily_limit, "check")} a day is reached`,
-        text: goesOn,
+        lead: dailyStop(data),
+        text: data.daily_more
+          ? `${byItself} ${dailyQuestion(data, true)}`
+          : goesOn,
       };
     case "pending_quota":
       return { lead: "The limit of your plan is reached", text: goesOn };

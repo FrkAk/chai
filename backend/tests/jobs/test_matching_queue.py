@@ -2,13 +2,14 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from time import perf_counter
 from types import SimpleNamespace
 
 import pytest
 
 from answers import answered, person_version
 from chai import ai_runs
-from chai.actors import acting_as, token_actor
+from chai.actors import acting_as, current_actor, token_actor
 from chai.assistant import detection
 from chai.career import EntryCreate, ProfileUpdate, background
 from chai.common import encode
@@ -543,6 +544,7 @@ def test_only_the_allowed_inputs_leave(ws, runner, app, clock):
         "seen_by": runner.id,
         "started": [[clock.stamp(), job]],
         "exhausted_until": None,
+        "daily_grant": None,
         "reports": {},
         "pending": {job: [runner.id, "claude"]},
         "handouts": {job: handout},
@@ -784,6 +786,126 @@ def test_reduced_limit_and_interactive_verdict(ws, runner, clock):
     check_wait(ws, runner, "daily_limit", clock.stamp(1))
     clock.advance(1)
     assert take(ws, runner)["remaining_today"] == 0
+
+
+def spend(ws, clock, count):
+    """Count synthetic starts without preparing or running each ad."""
+    history = ws.get_settings("matching_runtime")["data"]
+    history["started"].extend((clock.stamp(), f"spent-{i}") for i in range(count))
+    ws.set_settings("matching_runtime", history)
+
+
+def test_daily_extra_stops_again_and_each_press_lasts_a_day(ws, runner, clock):
+    """Only the latest press lasts a day and neither changes the saved limit."""
+    for title in ("One", "Two", "Three"):
+        add(ws, title)
+    assert take(ws, runner)["remaining_today"] == 149
+    spend(ws, clock, 149)
+    stopped = check_wait(ws, runner, "daily_limit", clock.stamp(86400))
+    clock.advance(60)
+    with pytest.raises(DomainError) as refused, acting_as(runner):
+        settings.answer_daily(ws, None, settings.DailyMore(expected_version=stopped["daily_more"]))
+    assert refused.value.status == 403
+    first = settings.DailyMore(expected_version=stopped["daily_more"])
+    owner, barrier = current_actor(), Barrier(2, timeout=5)
+
+    def press(_):
+        """Begin both presses from the same view at the same time."""
+        barrier.wait()
+        with acting_as(owner):
+            try:
+                return settings.answer_daily(ws, None, first)["state"]
+            except DomainError as error:
+                return error.status
+
+    with ThreadPoolExecutor(2) as pool:
+        assert set(pool.map(press, range(2))) == {"judging", 409}
+    clock.advance(1)
+    assert take(ws, runner)["remaining_today"] == 149
+    spend(ws, clock, 149)
+    stopped = check_wait(ws, runner, "daily_limit", clock.stamp(86400))
+    clock.advance(59)
+    settings.answer_daily(ws, None, settings.DailyMore(expected_version=stopped["daily_more"]))
+    assert ws.get_settings("matching_runtime")["data"]["daily_grant"] == [clock.stamp(), 150]
+    clock.advance(1)
+    assert take(ws, runner)["remaining_today"] == 149
+    assert ws.get_settings("matching")["data"]["daily_limit"] == 150
+    clock.advance(86399)
+    with ws.db.connect() as conn:
+        assert settings.runtime(conn, clock.stamp())["daily_grant"] is None
+
+
+def test_daily_extra_keeps_its_size_across_edits_and_goes_on_restore(ws, runner, clock, tmp_path):
+    """An edit invalidates the displayed stop, and a restore keeps only the starts."""
+    add(ws, "One")
+    assert take(ws, runner)["remaining_today"] == 149
+    add(ws, "Two")
+    change(ws, daily_limit=1)
+    view = settings.read(ws, None)
+    value = settings.DailyMore(expected_version=view["daily_more"])
+    change(ws, daily_limit=5)
+    with pytest.raises(DomainError) as stale:
+        settings.answer_daily(ws, None, value)
+    assert stale.value.status == 409
+    change(ws, daily_limit=1)
+    spend(ws, clock, 3)
+    clock.advance(180)
+    view = settings.read(ws, None)
+    settings.answer_daily(ws, None, settings.DailyMore(expected_version=view["daily_more"]))
+    change(ws, daily_limit=3)
+    with ws.db.connect() as conn:
+        history = settings.runtime(conn, clock.stamp())
+        assert history["daily_grant"] == [clock.stamp(), 1]
+        assert settings.daily_places(history, 0, 3, clock.stamp())[0] == 1
+    change(ws, daily_limit=1)
+    clock.advance(1)
+    assert take(ws, runner)["remaining_today"] == 0
+    add(ws, "Three")
+    clock.advance(86219)  # The four starts before the press age out first.
+    assert take(ws, runner)["wait"] == "daily_limit"
+    backup = tmp_path / "daily.sqlite"
+    ws.db.backup(backup)
+    restore_database(ws, backup)
+    history = ws.get_settings("matching_runtime")["data"]
+    assert len(history["started"]) == 1 and "daily_grant" not in history
+
+
+def test_a_new_daily_stop_refuses_the_previous_days_answer(ws, runner, clock):
+    """The same saved limit can stop two days in a row with distinct versions."""
+    change(ws, daily_limit=1)
+    for title in ("One", "Two", "Three"):
+        add(ws, title)
+    take(ws, runner)
+    first = settings.read(ws, None)["daily_more"]
+    assert first
+    clock.advance(86401)
+    take(ws, runner)
+    next_stop = settings.read(ws, None)["daily_more"]
+    assert next_stop and next_stop != first
+    with pytest.raises(DomainError) as stale:
+        settings.answer_daily(ws, None, settings.DailyMore(expected_version=first))
+    assert stale.value.status == 409
+
+
+def test_one_handout_with_five_thousand_started_checks(ws, runner, clock):
+    """A full day of starts still admits a handout after the owner lets checks go on."""
+    change(ws, daily_limit=5000)
+    add(ws, "One")
+    assert take(ws, runner)["remaining_today"] == 4999
+    spend(ws, clock, 4999)
+    add(ws, "Two")
+    view = settings.read(ws, None)
+    assert view["state"] == "daily_limit" and view["used_today"] == 5000
+    size = len(encode(ws.get_settings("matching_runtime")["data"]).encode())
+    clock.advance(1)
+    settings.answer_daily(ws, None, settings.DailyMore(expected_version=view["daily_more"]))
+    clock.advance(1)
+    started = perf_counter()
+    taken = take(ws, runner)
+    print(
+        f"5,000 starts: {size:,} bytes in runtime; one handout: {(perf_counter() - started) * 1000:.1f} ms"
+    )
+    assert taken["job"]["title"] == "Two" and taken["remaining_today"] == 4999
 
 
 @pytest.mark.parametrize("limit", [1, 2])

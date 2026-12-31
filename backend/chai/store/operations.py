@@ -177,7 +177,7 @@ def revoke_confirmation(conn):
     )
 
 
-def enter_recovery(conn, cause):
+def enter_recovery(conn, cause, *, backup=False):
     """Hold the workspace for its owner, inside the caller's transaction.
 
     A new session secret signs every browser out and voids operation tickets, the next
@@ -216,6 +216,10 @@ def enter_recovery(conn, cause):
         "UPDATE settings SET data=json_remove(data,'$.pending','$.handouts','$.asked','$.seen_at','$.seen_by') "
         "WHERE key='matching_runtime'"
     )
+    if backup or cause in ("restore", "restore_interrupted"):
+        conn.execute(
+            "UPDATE settings SET data=json_remove(data,'$.daily_extra','$.daily_grant') WHERE key='matching_runtime'"
+        )
     row = conn.execute("SELECT data FROM settings WHERE key='recovery'").fetchone()
     earlier = json.loads(row[0]) if row else None
     if not (
@@ -512,7 +516,7 @@ def open_continuity(db):
             cause = "marker_mismatch"
     if cause:
         with db.transaction() as conn:
-            enter_recovery(conn, cause)
+            enter_recovery(conn, cause, backup=bool(record.get("backup")))
         remove_marker(marker)
         previous = b"+"
     elif record.get("running"):

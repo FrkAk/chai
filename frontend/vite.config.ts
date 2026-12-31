@@ -30,7 +30,7 @@ export default defineConfig({
             // with the frame to avoid repeating imports and preload lists.
             {
               name: "first",
-              test: /(?:index\.html|src[\\/](query[\\/](setup|collection|ai)|screens[\\/](today[\\/]data|sources[\\/]labels)|ui[\\/](AtDoor|Reel)|shell[\\/]OldData)\.tsx?)$/,
+              test: /(?:index\.html|src[\\/](query[\\/](setup|collection|ai)|screens[\\/](today[\\/]data|sources[\\/](labels|StartNotice)|applications[\\/]words)|ui[\\/](AtDoor|Reel|useLocalDay)|shell[\\/]OldData)\.tsx?)$/,
               includeDependenciesRecursively: true,
               priority: 1,
             },
