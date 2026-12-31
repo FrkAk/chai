@@ -124,7 +124,7 @@ export default function Tested({
           </>
         ) : (
           <Trouble short={error}>
-            {unread || cities
+            {unread || (cities && draft.kind === "company")
               ? test.badAddress && !test.tooLarge
                 ? "Nothing is saved. You can still add single jobs by hand."
                 : "Nothing is saved."
