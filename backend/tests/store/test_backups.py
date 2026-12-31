@@ -825,7 +825,10 @@ def test_interrupted_restore_keeps_a_full_day_of_judging(app, tmp_path):
     kill_restore(workspace.db.path, backup)
     marker = operations.restoring_marker(workspace.db).read_bytes()
     assert 65536 < len(marker) <= 1024**2
-    assert set(json.loads(marker)) == {"settings"}
+    assert set(json.loads(marker)) == {"settings", "providers"}
+    assert {row["id"] for row in json.loads(marker)["providers"]} == {
+        row["id"] for row in workspace.db.all("SELECT id FROM providers")
+    }
     operations.recover_interrupted_restore(workspace.db)
     assert workspace.get_settings("automation")["data"]["paused"]
     # The runners are gone with their tokens; what they started still counts.
@@ -849,6 +852,8 @@ def test_a_restore_takes_no_ai_usage_from_the_backup(workspace, tmp_path):
     "content",
     [
         b'{"settings": [], "unknown": true}',
+        b'{"settings": [], "providers": [1]}',
+        b'{"settings": [], "providers": {}}',
         b'{"settings": [1]}',
         b'{"settings": [["auth","{",1,"2026-03-02"]]}',
         b'{"settings": [["auth","null",1,"2026-03-02"]]}',

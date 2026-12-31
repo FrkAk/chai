@@ -18,8 +18,9 @@ import httpx
 from ... import __version__
 from ...addresses import is_web_address
 from ...errors import DomainError
+from ..collectors import map as career_map
 from ..collectors.pinning import TRANSFER_SECONDS, feed_url, no_route, remaining
-from ..collectors.policy import ProviderBudget, check_redirect, retry_after
+from ..collectors.policy import MAP_URL, ProviderBudget, check_redirect, retry_after
 
 PRODUCT_TOKEN = "chai"
 MAX_FEED_BYTES = 8 * 1024 * 1024
@@ -313,8 +314,41 @@ def fetch_public_get(
             "invalid_url",
             "Use a public address starting with http:// or https:// without a username or password. Use only English letters, numbers, dots and hyphens in the site name, with no dot at the end.",
         )
+    return _public_request(url, budget, maximum, consume)
+
+
+def fetch_map(budget: ProviderBudget, call: career_map.Search | career_map.Lookup) -> bytes:
+    """Send only a fixed Map tool call, with neither credentials nor redirects."""
+    return _public_request(MAP_URL, budget, 512 * 1024, None, call).content
+
+
+def _map_body(call):
+    """Build the entire envelope locally. A server never supplies the name of a tool."""
+    if isinstance(call, career_map.Search):
+        tool = "search_postings"
+    elif isinstance(call, career_map.Lookup):
+        tool = "get_postings"
+    else:
+        raise TypeError("Unknown Map request")
+    return {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": call.model_dump(mode="json")},
+    }
+
+
+def _public_request(url, budget, maximum, consume, call=None):
+    """Reserve and pin a single hop, bounding its full reply."""
+    if call is not None and (budget.provider != "career_ops" or url != MAP_URL):
+        raise DomainError(409, "map_destination", "Use the career-ops Map search.")
+    body = _map_body(call) if call is not None else None
+    method = "POST" if body is not None else "GET"
+    request_headers = {"Accept-Encoding": "gzip, identity" if consume else "identity"}
+    if body is not None:
+        request_headers.update({"Accept": "application/json", "MCP-Protocol-Version": "2025-06-18"})
     try:
-        budget.before("GET", url)
+        budget.before(method, url)
     except DomainError as error:
         if error.code == "provider_redirect":
             raise DomainError(
@@ -329,11 +363,21 @@ def fetch_public_get(
         budget.require_active()
         with (
             _client(PublicTransport(budget)) as client,
-            client.stream(
-                "GET", url, headers={"Accept-Encoding": "gzip, identity" if consume else "identity"}
-            ) as response,
+            client.stream(method, url, headers=request_headers, json=body) as response,
         ):
             status, headers = response.status_code, response.headers
+            if body is not None and status != 429:
+                if 300 <= status < 400 or status in (401, 403):
+                    raise career_map.MapPaused
+                if status != 200:
+                    raise DomainError(502, "map_http", "Chai could not read the career-ops Map.")
+                if headers.get("mcp-protocol-version", "2025-06-18") != "2025-06-18":
+                    raise career_map.MapPaused
+                media = headers.get("content-type", "").split(";")[0].strip().lower()
+                if media == "text/html":
+                    raise career_map.MapPaused
+                if media != "application/json":
+                    raise DomainError(502, "map_format", "Chai could not read the Map reply.")
             # A compressed error page must not hide a Personio refusal.
             if budget.provider == "personio" and status in (401, 403):
                 content = b""

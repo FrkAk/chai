@@ -33,6 +33,7 @@ from .catalog import COMPANY_KINDS
 from .pinning import TRANSFER_SECONDS, feed_url, no_route, pin_session, remaining
 
 REQUEST_BATCH_SIZE = 40
+MAP_URL = "https://mcp.career-ops.org/mcp"
 # The longest pause a server's Retry-After imposes; a longer one is read as a day.
 MAX_RETRY_AFTER = 86400
 
@@ -306,9 +307,21 @@ def epoch(value) -> float:
 
 
 def daily_limit_until(provider, runtime):
-    """When the oldest of the last 25 visits leaves the rolling day."""
+    """The Map uses a UTC day. Arbeitsagentur counts the last 24 hours."""
     visits = runtime.get("events", [])
+    if provider == "career_ops" and len(visits) >= 7:
+        return (visits[-7] // 86400 + 1) * 86400
     return visits[-25] + 86400 if provider == "arbeitsagentur" and len(visits) >= 25 else 0
+
+
+def end_map_day(conn, moment):
+    """Keep a Map pause or a spent lookup beyond the lifetime of the checkpoint."""
+    tomorrow = iso((moment // 86400 + 1) * 86400)
+    conn.execute(
+        "UPDATE providers SET runtime=json_set(runtime,'$.cooldown_until',"
+        "max(?,coalesce(json_extract(runtime,'$.cooldown_until'),''))) WHERE id='career_ops'",
+        (tomorrow,),
+    )
 
 
 def retry_after(value: str | None, moment: float) -> float | None:
@@ -335,6 +348,8 @@ def deferred_message(provider, reason, next_run_at=None):
 
     A time is given as HH:MM UTC; the dashboard shows it in the viewer's time zone.
     """
+    if provider == "career_ops":
+        return "The career-ops Map is waiting. Chai will try again later."
     name, kind, _ = PROVIDERS[provider]
     until = (
         f"until {datetime.fromisoformat(next_run_at).astimezone(UTC):%H:%M} UTC "
@@ -388,7 +403,8 @@ class ProviderStore:
         # Set only by demo mode: no request leaves, whatever the policy says.
         self.closed = False
         with db.transaction() as connection:
-            for provider in PROVIDERS:
+            # The Map has its own cooldown but no public provider controls.
+            for provider in (*PROVIDERS, "career_ops"):
                 policy = ProviderPolicy().model_dump()
                 connection.execute(
                     "INSERT OR IGNORE INTO providers(id,policy,runtime,updated_at) VALUES(?,?,?,?)",
@@ -545,7 +561,12 @@ class ProviderBudget:
         resolve_host=None,
         max_wait=5,
     ):
-        store._row(provider)
+        if provider == "career_ops":
+            require_owner("search the career-ops Map")
+            if active is None or authorize is None:
+                missing("Provider")
+        else:
+            store._row(provider)
         self.store, self.provider = store, provider
         self.active = active
         self.authorize = authorize
@@ -599,6 +620,8 @@ class ProviderBudget:
         """Check the destination and reserve one request after any short interval wait."""
         self.require_open()
         self._check_active()
+        if self.provider == "career_ops" and (method != "POST" or url != MAP_URL):
+            raise DomainError(409, "map_destination", "Use the career-ops Map search.")
         refuse_blocked_site(url)
         target_provider = provider_for_url(url)
         if target_provider not in ("manual", self.provider):
@@ -632,7 +655,7 @@ class ProviderBudget:
             wait_until, reason, waiting = moment, "provider_interval", self.provider
             charges = []
             with self.store.db.transaction() as connection:
-                if self.authorize is not None:
+                if self.authorize is not None and self.provider != "career_ops":
                     self.authorize(connection, method, url)
                 for provider in self.charged:
                     row = connection.execute(
@@ -674,6 +697,9 @@ class ProviderBudget:
                             "UPDATE providers SET runtime=?,updated_at=? WHERE id=?",
                             (encode(runtime), now(), provider),
                         )
+                    if self.provider == "career_ops":
+                        # Commit the search checkpoint and the charge together, never on a wait.
+                        self.authorize(connection, method, url)
                     self.requests += 1
                     return
             wait = wait_until - moment
@@ -717,6 +743,8 @@ class ProviderBudget:
             target = (
                 target if target is not None else moment + min(3600, 60 * 2 ** min(count - 1, 6))
             )
+            if provider == "career_ops":
+                target = max(target, (moment // 86400 + 1) * 86400)
         elif status and (200 <= status < 300 or status == 304):
             runtime["throttle_count"] = 0
         if target is not None and (status == 429 or status == 503):

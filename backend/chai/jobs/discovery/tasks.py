@@ -11,6 +11,8 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 
+from ...access import GENERATION
+from ...actors import require_owner
 from ...common import (
     decode_record,
     encode,
@@ -19,6 +21,7 @@ from ...common import (
     now,
     posting_complete,
     posting_complete_sql,
+    unique_keys,
     visible_text,
 )
 from ...dates import published
@@ -26,16 +29,19 @@ from ...errors import DomainError
 from ...store import events
 from ...store.operations import SET_SETTING
 from ...store.retention import clear_observations, observation_range
+from ..collectors import map as career_map
 from ..collectors.catalog import COMPANY_ADAPTERS
 from ..collectors.google_careers import PAGE_NOTICE as GOOGLE_PAGE_NOTICE
-from ..collectors.policy import ProviderDeferred
+from ..collectors.pinning import TRANSFER_SECONDS
+from ..collectors.policy import ProviderDeferred, end_map_day
 from ..job_signals import board_prefix, refresh_place_matches, unlist_missing
 from ..judging.close_titles import close_titles
 from ..posting import matches_filters
 from . import managed
 from .feeds import fetch_postings, normalize_posting
-from .network import HTTP_BUDGET
+from .network import HTTP_BUDGET, fetch_map
 from .resolution import require_started, validate_board
+from .runs import BEFORE_START
 
 LOG = logging.getLogger(__name__)
 # Tries, one a minute, before a source without a connection counts as unreachable.
@@ -72,8 +78,100 @@ def live_lease(conn, lease, source_id):
     )
 
 
+def _map_approval(conn):
+    """Only the current owner's exact saved searches can start or continue a day."""
+    row = conn.execute(
+        f"SELECT data,version,{GENERATION} AS generation,"
+        "(SELECT version FROM settings WHERE key='source_selection') AS selection "
+        "FROM settings WHERE key='map_confirmation' AND data<>'null' "
+        "AND NOT EXISTS (SELECT 1 FROM settings WHERE key='collection' "
+        "AND json_extract(data,'$.enabled')=0) AND NOT EXISTS (" + BEFORE_START + ")"
+    ).fetchone()
+    if row:
+        try:
+            data = json.loads(row["data"], object_pairs_hook=unique_keys)
+            grant = career_map.Approval.model_validate(data)
+        except ValueError, RecursionError:
+            return None
+        if grant.generation == row["generation"] and grant.selection_version == row["selection"]:
+            return row["version"], grant
+    return None
+
+
 class TaskOperations:
     """Persisted provider tasks of DiscoveryService and the collection they run."""
+
+    def _map_turn(self, known=()):
+        """Take at most one due turn. Only the checkpoint holds these incomplete ads."""
+        require_owner("search the career-ops Map")
+        with self.db.connect() as conn:
+            approval = _map_approval(conn)
+        if not approval:
+            return
+        version, grant = approval
+        moment = time.time()
+        day = datetime.fromtimestamp(moment, UTC).date()
+        saved = self.workspace.get_settings("map_day")
+        state = saved["data"]
+        if state.get("day") != day.isoformat():
+            # A restore discards the cards, but cannot give back a spent search.
+            row = self.db.one("SELECT runtime FROM providers WHERE id='career_ops'")
+            visits = json.loads(row["runtime"]).get("events", [])
+            pages = [[] for stamp in visits if datetime.fromtimestamp(stamp, UTC).date() == day]
+            state = {"day": day.isoformat(), "version": version, "pages": pages}
+        if state["version"] != version or state.get("done") or state.get("busy", 0) > time.time():
+            return
+        call = career_map.next_call(state, grant, day, known)
+        if call is None:
+            self.workspace.set_settings("map_day", state, saved["version"])
+            return
+
+        def active():
+            """Check again before resolving the name and before each dial."""
+            with self.db.connect() as conn:
+                return _map_approval(conn) == approval and datetime.now(UTC).date() == day
+
+        def reserve(conn, method, url):
+            """Reserve exactly this turn, together with the provider charge."""
+            row = conn.execute("SELECT version FROM settings WHERE key='map_day'").fetchone()
+            if (
+                (row[0] if row else 0) != saved["version"]
+                or _map_approval(conn) != approval
+                or datetime.now(UTC).date() != day
+            ):
+                raise DomainError(409, "task_cancelled", "Collection was cancelled.")
+            state["busy"] = time.time() + TRANSFER_SECONDS
+            if isinstance(call, career_map.Lookup):
+                end_map_day(conn, moment)
+            conn.execute(SET_SETTING, ("map_day", encode(state), now()))
+
+        budget = self.http_budget("career_ops", active=active, authorize=reserve, max_wait=0)
+        try:
+            content = fetch_map(budget, call)
+            if isinstance(call, career_map.Lookup):
+                state["cards"] = career_map.with_boards(content, state["cards"])
+            else:
+                state["pages"][-1] = career_map.read_page(content)
+        except DomainError as error:
+            if not budget.requests:
+                return
+            if error.code in ("map_paused", "provider_cooldown"):
+                state["paused"] = True
+                career_map.finish(state, known)
+        except ValueError, RecursionError:
+            # A malformed reply costs only the turn already reserved.
+            if not budget.requests:
+                raise
+        state.pop("busy", None)
+        with self.db.transaction() as conn:
+            if state.get("paused"):
+                end_map_day(conn, moment)
+            if _map_approval(conn) == approval:
+                conn.execute(
+                    "UPDATE settings SET data=?,version=version+1,updated_at=? "
+                    "WHERE key='map_day' AND version=?",
+                    (encode(state), now(), saved["version"] + 1),
+                )
 
     def list_tasks(self, limit=50, offset=0, state=None, kind=None, source_id=None, job_id=None):
         limit, offset = min(max(limit, 1), 200), max(offset, 0)
