@@ -1,0 +1,203 @@
+"""One page per approved career-ops Map search and one optional lookup of board details."""
+
+import json
+import re
+from datetime import date, timedelta
+from itertools import zip_longest
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field, field_validator
+
+from ...common import unique_keys, visible_text
+from ...errors import DomainError
+from ...web_lines import source_url
+from .policy import refuse_blocked_site
+
+CardId = Annotated[str, Field(pattern=r"^jc_[0-9a-f]{24}$")]
+
+
+class Words(BaseModel, strict=True, extra="forbid", frozen=True):
+    """The exact search and country the owner saw."""
+
+    query: str = Field(min_length=1, max_length=200)
+    candidate_country: str = Field(pattern=r"^[A-Z]{2}$")
+
+    @field_validator("query")
+    @classmethod
+    def check_query(cls, value):
+        """Refuse hidden characters or a search outside the Map's word limit."""
+        if not _plain(value, 200) or len(value.split()) > 10:
+            raise ValueError("Check the words of the search.")
+        return value
+
+
+class Approval(BaseModel, strict=True, extra="forbid"):
+    """The private confirmation, bound to one selection and rolling date rule."""
+
+    generation: int = Field(ge=0)
+    selection_version: int = Field(ge=1)
+    days: Literal[14]
+    searches: list[Words] = Field(min_length=1, max_length=120)
+
+
+class Search(Words):
+    """The first page only, with the approved date rule applied."""
+
+    posted_since: date
+    limit: Literal[50] = 50
+
+
+class Lookup(BaseModel, strict=True, extra="forbid", frozen=True):
+    """Only card numbers from the day's searches go back to the Map."""
+
+    ids: list[CardId] = Field(min_length=1, max_length=15)
+
+
+class MapPaused(DomainError):
+    """An explicit pause, access check or incompatible reply ends today's visits."""
+
+    def __init__(self):
+        """Keep outside text out of the reason."""
+        super().__init__(409, "map_paused", "The career-ops Map is paused until tomorrow.")
+
+
+def _plain(value, maximum):
+    """Require one bounded visible line without changing its words."""
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= maximum
+        and value.isprintable()
+        and value.strip() == value
+        and visible_text(value) == value
+    )
+
+
+def _card(item):
+    """Keep only checked card fields, never an instruction or a purported job description."""
+    if not isinstance(item, dict):
+        return None
+    key, url, title = item.get("id"), item.get("url"), item.get("title")
+    employer = item.get("employer")
+    if not (
+        isinstance(key, str)
+        and re.fullmatch(r"jc_[0-9a-f]{24}", key)
+        and _plain(title, 300)
+        and isinstance(employer, dict)
+        and _plain(employer.get("name"), 200)
+        and source_url(url)
+        and url.startswith("https://")
+        and urlsplit(url).port in (None, 443)
+        and urlsplit(url).hostname.isascii()
+    ):
+        return None
+    try:
+        refuse_blocked_site(url)
+    except DomainError:
+        return None
+    return {"id": key, "title": title, "employer": employer["name"], "url": url}
+
+
+def _results(content, limit):
+    """Read the pinned JSON-RPC response and ignore all free-form MCP content."""
+    reply = json.loads(content.decode("utf-8"), object_pairs_hook=unique_keys)
+    if not isinstance(reply, dict) or "jsonrpc" not in reply:
+        raise ValueError
+    if reply["jsonrpc"] != "2.0":
+        raise MapPaused
+    result = reply.get("result")
+    if (
+        type(reply.get("id")) is not int
+        or reply["id"] != 1
+        or "error" in reply
+        or not isinstance(result, dict)
+    ):
+        raise ValueError
+    data = result.get("structuredContent")
+    if isinstance(data, dict) and data.get("paused", False) is not False:
+        raise MapPaused
+    if result.get("isError", False) is not False or not isinstance(data, dict):
+        raise ValueError
+    catalog = data.get("catalog")
+    if not isinstance(catalog, dict) or "contracts" not in catalog:
+        raise ValueError
+    if catalog.get("contracts") != {
+        "index": "2.0",
+        "job_card": "1.0",
+    }:
+        raise MapPaused
+    items = data.get("results")
+    if not isinstance(items, list) or len(items) > limit:
+        raise ValueError
+    return items
+
+
+def _candidates(pages, known):
+    """Take up to fifteen new cards in turn across titles, skipping repeated links and IDs."""
+    seen, chosen = set(known), []
+    for row in zip_longest(*pages):
+        for card in row:
+            if card and card["id"] not in seen and card["url"] not in seen:
+                chosen.append(card)
+                seen.update((card["id"], card["url"]))
+                if len(chosen) == 15:
+                    return chosen
+    return chosen
+
+
+def read_page(content):
+    """Discard a bad card without losing the rest of the page."""
+    return [card for item in _results(content, 50) if (card := _card(item))]
+
+
+def with_boards(content, cards):
+    """Attach board identifiers as data only, without changing or opening a card's address."""
+    selected = {card["id"]: card for card in cards}
+    for item in _results(content, len(cards)):
+        if (
+            not isinstance(item, dict)
+            or not isinstance(key := item.get("id"), str)
+            or key not in selected
+        ):
+            continue
+        listing = item.get("listing")
+        if not isinstance(listing, dict) or listing.get("state") != "listed":
+            del selected[key]
+            continue
+        source = item.get("source")
+        if (
+            _card(item) != selected[key]
+            or not isinstance(source, dict)
+            or source.get("kind") != "employer_board"
+        ):
+            continue
+        board = {field: source.get(field) for field in ("ats", "board", "posting_id")}
+        if all(
+            isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}", v)
+            for v in board.values()
+        ):
+            if source.get("region") in ("eu", "us"):
+                board["region"] = source["region"]
+            selected[key] = {**selected[key], "source": board}
+    return list(selected.values())
+
+
+def next_call(state, grant, day, known):
+    """Leave a spent slot before the network call so a crash cannot repeat a search."""
+    pages, searches = state["pages"], grant.searches
+    if len(pages) < min(6, len(searches)):
+        start = day.toordinal() * 6 if len(searches) > 6 else 0
+        words = searches[(start + len(pages)) % len(searches)]
+        pages.append([])
+        return Search(**words.model_dump(), posted_since=day - timedelta(days=grant.days))
+    finish(state, known)
+    if state["cards"]:
+        return Lookup(ids=[card["id"] for card in state["cards"]])
+    return None
+
+
+def finish(state, known):
+    """Close the day with the candidates saved even if the lookup fails."""
+    if "pages" in state:
+        state["cards"] = _candidates(state.pop("pages"), known)
+    state["done"] = True

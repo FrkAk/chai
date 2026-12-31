@@ -148,6 +148,21 @@ def preserve_provider_runtime(restored, current):
     return result
 
 
+def keep_providers(conn, providers):
+    """Keep local site limits even when the backup predates a provider."""
+    for provider in providers:
+        key = provider["id"]
+        row = conn.execute("SELECT runtime FROM providers WHERE id=?", (key,)).fetchone()
+        runtime = preserve_provider_runtime(
+            json.loads(row[0]) if row else {}, json.loads(provider["runtime"])
+        )
+        conn.execute(
+            "INSERT INTO providers(id,policy,runtime,version,updated_at) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET runtime=excluded.runtime,updated_at=excluded.updated_at",
+            (key, provider["policy"], encode(runtime), provider["version"], now()),
+        )
+
+
 def write_confirmation(conn, scope, version):
     """Record an authority change without putting the owner's choices in the log."""
     conn.execute(SET_SETTING, (CONFIRMATION, scope.model_dump_json() if scope else "null", now()))
@@ -164,6 +179,7 @@ def revoke_confirmation(conn):
     # An interrupted page copy can repeat both the workspace generation and
     # confirmation version, even when the owner has never confirmed a watch.
     conn.execute(SET_SETTING, (REVIEW_EPOCH, encode(new_id()), now()))
+    conn.execute("DELETE FROM settings WHERE key IN ('map_confirmation','map_day')")
     row = conn.execute(
         "SELECT version FROM settings WHERE key=? AND data<>'null'", (CONFIRMATION,)
     ).fetchone()
@@ -309,7 +325,7 @@ def remove_marker(path):
 
 
 def _restore_settings(path):
-    """Read only complete settings rows before applying any part of the marker."""
+    """Read only complete installation rows before applying any part of the marker."""
     try:
         content = read_private(path)
         if not content and not path.lstat().st_size:
@@ -319,8 +335,33 @@ def _restore_settings(path):
         marker = json.loads(content.decode())
         if marker == {}:
             return None
-        if not isinstance(marker, dict) or marker.keys() != {"settings"}:
+        if not isinstance(marker, dict) or marker.keys() not in (
+            {"settings"},
+            {"settings", "providers"},
+        ):
             raise ValueError
+        providers = marker.get("providers", [])
+        if not isinstance(providers, list):
+            raise TypeError
+        for provider in providers:
+            if not isinstance(provider, dict) or provider.keys() != {
+                "id",
+                "policy",
+                "runtime",
+                "version",
+            }:
+                raise ValueError
+            version = provider["version"]
+            if (
+                not isinstance(provider["id"], str)
+                or type(version) is not int
+                or not 0 < version < 2**63
+            ):
+                raise ValueError
+            if not all(
+                isinstance(json.loads(provider[key]), dict) for key in ("policy", "runtime")
+            ):
+                raise ValueError
         rows = marker["settings"]
         if not isinstance(rows, list):
             raise TypeError
@@ -346,7 +387,7 @@ def _restore_settings(path):
             value = json.loads(data)
             if key in {"auth", "automation", "continuity"} and not isinstance(value, dict):
                 raise ValueError
-        return rows
+        return rows, providers
     except FileNotFoundError:
         return None
     except (OSError, ValueError, TypeError, RecursionError) as error:
@@ -365,8 +406,9 @@ def recover_interrupted_restore(db):
     Nothing such a file holds is trusted: this version's triggers and views replace its
     own, every API token and transfer grant goes (the owner creates new tokens) and the
     generation moves past any left in it. The marker restores the local password,
-    pause, continuity, recovery, judging history, AI usage and update checks. An empty marker
-    leaves other settings in place but stops update checks. An unreadable marker stops startup.
+    pause, site limits, continuity, recovery, judging history, AI usage and update checks.
+    An empty marker leaves other settings in place but stops update checks. An unreadable
+    marker stops startup.
     The marker goes once recovery is committed.
     """
     restoring = restoring_marker(db)
@@ -376,7 +418,9 @@ def recover_interrupted_restore(db):
     with db.transaction() as conn:
         own_schema(conn, [row[0] for row in fresh_schema(OBJECTS)])
         if kept is not None:
-            keep_settings(conn, kept)
+            settings, providers = kept
+            keep_settings(conn, settings)
+            keep_providers(conn, providers)
         else:
             conn.execute("DELETE FROM settings WHERE key='update_check'")
             conn.execute(SET_SETTING, ("updates", encode({"daily": False}), now()))
@@ -662,7 +706,7 @@ def _restore_current(workspace, source_path, request):
                 ]
                 tokens = workspace.db.all("SELECT * FROM api_tokens")
                 generation = workspace.db.one(f"SELECT {GENERATION} AS value")["value"]
-                providers = workspace.db.all("SELECT id,runtime FROM providers")
+                providers = workspace.db.all("SELECT id,policy,runtime,version FROM providers")
                 schema = [row["sql"] for row in workspace.db.all(OBJECTS)]
                 workspace.db.backup(rollback_name)
                 # The page copy below commits before the fixups do: until they commit or
@@ -673,7 +717,7 @@ def _restore_current(workspace, source_path, request):
                 try:
                     handle = os.open(staged, os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
                     with os.fdopen(handle, "w") as file:
-                        json.dump({"settings": kept}, file)
+                        json.dump({"settings": kept, "providers": providers}, file)
                         if file.tell() > MARKER_BYTES:
                             raise DomainError(
                                 409, "restore_marker", "Too much state for safe recovery."
@@ -698,18 +742,7 @@ def _restore_current(workspace, source_path, request):
                                 f"VALUES({','.join('?' for _ in columns)})",
                                 [tuple(token[key] for key in columns) for token in tokens],
                             )
-                        for provider in providers:
-                            restored = target.execute(
-                                "SELECT runtime FROM providers WHERE id=?", (provider["id"],)
-                            ).fetchone()
-                            if restored:
-                                runtime = preserve_provider_runtime(
-                                    json.loads(restored[0]), json.loads(provider["runtime"])
-                                )
-                                target.execute(
-                                    "UPDATE providers SET runtime=?,updated_at=? WHERE id=?",
-                                    (encode(runtime), now(), provider["id"]),
-                                )
+                        keep_providers(target, providers)
                         # Recovery moves past both generations, so nothing either side
                         # issued works again.
                         target.execute(
