@@ -5,7 +5,7 @@ import { inert } from "../../ui/format";
 import { hostOf } from "../../ui/host";
 import { GoesAndStays } from "../../ui/Sheet";
 import { SiteLink } from "../../ui/SiteLink";
-import { Startup } from "../ai/Startup";
+import { ChatAccount } from "../ai/ChatSheet";
 import { DETAILS, PROGRAMS, usesWords, type Provider } from "../ai/programs";
 
 /** Only reported pages get links. The answer itself is always plain text. */
@@ -87,45 +87,16 @@ export function Disclosure({
   busy: boolean;
   provider: Provider;
 }) {
-  const { account, sent, second_look, ad_cut, left_out } = shown;
+  const { sent, second_look, ad_cut, left_out } = shown;
   const { company, name } = PROGRAMS[provider];
-  const signedIn =
-    !account || typeof account === "string"
-      ? account
-      : [account.email, account.workspace].filter(Boolean).join(", ");
   return (
     <>
-      <h2 className="ch-sign">
-        {shown.code || !account
-          ? "What goes to " + company
-          : "May chai send this to " + company + "?"}
-      </h2>
-      <p>
-        {name} uses {usesWords(provider, shown, program)}.{" "}
-        {signedIn ? (
-          <>
-            Signed in as{" "}
-            <strong>
-              <bdi>{inert(signedIn)}</bdi>
-            </strong>
-            . If this account comes from your employer, they may see the talk.
-          </>
-        ) : (
-          "Chai could not read the account."
-        )}
-      </p>
-      {!shown.code && account && (!shown.allowed || !!shown.target) && (
-        <Startup id={provider} program={program} />
-      )}
-      {shown.code && (
-        <p role="alert">
-          {shown.code === "busy"
-            ? "Chai is busy. Read again in a moment."
-            : shown.code === "signed_out"
-              ? "Sign in and read again."
-              : "This preview is only for reading."}
-        </p>
-      )}
+      <ChatAccount
+        shown={shown}
+        program={program}
+        provider={provider}
+        again={!!shown.target}
+      />
       {shown.search_text && (
         <>
           <div className="ch-row wrap">

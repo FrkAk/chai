@@ -1,19 +1,25 @@
 import { useEffect, useState } from "react";
 import type { Schema } from "../../api/client";
 import { queryClient } from "../../query/query";
+import { conversation } from "./talk";
 
-type Message = Schema<"ChatMessage">;
+type Message = Schema<"ChatMessage"> | Schema<"ProfileMessage">;
 
 /** A second look can outlive the writing, or be requested later. */
 const running = (m: Message) =>
-  m.state === "writing" || m.parts.some((p) => p.checking);
+  m.state === "writing" || ("parts" in m && m.parts.some((p) => p.checking));
 
 /** Each line replaces the answer with this id. A late line cannot undo Stop. */
-async function follow(id: string, message: string, signal: AbortSignal) {
-  const response = await fetch(
-    `/api/v1/applications/${encodeURIComponent(id)}/chat/${encodeURIComponent(message)}`,
-    { signal, headers: { Accept: "application/x-ndjson" } },
-  );
+async function follow(
+  id: string | undefined,
+  message: string,
+  signal: AbortSignal,
+) {
+  const { url, queryKey } = conversation(id);
+  const response = await fetch(`${url}/${encodeURIComponent(message)}`, {
+    signal,
+    headers: { Accept: "application/x-ndjson" },
+  });
   if (!response.ok || !response.body) throw Error();
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";
@@ -29,13 +35,13 @@ async function follow(id: string, message: string, signal: AbortSignal) {
       // Read both final rows together before offering Send again or copying marks.
       if (!running(next)) {
         await queryClient.invalidateQueries(
-          { queryKey: ["applications", "chat", id] },
+          { queryKey },
           { throwOnError: true },
         );
         return;
       }
-      queryClient.setQueryData<Schema<"Conversation">>(
-        ["applications", "chat", id],
+      queryClient.setQueryData<{ messages: Message[] }>(
+        queryKey,
         (old) =>
           old && {
             ...old,
@@ -49,7 +55,10 @@ async function follow(id: string, message: string, signal: AbortSignal) {
 }
 
 /** Closing the tab ends only the reader. A new one starts at the saved snapshot. */
-export function useAnswer(id: string, messages: Message[]) {
+export function useAnswer<M extends Message>(
+  id: string | undefined,
+  messages: M[],
+) {
   const answering = messages.find(running);
   const writing = answering?.id;
   const [lost, setLost] = useState<string>();
