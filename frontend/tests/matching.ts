@@ -158,7 +158,7 @@ export async function showChecks(
     recheck: null,
     again: { jobs: 0, now: 0, next_at: null, settling: false },
     asked: [],
-    used_today: state === "off" ? 0 : 34,
+    used_today: state === "off" ? 0 : state === "daily_limit" ? 150 : 34,
     runner: asked ? "chai" : null,
     checking: false,
     runs: [],
