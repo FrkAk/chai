@@ -127,9 +127,9 @@ def limit_view(kind, window, saved, stamp, enabled, initial):
     known = window is not None and counts(kind, window, stamp)
     stopped = saved is not None and saved["answer"] == "stop"
     passed = saved["step"] if saved else 0
-    # A decision already saved at the former 80 or 90 step covers the final stop.
-    if passed >= 80:
-        passed = LAST_STEP
+    # Only an old approval at 80 or 90 covers the final stop.
+    if passed in (80, 90):
+        passed = 70 if stopped else LAST_STEP
     step = step_of(kind, window.used_percent) if known else None
     if stopped:
         step = max(step or 0, passed)
@@ -153,7 +153,7 @@ def limit_view(kind, window, saved, stamp, enabled, initial):
         "stops_at": stops_at,
         "goes_past": goes_past,
         "answer": saved["answer"] if passed else None,
-        "version": saved["version"] if saved else initial,
+        "version": initial + (saved["version"] if saved else 0),
     }
 
 

@@ -354,6 +354,47 @@ def test_an_older_saved_answer_covers_only_the_stop_it_reached(desk, old_step):
     assert view["goes_past"] == (old_step >= 80)
 
 
+@pytest.mark.parametrize("old_step", [80, 90])
+def test_taking_back_an_old_stop_below_85_still_asks_at_85(desk, old_step):
+    """Undo an old Stop without granting the final step."""
+    desk.read(long=70)
+    desk.say("long", "stop")
+    runtime = desk.ws.get_settings("matching_runtime")["data"]
+    runtime["answers"]["claude"]["long"]["step"] = old_step
+    desk.ws.set_settings("matching_runtime", runtime)
+    desk.read(long=81)
+    assert desk.poll() == "quota_reserved"
+    with pytest.raises(DomainError) as error:
+        desk.say("long", "go_on", step=85)
+    assert error.value.status == 409
+    desk.say("long", "go_on")
+    assert desk.poll() == "check_cli"
+    desk.read(long=85)
+    assert desk.poll() == "quota_reserved"
+    assert desk.view()["plan"]["long"]["asks"]
+
+
+@pytest.mark.parametrize("previous_answer", [False, True])
+def test_an_answer_for_another_account_cannot_release_the_final_stop(desk, previous_answer):
+    """The version identifies the account even with no plan group."""
+    if previous_answer:
+        desk.read(long=60)
+        desk.say("long", "go_on")
+    desk.read(long=85)
+    old = desk.view()["plan"]["long"]
+    change(desk.ws, provider="claude", allowed=True, account="other@example.org")
+    if previous_answer:
+        desk.read(long=60)
+        desk.say("long", "go_on")
+    desk.read(long=85)
+    with pytest.raises(DomainError) as error:
+        desk.say(
+            "long", "go_on", until=old["until"], step=old["step"], expected_version=old["version"]
+        )
+    assert error.value.status == 409
+    assert desk.poll() == "quota_reserved"
+
+
 def test_go_on_at_the_first_stop_lasts_through_a_tenth_of_a_percent(desk):
     """Rounding by the program is no refill."""
     desk.read(short=30)
@@ -431,12 +472,13 @@ def test_an_answer_from_a_screen_that_is_behind(desk):
     desk.read(long=61, short=31)
     desk.say("long", "go_on", **seen)
     limit = desk.view()["plan"]["long"]
-    assert (limit["holds"], limit["asks"], limit["step"], limit["version"]) == (True, True, 60, 1)
+    assert (limit["holds"], limit["asks"], limit["step"]) == (True, True, 60)
+    assert limit["version"] == old["version"] + 1
 
     # The other limit has its own version. The same answer again changes nothing.
     desk.say("short", "go_on")
     desk.say("long", "go_on", **seen)
-    assert desk.view()["plan"]["long"]["version"] == 1
+    assert desk.view()["plan"]["long"]["version"] == old["version"] + 1
 
     # The other way round it is refused, as is a step that nobody reached.
     refused = [
@@ -455,7 +497,8 @@ def test_an_answer_from_a_screen_that_is_behind(desk):
     desk.say("long", "go_on")
     desk.say("long", "go_on", step=40)
     limit = desk.view()["plan"]["long"]
-    assert (limit["holds"], limit["asks"], limit["version"]) == (False, False, 2)
+    assert (limit["holds"], limit["asks"]) == (False, False)
+    assert limit["version"] == old["version"] + 2
     kinds = [e["kind"] for e in desk.ws.db.all("SELECT kind FROM events WHERE kind LIKE '%limit%'")]
     assert kinds == ["matching_limit_answered"] * 3
 
@@ -786,7 +829,12 @@ def test_a_waiting_runner_brings_a_new_reading_and_hears_no_percent(client, desk
     desk.read(short=52.9)
     desk.poll()
     limit = client.get(path).json()["plan"]["short"]
-    body = {"program": "claude", "limit": "short", "answer": "go_on", "expected_version": 0}
+    body = {
+        "program": "claude",
+        "limit": "short",
+        "answer": "go_on",
+        "expected_version": limit["version"],
+    }
     body |= {name: limit[name] for name in ("until", "step")}
     assert client.patch(path, headers=headers, json={"limit": body}).status_code == 403
     before = desk.ws.get_settings("matching")
