@@ -80,15 +80,17 @@ async def test_only_the_preview_goes_and_a_new_fact_does_not_need_another_yes(pa
         assert page.clis.runs(program)[0]["prompt"] == seen["sent"]
     assert counted(page.ws, "chat")[program]["runs"] == 1
     career_entry(page.ws.career, "Mechanic")
-    again, _ = await shown(page, program, 1, "More?")
+    again, _ = await shown(page, program, 2, "More?")
     assert (
         again["allowed"] and "Mechanic" in again["sent"] and "1 Person: I use SQL." in again["sent"]
     )
 
 
-async def test_an_invalid_change_gets_one_retry_then_only_the_reply(page):
+@pytest.mark.parametrize("labels", [[], ["S1"]])
+async def test_an_invalid_change_gets_one_retry_then_only_the_reply(page, labels):
     """A missing destination cannot create an orphan or leak a rejected proposal."""
-    change = CHANGE | {"into": [ITEM | {"kind": "fact"}]}
+    career_entry(page.ws.career, "Developer", skills=["SQL"])
+    change = CHANGE | {"from": labels, "into": [ITEM | {"kind": "fact"}]}
     page.clis("claude", claude(REPLY | {"changes": [change]}))
     seen, body = await shown(page)
     body.allow = True
@@ -140,7 +142,7 @@ async def test_changed_material_and_account_cannot_use_an_old_preview(page):
     await send(page, body)
     assert (await finished(page))["code"] == "account_changed"
     assert not page.clis.runs("claude")
-    assert not (await shown(page, version=1))[0]["allowed"]
+    assert not (await shown(page, version=2))[0]["allowed"]
 
 
 @pytest.mark.parametrize(
@@ -176,7 +178,9 @@ def test_only_new_facts_take_their_place_from_where():
 
     entry = Target("entry", "old", 2)
     fact = Target("fact", "line", 4, parent_id="old", parent_version=2)
-    material = SimpleNamespace(messages={1: "SQL"}, targets={"F1": fact, "E1": entry})
+    material = SimpleNamespace(
+        messages={1: "SQL"}, targets={"F1": fact, "E1": entry}, fact_parents=["E1"]
+    )
     change = CHANGE | {"into": [ITEM | {"kind": "fact"}], "where": "E1"}
     (first,) = checked(REPLY | {"changes": [change]}, material, [])
     assert first["targets"] == {"E1": entry._asdict()}
@@ -214,3 +218,38 @@ def test_permission_tracks_the_account_workspace_and_maker(page, monkeypatch):
         chats.save_settings(conn, None, {"chat": unknown})
         body.expected_version = 1
         assert not profile_chat._prepare(page.ws, conn, page.request, body, account)[0]["allowed"]
+
+
+async def test_a_completed_reply_can_save_only_its_chosen_change(page):
+    """The guarded child, local revision map and owner's comparison work together."""
+    from chai.career.profile_decisions import compare, save
+
+    page.clis(
+        "claude",
+        claude(
+            REPLY
+            | {
+                "changes": [
+                    CHANGE,
+                    CHANGE | {"into": [ITEM | {"kind": "wish", "text": "Work with SQL"}]},
+                ]
+            }
+        ),
+    )
+    _, body = await shown(page)
+    body.allow = True
+    posted = await send(page, body)
+    reply = await finished(page)
+    assert reply["id"] == posted["message_id"]
+    assert not page.ws.db.one("SELECT 1 FROM knowledge")
+    with acting_as(OWNER):
+        talk = (page.ws, page.request, reply["id"])
+        skill = compare(*talk, 0)
+        save(*talk, 0, skill["digest"])
+        row = page.ws.db.one("SELECT skills,verified FROM knowledge")
+        assert json.loads(row["skills"]) == ["SQL"] and row["verified"]
+        wish = compare(*talk, 1)
+        assert not wish["before"]["sections"]["looking_for"]["items"]
+        save(*talk, 1, wish["digest"])
+    again, _ = await shown(page, version=4, text="What else?")
+    assert again["allowed"] and "Work with SQL" in again["sent"] and "S1:" in again["sent"]

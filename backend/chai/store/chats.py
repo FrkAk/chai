@@ -18,6 +18,11 @@ def current(conn, key):
     }
 
 
+def advance_profile(conn):
+    """A previous Clear must not remove a new answer, decision or chance to undo."""
+    conn.execute("UPDATE chats SET version=version+1 WHERE application_id IS NULL")
+
+
 def save_settings(conn, key, values):
     """Save a new attempt's version in values["turn"] in the transaction that reserves it.
 
@@ -152,6 +157,8 @@ def save(conn, key, message_id, *, state, code, text, as_sent, parts, checking=N
             (text, as_sent, state, code, encode(parts), checking, message_id, key),
         )
     if changed.rowcount and state != "writing":
+        if key is None:
+            advance_profile(conn)
         record(conn, key, "chat_" + state, message_id)
 
 
@@ -162,6 +169,8 @@ def snapshot(conn, key, message_id, stop_version=None):
         if conn.execute(
             STOP_CHAT + " AND id=? AND application_id IS ?", (message_id, key)
         ).rowcount:
+            if key is None:
+                advance_profile(conn)
             record(conn, key, "chat_stopped", message_id)
     row = conn.execute(
         "SELECT * FROM chat_messages WHERE id=? AND application_id IS ? AND by='chai'",

@@ -86,13 +86,12 @@ def checked(raw, preview, private):
         new = [item.kind for item in change.into]
         if "entry" in old and new and "entry" not in new:
             raise ValueError
-        if change.labels:
-            change.where = None
-        elif "fact" in new and "entry" not in new:
-            parent = preview.targets.get(change.where)
-            if not parent or parent.kind != "entry":
+        if "fact" in new and "fact" not in old and "entry" not in new:
+            if change.where not in preview.fact_parents:
                 raise ValueError
-            targets[change.where] = parent
+            targets[change.where] = preview.targets[change.where]
+        elif change.labels:
+            change.where = None
         elif change.where is not None:
             raise ValueError
         refs = {key: value._asdict() for key, value in targets.items()}

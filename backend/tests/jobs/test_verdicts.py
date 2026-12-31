@@ -489,6 +489,17 @@ def test_profile_chat_gets_only_current_requests_from_possible_or_circled_jobs(w
         assert profile_demands(conn) == ""
 
 
+def test_profile_chat_omits_the_employer_but_keeps_a_requirement_about_the_trade(ws):
+    """A later word of the name can itself be what the job asks for."""
+    job = add_job(ws, "Nurse at Beispiel", company="Beispiel Pflege GmbH")
+    check = item(job, "maybe", ("im Schichtdienst", "unknown"), ("auch nachts", "no"))
+    check["points"][0]["asks"] = "Work with the Beispiel team"
+    check["points"][1]["asks"] = "Experience in Pflege"
+    assert judge(ws, check)["succeeded"] == 1
+    with ws.db.connect() as conn:
+        assert profile_demands(conn) == "- not shown: Experience in Pflege"
+
+
 def test_profile_chat_limits_jobs_and_stops_before_a_point_would_be_cut(ws):
     """Newest first, at most twenty titles, and no title without its first request."""
     jobs = [add_job(ws, f"Role {index}") for index in range(22)]

@@ -82,13 +82,18 @@ def profile_demands(conn):
             re.compile(rf"(?<!\w){re.escape(company)}(?!\w)", re.IGNORECASE) if company else None
         )
         title = chat_line(row["title"], private)
-        names = set(re.findall(r"\w+", company.casefold()))
-        if names.intersection(re.findall(r"\w+", title.casefold())):
+        names = re.findall(r"\w+", company.casefold())
+        if set(names).intersection(re.findall(r"\w+", title.casefold())):
             title = ""
         first = True
         for point in points:
             words = chat_line(point["asks"], private)
-            if not words or (employer and employer.search(words)):
+            # A later word of the name can be the trade the job asks for.
+            if (
+                not words
+                or (employer and employer.search(words))
+                or (names and names[0] in re.findall(r"\w+", words.casefold()))
+            ):
                 continue
             line = f"- {status[point['meets']]}: {words}"
             if first:

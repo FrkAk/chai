@@ -10,6 +10,7 @@ from . import (
     matching,
     preferences,
     preparation,
+    profile_chat,
     profiles,
     system,
 )
@@ -25,6 +26,7 @@ AREAS = (
     matching,
     discovery,
     preferences,
+    profile_chat,
     profiles,
     system,
 )

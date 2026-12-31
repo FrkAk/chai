@@ -29,6 +29,12 @@ Tick what is right. Nothing is kept until you add it.
 
 Without an old CV, type it yourself: press **Add work**, **Add education** or the button of another part.
 
+## Changes from Profile chat
+
+Compare each change with what you have. Edit the new words if needed and choose a type for each new entry.
+Saving confirms the whole change as checked. Removing an entry hides its facts with it. Saved papers stay as they are.
+Undo can put the old words back while the records are unchanged and you still have the chat.
+
 ## Is this true?
 
 Press **Start checking** to go through all unchecked facts, one after the other. The link at a job or a list of

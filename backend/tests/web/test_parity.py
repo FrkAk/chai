@@ -98,6 +98,24 @@ OWNER_ONLY_CALLS = {
         "json": {"message_id": "missing", "part": 0, "label": "Why?", "expected_version": 1}
     },
     "chat_clear": {"params": {"expected_version": 1}},
+    "profile_chat_read": {},
+    "profile_chat_preview": {"json": {"expected_version": 0, "provider": "claude", "text": "Why?"}},
+    "profile_chat_send": {
+        "json": {
+            "expected_version": 0,
+            "provider": "claude",
+            "text": "Why?",
+            "account": "lea@example.org",
+            "digest": "a" * 64,
+        }
+    },
+    "profile_chat_answer": {},
+    "profile_chat_stop": {"params": {"expected_version": 1}},
+    "profile_chat_clear": {"params": {"expected_version": 1}},
+    "profile_chat_compare": {"json": {"index": 0}},
+    "profile_chat_save": {"json": {"index": 0, "digest": "a" * 64}},
+    "profile_chat_skip": {"json": {"index": 0}},
+    "profile_chat_undo": {"json": {"index": 0}},
     "career_background": {},
     "profiles_get": {},
     "profiles_change": {"json": {"action": "stop", "digest": "a" * 64 + "." + "b" * 64}},

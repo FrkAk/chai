@@ -254,6 +254,9 @@ SCOPED = [
             "tokens_create",
             "jobs_keep",
             "career_review",
+            "profile_chat_read",
+            "profile_chat_send",
+            "profile_chat_save",
             "cv_start",
         )
     ),

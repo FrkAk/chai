@@ -108,11 +108,12 @@ def test_stop_retry_and_clear_only_change_the_named_talk(writing):
             parts=[],
         )
         assert chats.snapshot(conn, None, "profile")["state"] == "stopped"
-        chats.save_settings(conn, None, {"turn": 2})
+        assert chats.current(conn, None)["version"] == 2
+        chats.save_settings(conn, None, {"turn": 3})
         chats.reserve(conn, None, "retry", retry_id=person["id"], **message)
         with pytest.raises(InterruptedError):
             chats.check_active(conn, None, "retry", 1)
-        chats.check_active(conn, None, "retry", 2)
+        chats.check_active(conn, None, "retry", 3)
         chats.release(conn, None, "retry")
     chats.delivered(db, None, "profile")
     with db.connect() as conn:
@@ -128,9 +129,11 @@ def test_stop_retry_and_clear_only_change_the_named_talk(writing):
         assert chats.snapshot(conn, None, "retry")["text"] == "Done"
         with pytest.raises(DomainError, match="changed"):
             chats.clear(conn, None, 1)
-        chats.clear(conn, None, 2)
+        with pytest.raises(DomainError, match="changed"):
+            chats.clear(conn, None, 3)
+        chats.clear(conn, None, 4)
         assert not chats.messages(conn, None)
-        assert chats.current(conn, None)["version"] == 3
+        assert chats.current(conn, None)["version"] == 5
         assert chats.current(conn, None)["permission"] is None
         chats.check_active(conn, key, "desk", 1)
         assert chats.delivery(chats.messages(conn, key)[0]) is False

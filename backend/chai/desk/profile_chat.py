@@ -25,6 +25,11 @@ SHARING = (
 )
 
 
+def _generation(conn):
+    """A restore expires both the permission and outstanding decisions."""
+    return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
+
+
 def _material(conn, body, account, answering=None):
     """Bind the standing grant to who receives which kinds of data, the preview to every word."""
     model, effort = ai_runs.choice(conn, "chat", body.provider)
@@ -33,9 +38,8 @@ def _material(conn, body, account, answering=None):
         maker = {"gemini": "Google", "claude": "Anthropic", "gpt": "OpenAI"}.get(
             model.split("-")[0]
         )
-    generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0]
     scope = {"account": account, "maker": maker, "sharing": SHARING}
-    grant = fingerprint(scope | {"provider": body.provider, "generation": generation})
+    grant = fingerprint(scope | {"provider": body.provider, "generation": _generation(conn)})
     marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
     material = profile_chat.preview(
         conn,
@@ -134,7 +138,7 @@ async def _write(ws, body, request, writer, material, run):
         """Finish in one transaction, or return false to request a second answer."""
         with ws.db.transaction() as conn:
             text = ""
-            parts = [material.sources]
+            parts = [material.sources | {"generation": _generation(conn)}]
             try:
                 check(conn, state == "complete", sending=False)
                 if state == "complete":
@@ -197,4 +201,61 @@ def stop(ws, message_id, version, request):
     """Only the owner can stop this version of this Profile answer."""
     with ws.db.transaction() as conn:
         check_owner(ws, conn, request, "stop this conversation")
-        chats.snapshot(conn, None, message_id, version)
+        return _message(chats.snapshot(conn, None, message_id, version), _generation(conn))
+
+
+def _message(row, generation):
+    """Expose the same fields on REST and in the stream. Keep local evidence and Undo private."""
+    parts = json.loads(row["parts"])
+    expired = parts and parts[0].get("generation") != generation
+    result = {
+        key: row[key]
+        for key in ("id", "number", "by", "text", "created_at", "provider", "model", "state")
+    }
+    result["changes"] = [
+        {
+            "status": "expired" if expired else part.get("status", "pending"),
+            "quotes": part["quotes"],
+        }
+        for part in parts
+        if part["kind"] == "change"
+    ]
+    person = row["by"] == "person"
+    result["delivered"] = chats.delivery(row) if person else None
+    code = None if person else row["code"]
+    result["code"] = code
+    if code:
+        result["message"] = (
+            "What goes changed. Read the text again."
+            if code in ("material_changed", "conflict")
+            else answer.failure(row["provider"], code)
+        )
+    return result
+
+
+def read(ws, request):
+    """Return only the Profile talk, including any interrupted answers."""
+    with ws.db.connect() as conn:
+        conn.execute("BEGIN")
+        check_owner(ws, conn, request, "open this conversation")
+        generation = _generation(conn)
+        return {
+            "version": chats.current(conn, None)["version"],
+            "messages": [_message(row, generation) for row in chats.messages(conn, None)],
+        }
+
+
+def snapshot(ws, message_id, request):
+    """A stream ends when either its row or the owner's session goes away."""
+    with ws.db.connect() as conn:
+        conn.execute("BEGIN")
+        check_owner(ws, conn, request, "open this conversation")
+        return _message(chats.snapshot(conn, None, message_id), _generation(conn))
+
+
+def clear(ws, version, request):
+    """Forget this conversation, including its permission, without changing saved facts."""
+    with ws.db.transaction() as conn:
+        check_owner(ws, conn, request, "delete this conversation")
+        chats.clear(conn, None, version)
+    return {"deleted": True}
