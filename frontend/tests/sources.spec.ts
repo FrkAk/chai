@@ -1405,6 +1405,59 @@ test("the site keeps its market while chai checks the chosen distance", async ({
   });
 });
 
+for (const [what, answer] of [
+  ["a job site makes chai wait", "deferred"],
+  ["a job site fails", "error"],
+  ["the whole test fails", "none"],
+])
+  test(`a search with a distance can be saved when ${what}`, async ({
+    page,
+  }) => {
+    const { until } = await waitOf(page);
+    await inStuttgart(page);
+    await page.route("**/api/v1/sources/preview", (route) =>
+      answer === "none"
+        ? route.fulfill({ status: 503, json: { detail: "Not now" } })
+        : route.fulfill({
+            json: {
+              ...PREVIEW,
+              place_matches: [
+                {
+                  title: "Synthetic planner",
+                  location: "Stuttgart",
+                  match: "near",
+                  lost: false,
+                },
+              ],
+              diagnostics: [
+                {
+                  provider: "linkedin",
+                  state: answer,
+                  next_run_at: answer === "deferred" ? until : null,
+                  message: "LinkedIn did not answer.",
+                },
+              ],
+            },
+          }),
+    );
+    const dialog = await add(page, "Search job sites");
+    const words = unique("Synthetic planner");
+    await dialog.getByLabel("Words", { exact: true }).fill(words);
+    await testIt(page);
+    await expect(dialog).toContainText(
+      {
+        deferred: "before it asks LinkedIn again",
+        error: "LinkedIn did not answer.",
+        none: "save it as it is and chai tries again later",
+      }[answer]!,
+    );
+    await dialog.getByRole("button", { name: "Save this search" }).click();
+    await expect(slip(page)).toContainText("Added");
+    expect(await sourceNamed(page, `${words}, Stuttgart`)).toMatchObject({
+      filters: { circles: [{ id: 2825297, km: 30 }] },
+    });
+  });
+
 /** Start a fresh visit after choosing a distance in First steps. */
 async function inStuttgart(page: Page) {
   await go(page, "sources");

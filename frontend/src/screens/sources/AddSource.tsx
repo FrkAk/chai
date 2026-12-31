@@ -567,7 +567,8 @@ function Form({
               </Button>
               {unread ||
               test.phase === "idle" ||
-              (byDistance &&
+              (value.kind === "company" &&
+                byDistance &&
                 (test.error ||
                   test.result?.diagnostics.some(
                     (d) => d.state === "error" || d.state === "deferred",
