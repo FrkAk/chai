@@ -14,6 +14,7 @@ from chai.actors import acting_as, token_actor
 from chai.career.preferences import PreferencesService, PreferencesUpdate
 from chai.common import encode
 from chai.errors import DomainError
+from chai.jobs import places
 from chai.jobs.collectors import company
 from chai.jobs.discovery import SourceBulk, SourceCreate, SourcePatch, feeds, managed, selection
 from chai.jobs.discovery.directory import (
@@ -56,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 13
+    assert SourceDirectory.model_validate(directory).revision == 14
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -73,11 +74,11 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "lever": 17,
         "dvinci": 12,
         "successfactors": 4,
-        "softgarden": 3,
+        "softgarden": 6,
         "workable": 4,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 158,
+        "DE": 161,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -124,14 +125,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "bd2d8908725d163dc3fc9f833e4aa5dac6e16dadb35fb34a0201792fa67b7f53"
+    assert found == "ebf74e1253917be1cd9b673495806341373735ad77e78378c52d19a056943faa"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        13,
-        "511a3aedda98a8919583d8934f309c78865afe3b031e7ddd79c62c1903547163",
+        14,
+        "fa3cf860668cb52cc4205f115a8c91597f27bde62b8e3b93479e456b8acf8e5d",
     )
 
 
@@ -365,9 +366,19 @@ def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones()
     assert kept(["Bremen"], ["Bremen"]) == kept([], ["Kiel"]) == everything
 
 
+def test_a_small_town_chosen_by_name_brings_no_jobs_of_the_other_towns():
+    """The list of large cities does not know the towns of such an employer."""
+    item = next(item for item in DIRECTORY.items if item.name == "Scheidt")
+    filters = item.resolve({"DE": ["Rinteln"]})["config"]["filters"]
+    kept = [town for town in item.cities if matches_filters({"location": town}, filters)]
+    assert kept == ["Rinteln"]
+
+
 def test_every_city_is_written_in_one_way():
     """A choice of "Munich" would miss an employer in "München"."""
-    assert {city for item in DIRECTORY.items for city in item.coverage.get("DE", [])} <= set(CITIES)
+    german = {city for item in DIRECTORY.items for city in item.coverage.get("DE", [])}
+    towns = {city for city in german - set(CITIES) if places.suggest(city)[0]["name"] == city}
+    assert german <= set(CITIES) | towns
     cities = [city for names in DIRECTORY.cities().values() for city in names]
     assert len({place_names(city) for city in cities}) == len(cities)
 
