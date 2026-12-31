@@ -276,6 +276,7 @@ class Scraper(ABC):
         self.checkpoint: dict = {}
         self.on_checkpoint = None
         self.known_postings: dict = {}
+        self.select_details = None
 
     def save_progress(self, **values):
         self.checkpoint.update(values)

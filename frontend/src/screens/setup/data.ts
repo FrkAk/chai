@@ -13,6 +13,7 @@ import {
   type Field,
   type Saved,
 } from "./answers";
+import { cityDraft, type CityDraft } from "../sources/city";
 import { alsoRuledOut, answered, sectionOf } from "./model";
 
 const KEY = ["first-steps"];
@@ -84,6 +85,23 @@ async function write(
         }),
       );
       return { text: profile.name, version: profile.version };
+    }
+    case "city": {
+      const { picked, km }: CityDraft = JSON.parse(text);
+      const settings = await call(
+        api.PATCH("/api/v1/settings", {
+          body: {
+            expected_version,
+            city: picked
+              ? { id: picked.id, km: Number(km), distinguish: !!picked.hint }
+              : null,
+          },
+        }),
+      );
+      return {
+        text: JSON.stringify(cityDraft(settings.city)),
+        version: settings.version,
+      };
     }
     case "languages":
     case "country": {

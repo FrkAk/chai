@@ -18,8 +18,9 @@ from ..collectors import (
     sites as sites_collector,
 )
 from ..collectors.catalog import COMPANY_ADAPTERS
-from ..posting import count_places, matches_filters, shorten_types, stated_countries
+from ..posting import circle_match, count_places, matches_filters, shorten_types, stated_countries
 from .network import HTTP_BUDGET, MAX_LISTING_BYTES, fetch_bytes
+from .resolution import source_circles
 from .visible import html_text, plain_text
 
 # Map company board employment types to the values the job_type filter accepts.
@@ -165,8 +166,9 @@ def fetch_postings(source: dict) -> list[dict]:
     board = config.get("board", "")
     kept = source.get("preview_responses", {})
     filters = config.get("filters") or {}
+    source_circles(filters)
     by_city = "cities" in filters or "any_of" in filters
-    reviewed = by_city or source.get("reviewed")
+    reviewed = by_city or source.get("reviewed") or filters.get("circles")
     items = []
     identified = True
     if kind == "sites":
@@ -354,12 +356,19 @@ def fetch_postings(source: dict) -> list[dict]:
         2000 if kind in COMPANY_ADAPTERS else config.get("max_results", 2000),
         20 if source.get("preview") else 2000,
     )
-    if kind in ("lever", "ashby") and source.get("preview"):
-        source["on_list"], source["whole_list"] = len(items), len(items) <= 2000
+    if source.get("preview") and (
+        kind in ("lever", "ashby") or (filters.get("circles") and "place_counts" not in source)
+    ):
+        source["on_list"] = len(items)
+        source["whole_list"] = len(items) <= 2000 and not source.get("candidate_capped")
         items = items[:2000]
         source["read"] = len(items)
-        source["place_counts"] = count_places(items, filters)
+        source["place_counts"] = count_places(items, filters, source.get("previous_filters"))
     matching = [item for item in items if matches_filters(item, filters)]
+    if circles := filters.get("circles"):
+        matching.sort(key=lambda item: circle_match(item, circles) == "unclear")
+        if kind not in COMPANY_ADAPTERS:
+            source["listed"] = len(matching)
     if kind in ("lever", "ashby") and not source.get("preview"):
         if by_city:
             maximum = min(maximum, config["max_results"])

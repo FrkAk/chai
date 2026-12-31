@@ -3520,13 +3520,36 @@ export interface components {
        */
       settling: boolean;
     };
+    /**
+     * A confirmed place ID and distance in kilometres.
+     */
+    Circle: { id: number; km: number };
     Cited: { lines: Array<number>; text: string };
+    City: {
+      country: string;
+      hint?: string | null;
+      id: number;
+      name: string;
+      state: string;
+    } & Record<string, unknown>;
+    /**
+     * The centre the owner picked and the distance in kilometres.
+     */
+    CityChoice: {
+      /**
+       * @default true
+       */
+      distinguish: boolean;
+      id: number;
+      km: number;
+    };
     Collection: {
       enabled: boolean;
       enabled_sources: number;
       fetches?: Record<string, unknown> | null;
       kinds?: Record<string, unknown> | null;
       next_run_at?: string | null;
+      places?: Array<components["schemas"]["City"]> | null;
       providers?: Array<Record<string, unknown>> | null;
       queued_tasks: number;
       /**
@@ -4220,6 +4243,7 @@ export interface components {
      */
     FileSpec: { name: string; sha256?: string | null; size: number };
     Filters: {
+      circles?: Array<components["schemas"]["Circle"]> | null;
       exclude_companies?: Array<string>;
       exclude_titles?: Array<string>;
       locations?: Array<string>;
@@ -4951,7 +4975,7 @@ export interface components {
        */
       name: string;
       /**
-       * A line of I look for that begins with "Where:" names it or a large city beside it.
+       * Within the distance chosen in First steps, or a match for "Where:" if no city was picked.
        */
       yours: boolean;
     } & Record<string, unknown>;
@@ -5468,6 +5492,12 @@ export interface components {
       today: components["schemas"]["RunTotal"];
       week: components["schemas"]["RunTotal"];
     };
+    PlaceMatch: {
+      location: string;
+      lost: boolean;
+      match: "near" | "unclear" | "away";
+      title: string;
+    } & Record<string, unknown>;
     /**
      * The latest attempt. Missing permission gives no reading time.
      */
@@ -6108,6 +6138,14 @@ export interface components {
      * An open question and its position in the reading.
      */
     SavedQuestion: { order: number; question: string; why: string };
+    SearchCity: {
+      country: string;
+      hint?: string | null;
+      id: number;
+      km: number;
+      name: string;
+      state: string;
+    } & Record<string, unknown>;
     SearchProposal: {
       /**
        * Why a run failed or stopped by itself.
@@ -6234,6 +6272,7 @@ export interface components {
     };
     Settings: {
       ask_again_days: number;
+      city?: components["schemas"]["SearchCity"] | null;
       /**
        * Where the owner lives, as an ISO 3166-1 code, or empty.
        */
@@ -6251,6 +6290,7 @@ export interface components {
        * Quiet days before suggesting a follow-up, at most no_reply_days.
        */
       ask_again_days?: number | null;
+      city?: components["schemas"]["CityChoice"] | null;
       /**
        * Where the owner lives, as an ISO 3166-1 code such as DE. Empty: not said.
        */
@@ -6443,6 +6483,11 @@ export interface components {
        */
       around: Array<string>;
       automatic_collection: boolean;
+      circle_error?: string | null;
+      /**
+       * @default []
+       */
+      circles: Array<components["schemas"]["SearchCity"]>;
       config: Record<string, unknown>;
       /**
        * Jobs saved under this source, ever shortlisted, applied and replied. Only the first source counts a shared posting here. For the last check, last_run.counts.created and existing count new and known postings respectively.
@@ -6547,6 +6592,11 @@ export interface components {
        */
       around: Array<string>;
       automatic_collection: boolean;
+      circle_error?: string | null;
+      /**
+       * @default []
+       */
+      circles: Array<components["schemas"]["SearchCity"]>;
       config: Record<string, unknown>;
       /**
        * Jobs saved under this source, ever shortlisted, applied and replied. Only the first source counts a shared posting here. For the last check, last_run.counts.created and existing count new and known postings respectively.
@@ -6735,6 +6785,10 @@ export interface components {
        */
       on_list?: number | null;
       /**
+       * @default []
+       */
+      place_matches: Array<components["schemas"]["PlaceMatch"]>;
+      /**
        * Where the jobs read are, whatever places the filters name: at most 60, yours first, then the most frequent.
        * @default []
        */
@@ -6870,6 +6924,7 @@ export interface components {
        * With details: the text of these postings only (their source_key).
        */
       only?: Array<string> | null;
+      previous_filters?: components["schemas"]["Filters"] | null;
       /**
        * @default ""
        */
@@ -10725,6 +10780,10 @@ export interface operations {
   collection_get: {
     parameters: {
       query?: {
+        /**
+         * @default ""
+         */
+        place?: string;
         /**
          * What to add to the answer.
          */

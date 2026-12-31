@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ...career.preferences import Circle
 from ..collectors.catalog import COMPANY_KINDS
 from ..collectors.policy import ProviderPatch
 from ..scheduling import IntervalSchedule, Schedule
@@ -18,6 +19,9 @@ class Input(BaseModel):
 
 
 class Filters(Input):
+    circles: list[Circle] | None = Field(
+        default=None, max_length=30, exclude_if=lambda value: value is None
+    )
     titles: list[str] = Field(default_factory=list, max_length=30)
     locations: list[str] = Field(default_factory=list, max_length=30)
     exclude_titles: list[str] = Field(default_factory=list, max_length=50)
@@ -52,6 +56,7 @@ class SitemapTest(Input):
 class SourceTest(SourcePreview):
     """A preview from the dashboard's Test: the listing first, then the posting text."""
 
+    previous_filters: Filters | None = None
     details: bool = Field(
         default=True,
         description="false: the board's listing only, without fetching each posting's text.",
@@ -243,6 +248,7 @@ class SourceQuery(Query):
 
 
 class CollectionQuery(Query):
+    place: str = Field(default="", max_length=150)
     include: list[Literal["kinds", "providers", "fetches"]] = Field(
         default_factory=list,
         description="What to add to the answer.",

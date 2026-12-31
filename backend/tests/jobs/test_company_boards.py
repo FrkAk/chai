@@ -1765,16 +1765,25 @@ def test_a_large_board_can_lose_almost_all_its_jobs_in_under_a_second(workspace)
     assert elapsed < 1
 
 
-def test_workday_detail_can_exclude_a_listed_post(collection, monkeypatch):
+@pytest.mark.parametrize(
+    ("listed", "filters", "updated"),
+    [
+        ("2 Locations", Filters(locations=["Berlin"]), "Kiel"),
+        ("Berlin", Filters(circles=[{"id": 2950159, "km": 30}]), "Berlin, US"),
+    ],
+)
+def test_workday_detail_can_exclude_a_listed_post(
+    collection, monkeypatch, listed, filters, updated
+):
     """A filtered detail leaves the archived posting and its last successful check alone."""
     workspace, service = collection
     open_gate(service, "workday")
-    listing = {"title": "Florist", "externalPath": "/job/1", "locationsText": "2 Locations"}
+    listing = {"title": "Florist", "externalPath": "/job/1", "locationsText": listed}
     detail = {"location": "Bonn", "additionalLocations": ["Berlin"], "jobDescription": TEXT}
     checks = []
 
     def send(request):
-        """Only the detail gives the cities."""
+        """The detail can qualify a city named in the listing."""
         if request.url.path.endswith("/jobs"):
             return httpx.Response(200, json={"jobPostings": [listing], "total": 1})
         checks.append(request.url.path)
@@ -1786,7 +1795,7 @@ def test_workday_detail_can_exclude_a_listed_post(collection, monkeypatch):
             name="Example",
             kind="workday",
             config={"board": "example.wd5.myworkdayjobs.com/Careers"},
-            filters=Filters(locations=["Berlin"]),
+            filters=filters,
         )
     )
     assert run(service, source)["result"]["created"] == 1
@@ -1795,7 +1804,7 @@ def test_workday_detail_can_exclude_a_listed_post(collection, monkeypatch):
     monkeypatch.setattr(
         company, "now", lambda: (datetime.fromisoformat(checked) + timedelta(days=2)).isoformat()
     )
-    detail.update(additionalLocations=["Kiel"], jobDescription="Changed text")
+    detail.update(additionalLocations=[updated], jobDescription="Changed text")
     assert run(service, source)["result"]["received"] == 0
     assert len(checks) == 2
     assert workspace.list_jobs(signal="no_longer_listed")["total"] == 0
@@ -3344,3 +3353,92 @@ def test_an_undated_ad_of_a_board_stands_behind_a_recent_one(collection, monkeyp
     assert [job["title"] for job in workspace.list_jobs()["items"]] == titles
     with workspace.db.connect() as conn:
         assert [row["title"] for row in waiting_jobs(conn, today.isoformat())] == titles
+
+
+@pytest.mark.parametrize(
+    "kind", ["oracle", "workday", "smartrecruiters", "joincom", "bamboohr", "greenhouse"]
+)
+def test_a_detail_naming_only_the_first_office_keeps_the_nearby_second(
+    collection, monkeypatch, kind
+):
+    """The same nearby office qualifies the listing preview and the collected ad."""
+    workspace, service = collection
+    open_gate(service, kind)
+    primary = "New York, NY, United States"
+    secondary = "Plano, TX, United States"
+    both = f"{primary} · {secondary}"
+    board = "example"
+    if kind == "oracle":
+        board = "example.fa.oraclecloud.com/CX"
+        answers = [
+            ("recruitingCESites/CX", {"SiteNumber": "CX", "SiteName": "Careers"}),
+            ("Details?", {"items": [{"PrimaryLocation": primary, "ExternalDescriptionStr": TEXT}]}),
+            ("JobRequisitions?", oracle_listing([oracle_row(1, secondary)], 1)),
+        ]
+    elif kind == "workday":
+        board = "example.wd5.myworkdayjobs.com/Careers"
+        row = {"title": "Engineer", "externalPath": "/job/1", "locationsText": both}
+        answers = [
+            ("/jobs", {"jobPostings": [row], "total": 1}),
+            ("/job/1", {"jobPostingInfo": {"location": primary, "jobDescription": TEXT}}),
+        ]
+    elif kind == "smartrecruiters":
+        row = smartrecruiters_row(1, fullLocation=both)
+        answers = [
+            ("postings?", {"totalFound": 1, "content": [row]}),
+            (
+                "postings/",
+                {
+                    "location": {"fullLocation": primary},
+                    "jobAd": {"sections": {"jobDescription": {"text": TEXT}}},
+                },
+            ),
+        ]
+    elif kind == "joincom":
+        row = join_job(1) | {"city": {"cityName": both}}
+        answers = [
+            ("-engineer", join_page({"job": {"description": TEXT, "city": {"cityName": primary}}})),
+            ("", join_page({"jobs": {"items": [row]}})),
+        ]
+    elif kind == "bamboohr":
+        row = {"id": "1", "jobOpeningName": "Engineer", "location": {"city": both}}
+        opening = {"description": TEXT, "location": {"city": primary}}
+        answers = [
+            ("/careers/list", {"result": [row]}),
+            ("/careers/1/detail", {"result": {"jobOpening": opening}}),
+        ]
+    else:
+        row = {
+            "id": 1,
+            "title": "Engineer",
+            "location": {"name": both},
+            "absolute_url": "https://example.test/1",
+        }
+        answers = [
+            ("jobs?", {"jobs": [row]}),
+            ("/offices", {"offices": []}),
+            ("/jobs/1", {"content": TEXT, "location": {"name": primary}}),
+        ]
+
+    def send(request):
+        """Serve the listing and the shorter office list on the ad."""
+        for fragment, payload in answers:
+            if fragment in str(request.url):
+                if isinstance(payload, bytes):
+                    return httpx.Response(200, content=payload)
+                return httpx.Response(200, json=payload)
+        raise AssertionError(request.url)
+
+    mock_http(monkeypatch, send)
+    settings = {
+        "kind": kind,
+        "config": {"board": board},
+        "filters": {"circles": [{"id": 4719457, "km": 30}]},
+    }
+    preview = service.preview_source(SourceTest(**settings, details=False))
+    assert preview["place_matches"][0]["match"] == "near"
+    source = service.create_source(SourceCreate(name="Example", **settings))
+    task = run(service, source)
+    assert task["state"] == "succeeded", task
+    assert task["result"]["created"] == 1
+    assert workspace.list_jobs()["items"][0]["location"] == both

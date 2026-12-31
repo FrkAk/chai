@@ -27,7 +27,7 @@ from ..common import decode_record, encode, now
 from .collectors.catalog import COMPANY_KINDS
 from .duplicates import confidence_tier
 from .evidence import extract
-from .posting import matches_filters
+from .posting import circle_match, matches_filters
 
 LOG = logging.getLogger(__name__)
 
@@ -145,6 +145,47 @@ def board_prefix(source):
     return f"{source['kind']}:{board}:" if board else None
 
 
+_POSTING_PLACE = (
+    "CASE WHEN json_extract(j.overrides,'$.location') IS 1 THEN j.location "
+    "ELSE coalesce(json_extract(p.payload,'$.board_location'),j.location) END, "
+    "CASE WHEN json_extract(j.overrides,'$.metadata') IS 1 THEN j.metadata "
+    "ELSE coalesce(json_extract(p.payload,'$.place_flags'),j.metadata) END"
+)
+
+
+def refresh_place_matches(conn, *, job_id=None, source_id=None):
+    """Keep the current circle decision per posting, respecting a corrected job place."""
+    where = "p.job_id=?" if job_id else "p.source_id=?"
+    rows = conn.execute(
+        "SELECT p.id, json_extract(s.config,'$.filters.circles'), "
+        + _POSTING_PLACE
+        + ", json_extract(p.payload,'$.place_match') FROM postings p "
+        "JOIN jobs j ON j.id=p.job_id JOIN sources s ON s.id=p.source_id WHERE " + where,
+        (job_id or source_id,),
+    )
+    for key, raw, location, metadata, previous in rows:
+        circles = json.loads(raw) if raw else []
+        if not circles:
+            if previous:
+                conn.execute(
+                    "UPDATE postings SET payload=json_remove(payload,'$.place_match') WHERE id=?",
+                    (key,),
+                )
+            continue
+        try:
+            decision = circle_match(
+                {"location": location, "metadata": json.loads(metadata)}, circles
+            )
+        except ValueError:
+            # A stale saved place must not prevent a correction or a merge.
+            decision = "unclear"
+        if decision != previous:
+            conn.execute(
+                "UPDATE postings SET payload=json_set(payload,'$.place_match',?) WHERE id=?",
+                (decision, key),
+            )
+
+
 def unlist_missing(conn, source, started_at, stamp):
     """Mark the board's postings not seen since ``started_at`` as no longer listed.
 
@@ -160,16 +201,15 @@ def unlist_missing(conn, source, started_at, stamp):
         return []
     filters = config.get("filters") or {}
     rows = conn.execute(
-        "SELECT p.id,p.identity,p.job_id,j.title,CASE "
-        "WHEN json_extract(j.overrides,'$.location') IS 1 THEN j.location "
-        "ELSE coalesce(json_extract(p.payload,'$.board_location'),j.location) END, "
-        "j.company,j.metadata,p.url FROM postings p "
+        "SELECT p.id,p.identity,p.job_id,j.title,"
+        + _POSTING_PLACE
+        + ",j.company,p.url FROM postings p "
         "JOIN jobs j ON j.id=p.job_id "
         "WHERE p.identity>=? AND p.identity<? AND p.unlisted_at IS NULL AND p.last_seen_at<?",
         (prefix, prefix + "￿", started_at),
     ).fetchall()
     marked = {}
-    for posting_id, identity, job_id, title, location, company, metadata, url in rows:
+    for posting_id, identity, job_id, title, location, metadata, company, url in rows:
         if identity in listed:
             continue  # Still on the board, even if its new fields failed the filters.
         if source["kind"] == "lever":
@@ -177,8 +217,13 @@ def unlist_missing(conn, source, started_at, stamp):
             if urlsplit(url).hostname == other:
                 continue
         # The same facts the run filtered on, remote flags included.
-        posting = {"title": title, "location": location, "company": company}
-        if not matches_filters({**posting, "metadata": json.loads(metadata or "{}")}, filters):
+        posting = {
+            "title": title,
+            "location": location,
+            "company": company,
+            "metadata": json.loads(metadata or "{}"),
+        }
+        if not matches_filters(posting, filters, require_near=True):
             continue  # the filters changed: the run could not have seen it
         conn.execute("UPDATE postings SET unlisted_at=? WHERE id=?", (stamp, posting_id))
         marked[job_id] = None

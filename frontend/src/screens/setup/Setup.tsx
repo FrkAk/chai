@@ -98,7 +98,13 @@ export default function Setup() {
     setSeen({ ask, cv: fromCv(entries.data, person.location ?? "") });
   const cv = seen?.cv ?? null;
   const question =
-    asks && seen && about ? questionOf(ask, about, !!cv) : undefined;
+    asks && seen && about
+      ? questionOf(
+          ask,
+          { ...about, place: about.place || wishes?.settings.city?.name || "" },
+          !!cv,
+        )
+      : undefined;
   const who = step === "about" && ask === "who";
   const ready = settled && known && upToDate && (step !== "about" || !!seen);
   const error =

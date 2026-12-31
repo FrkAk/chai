@@ -197,6 +197,23 @@ def test_an_unknown_subdivision_does_not_contradict_a_city_and_country():
     assert judge("Toronto, ON, Canada", 5174095) != "near"
 
 
+def test_only_identical_labels_get_a_landmark_that_survives_the_choice():
+    """A short answer may have only one of the namesakes."""
+    from chai.jobs.places import place, suggest
+
+    choices = suggest("San Antonio")
+    luzon = [row for row in choices if row["state"] == "Central Luzon"]
+    assert [row["id"] for row in luzon] == [1690321, 1690313]
+    assert "Subic" in luzon[0]["hint"] and "Papaya" in luzon[1]["hint"]
+    assert all(place(row["id"]) == row for row in luzon)
+    assert all("hint" not in row for row in suggest("San Antonio", limit=7))
+    for name in ("Zelenikovo", "Hanjishart"):
+        labels = suggest(name)
+        assert len(
+            {(row["name"], row["state"], row["country"], row.get("hint")) for row in labels}
+        ) == len(labels)
+
+
 def test_subdivision_names_and_codes_qualify_towns_across_borders():
     """Only the office in the named subdivision counts, however it is separated."""
     from chai.jobs.places import judge

@@ -119,6 +119,8 @@ class LinkedIn(Scraper):
                 break
             page += 1
 
+        if self.select_details and self.checkpoint.get("listing_complete"):
+            job_list = self.select_details(job_list)
         attempts = self.checkpoint.setdefault("detail_attempts", {})
         for index, job in enumerate(job_list):
             if self.error:

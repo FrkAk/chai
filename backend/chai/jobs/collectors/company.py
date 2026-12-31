@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_mod
 from ...common import now
 from ...errors import DomainError
 from ..duplicate_signals import COUNTRY_CODES, location_parts, place_name
-from ..posting import count_places, matches_filters
+from ..posting import circle_match, count_places, matches_filters
 from .catalog import COMPANY_ADAPTERS
 from .policy import ProviderDeferred, epoch
 
@@ -188,6 +188,13 @@ def places(*values):
         ):
             named[place] = parts
     return " · ".join(named)
+
+
+def posting_places(listed, detail):
+    """A detail may qualify a city more precisely but omit other listed offices."""
+    if not listed or not detail or listed == detail:
+        return detail or listed
+    return places(*str(detail).split(" · "), *str(listed).split(" · "))
 
 
 def board_error(error, kind, board):
@@ -365,6 +372,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     source.pop("candidate_capped", None)
     source.pop("result_capped", None)
     filters = config.get("filters") or {}
+    circles = filters.get("circles")
     detail_checks = source["detail_checks"] = {}
 
     def listed_item(title, place, flags):
@@ -412,7 +420,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             rows = rows[:looked_at]  # A check opens no others.
             source["read"] = len(rows)
             source["place_counts"] = count_places(
-                (listed_item(title(row), place(row), flags(row)) for row in rows), filters
+                (listed_item(title(row), place(row), flags(row)) for row in rows),
+                filters,
+                source.get("previous_filters"),
             )
         source["listing_empty"] = consistent and not rows and not total
         if len(rows) > max_candidates:
@@ -452,8 +462,21 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A site can send a title of any length. As much of it is read as `add` keeps.
             return seen, last_opened(key), not close_title(str(title(row) or "")[:400])
 
-        if not preview and COMPANY_ADAPTERS[kind].description_mode == "separate":
+        separate = COMPANY_ADAPTERS[kind].description_mode == "separate"
+        if not preview and separate:
             matching.sort(key=turn)
+        if circles:
+            # An unseen uncertain office still goes before a second look at a known one.
+            def priority(pair):
+                """Open fresh near jobs first, then rotate the remaining detail budget."""
+                row, post = pair
+                key = f"{prefix}{post}"
+                seen = separate and not preview and (key in known or key in opened)
+                item = listed_item(title(row), place(row), flags(row))
+                return seen, not seen and circle_match(item, circles) == "unclear"
+
+            matching.sort(key=priority)
+        if not preview and separate:
             for _, post in matching[kept_at_most:]:
                 leave(f"{prefix}{post}")
         if len(matching) > kept_at_most:
@@ -662,7 +685,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 identity,
                 row.get("title"),
                 row.get("absolute_url"),
-                place(row),
+                posting_places(place(row), place(post))
+                if circles and full.get("location")
+                else place(row),
                 full.get("content", ""),
                 departments=[
                     item.get("name") for item in full.get("departments") or [] if item.get("name")
@@ -832,7 +857,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 identity,
                 row["title"],
                 row["url"],
-                row["location"] or full.get("location"),
+                posting_places(row["location"], full.get("location"))
+                if circles
+                else row["location"] or full.get("location"),
                 full.get("posting", ""),
                 company=full.get("company"),
                 **full.get("metadata", {}),
@@ -1043,8 +1070,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         for row, identity in select(
             records(get(base + "/careers/list"), "result"),
             lambda row: row.get("jobOpeningName"),
-            # The listing names no country: a country filter waits for the detail.
-            lambda row: location(address(row)) if address(row).get("country") else "",
+            # A city can guide a circle even before the country arrives with the detail.
+            lambda row: location(address(row)) if circles or address(row).get("country") else "",
             flags,
         ):
             key = f"{prefix}{identity}"
@@ -1054,12 +1081,13 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             country = address(full).get("country") or (
                 (known.get(key) or {}).get("country") if isinstance(known, dict) else None
             )
+            located = location({**address(row), **address(full), "country": country})
             add(
                 {**row, **full},
                 identity,
                 row.get("jobOpeningName"),
                 full.get("jobOpeningShareUrl") or f"{base}/careers/{identity}",
-                location({**address(row), **address(full), "country": country}),
+                posting_places(location(address(row)), located) if circles else located,
                 full.get("description"),
                 **flags({**row, **full}),
                 country=country,
@@ -1139,9 +1167,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 identity,
                 row.get("name"),
                 f"https://jobs.smartrecruiters.com/{slug}/{identity}",
-                place(row),
+                posting_places(place(row), place(full)) if circles else place(row),
                 posting,
-                **flags(row),
+                **flags(full if circles and full.get("location") else row),
                 job_type=(row.get("typeOfEmployment") or {}).get("label"),
                 published_at=row.get("releasedDate"),
             )
@@ -1206,7 +1234,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 path,
                 row.get("title"),
                 full.get("externalUrl") or public + path,
-                located or listed_place(row),
+                posting_places(listed_place(row), located)
+                if circles
+                else located or listed_place(row),
                 full.get("jobDescription"),
                 job_type=full.get("timeType"),
                 published_at=full.get("startDate"),
@@ -1280,7 +1310,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 identity,
                 row.get("Title"),
                 f"https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{identity}",
-                place(row),
+                posting_places(place(row), place(full)) if circles else place(row),
                 "\n\n".join(
                     str(full.get(key) or "")
                     for key in (
@@ -1334,7 +1364,17 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 str(city[key]) for key in ("cityName", "regionName", "countryName") if city.get(key)
             )
 
-        for row, identity in select(listed, lambda row: row.get("title"), place, total=total):
+        for row, identity in select(
+            listed,
+            lambda row: row.get("title"),
+            place,
+            lambda row: (
+                {"workplace_type": str(row.get("workplaceType") or "").casefold()}
+                if circles
+                else {}
+            ),
+            total=total,
+        ):
             path = row.get("idParam")
             url = base + "/" + quote(path, safe="-") if path else ""
             full = {}
@@ -1348,7 +1388,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 identity,
                 merged.get("title"),
                 url,
-                place(row),
+                posting_places(place(row), place(merged)) if circles else place(row),
                 "\n\n".join(
                     str(merged.get(key) or "")
                     for key in ("intro", "tasks", "requirements", "benefits", "description")

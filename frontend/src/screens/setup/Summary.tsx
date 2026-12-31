@@ -11,6 +11,7 @@ import { allSkills, groups } from "../profile/model";
 import { AtLogin } from "../settings/AtLogin";
 import { kindOf, together } from "../sources/model";
 import { lookedInto, scheduleWords } from "../sources/words";
+import { within } from "../sources/city";
 import { fromCv } from "./fromCv";
 import { aboutFrom, otherSentences } from "./model";
 import type { Seen } from "./Review";
@@ -144,8 +145,13 @@ function About({ profile, entries, highlights, wishes, list }: Seen) {
         )}
       </Row>
       <Row title="What I look for" to="preferences">
-        <p>{wanted.join(" · ") || (!out.length && "No wishes yet.")}</p>
+        <p>
+          {wanted.join(" · ") ||
+            (!out.length && !wishes.settings.city && "No wishes yet.")}
+        </p>
+        {wishes.settings.city && <p>{within(wishes.settings.city)}.</p>}
         {role &&
+          !wishes.settings.city &&
           !place &&
           !otherSentences(wishes) &&
           !list.some((s) => s.config.location || s.around?.length) && (

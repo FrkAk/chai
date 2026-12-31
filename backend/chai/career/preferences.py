@@ -18,7 +18,7 @@ ends that choice.
 
 The ``workspace`` setting holds ``ask_again_days`` and ``no_reply_days`` for applications and
 ``spoken_languages`` for judging jobs and filtering the list, and the ``country`` the person
-lives in.
+lives in. The optional ``city`` is where they want to work and how far from it.
 """
 
 from __future__ import annotations
@@ -73,6 +73,7 @@ SETTINGS_DEFAULTS = {
     "no_reply_days": DEFAULT_REPLY_DAYS,
     "spoken_languages": [],
     "country": "",
+    "city": None,
 }
 _CODE = re.compile(r"^[a-z]{2}$")
 
@@ -108,6 +109,19 @@ class RuleDecision(Input):
     accept: bool = Field(description="true makes it a rule; false removes it.")
 
 
+class Circle(Input):
+    """A confirmed place ID and distance in kilometres."""
+
+    id: int = Field(gt=0, le=2**31 - 1, strict=True)
+    km: int = Field(ge=0, le=200, strict=True)
+
+
+class CityChoice(Circle):
+    """The centre the owner picked and the distance in kilometres."""
+
+    distinguish: bool = True
+
+
 class SettingsUpdate(Input):
     """Omitted settings stay as they are."""
 
@@ -134,6 +148,7 @@ class SettingsUpdate(Input):
         description="ISO 639-1 codes such as en or de.",
     )
 
+    city: CityChoice | None = Field(default=None, json_schema_extra={"x-owner-only": True})
     country: str | None = Field(
         default=None,
         max_length=2,
@@ -163,7 +178,7 @@ class SettingsUpdate(Input):
 
     @model_validator(mode="after")
     def no_nulls(self):
-        for key in self.model_fields_set & SETTINGS_DEFAULTS.keys():
+        for key in self.model_fields_set & SETTINGS_DEFAULTS.keys() - {"city"}:
             if getattr(self, key) is None:
                 raise ValueError(f"{key} cannot be null; omit it to keep the current value.")
         return self
@@ -433,9 +448,18 @@ class PreferencesService:
             return record | {"waiting": left}
 
     def update_settings(self, value: SettingsUpdate) -> dict:
-        """Change the waiting periods, spoken languages or country, naming the settings' version."""
+        """Change the workspace settings with the version read."""
         value = value if isinstance(value, SettingsUpdate) else SettingsUpdate.model_validate(value)
         changes = value.model_dump(exclude_unset=True, exclude={"expected_version"})
+        if "city" in changes:
+            require_owner("choose a city for the search")
+            if value.city:
+                try:
+                    changes["city"] = self.workspace.place(
+                        value.city.id, distinguish=value.city.distinguish
+                    ) | {"km": value.city.km}
+                except ValueError as error:
+                    raise DomainError(422, "city", "Choose a city from the list.") from error
         with self.db.transaction() as conn:
             current, saved = _workspace_settings(conn)
             if current["version"] != value.expected_version:

@@ -15,6 +15,8 @@ import { Check, Field, Input, Textarea } from "../../ui/Field";
 import { NotDone } from "../../ui/Trouble";
 import { languageName } from "../../ui/languages";
 import { Languages } from "../../ui/Words";
+import { CityPicker, cityError } from "../sources/CityPicker";
+import { cityName, cityDraft, type CityDraft } from "../sources/city";
 import { Country } from "../preferences/Country";
 import { clashes, type Field as AnswerField } from "./answers";
 import { useAnswer, useSaveAnswer } from "./data";
@@ -42,11 +44,16 @@ const LABELS = {
   work: "The work",
   languages: "Languages",
   country: "The country",
+  city: "The city",
   ruledOut: "What you rule out",
 };
 
 /** Show the competing answer with the names used in the form. */
 function savedWords(field: AnswerField, text: string) {
+  if (field === "city") {
+    const { picked, km }: CityDraft = JSON.parse(text);
+    return picked ? `Within ${km} km of ${cityName(picked)}` : "Not said";
+  }
   if (!text) return "Not said";
   if (field === "country") return countryName(text);
   if (field === "languages")
@@ -95,8 +102,23 @@ export default function You({
     ask === "name" ? "languages" : ask === "place" ? "country" : "ruledOut";
   const first = useAnswer(ask, saved[ask], save);
   const beside = useAnswer(second, saved[second], save);
+  const city = useAnswer(
+    "city",
+    {
+      text: JSON.stringify(cityDraft(settings.city)),
+      version: settings.version,
+    },
+    save,
+  );
+  const choice: CityDraft = JSON.parse(city.text);
+  const placeWords = useRef<HTMLInputElement>(null);
+  const [submitted, setSubmitted] = useState(false);
   const answers =
-    ask === "languages" || (ask === "name" && !cv) ? [first] : [first, beside];
+    ask === "place"
+      ? [first, beside, city]
+      : ask === "languages" || (ask === "name" && !cv)
+        ? [first]
+        : [first, beside];
   const { text, change: type } = first;
   const ruledOut = ask === "work" ? beside.text : "";
   const jobs = ask === "work" && cv ? cv.jobs : [];
@@ -139,6 +161,15 @@ export default function You({
   /** Keep the answer, then ask the next question. */
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (ask === "place" && cityError(choice)) {
+      setSubmitted(true);
+      event.currentTarget
+        .querySelector<HTMLInputElement>(
+          choice.picked ? '[inputmode="numeric"]' : "input",
+        )
+        ?.focus();
+      return;
+    }
     const missing = ask === "name" && !text.trim();
     setNameless(missing);
     if (missing)
@@ -362,12 +393,21 @@ export default function You({
     ),
     place: (
       <>
+        <CityPicker
+          value={choice}
+          onChange={(next) => {
+            city.change(JSON.stringify(next));
+            setSubmitted(false);
+          }}
+          submitted={submitted}
+          unknown="Clear the city and write the town in your own words below."
+        />
         <Field
           label="In your own words"
-          hint="Towns, countries or “remote”. Munich and 11 more large German cities come with the towns around them. Leave it empty if any place will do."
+          hint="Other places or remote work. Leave the city and this line empty for any place."
         >
           <Input
-            data-focus=""
+            ref={placeWords}
             maxLength={300}
             placeholder="Amsterdam, or remote in Europe"
             value={text}
@@ -380,7 +420,7 @@ export default function You({
             <TextButton
               onClick={() => {
                 type([cv.town, text.trim()].filter(Boolean).join(", "));
-                document.querySelector<HTMLElement>("[data-focus]")?.focus();
+                placeWords.current?.focus();
               }}
             >
               Put it in
@@ -400,17 +440,22 @@ export default function You({
   const failed = save.failure?.field;
   const kept = save.failure?.kept && `${LABELS[save.failure.kept]} is kept`;
   const refused =
-    failed === "languages"
-      ? "The languages are not kept."
-      : failed === "country"
-        ? "The country is not kept."
-        : failed === "ruledOut"
-          ? "What you rule out is not kept."
-          : "Your answer was not kept.";
+    failed === "city"
+      ? "The city is not kept."
+      : failed === "languages"
+        ? "The languages are not kept."
+        : failed === "country"
+          ? "The country is not kept."
+          : failed === "ruledOut"
+            ? "What you rule out is not kept."
+            : "Your answer was not kept.";
   const partial = {
     name: "Your name is kept, the languages are not.",
     work: "The work is kept, what you rule out is not.",
-    place: "The place is kept, the country is not.",
+    place:
+      failed === "city"
+        ? kept + ". The city is not kept."
+        : "The place is kept, the country is not.",
     languages: refused,
   };
   return (
@@ -437,7 +482,9 @@ export default function You({
           unsure={`${kept ? kept + ". " : ""}Your answer still stands here. Press “Go on” again.`}
         >
           {isConflict(save.error)
-            ? failed === "country" || failed === "languages"
+            ? failed === "country" ||
+              failed === "city" ||
+              failed === "languages"
               ? "Your settings were changed in another window. Press “Go on” again."
               : "It was changed in another window. Look at it and press “Go on” again."
             : `${save.error.message} It still stands here. Press “Go on” again.`}

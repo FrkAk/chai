@@ -128,6 +128,8 @@ class Glassdoor(Scraper):
             if finished:
                 break
 
+        if self.select_details and self.checkpoint.get("listing_complete"):
+            job_list = self.select_details(job_list)
         attempts = self.checkpoint.setdefault("detail_attempts", {})
         for index, job in enumerate(job_list):
             cached = self.known_postings.get("glassdoor:" + str(job.id or job.job_url))

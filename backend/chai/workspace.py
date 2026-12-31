@@ -11,6 +11,7 @@ from .jobs.bulk import BulkChanges
 from .jobs.identity import JobIdentity
 from .jobs.job_changes import JobChanges
 from .jobs.job_signals import SignalService
+from .jobs.places import place
 from .jobs.reads import JobReads
 from .jobs.verdicts import Verdicts
 from .store.db import Database
@@ -37,6 +38,8 @@ class Workspace(
     BatchOperations,
     Verdicts,
 ):
+    place = staticmethod(place)
+
     def __init__(self, path):
         self.db = Database(path)
         self.discovery = None

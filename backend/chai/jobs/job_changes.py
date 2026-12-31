@@ -25,7 +25,12 @@ from .collectors.google_careers import RESULTS
 from .discovery.managed import is_managed, require_manual
 from .discovery.tasks import live_lease
 from .evidence.provider import discard_guesses
-from .job_signals import SIGNAL_FIELDS, dismissed_by_category, store_text_signals
+from .job_signals import (
+    SIGNAL_FIELDS,
+    dismissed_by_category,
+    refresh_place_matches,
+    store_text_signals,
+)
 from .source_keys import job_identities, normalize_url, posting_identity, stand_in_company
 from .verdicts import keep_hidden
 
@@ -272,6 +277,7 @@ class JobChanges:
         digest=None,
         collector_lease=None,
         board_location=None,
+        keep_place_flags=False,
         first_look=None,
         new_since=None,
     ):
@@ -460,6 +466,13 @@ class JobChanges:
         if observation and not collected:
             added_by = observation["added_by"]
         payload = observation_payload(data, board_location=board_location, added_by=added_by)
+        if keep_place_flags:
+            # Merged jobs share a description, but each posting has its own remote scope.
+            payload["place_flags"] = {
+                key: value.metadata[key]
+                for key in ("workplace_type", "is_remote", "eligible_countries")
+                if key in value.metadata
+            }
         history = json.loads(observation["history"] or "{}") if observation else {}
         if first_look is not None and not observation:
             history["first_look"] = first_look
@@ -609,6 +622,8 @@ class JobChanges:
                     )
                 if SIGNAL_FIELDS.intersection(actual):
                     self._refresh_text_signals(c, job_id)
+                if {"location", "metadata"}.intersection(actual):
+                    refresh_place_matches(c, job_id=job_id)
                 events.record(c, "job_edited", payload={"fields": list(actual)}, job_id=job_id)
         return self.job_summary(job_id)
 

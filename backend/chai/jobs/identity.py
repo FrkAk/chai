@@ -12,6 +12,7 @@ from ..models import DuplicateQuery, JobResolve
 from ..store import events
 from .duplicate_signals import job_features, posting_similarity
 from .duplicates import DEFAULT_MIN_CONFIDENCE, HIGH_CONFIDENCE, DuplicateIndex, confidence_tier
+from .job_signals import refresh_place_matches
 from .source_keys import job_identities, normalize_url
 
 LOG = logging.getLogger(__name__)
@@ -476,6 +477,7 @@ class JobIdentity:
                 (source_id, target_id),
             )
             c.execute("DELETE FROM jobs WHERE id=?", (source_id,))
+            refresh_place_matches(c, job_id=target_id)
             c.execute(
                 "UPDATE jobs SET version=version+1,content_version=?,updated_at=? WHERE id=?",
                 (next_content, now(), target_id),

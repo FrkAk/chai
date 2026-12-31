@@ -468,3 +468,16 @@ def test_a_board_move_keeps_the_same_job(collection, site, classic_link):
     result = check(service, source)["result"]
     assert result["created"] == 0 and workspace.list_jobs()["total"] == 2
     assert result["unlisted"] == 1
+
+
+def test_a_detail_qualifies_the_listed_city(collection, site):
+    """The ad specifies which Berlin the employer meant."""
+    ws, service = collection
+    answers, calls = site
+    answers[SECOND] = page("Berlin, New Hampshire, US")
+    source = service.create_source(
+        SourceCreate(url=LIST, name="Example", filters={"circles": [{"id": 2950159, "km": 30}]})
+    )
+    assert check(service, source)["result"]["created"] == 0
+    assert SECOND in calls
+    assert not ws.list_jobs()["items"]

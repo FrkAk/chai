@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from ...actors import current_actor, require_owner
 from ...addresses import clean_address
-from ...career.preferences import looking_for_lines
+from ...career.preferences import looking_for_lines, settings_record
 from ...common import (
     batch_result,
     check_version,
@@ -45,8 +45,16 @@ from ..collectors.policy import (
 )
 from ..duplicate_signals import place_name
 from ..evidence.location import field_facts
+from ..job_signals import refresh_place_matches
 from ..judging.close_titles import wished_places
-from ..posting import city_with_towns, in_or_near, matches_filters, names_place, place_names
+from ..posting import (
+    circle_match,
+    city_with_towns,
+    in_or_near,
+    matches_filters,
+    names_place,
+    place_names,
+)
 from ..scheduling import next_due, schedule_adapter
 from . import managed, selection
 from .directory import DIRECTORY, site_terms
@@ -67,6 +75,7 @@ from .resolution import (
     named_host,
     require_automatic_collection,
     resolve_source,
+    source_circles,
     unclear_page,
 )
 from .runs import BEFORE_START, PERSONIO_REFUSED
@@ -126,7 +135,7 @@ def _town(text):
     return text[start:] if named[-1] is every[-1] else text[start : named[-1].end()]
 
 
-def _places_of(counts, lines):
+def _places_of(counts, lines, city=None):
     """The places of a company's jobs: those ``lines`` name first, then the most frequent.
 
     All spellings of a town are one place, and a job in two towns counts for each. A large city
@@ -167,13 +176,16 @@ def _places_of(counts, lines):
             place["chosen"] = text
         else:
             places.append({"name": text, "jobs": counts["chosen"][text], "chosen": text})
-    wanted = wished_places(lines)
+    wanted = "" if city else wished_places(lines)
     # If the list does not name Munich, "Garching" and "München-Riem" are places of somebody who
     # wrote "Munich".
     wished = {city_with_towns(part) for part in _BETWEEN.split(wanted)} - {None}
     if wished:
         wished -= {city_with_towns(place["name"]) for place in places}
     for place in places:
+        if city:
+            place["yours"] = circle_match({"location": place["name"]}, [city]) == "near"
+            continue
         # "Frankfurt am Main" is the place of somebody who wrote "Frankfurt". Oregon is not that
         # of "Munich or remote": "OR" is too short to tell, but "東京" is a whole name. A town
         # has no more than two words after "am": with a whole sentence of a site, the page would
@@ -396,6 +408,10 @@ class SourceOperations:
             row["around"] = [
                 place for place in row["filters"]["locations"] if city_with_towns(place)
             ]
+            try:
+                row["circles"] = source_circles(row["filters"])
+            except DomainError as error:
+                row["circle_error"] = error.message
             run = latest.get(row["id"])
             row["last_run"] = run
             row["last_outcome"] = run["state"] if run else None
@@ -561,7 +577,12 @@ class SourceOperations:
         details = getattr(value, "details", True)
         only = getattr(value, "only", None)
         self.providers.require_open()
-        resolved = self._resolve_source(value.model_dump(exclude={"details", "only"}))
+        previous = getattr(value, "previous_filters", None)
+        if previous:
+            source_circles(previous.model_dump())
+        resolved = self._resolve_source(
+            value.model_dump(exclude={"details", "only", "previous_filters"})
+        )
         require_known_address(address_kind(resolved))
         default = {"hnhiring": "HN Who is hiring", "arbeitnow": "Arbeitnow"}.get(
             resolved["kind"], "RSS source"
@@ -599,6 +620,7 @@ class SourceOperations:
 
         items, diagnostics, listed = [], [], None
         company = {"on_list": None, "read": None, "whole_list": None, "places": []}
+        place_matches = []
         for provider in providers:
             budget = self._patient_budget(provider)
             token = HTTP_BUDGET.set(budget)
@@ -608,6 +630,7 @@ class SourceOperations:
                 "preview": True,
                 "details": details,
                 "only": only,
+                "previous_filters": previous.model_dump() if previous else None,
                 "preview_responses": self._answers(source),
             }
             try:
@@ -615,12 +638,20 @@ class SourceOperations:
                 if attempt.get("listed") is not None:
                     listed = (listed or 0) + attempt["listed"]
                 if "place_counts" in attempt:
-                    with self.db.connect() as conn:
-                        lines = looking_for_lines(conn)
-                    company = {
-                        **{key: attempt[key] for key in ("on_list", "read", "whole_list")},
-                        "places": _places_of(attempt["place_counts"], lines),
-                    }
+                    place_matches.extend(attempt["place_counts"].get("matches", []))
+                    if source["kind"] == "sites":
+                        company["read"] = (company["read"] or 0) + attempt["read"]
+                        company["whole_list"] = False
+                    else:
+                        with self.db.connect() as conn:
+                            lines = looking_for_lines(conn)
+                            city = settings_record(conn)["city"]
+                        if city:
+                            source_circles({"circles": [city]})
+                        company = {
+                            **{key: attempt[key] for key in ("on_list", "read", "whole_list")},
+                            "places": _places_of(attempt["place_counts"], lines, city),
+                        }
                 if source["kind"] in ("personio", "softgarden") and (
                     error := attempt.get("collection_error")
                 ):
@@ -654,6 +685,7 @@ class SourceOperations:
             ],
             "total": len(items),
             "listed": listed,
+            "place_matches": place_matches,
             **company,
             "preview_limit": 20,
             "request_estimate": estimate(True),
@@ -787,7 +819,7 @@ class SourceOperations:
             "name": merged["name"].strip(),
             "url": resolved["url"],
             "config": resolved["config"],
-            "filters": merged["filters"],
+            "filters": resolved["config"].get("filters", merged["filters"]),
             "enabled": merged["enabled"],
             "schedule": schedule,
         }
@@ -815,6 +847,8 @@ class SourceOperations:
                     source_id,
                 ),
             )
+            if old["filters"].get("circles") != saved["filters"].get("circles"):
+                refresh_place_matches(connection, source_id=source_id)
             if resolved["kind"] == "sites" and "config" in updates:
                 # Withdraw the lease before a running search asks for its next detail.
                 connection.execute(
@@ -852,6 +886,11 @@ class SourceOperations:
             connection.execute(
                 "UPDATE tasks SET state='cancelled',error=NULL,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE source_id=? AND state IN ('queued','running')",
                 (now(), source_id),
+            )
+            connection.execute(
+                "UPDATE postings SET payload=json_remove(payload,'$.place_match') "
+                "WHERE source_id=? AND json_extract(payload,'$.place_match') IS NOT NULL",
+                (source_id,),
             )
             connection.execute("DELETE FROM sources WHERE id=?", (source_id,))
             connection.execute(

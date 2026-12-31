@@ -5,7 +5,7 @@ import re
 
 from pydantic import Field
 
-from ...career.preferences import looking_for_lines
+from ...career.preferences import looking_for_lines, settings_record
 from ...common import decode_record, encode, new_id, now
 from ...errors import DomainError, conflict
 from ...store import events
@@ -22,6 +22,7 @@ from ..collectors.arbeitnow import API
 from ..collectors.company import PERSONIO_ENGLISH_PATH, workable_url
 from ..collectors.policy import ProviderDeferred
 from ..judging.close_titles import wished_places
+from ..places import country_code, judge
 from ..posting import names_city, place_names
 from . import selection
 from .directory import BoardName, DirectoryKey, DirectoryKind, board_identity, destination_board
@@ -107,11 +108,23 @@ def confirmation(conn):
 def state(conn, directory):
     """Read the saved choice together with the authority that remains."""
     scope, version = confirmation(conn)
-    wished = wished_places(looking_for_lines(conn))
+    picked = settings_record(conn)["city"]
+    try:
+        picked_country = country_code(picked["id"]) if picked else None
+    except ValueError as error:
+        raise DomainError(422, "city", "Choose a city again in First steps.") from error
+    wished = wished_places(looking_for_lines(conn)) if not picked else ""
     matches = {}
-    for cities in directory.cities().values():
+    for country, cities in directory.cities().items():
+        if picked and country != picked_country:
+            continue
         for city in cities:
-            if names_city(wished, city):
+            chosen = (
+                judge(f"{city}, {country}", picked["id"], picked["km"]) == "near"
+                if picked
+                else names_city(wished, city)
+            )
+            if chosen:
                 matches.setdefault(place_names(city), []).append(city)
     yours = [names[0] for names in matches.values() if len(names) == 1]
     running = {
