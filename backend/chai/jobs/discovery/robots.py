@@ -253,11 +253,16 @@ def parse_robots(response: PublicResponse) -> RobotsPolicy | None:
         return None
     if response.status != 200:
         raise DomainError(502, "robots_unavailable", "The site's robots.txt is unavailable.")
-    if len(response.content) > MAX_ROBOTS_BYTES or not re.fullmatch(
-        r'text/plain(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?',
+    media_type = re.fullmatch(
+        r'text/plain(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*("?)'
+        r"(?P<charset>utf-8|iso-8859-1)\1)?",
         response.content_type.strip(" \t"),
         re.IGNORECASE | re.ASCII,
-    ):
+    )
+    if len(response.content) > MAX_ROBOTS_BYTES or media_type is None:
+        raise _invalid()
+    # ASCII bytes are identical in Latin-1 and UTF-8.
+    if (media_type["charset"] or "").lower() == "iso-8859-1" and not response.content.isascii():
         raise _invalid()
     try:
         text = response.content.decode("utf-8-sig")
@@ -295,13 +300,6 @@ def download_listing(source, maximum, consume):
     checked = allowed.get("at", 0)
     if allowed.get("base") != base or not checked <= time.time() <= allowed["until"]:
         response = get(f"https://{origin}/robots.txt", budget=budget, maximum=MAX_ROBOTS_BYTES)
-        # d.vinci labels even ASCII rules as Latin-1. Only ASCII is identical in UTF-8.
-        if (
-            source["kind"] == "dvinci"
-            and response.content_type.lower() == "text/plain;charset=iso-8859-1"
-            and response.content.isascii()
-        ):
-            response = PublicResponse(response.status, "text/plain", response.content)
         rules = parse_robots(response)
         if rules is not None and not rules.allows(path):
             raise DomainError(
