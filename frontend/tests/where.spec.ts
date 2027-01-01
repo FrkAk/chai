@@ -1162,6 +1162,12 @@ test("a small phone and a large zoom keep everything in reach", async ({
   for (const width of [320, 720, 1000]) {
     await page.setViewportSize({ width, height: 640 });
     await go(page, "sources");
+    await expect(
+      page.getByText(/Create a search for each job title/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Search job sites" }),
+    ).toHaveAttribute("href", "#sources/names");
     await fitsViewport(page);
     const sheet = await open(page, "Feed 2");
     await expect(sheet.getByRole("button", { name: "Close" })).toBeInViewport();

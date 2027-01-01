@@ -212,6 +212,16 @@ function Where({ list, checks, automation, collection }: Seen) {
           </a>
         </p>
       )}
+      {list.some((site) => site.managed) &&
+        !list.some((site) => kindOf(site) === "search") && (
+          <p>
+            Chai can also check LinkedIn, Indeed, Glassdoor or Arbeitsagentur
+            regularly.{" "}
+            <a className="ch-link" href={href("names", {}, { from: "setup" })}>
+              Search job sites
+            </a>
+          </p>
+        )}
       {!!checks.waiting && (
         <p>
           {plural(checks.waiting, "ad")} waiting.{" "}

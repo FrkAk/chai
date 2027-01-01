@@ -142,6 +142,11 @@ test("without an AI, each typed line becomes one search", async ({ page }) => {
   await press(page, "Add 2 searches");
   await expect(slip(page)).toContainText("Added 2 searches");
   await expect(heading(page)).toHaveText("Where jobs come from");
+  await expect(page.getByRole("link", { name: "New search" })).toBeVisible();
+  await expect(page.getByText("Job site searches")).toBeVisible();
+  await expect(
+    page.getByText(/Create a search for each job title/),
+  ).toBeHidden();
   const added = await saved(page, "Pastry cook", "Baker", "Confectioner");
   expect(added.map(({ query }) => query).sort()).toEqual([
     "Confectioner",
@@ -381,7 +386,7 @@ test("nothing is sent before the person allows it, and nothing added before they
 }) => {
   const fake = await showProposals(page);
   await go(page, "sources");
-  await page.getByRole("link", { name: "Find names of your work" }).click();
+  await page.getByRole("link", { name: "Search job sites" }).click();
   await press(page, "Find names of my work");
   const sheet = permission(page);
   await expect(sheet).toContainText("May chai send this to Anthropic?");

@@ -32,7 +32,7 @@ to 100 ads, others 20.
 
 ### Names of your work
 
-Under **Where jobs come from**, **Find names of your work** makes several searches. Enter titles one per line
+Under **Where jobs come from**, choose **Search job sites** to set up regular searches. Enter titles one per line
 or let [Claude Code, Codex or Antigravity](your-ai.md) suggest three to five. Choose searches and sites or just add titles to
 **What I look for**.
 
