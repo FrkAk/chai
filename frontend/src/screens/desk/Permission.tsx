@@ -471,33 +471,12 @@ export default function Permission({
           ))}
       </Field>
       {shown && (
-        <Field group label="Look of the CV">
-          <div className="desk-looks">
-            {(
-              [
-                "classic",
-                "modern",
-                "executive",
-                "leadership",
-                "compact",
-              ] as const
-            ).map((name) => {
-              const selected = (look ?? shown.look) === name;
-              return (
-                <Button
-                  key={name}
-                  main={selected}
-                  aria-pressed={selected}
-                  disabled={start.isPending}
-                  onClick={() => setLook(name)}
-                >
-                  <img src={`/assets/cv-${name}.webp`} alt="" />
-                  {name[0].toUpperCase() + name.slice(1)}
-                </Button>
-              );
-            })}
-          </div>
-        </Field>
+        <Looks
+          chosen={look ?? shown.look}
+          photo={photo ?? shown.with_photo}
+          disabled={start.isPending}
+          choose={setLook}
+        />
       )}
       {shown &&
         (shown.has_photo ? (
@@ -525,5 +504,99 @@ export default function Permission({
       {noRoom}
       {inside}
     </Over>
+  );
+}
+
+type Look = Schema<"Look">;
+
+/** Trying looks on the example leaves the order alone until the person chooses one. */
+function Looks({
+  chosen,
+  photo,
+  disabled,
+  choose,
+}: {
+  chosen: Look;
+  photo: boolean;
+  disabled: boolean;
+  choose: (look: Look) => void;
+}) {
+  const [sample, show] = useState<Look>();
+  const [zoom, setZoom] = useState(false);
+  /** Keep the same order and selection marks in both windows. */
+  function buttons(large: boolean) {
+    return (
+      <div className={large ? "ch-acts" : "desk-looks"}>
+        {(
+          ["classic", "modern", "executive", "leadership", "compact"] as const
+        ).map((name) => {
+          const selected = (large ? sample : chosen) === name;
+          return (
+            <Button
+              key={name}
+              main={selected}
+              aria-pressed={selected}
+              data-focus={large && selected ? "" : undefined}
+              disabled={disabled}
+              onClick={() => (large ? show(name) : choose(name))}
+            >
+              {!large && <img src={`/assets/cv-${name}.webp`} alt="" />}
+              {name[0].toUpperCase() + name.slice(1)}
+            </Button>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <Field group label="Look of the CV">
+      {buttons(false)}
+      <TextButton
+        disabled={disabled}
+        onClick={() => {
+          setZoom(false);
+          show(chosen);
+        }}
+      >
+        See it large
+      </TextButton>
+      {sample && (
+        <Over
+          size="wide"
+          title="Example CV for an invented person"
+          onClose={() => show(undefined)}
+        >
+          {buttons(true)}
+          <div
+            className="desk-sample"
+            key={sample}
+            tabIndex={0}
+            role="group"
+            aria-label="Example CV"
+          >
+            <img
+              src={`/assets/cv-${sample}-${photo ? "photo" : "large"}.webp`}
+              alt={`Deniz Kaya’s ${sample} CV ${photo ? "with" : "without"} a photo`}
+              style={{ width: zoom ? "auto" : "100%" }}
+            />
+          </div>
+          <div className="foot">
+            <TextButton onClick={() => setZoom(!zoom)}>
+              {zoom ? "Fit to width" : "Zoom in"}
+            </TextButton>
+            <Button
+              main
+              disabled={disabled}
+              onClick={() => {
+                choose(sample);
+                show(undefined);
+              }}
+            >
+              Use this look
+            </Button>
+          </div>
+        </Over>
+      )}
+    </Field>
   );
 }

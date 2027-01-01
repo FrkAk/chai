@@ -621,6 +621,54 @@ test("the permission sheet leads back to what goes when the list is out of sight
   expect(shown.started).toBeNull();
 });
 
+test("trying CV looks never orders one or changes the wish", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const shown = await showWriting(page, id);
+  shown.photo = true;
+  await showAi(page, { claude: program("signed_in") });
+  const pages: string[] = [];
+  page.on("request", (request) => {
+    if (/cv-\w+-(large|photo)\.webp$/.test(request.url()))
+      pages.push(request.url());
+  });
+  await go(page, `applications/${id}`);
+  await more(page, "Let chai put a CV together");
+  const may = page.getByRole("dialog", {
+    name: "Let chai put the CV together",
+  });
+  await may.getByRole("button", { name: "English", exact: true }).click();
+  await may.getByRole("button", { name: "Modern" }).click();
+  await may.getByText("A wish for this CV").click();
+  const wish = may.getByLabel(/bring forward/);
+  await wish.fill("My work with customers.");
+  expect(pages).toHaveLength(0);
+  const open = may.getByRole("button", { name: "See it large" });
+  await open.press("Enter");
+  const example = page.getByRole("dialog", { name: /Example CV/ });
+  await expect(example.getByRole("button", { name: "Modern" })).toBeFocused();
+  const image = example.getByRole("img");
+  await expect(image).toHaveAttribute("src", "/assets/cv-modern-large.webp");
+  await expect(image).toHaveJSProperty("naturalWidth", 1131);
+  expect(pages).toHaveLength(1);
+  await example.getByRole("button", { name: "Compact" }).press("Enter");
+  await expect(image).toHaveAttribute("src", "/assets/cv-compact-large.webp");
+  await example.getByRole("button", { name: "Zoom in" }).click();
+  await expect(image).toHaveJSProperty("clientWidth", 1131);
+  await fitsViewport(page);
+  await example.getByRole("button", { name: "Fit to width" }).click();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await expect(may.getByRole("button", { name: "Modern" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(wish).toHaveValue("My work with customers.");
+  expect(shown.started).toBeNull();
+});
+
 test("one yes, one question, and the draft waits to be read and used", async ({
   page,
 }) => {
@@ -643,8 +691,20 @@ test("one yes, one question, and the draft waits to be read and used", async ({
     "aria-pressed",
     "true",
   );
-  await may.getByRole("button", { name: "Executive" }).click();
   await may.getByRole("button", { name: "With photo", exact: true }).click();
+  await may.getByRole("button", { name: "See it large" }).click();
+  const example = page.getByRole("dialog", { name: /Example CV/ });
+  await example.getByRole("button", { name: "Executive" }).click();
+  await expect(example.getByRole("img")).toHaveAttribute(
+    "src",
+    "/assets/cv-executive-photo.webp",
+  );
+  await example.getByRole("button", { name: "Use this look" }).press("Enter");
+  await expect(may.getByRole("button", { name: "Executive" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(shown.started).toBeNull();
   await expect(may.locator(".ch-stay")).toContainText("Your photo");
   await fitsViewport(page);
   await may.getByRole("button", { name: "Allow and make it" }).click();

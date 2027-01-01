@@ -13,6 +13,10 @@
     width: 68px;
     border: 1px solid var(--ink);
   }
+  .desk-sample {
+    overflow: auto;
+    max-height: 62dvh;
+  }
   .sillrow {
     margin-bottom: 14px;
     color: var(--on-bar);

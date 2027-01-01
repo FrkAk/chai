@@ -2,13 +2,18 @@
 
     uv run python scripts/demo_papers.py
 
+After changing a CV template, regenerate the dashboard previews separately with
+``uv run python scripts/demo_papers.py --looks`` (also needs pdftoppm and ImageMagick 7).
+
 The demo is seeded into a temporary workspace. chai's own renderer prints the CV from the
 facts in it, and the letters below under the same name. The PDFs in ``chai.demo`` are
 replaced, and the dashboard's example of a CV by chai with them. Needs a Chromium browser. Everything in them is invented.
 """
 
+import argparse
 import io
 import shutil
+import subprocess
 import tempfile
 from html import escape
 from pathlib import Path
@@ -21,7 +26,7 @@ from chai.desk.documents.pdf import pdf_text
 from chai.desk.fresh import from_answer
 from chai.desk.inputs import preview
 from chai.desk.render import make_pdf, print_paper
-from chai.desk.snapshot import Facts
+from chai.desk.snapshot import Facts, Look
 from chai.web.app import create_app
 
 # What the dashboard shows as the look of every CV that chai puts together.
@@ -106,7 +111,7 @@ def demo_facts(folder):
     return Facts.model_validate(record["facts"]), career.get_profile()["summary"]
 
 
-def make_cv(facts, opening, folder):
+def make_cv(facts, opening, folder, look=Look.CLASSIC, photo=None):
     """The CV in the form that an agent answers in, with every checked line in its own words."""
     texts = {line.id: line.text for line in facts.highlights}
     numbered = [(str(number), entry) for number, entry in enumerate(facts.entries, 1)]
@@ -138,7 +143,7 @@ def make_cv(facts, opening, folder):
         "left_out": [],
         "to_send": [],
     }
-    rendered = make_pdf(facts, from_answer(facts, {}, answer), folder)
+    rendered = make_pdf(facts, from_answer(facts, {}, answer), folder, look, photo)
     return rendered.pdf
 
 
@@ -171,11 +176,52 @@ def make_letter(facts, name, folder):
     return pdf
 
 
+def make_looks(facts, opening, folder):
+    """Print the same invented CV with and without the demo portrait in each look."""
+    portrait = Path(__file__).with_name("demo-portrait.png").read_bytes()
+    for look in Look:
+        for photo in (None, portrait):
+            pdf = make_cv(facts, opening, folder, look, photo)
+            if len(PdfReader(io.BytesIO(pdf)).pages) != 1:
+                raise ValueError(f"The {look} example must fit one page.")
+            page = subprocess.run(
+                ["pdftoppm", "-singlefile", "-scale-to", "1600", "-"],
+                input=pdf,
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+            name = f"cv-{look}-{'photo' if photo else 'large'}.webp"
+            subprocess.run(
+                [
+                    "magick",
+                    "ppm:-",
+                    "+dither",
+                    "-colors",
+                    "96",
+                    "-define",
+                    "webp:lossless=true",
+                    "-define",
+                    "webp:method=6",
+                    str(OWN_LOOK.with_name(name)),
+                ],
+                input=page.stdout,
+                check=True,
+                timeout=30,
+            )
+
+
 def main():
     """Replace the four PDFs, and the copy of the CV that shows chai's own look."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--looks", action="store_true", help="Only print the CV look previews.")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
         facts, opening = demo_facts(folder)
+        if args.looks:
+            make_looks(facts, opening, folder)
+            return
         papers = {"demo-cv": make_cv(facts, opening, folder)}
         papers |= {name: make_letter(facts, name, folder) for name in LETTERS}
     for name, pdf in papers.items():
