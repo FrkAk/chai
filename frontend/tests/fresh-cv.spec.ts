@@ -1503,3 +1503,40 @@ test("a new title and its source stay together while the notes keep their own la
   await expect(note).toHaveAttribute("dir", "auto");
   await expect(note).toHaveAttribute("lang", "");
 });
+
+test("one employer stands above its titles and the projects of a job have one heading", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const draft = {
+    ...(await proposal(page, id)),
+    sections: [{ heading: "Work experience", entries: ["1", "3", "4", "2"] }],
+    group_headings: { "1": "Elm Works, Munich", "3": "Projects" },
+    under_jobs: ["3", "4"],
+    entry_headings: {
+      "1": "Team lead, 2021 to now",
+      "2": "Operator, 2018 to 2020",
+      "3": "New packing line, 2022",
+      "4": "Spare parts store, 2023",
+    },
+  };
+  await showWriting(page, id, draft);
+  await go(page, `applications/${id}?look=writing`);
+  const marked = page.locator(".desk-marked");
+  await expect(marked.getByText("Operator, 2018 to 2020")).toBeVisible();
+  const text = await marked.innerText();
+  const order = [
+    "Elm Works, Munich",
+    "Team lead, 2021 to now",
+    "Projects",
+    "New packing line, 2022",
+    "Spare parts store, 2023",
+    "Operator, 2018 to 2020",
+  ].map((part) => text.split("\n").indexOf(part));
+  expect(order).not.toContain(-1);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  await expect(marked.getByRole("heading", { name: "Projects" })).toHaveCount(
+    1,
+  );
+});

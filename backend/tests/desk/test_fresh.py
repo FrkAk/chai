@@ -225,7 +225,7 @@ def test_the_page_keeps_the_writers_words_and_the_persons_dates():
     assert printed["lang"] == "pt-BR"
     assert printed["experience"][0]["dates"] == "março de 2021 – atual"
     assert printed["experience"][0]["role"] == "Engenheira"
-    assert printed["other"][0][-1] == "Tese"
+    assert printed["other"][0]["lines"][-1] == "Tese"
     assert printed["skills"][-1]["items"] == ["Alemão"]
     details = review(frozen, page.model_dump(), {})
     assert details["sections"][0]["heading"] == "Experiência"
