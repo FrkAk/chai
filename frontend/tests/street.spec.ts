@@ -37,7 +37,7 @@ const paper = (page: Page) => section(page, "New in the paper");
 const standing = (page: Page) =>
   section(page, "Applications").and(page.locator(".stack"));
 /** The ads in the paper, one per title. */
-const ads = (page: Page) => paper(page).locator(".paper-ads > *");
+const ads = (page: Page) => paper(page).locator(".paper-jobs > *");
 
 /** The person stands at this place of the street, counted from the tea house. */
 async function standsAt(page: Page, place: number) {
@@ -822,7 +822,7 @@ test("once jobs are checked, the paper shows those that fit and why", async ({
   await paper(page)
     .getByRole("link", { name: `Read all ${relevant}` })
     .click();
-  const rows = page.locator("[data-ad]");
+  const rows = page.locator("[data-job]");
   await expect(rows).toHaveCount(relevant);
   // Jobs says how old the ads are, and the open job when chai found it.
   await expect(rows.filter({ hasText: made.office.title })).toContainText(
@@ -909,7 +909,7 @@ for (const cached of ["unjudged", "judged"]) {
         await paper(page)
           .getByRole("link", { name: total === 1 ? "Read it" : /^Read all/ })
           .click();
-      const rows = page.locator("[data-ad]");
+      const rows = page.locator("[data-job]");
       const detail = page.locator("#job-title");
       try {
         for (const read of [counts, list]) {
@@ -964,7 +964,7 @@ for (const blocked of ["neither", "counts", "list"]) {
     await judge(page, [{ job: second, ...maybe }]);
     await go(page, "jobs");
     await settled(page);
-    const rows = page.locator("[data-ad]");
+    const rows = page.locator("[data-job]");
     await expect(rows).toHaveCount(1);
     await judge(page, [{ job: first, ...maybe }]);
     await go(page, "today");
@@ -1123,7 +1123,7 @@ test("answers from before a change do not say that none fits, only that the jobs
     "2 hidden jobs were checked before the ad, your search, your profile or chai changed.",
   );
   await none.getByRole("link", { name: "See why" }).click();
-  await expect(page.locator("[data-ad]")).toHaveCount(2);
+  await expect(page.locator("[data-job]")).toHaveCount(2);
   // One that the person kept has the old answer too.
   await call(page, `/jobs/${made.warehouse.id}/keep`, "POST", { kept: true });
   await openToday(page);

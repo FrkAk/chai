@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AdText } from "../../ui/AdText";
+import { JobText } from "../../ui/JobText";
 import { Button } from "../../ui/Button";
 import { peekDraft } from "../../ui/drafts";
 import { dayName, isoDay } from "../../ui/format";
@@ -9,7 +9,7 @@ import { jobOf, type Application } from "../applications/data";
 import { languageOf } from "../applications/words";
 import { sheet } from "./sheets";
 
-const PasteAd = sheet("Paste the ad", () => import("./PasteAd"));
+const PastePosting = sheet("Paste the ad", () => import("./PastePosting"));
 
 /** Another window can supply the ad while the person is still pasting it. */
 function AdBody({ app }: { app: Application }) {
@@ -32,9 +32,9 @@ function AdBody({ app }: { app: Application }) {
           {draft ? "Continue pasting" : "Paste the ad"}
         </Button>
       )}
-      {has && <AdText text={posting} title={title} lang={languageOf(app)} />}
+      {has && <JobText text={posting} title={title} lang={languageOf(app)} />}
       {pasting && (
-        <PasteAd
+        <PastePosting
           app={app}
           draftKey={draftKey}
           onOpen={() => setPasting(true)}

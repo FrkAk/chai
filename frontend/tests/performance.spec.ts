@@ -126,7 +126,7 @@ test("the new jobs, one page of them with their signals, are interactive in unde
   );
   expect(inbox.total).toBeGreaterThanOrEqual(200);
   expect(inbox.items[0].signals.computed).toBe(true);
-  const time = await median(page, "#jobs", "[data-ad]", 36, "Jobs to review");
-  await expect(page.locator("[data-ad]")).toHaveCount(36);
+  const time = await median(page, "#jobs", "[data-job]", 36, "Jobs to review");
+  await expect(page.locator("[data-job]")).toHaveCount(36);
   expect(time).toBeLessThan(BUDGET_MS);
 });

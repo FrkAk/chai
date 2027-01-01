@@ -16,7 +16,7 @@ const {
 const { listIndex, cycleIndex, typeahead, isTyping, plainKey } =
   await import("../src/ui/keys.ts");
 
-const { adBlocks } = await import("../src/ui/adBlocks.ts");
+const { jobBlocks } = await import("../src/ui/jobBlocks.ts");
 const { marksIn, piecesOf } = await import("../src/ui/quoted.ts");
 
 const NOW = new Date(2026, 10, 14, 15, 0);
@@ -301,7 +301,7 @@ test("many marks in one paragraph do not hold up the page", () => {
 
 /** An ad in short: "# " starts a heading, "- " an item, "| " a line close to the one above. */
 const drawn = (ad) =>
-  adBlocks(ad).flatMap(({ kind, parts, close }) => {
+  jobBlocks(ad).flatMap(({ kind, parts, close }) => {
     const start = { heading: "# ", list: "- ", paragraph: close ? "| " : "" };
     return parts.map(({ from, to }) => start[kind] + ad.slice(from, to));
   });
@@ -349,7 +349,7 @@ test("the signs of a marked heading go, and C# keeps its own", () => {
 test("many blanks after the sign of a heading do not hold up the page", () => {
   const ad = `# ${"\ufeff".repeat(20_000)}${"a".repeat(120)}`;
   const start = performance.now();
-  assert.equal(adBlocks(ad).length, 1);
+  assert.equal(jobBlocks(ad).length, 1);
   assert.ok(performance.now() - start < 1000);
 });
 
@@ -417,7 +417,7 @@ test("short lines that name nothing below them are no headings", () => {
 /** What is marked in each block and item of an ad. */
 const markedIn = (ad, quote) => {
   const [mark] = marksIn(ad, [{ quote, kind: "yes" }]);
-  return adBlocks(ad)
+  return jobBlocks(ad)
     .flatMap(({ parts }) => parts)
     .map(({ from, to }) =>
       mark ? ad.slice(Math.max(from, mark.from), Math.min(to, mark.to)) : "",

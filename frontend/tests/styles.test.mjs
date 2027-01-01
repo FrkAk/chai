@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 // A page's stylesheet stays loaded when the next page opens. What it says has
 // to hold for its own page only; what holds for several belongs to src/ui.
@@ -55,4 +56,26 @@ test("a page's stylesheet changes no other page", () => {
       .map((selector) => `${area}: ${selector.trim()}`);
   });
   assert.deepEqual(wrong, []);
+});
+
+test("job controls and page files avoid advertising filter names", () => {
+  const src = new URL("../src/", import.meta.url);
+  const advertising =
+    /(?:^|[-_.])(ads?|advertisements?|banners?|sponsors?|promos?)(?:[-_.]|$)/i;
+  const wrong = new Set();
+  for (const file of readdirSync(src, { recursive: true })) {
+    const name = basename(file).replace(/([a-z])([A-Z])/g, "$1-$2");
+    if (advertising.test(name)) wrong.add(file);
+    if (!/\.(css|tsx?)$/.test(file)) continue;
+    const source = readFileSync(new URL(file, src), "utf8");
+    for (const [, id] of source.matchAll(/\bid(?:=|: )"([\w-]+)"/g))
+      if (advertising.test(id)) wrong.add(id);
+    const names = file.endsWith(".css")
+      ? selectorsOf(source).flatMap((selector) =>
+          [...selector.matchAll(/[.#]([\w-]+)/g)].map((match) => match[1]),
+        )
+      : carried(source);
+    for (const value of names) if (advertising.test(value)) wrong.add(value);
+  }
+  assert.deepEqual([...wrong], []);
 });

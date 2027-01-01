@@ -141,7 +141,7 @@ export function StatesReading() {
           onChange={setTab}
           items={[
             { id: "steps", label: "Steps" },
-            { id: "ad", label: "Job ad" },
+            { id: "posting", label: "Job ad" },
             { id: "cv", label: "CV" },
             { id: "letter", label: "Letter" },
             { id: "answers", label: "Questions on their form" },

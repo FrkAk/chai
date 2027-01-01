@@ -455,7 +455,7 @@ export function useFind(
   useLayoutEffect(() => {
     const id = focusNext.current;
     if (id == null) return;
-    const ad = document.querySelector(`[data-ad="${CSS.escape(id)}"]`);
+    const ad = document.querySelector(`[data-job="${CSS.escape(id)}"]`);
     if (!ad) return;
     focusNext.current = null;
     ad.querySelector("a")?.focus({ preventScroll: true });
@@ -503,7 +503,7 @@ export function useFind(
   /** The focus goes to an ad unless something beside the page of ads has it. */
   function focusOn(id: string) {
     const at = document.activeElement;
-    if (isQuiet(at) || at?.closest("[data-ad], .ch-slip"))
+    if (isQuiet(at) || at?.closest("[data-job], .ch-slip"))
       focusNext.current = id;
   }
   /** Once `gone` leave the list, go on with the job after them; returns it. */

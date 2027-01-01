@@ -145,13 +145,13 @@
     display: contents;
   }
   /* Leave room for the tick before the first pick. */
-  .ch-table :is([data-id], [data-ad]) th,
-  .lines > [data-ad] {
+  .ch-table :is([data-id], [data-job]) th,
+  .lines > [data-job] {
     position: relative;
     padding-left: 36px;
   }
-  :is([data-id], [data-ad]) th > .tick,
-  .lines > [data-ad] > .tick {
+  :is([data-id], [data-job]) th > .tick,
+  .lines > [data-job] > .tick {
     position: absolute;
     top: 50%;
     left: 0;

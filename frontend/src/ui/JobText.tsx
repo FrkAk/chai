@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { adBlocks, type Stretch } from "./adBlocks";
+import { jobBlocks, type Stretch } from "./jobBlocks";
 import { cx } from "./cx";
 import { inert } from "./format";
 import { marksIn, piecesOf, type Mark } from "./quoted";
@@ -66,7 +66,7 @@ export const AdLine = ({
 }) => reader(text, marks, at)();
 
 /** An ad as it was written, on every page that shows one. */
-export function AdText({
+export function JobText({
   text,
   title,
   lang,
@@ -84,13 +84,13 @@ export function AdText({
   const Heading = title ? "h3" : "h2";
   const read = reader(text, marks, at);
   return (
-    <div className="ad-text" lang={lang}>
+    <div className="job-text" lang={lang}>
       {title && (
-        <h2 className="ad-name">
+        <h2 className="job-name">
           <AdLine text={title} marks={marks} />
         </h2>
       )}
-      {adBlocks(text).map(({ kind, parts, close }, index) =>
+      {jobBlocks(text).map(({ kind, parts, close }, index) =>
         kind === "heading" ? (
           <Heading key={index}>{read(parts[0])}</Heading>
         ) : kind === "list" ? (

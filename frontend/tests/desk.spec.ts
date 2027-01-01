@@ -6789,7 +6789,7 @@ test("direction controls in the ad cannot turn words around", async ({
   await showWriting(page, app.id, review);
   await go(page, `applications/${app.id}?look=writing`);
   await chooseSheet(page, "Job ad");
-  const ad = page.locator(".ad-text").filter({ visible: true });
+  const ad = page.locator(".job-text").filter({ visible: true });
   await expect(ad).toContainText("Rust� ABC");
   await expect(ad).toContainText("and Go�.");
   // Its headings come below the name of the job.
@@ -6811,7 +6811,7 @@ for (const order of ["fails", "comes late", "comes first"])
     const letter = page.getByText("Ask me for a letter", { exact: true });
     await expect(letter).toBeVisible();
     await chooseSheet(page, "Job ad");
-    const ad = page.locator(".ad-text");
+    const ad = page.locator(".job-text");
     await settled(page);
 
     const first = order === "comes first";
@@ -6905,7 +6905,7 @@ test("a changed ad has no hints from the old ad", async ({ page }) => {
     0,
   );
   await chooseSheet(page, "Job ad");
-  const ad = page.locator(".ad-text").filter({ visible: true });
+  const ad = page.locator(".job-text").filter({ visible: true });
   await expect(ad).toContainText("No Python and SQL required.");
 });
 
@@ -7753,7 +7753,7 @@ for (const part of [
   "OneMore",
   "EditQuestion",
   "Answering",
-  "PasteAd",
+  "PastePosting",
   "Permission",
   "Slips",
   "Versions",
@@ -7786,7 +7786,7 @@ for (const part of [
       await page
         .getByRole("button", { name: "Write it: Preferred shift" })
         .click();
-    if (part === "PasteAd") {
+    if (part === "PastePosting") {
       await tab(page, "Job ad");
       await page.getByRole("button", { name: "Paste the ad" }).click();
     }

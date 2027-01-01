@@ -85,6 +85,26 @@ const LONG =
 
 /* ------------------------------------------------- sources and the list */
 
+test("advertising filters leave job titles, Pick and the posting visible", async ({
+  page,
+}) => {
+  const name = "Bakery equipment technician";
+  const posting = "Maintain the ovens and teach the team how to use them.";
+  await job(page, name, { posting });
+  await go(page, search(name));
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(
+      ".ad-title, .ad, .ads, #ads, .ad-text, .ad-name, [data-ad] { display: none !important }",
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  await expect(titleOf(page, name)).toBeVisible();
+  await expect(ad(page, name).getByText("Pick", { exact: true })).toBeVisible();
+  await titleOf(page, name).click();
+  await expect(page.getByText(posting, { exact: true })).toBeVisible();
+});
+
 /** Open the new jobs with an answer about the sources the test can change. */
 async function openWithSources(page: Page, hash: string) {
   const collection = await call(page, "/collection");
@@ -377,7 +397,7 @@ test("what an agent put aside has its group, and several are taken back at once"
     agent.token,
   );
   await go(page, `jobs?section=dismissed&q=${encodeURIComponent(tag)}`);
-  const rows = page.locator("[data-ad]");
+  const rows = page.locator("[data-job]");
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText(`By ${agent.name}, today`);
   await expect(rows.first()).toContainText("Outside of what you look for.");
@@ -728,7 +748,7 @@ test("a verdict made before a change says so, on the job and in its group", asyn
   // One that the person kept has the old answer too.
   await call(page, `/jobs/${made.warehouse.id}/keep`, "POST", { kept: true });
   await go(page, "jobs");
-  const kept = page.locator("[data-ad]").filter({ hasText: "Kept by you" });
+  const kept = page.locator("[data-job]").filter({ hasText: "Kept by you" });
   await expect(kept).toContainText("Checked before a change.");
 });
 
@@ -755,7 +775,7 @@ test("a changed job that cannot be read again says so, without old proof", async
   const [made] = await jobs(page, unique("Behind"), 1);
   await rule(page, [made.id], "maybe");
   await goTimed(page, `jobs?verdict=all&job=${made.id}`);
-  const quotes = page.locator(".ad-text .q");
+  const quotes = page.locator(".job-text .q");
   await expect(quotes).toHaveCount(1);
   const one = `**/api/v1/jobs/${made.id}`;
   await page.route(one, (route) =>
@@ -845,9 +865,9 @@ test("hostile words of a job stay plain words that fit its page", async ({
     long,
     arabic,
   ]);
-  await expect(page.locator(".ad-text")).toContainText(script);
+  await expect(page.locator(".job-text")).toContainText(script);
   await expect(
-    page.locator(".ad-text, .ch-note").locator("a, b, img:not([alt=''])"),
+    page.locator(".job-text, .ch-note").locator("a, b, img:not([alt=''])"),
   ).toHaveCount(0);
   // A letter keeps four of its marks: a stack does not reach the lines above.
   await expect(page.getByText(/night\u0301{4}$/).first()).toBeAttached();
@@ -1004,7 +1024,7 @@ test("ads decided on or deleted in another window say so where they are", async 
   await expect(ads(page).nth(2)).toContainText("No longer here");
   await expect(ads(page)).toHaveCount(4);
   const circle = page
-    .locator(".ads")
+    .locator(".job-cards")
     .getByRole("button", { name: "Circle it" });
   await expect(circle).toHaveCount(1);
   // The next decision clears what only kept its place.
@@ -1020,7 +1040,7 @@ test("what is put aside elsewhere waits, and the rows stay where they are", asyn
   const made = await jobs(page, tag, 4);
   await move(page, "dismissed", made.slice(0, 3));
   await goTimed(page, `${search(tag)}&section=dismissed`);
-  const rows = page.getByRole("table").locator("[data-ad]");
+  const rows = page.getByRole("table").locator("[data-job]");
   await expect(rows).toHaveCount(3);
   const names = await rows.getByRole("link").allTextContents();
   await move(

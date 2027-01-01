@@ -61,7 +61,7 @@ export default function Papers() {
             you use the others.
           </p>
           {fresh.chooser.field}
-          <div className="ads">
+          <div className="job-cards">
             <Own />
             {looks.map((look, index) => (
               <Card
@@ -192,7 +192,7 @@ const OWN_CV = "/assets/chai-cv.pdf";
 function Own() {
   const [large, setLarge] = useState(false);
   return (
-    <article className="ad edge" aria-labelledby="own">
+    <article className="job-card edge" aria-labelledby="own">
       <Page name="Chai’s own look" src={OWN_CV} />
       <h2 id="own">Chai’s own look</h2>
       <div>CV. This is how yours looks when chai puts it together.</div>
@@ -262,7 +262,10 @@ function Card({
     { label: "Delete", last: true, run: does.remove },
   ];
   return (
-    <article className={cx("ad", edge && "edge")} aria-labelledby={look.id}>
+    <article
+      className={cx("job-card", edge && "edge")}
+      aria-labelledby={look.id}
+    >
       <Page name={look.name} src={src}>
         {files.isSuccess && (
           <p>

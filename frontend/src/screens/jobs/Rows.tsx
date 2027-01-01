@@ -4,10 +4,10 @@ import { useOffline } from "../../ui/Frame";
 import { href } from "../../shell/router";
 import { Lamp, Mark } from "../../ui/Marks";
 import { Table } from "../../ui/Table";
-import { PickFirst, PickRow, Title, once, placeOf } from "./Ad";
+import { PickFirst, PickRow, Title, once, placeOf } from "./JobCard";
 import { ageOf } from "./summary";
 import { asideLine, type JobSummary } from "./model";
-import { DECIDE, useAd } from "./useAd";
+import { DECIDE, useJobRow } from "./useJobRow";
 import type { Find } from "./useFind";
 
 /** One job in a table: its name, two facts and the control of its state. */
@@ -26,7 +26,7 @@ function Row({
   return (
     <tr
       className={find.picked.ids.has(job.id) ? "sel" : undefined}
-      {...useAd(job, find)}
+      {...useJobRow(job, find)}
     >
       <th scope="row">
         <PickRow job={job} find={find} />

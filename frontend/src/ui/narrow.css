@@ -27,7 +27,7 @@
     .ch-desk {
       grid-template-columns: var(--narrow, minmax(0, 1fr)) !important;
     }
-    .ads {
+    .job-cards {
       grid-template-columns: 1fr 1fr;
     }
   }
@@ -268,23 +268,23 @@
     .toolrow .ch-btn {
       padding: 0 14px;
     }
-    .ads {
+    .job-cards {
       display: block;
     }
-    .ad,
-    .ad.edge,
-    .ad.lead {
+    .job-card,
+    .job-card.edge,
+    .job-card.lead {
       border-left: 0;
       padding: 18px 0 10px;
     }
-    .ad.lead {
+    .job-card.lead {
       margin: 0 -16px;
       padding: 18px 16px 10px;
     }
-    .ad.lead h2 {
+    .job-card.lead h2 {
       font-size: 32px;
     }
-    .ad h2 {
+    .job-card h2 {
       font-size: 24px;
     }
     .lines {

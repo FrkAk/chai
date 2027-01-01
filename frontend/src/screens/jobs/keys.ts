@@ -8,7 +8,7 @@ import { fetchJob, type BulkAction } from "./data";
 import type { Job, JobSummary } from "./model";
 
 /** The id of the list of ads, which takes the focus once it is another one. */
-export const LIST = "ads";
+export const LIST = "job-list";
 /** Whether the focus is on nothing that has keys of its own. */
 export const isQuiet = (at: Element | null) =>
   at === document.body || at?.id === "content" || at?.id === LIST;
@@ -74,7 +74,7 @@ export function useJobKeys(
         return;
       }
       if (target.closest?.("[role=menu], [popover], [role=tablist]")) return;
-      const inList = !!target.closest?.("[data-ad]");
+      const inList = !!target.closest?.("[data-job]");
       const neutral = inList || isQuiet(target);
       const job = state.current;
       const many = state.pickedJobs;

@@ -5,7 +5,7 @@ import { usePasteAd } from "./data";
 import { Typing } from "./Typing";
 
 /** Put the text of an ad in that chai could not read by itself. */
-export default function PasteAd({
+export default function PastePosting({
   app,
   draftKey,
   onOpen,

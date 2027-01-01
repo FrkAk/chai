@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AdText } from "../AdText";
+import { JobText } from "../JobText";
 import { Fact, Lamp, Look, Mark, Verdict } from "../Marks";
 import { Code, Past } from "../Paper";
 import { Groups, Panel } from "../Tabs";
@@ -95,7 +95,7 @@ export function Reading() {
         <Code>claude auth login</Code>
       </Part>
       <Part title="An ad, with what is quoted from it">
-        <AdText
+        <JobText
           title="Integration engineer"
           text={
             "Northwind Data moves the freight data of forty ports.\n\nWhat we look for:\n\n- Three years with Python\n- Kubernetes, or Rust at a senior level\n- German at C1\n- You guide customers as they build large data projects, from the design to the day it runs, and help their own people to keep it running."

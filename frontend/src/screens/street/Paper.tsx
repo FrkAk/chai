@@ -154,7 +154,7 @@ export function Paper({
       {total ? (
         <>
           <Checks {...checks} />
-          <div className="ch-rows paper-ads">
+          <div className="ch-rows paper-jobs">
             {items.map((job) => (
               <Ad key={job.id} job={job} by={checks.by} />
             ))}

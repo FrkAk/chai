@@ -12,7 +12,7 @@ import { nameOf, OLDEST_CHECKED } from "../../shell/limit";
 import { useMatching } from "../../query/shell";
 import { part } from "../../shell/part";
 import { href } from "../../shell/router";
-import { AdLine, AdText, MarkedAs } from "../../ui/AdText";
+import { AdLine, JobText, MarkedAs } from "../../ui/JobText";
 import { Button, TextButton } from "../../ui/Button";
 import { useOffline } from "../../ui/Frame";
 import { formatFull, formatNumber } from "../../ui/format";
@@ -22,7 +22,7 @@ import { Menu } from "../../ui/Menu";
 import { AdLink } from "../../ui/SiteLink";
 import { marksIn, type Mark } from "../../ui/quoted";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { once, placeOf, titleOf } from "./Ad";
+import { once, placeOf, titleOf } from "./JobCard";
 import { useDuplicate } from "./opened";
 import { checkedLine, listedLine, onDay, reasonsLine } from "./facts";
 import type { Finder } from "./Answer";
@@ -43,7 +43,7 @@ import { Past } from "./Past";
 import type { OpenSheet } from "./sheets";
 import { Checks, Reason } from "./Checks";
 import { adDateText, adDates, checksOf, langOf, pointsLine } from "./summary";
-import { DECIDE, choicesOf } from "./useAd";
+import { DECIDE, choicesOf } from "./useJobRow";
 import type { Find } from "./useFind";
 
 /** A missing optional script leaves the ad and its decisions in place. */
@@ -497,7 +497,7 @@ function Opened({
             <Callouts job={job} find={find} open={open} />
             <MarkKey marks={marked} old={verdict?.outdated} />
             {job.posting.trim() ? (
-              <AdText
+              <JobText
                 text={job.posting}
                 lang={langOf(job)}
                 marks={marks}

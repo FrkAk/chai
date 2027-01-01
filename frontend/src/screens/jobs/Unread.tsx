@@ -8,7 +8,7 @@ import { useOffline } from "../../ui/Frame";
 import { hostOf } from "../../ui/host";
 import { AdLink } from "../../ui/SiteLink";
 import { NotDone } from "../../ui/Trouble";
-import { once } from "./Ad";
+import { once } from "./JobCard";
 import type { Job } from "./model";
 import type { OpenSheet } from "./sheets";
 

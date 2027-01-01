@@ -14,7 +14,7 @@ import { useOffline } from "../../ui/Frame";
 import { PickedBar } from "../../ui/Pick";
 import { Groups, Panel } from "../../ui/Tabs";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { Ad, Line } from "./Ad";
+import { Ad, Line } from "./JobCard";
 import { Checks } from "./Checks";
 import { checksOf, uncheckedLine } from "./summary";
 import { LIST } from "./keys";
@@ -93,9 +93,9 @@ function Unchecked({
 /** Ads that are not here yet, so that the page keeps its shape. */
 function Ghosts() {
   return (
-    <div className="ads" aria-hidden="true">
+    <div className="job-cards" aria-hidden="true">
       {[0, 1, 2, 3, 4, 5].map((index) => (
-        <div key={index} className={index % 3 ? "ad" : "ad edge"}>
+        <div key={index} className={index % 3 ? "job-card" : "job-card edge"}>
           <i className="ghost" />
           <i className="ghost" />
           <i className="ghost" />
@@ -132,7 +132,7 @@ function Rows({ find }: { find: Find }) {
   return (
     <>
       <Checks {...checks} />
-      <div className="ads">
+      <div className="job-cards">
         {rows.map((job, index) => (
           <Ad
             key={job.id}
