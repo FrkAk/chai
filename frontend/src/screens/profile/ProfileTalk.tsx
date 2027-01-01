@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, call, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
-import { TextButton } from "../../ui/Button";
 import { dropDraft } from "../../ui/drafts";
 import { Fold } from "../../ui/Fold";
 import { inert, plural } from "../../ui/format";
@@ -20,7 +19,6 @@ import {
 } from "../ai/ChatSheet";
 import { PROGRAMS } from "../ai/programs";
 import { conversation, profileChat as chat } from "../ai/talk";
-import { useEdit } from "./Editing";
 import { Decision, draftKey } from "./Decision";
 
 type Preview = Schema<"ProfilePreview">;
@@ -33,7 +31,6 @@ export function ProfileTalk({
   onClose: () => void;
   unchecked: number;
 }) {
-  const edit = useEdit();
   const [phone, narrow] = useState(
     () => document.querySelector(".ch-app")!.clientWidth < 1100,
   );
@@ -141,11 +138,6 @@ export function ProfileTalk({
     },
   });
   const company = PROGRAMS[provider].company;
-  const contacts = (
-    <TextButton onClick={() => edit({ what: "me" })}>
-      Edit my name and contact details
-    </TextButton>
-  );
   return (
     <ChatSheet
       state={state}
@@ -206,16 +198,11 @@ export function ProfileTalk({
           ) : !text.trim() ? (
             <p>Write a message to see the exact text.</p>
           ) : null}
-          {contacts}
         </>
       }
       reminder={
-        <>
-          {unchecked > 0 && (
-            <>Chai can’t see your {plural(unchecked, "unchecked fact")}. </>
-          )}
-          {contacts}
-        </>
+        unchecked > 0 &&
+        `Chai can’t see your ${plural(unchecked, "unchecked fact")}.`
       }
     >
       {!messages.length && (
