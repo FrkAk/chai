@@ -885,6 +885,17 @@ test("Copy as text takes the finished CV without the PDF line breaks", async ({
   await go(page, `applications/${id}?look=cv`);
   const copy = page.getByRole("button", { name: "Copy as text" });
   await expect(copy).toBeVisible();
+  const views = copy
+    .locator("..")
+    .getByRole("group", { name: "Show the CV as" });
+  await expect(views).toBeVisible();
+  if (!isPhone(page)) {
+    const row = (await views.boundingBox())!;
+    const button = (await copy.boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(row.x + row.width);
+    expect(button.y).toBeLessThan(row.y + row.height);
+  }
+  await fitsViewport(page);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: {
