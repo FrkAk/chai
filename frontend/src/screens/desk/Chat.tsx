@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError, call, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { TextButton } from "../../ui/Button";
+import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { useSettled } from "../../ui/useSettled";
 import { inert } from "../../ui/format";
 import { Waiting } from "../../ui/Trouble";
@@ -16,7 +17,7 @@ import {
   interruption,
   type ChatAction,
 } from "../ai/ChatSheet";
-import { chat, useTalk } from "../ai/talk";
+import { chat, conversation, unanswered, useTalk } from "../ai/talk";
 import { Disclosure, Search, Sources } from "./ChatWeb";
 import { sheet as loadSheet } from "./sheets";
 import "./chat.css";
@@ -30,7 +31,7 @@ type Preview = Schema<"ChatPreview"> & { question?: string | null };
 export default function Chat({
   app,
   question: request,
-  forget,
+  forget: drop,
   phone,
   active,
   close,
@@ -43,20 +44,37 @@ export default function Chat({
   close: () => void;
 }) {
   const { id } = app;
-  const question = request?.id;
+  // Like the words in the field, the choice stays in this browser until it is sent.
+  const unsent = conversation(id).draft + "-question";
+  const [left, leave] = useState(() => readDraft(unsent, ""));
+  /** The question chosen for the next message, "" for none, null without a choice. */
+  const choice = request ? (request.id ?? "") : left;
+  useEffect(() => {
+    if (request) keepDraft(unsent, request.id ?? "");
+  }, [request, unsent]);
+  /** Go on without the choice. */
+  function forget() {
+    dropDraft(unsent);
+    leave(null);
+    drop();
+  }
   const talk = useTalk(id);
   const [switched, announce] = useState(0);
   const changed = useSettled(switched, 2500) !== switched;
   const search = talk.data?.search ?? true;
   const { messages = [], read_only, version = 0 } = talk.data ?? {};
   const sent = read_only || app.stage !== "shortlisted";
-  const state = useChat(messages, id, sent, question);
+  const state = useChat(messages, id, sent, choice || undefined);
   const { retry, pick, provider, setMore, typed, text, tooLong } = state;
   const { answering } = state.stream;
   const writing = answering?.id;
   const [shownBefore, show] = useState<Preview>();
+  const asked = choice || (typed === null && retry?.question_id) || undefined;
   const question_id =
-    question ?? (typed === null ? retry?.question_id : undefined);
+    asked ??
+    (choice === null
+      ? unanswered(app).find((q) => q.id === messages.at(-1)?.question_id)?.id
+      : undefined);
   const retry_id =
     state.delivered === false &&
     retry?.text === text &&
@@ -139,10 +157,16 @@ export default function Chat({
             },
           }),
         );
-        if (!again) state.submitted();
+        if (!again) {
+          state.submitted();
+          dropDraft(unsent);
+        }
       }
       state.bottom.current = true;
       await talk.refetch();
+      // The talk holds the question now, and its follow-ups find it there until it has an answer.
+      if (what === "send" && unanswered(app).some((q) => q.id === question_id))
+        forget();
       show(undefined);
       setMore(false);
     },
@@ -174,6 +198,7 @@ export default function Chat({
       close={close}
       request={request}
       retrying={!!retry_id}
+      wordless={!!asked}
       goes={
         preview ? (
           <>
@@ -211,7 +236,10 @@ export default function Chat({
               disabled={busy}
               onClick={() => {
                 state.setText(text);
+                state.ask(undefined);
                 forget();
+                keepDraft(unsent, "");
+                leave("");
                 back();
               }}
             >
@@ -266,6 +294,12 @@ export default function Chat({
                     app={app}
                     message={m}
                     part={i}
+                    asked={
+                      messages
+                        .slice(0, index + 1)
+                        .filter((one) => one.question_id)
+                        .at(-1)?.question_id
+                    }
                     sent={sent}
                     kept={Object.entries(talk.data!.kept).some(
                       ([id, k]) =>

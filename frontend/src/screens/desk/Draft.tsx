@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { api, call, type Schema } from "../../api/client";
 import { useApiMutation, isConflict } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
+import { useDraft } from "../../ui/drafts";
 import { Field, Input, Select } from "../../ui/Field";
 import { Over } from "../../ui/Over";
 import { CopyButton } from "../../ui/Paper";
@@ -13,26 +14,30 @@ import { Checks } from "../jobs/Checks";
 import { PROGRAMS } from "../ai/programNames";
 import { SavedVersion, useChange } from "./data";
 import { MarkedText, Warnings, type Check } from "./MarkedText";
-import { chat } from "../ai/talk";
+import { chat, textQuestions, unanswered } from "../ai/talk";
 
 /** Choose the destination first. A replacement applies only to the version shown. */
 function Keep({
   app,
   message,
   part,
+  asked,
   done,
   close,
 }: {
   app: Application;
   message: Schema<"ChatMessage">;
   part: number;
+  asked?: string | null;
   done: (changed: Application) => void;
   close: () => void;
 }) {
-  const questions = app.questions.filter((q) => (q.type ?? "text") === "text");
-  const [id, choose] = useState(
-    questions.find((q) => q.id === message.question_id)?.id ?? "",
-  );
+  const questions = textQuestions(app);
+  const [id, choose] = useState(() => {
+    const open = unanswered(app);
+    const last = questions.find((q) => q.id === asked);
+    return (last ?? (open.length === 1 ? open[0] : undefined))?.id ?? "";
+  });
   const [label, setLabel] = useState("");
   const question = questions.find((q) => q.id === id);
   const limit = question?.max_length;
@@ -145,6 +150,7 @@ export default function Draft({
   app,
   message,
   part,
+  asked,
   kept,
   sent,
   check,
@@ -154,6 +160,8 @@ export default function Draft({
   app: Application;
   message: Schema<"ChatMessage">;
   part: number;
+  /** The last question of the talk up to this draft. */
+  asked?: string | null;
   kept: boolean;
   sent: boolean;
   check: () => void;
@@ -163,7 +171,8 @@ export default function Draft({
   const draft = message.parts[part];
   const [before, open] = useState<Application>();
   const [undo, setUndo] = useState<() => Promise<unknown>>();
-  const [lookedAgain, setLookedAgain] = useState(false);
+  // A doubt that Look again finds after Keep stays in sight, also on the next visit.
+  const lookedAgain = useDraft(`chat-looked-${message.id}-${part}`, false);
   const { send, refuse, busy } = useChange(app);
   const saved = useContext(SavedVersion);
   const limit = app.questions.find(
@@ -181,7 +190,7 @@ export default function Draft({
       <TextButton
         disabled={checkingDisabled}
         onClick={() => {
-          setLookedAgain(kept);
+          lookedAgain.change(true);
           check();
         }}
       >
@@ -211,7 +220,7 @@ export default function Draft({
             </TextButton>
           )}
         </div>
-        {lookedAgain && draft.looked && (
+        {lookedAgain.value && draft.looked && (
           <Warnings marks={draft.marks?.filter((m) => m.reason === "unsaid")} />
         )}
       </>
@@ -257,11 +266,13 @@ export default function Draft({
           app={before}
           message={message}
           part={part}
+          asked={asked}
           close={() => open(undefined)}
           done={(changed) => {
             saved?.(changed.version);
             onKept();
-            setLookedAgain(false);
+            // Its doubt stood in this draft. One found later is still to be read.
+            if (draft.looked) lookedAgain.drop();
             setUndo(() => () => send(undoOf(before, changed), changed.version));
             open(undefined);
           }}
