@@ -18,6 +18,17 @@
     grid-template-rows: auto 1fr;
   }
   @container app (max-width: 699px) {
+    .source-ways {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+    .source-ways .ch-btn {
+      align-self: stretch;
+      text-align: center;
+      padding-inline: 4px;
+    }
     .looks td[data-name]::before {
       content: attr(data-name);
       display: inline-block;

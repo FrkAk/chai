@@ -196,6 +196,9 @@ test("a search begins with the answers, and comes back to the next step", async 
   await press(page, "Skip");
   await expect(heading(page)).toHaveText("Who walks your street?");
   await press(page, "Go on");
+  await expect(sheet(page)).toContainText(
+    "LinkedIn, Indeed, Glassdoor or Arbeitsagentur",
+  );
   await pick(page, /^Search job sites/);
   await press(page, "Write the search");
   await expect(page.getByLabel("Job titles, one per line")).toHaveValue(work);
@@ -2643,6 +2646,9 @@ test.describe("a new workspace", () => {
     await press(page, "See the list");
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(current(page)).toHaveText("Review");
+    await expect(
+      page.getByRole("link", { name: "Search job sites" }),
+    ).toHaveAttribute("href", "#sources/names?from=setup");
     await collect();
     expect((await call(page, "/collection/runs")).total).toBe(0);
     await page.reload();

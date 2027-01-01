@@ -1,4 +1,5 @@
 import {
+  Fragment,
   Suspense,
   lazy,
   useEffect,
@@ -344,7 +345,10 @@ function List({
   const [allChecks, setAllChecks] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const beside = useRef<HTMLDivElement>(null);
-  const rows = inOrder(sources).map((source) => ({
+  const ordered = inOrder(sources);
+  const searches = ordered.filter((source) => kindOf(source) === "search");
+  const others = ordered.filter((source) => kindOf(source) !== "search");
+  const rows = [...searches, ...others].map((source) => ({
     source,
     is: standing(source, gate),
   }));
@@ -432,19 +436,37 @@ function List({
     >
       <div>
         <Table label="Your sources" columns={COLUMNS}>
-          {rows.map(({ source, is }) => (
-            <Row
-              key={source.id}
-              source={source}
-              is={is}
-              labels={labels}
-              apart={
-                interval == null || intervalOf(source.schedule) !== interval
-              }
-              open={source.id === chosen.id}
-              actions={actions}
-              onOpen={() => setChosen({ id: source.id, asked: true })}
-            />
+          {rows.map(({ source, is }, index) => (
+            <Fragment key={source.id}>
+              {searches.length > 0 &&
+                (index === 0 || index === searches.length) && (
+                  <tr className="grp">
+                    <th scope="colgroup" colSpan={COLUMNS.length}>
+                      {index === 0 ? (
+                        <div className="ch-row wrap">
+                          Job site searches
+                          <a className="ch-link" href={href("names")}>
+                            New search
+                          </a>
+                        </div>
+                      ) : (
+                        "Other sources"
+                      )}
+                    </th>
+                  </tr>
+                )}
+              <Row
+                source={source}
+                is={is}
+                labels={labels}
+                apart={
+                  interval == null || intervalOf(source.schedule) !== interval
+                }
+                open={source.id === chosen.id}
+                actions={actions}
+                onOpen={() => setChosen({ id: source.id, asked: true })}
+              />
+            </Fragment>
           ))}
         </Table>
       </div>
@@ -460,18 +482,10 @@ function List({
           </Suspense>
         </div>
       )}
-      <div className="lately stack s">
-        <p>
-          Employers use many names for the same work.{" "}
-          <a className="ch-link" href={href("names")}>
-            Find names of your work
-          </a>
-        </p>
-        <div>
-          <TextButton onClick={() => setAllChecks(true)}>
-            See the last checks of all sources
-          </TextButton>
-        </div>
+      <div>
+        <TextButton onClick={() => setAllChecks(true)}>
+          See the last checks of all sources
+        </TextButton>
       </div>
       {allChecks && (
         <AllChecks actions={actions} onClose={() => setAllChecks(false)} />
@@ -528,16 +542,25 @@ export default function Where() {
           <div className="ch-row wrap">
             <h1 className="ch-sign-page">Where jobs come from</h1>
             {!none && (
-              <span className="ch-acts">
+              <span className="ch-acts source-ways">
                 <a className="ch-btn main" href={href("source")}>
                   Add a source
                 </a>
                 <a className="ch-btn" href={href("reviewed")}>
                   Reviewed sources
                 </a>
+                <a className="ch-btn" href={href("names")}>
+                  Search job sites
+                </a>
               </span>
             )}
           </div>
+          {complete && !own.some((source) => kindOf(source) === "search") && (
+            <p>
+              Create a search for each job title. Chai can check LinkedIn,
+              Indeed, Glassdoor or Arbeitsagentur regularly.
+            </p>
+          )}
           <Recovery on="sources" />
           <NamesOffer />
           <NewSources />
