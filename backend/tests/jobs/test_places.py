@@ -132,7 +132,7 @@ def test_a_city_can_come_anywhere_in_a_list_of_offices():
         ("München (Remote)", "near", "unclear"),
         ("Berlin, Hamburg", "away", "away"),
         ("70563 Stuttgart · Stuttgart-Vaihingen", "unclear", "near"),
-        ("70563 Stuttgart", "unclear", "near"),
+        ("70563 Stuttgart", "away", "near"),
         ("Stuttgart-Vaihingen", "unclear", "near"),
     ]:
         assert judge(text, 2867714) == munich, text
@@ -277,3 +277,148 @@ def test_a_country_named_like_its_capital_still_qualifies_the_town():
     ]:
         assert places.judge(label, town, 0) == "near", label
         assert places.judge(label, capital, 0) != "near", label
+
+
+def test_a_postcode_prefix_leaves_the_town_and_its_qualifiers():
+    """A postal prefix works across countries and between offices."""
+    for label, near, away in (
+        ("85748 Garching", 2867714, 2950159),
+        ("97070 Würzburg", 2805615, 2950159),
+        ("36251 Bad Hersfeld", 2953439, 2911298),
+        ("01000-000 São Paulo, BR", 3448439, 2988507),
+        ("75000 Paris, FR", 2988507, 4717560),
+    ):
+        assert places.judge(label, near) == "near", label
+        assert places.judge(label, away) == "away", label
+        assert places.judge(f"{label} · Somewhere", away) == "unclear", label
+    assert places.judge("Paris, TX, US, 75000 Paris, FR", 2988507) == "near"
+    assert places.judge("100 Mile House", 5881639, 0) == "near"
+
+
+def test_a_country_before_a_dash_qualifies_the_town():
+    """Read the leading country as part of this office, including for namesakes."""
+    for label, near, away in (
+        ("DE - Berlin", 2950159, 2867714),
+        ("Germany – Berlin", 2950159, 2867714),
+        ("France — Paris", 2988507, 4717560),
+        ("GB - London", 2643743, 5128581),
+    ):
+        assert places.judge(label, near) == "near", label
+        assert places.judge(label, away) == "away", label
+        assert places.judge(f"Munich, DE / {label}", near) == "near", label
+    assert places.judge("Germany - Berlin, US", 2950159) == "unclear"
+    assert places.judge("Germany - Remote", 2867714) == "unclear"
+
+
+def test_short_additions_preserve_whole_names_and_explicit_qualifiers():
+    """A compact office label can name a city while longer phrases remain uncertain."""
+    for label, centre in (
+        ("Berlin HQ", 2950159),
+        ("HQ Berlin", 2950159),
+        ("Berlin - HQ", 2950159),
+        ("Berlin-Süd", 2950159),
+        ("Berlin-süd", 2950159),
+        ("東京 営業所", 1850147),
+        ("東京-南", 1850147),
+    ):
+        assert places.judge(label, centre) == "near", label
+        assert places.judge(label, 2867714) == "unclear", label
+    assert places.judge("Berlin HQ, DE", 2950159) == "near"
+    assert places.judge("Berlin HQ, New Hampshire", 2950159) == "unclear"
+    assert places.judge("Berlin HQ for several offices", 2867714) == "unclear"
+    assert places.judge("Berlin (Texas)", 2950159) == "unclear"
+    assert places.judge("Berlin-Wien", 2950159) == "unclear"
+    assert places.judge("New Berlin HQ", 2950159) == "unclear"
+    assert places.judge("New York", 5128581) == "near"
+    assert places.judge("Saint-Étienne, FR", 2980291) == "near"
+
+
+def test_unknown_additions_leave_room_for_other_offices():
+    """Short names, small towns, and abbreviations can each name a second office."""
+    for label, centre in (
+        ("Berlin - MUC", 2867714),
+        ("Paris - NYC", 5128581),
+        ("London - AMS", 2759794),
+        ("Paris - SF", 5391959),
+        ("Berlin-Dahn", 2939370),
+        ("Berlin-Vogt", 2816796),
+        ("London, Ås HQ", 2725073),
+        ("London, Cañada HQ", 2520397),
+    ):
+        assert places.judge(label, centre) in ("near", "unclear"), label
+    assert places.judge("US-NYC · US", 5128581) == "near"
+
+
+def test_a_dash_only_reverses_the_place_when_the_qualifier_fits():
+    """A competing reading as a country cannot erase an applicable state or town."""
+    for label, centre in (
+        ("América - AR", 12035905),
+        ("Sua - ID", 8389268),
+        ("Sad - IN", 13645585),
+        ("CA - Irvine", 5359777),
+        ("MS - New York", 5128581),
+        ("SG - Singapore", 1880252),
+    ):
+        assert places.judge(label, centre) == "near", label
+
+
+def test_a_city_that_can_be_an_area_can_still_be_an_office():
+    """The dash preserves separate offices as well as compatible qualifications."""
+    for left, right, centres in (
+        ("New York", "Boston", (5128581, 4930956)),
+        ("New York", "BUF", (5128581, 5110629)),
+        ("Washington", "Seattle", (4140963, 5809844)),
+        ("New York", "Frankfurt", (5128581, 2925533)),
+    ):
+        for label in (f"{left} - {right}", f"{right} — {left}"):
+            for centre in centres:
+                assert places.judge(label, centre) == "near", (label, centre)
+    assert places.judge("NEW YORK - BOSTON", 5128581) == "near"
+    assert places.judge("Port - Washington", 4140963) == "near"
+    assert places.judge("Port - Washington", 5132029) == "near"
+
+
+def test_towns_sharing_a_region_name_survive_both_orders_and_case():
+    """A town can be one of two offices even when it also names their region."""
+    for first, second, centres in (
+        ("Van", "Erciş", (298117, 315530)),
+        ("Ica", "Pisco", (3938527, 3932145)),
+        ("Oyo", "Ibadan", (2325200, 2339354)),
+        ("Niš", "Boston", (787657, 4930956)),
+        ("385", "Boston", (13131992, 4930956)),
+    ):
+        for pair in (f"{first} - {second}", f"{second} - {first}"):
+            for label in (pair, pair.upper(), pair.lower()):
+                for centre in centres:
+                    assert places.judge(label, centre, 0) == "near", (label, centre)
+    assert places.judge("VAN - ERCİŞ", 298117) == "near"
+
+
+def test_a_code_does_not_add_an_unrelated_office():
+    """The state abbreviation also names a town in another country."""
+    for label in ("Springfield, IL", "Springfield - IL", "IL - Springfield"):
+        assert places.judge(label, 4250542, 0) == "near"
+        assert places.judge(label, 12718644, 0) != "near"
+    for label in (
+        "Frankfurt, France",
+        "Frankfurt - US",
+        "US - Frankfurt",
+        "France - Frankfurt",
+        "Frankfurt - UK",
+        "Frankfurt - AT",
+    ):
+        assert places.judge(label, 2925533, 0) != "near"
+    assert places.judge("Bonndorf", 2946447) != "near"
+
+
+def test_a_country_named_like_its_own_town_can_be_an_office():
+    """Singapore is an office beside London, and a country that is no town is not."""
+    for label, centre in (
+        ("Singapore - London, UK", 2643743),
+        ("Hong Kong - London", 2643743),
+        ("Hong Kong - Aberdeen, Scotland", 2657832),
+        ("Luxembourg - Frankfurt am Main, DE", 2925533),
+        ("London - Singapore", 1880252),
+    ):
+        assert places.judge(label, centre, 30) == "near", label
+    assert places.judge("Frankfurt - USA", 2925533, 30) != "near"
