@@ -1,7 +1,9 @@
 """One page per approved career-ops Map search and one optional lookup of board details."""
 
+import hashlib
 import json
 import re
+from collections import defaultdict, deque
 from datetime import date, timedelta
 from itertools import zip_longest
 from typing import Annotated, Literal
@@ -9,9 +11,11 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
-from ...common import unique_keys, visible_text
+from ...common import encode, unique_keys, visible_text
+from ...dates import publication_day
 from ...errors import DomainError
 from ...web_lines import source_url
+from ..posting import circle_match, names_city
 from .policy import MAP_URL, refuse_blocked_site
 
 CardId = Annotated[str, Field(pattern=r"^jc_[0-9a-f]{24}$")]
@@ -51,7 +55,7 @@ class Search(Words):
 class Lookup(BaseModel, strict=True, extra="forbid", frozen=True):
     """Only card numbers from the day's searches go back to the Map."""
 
-    ids: list[CardId] = Field(min_length=1, max_length=15)
+    ids: list[CardId] = Field(min_length=1, max_length=50)
 
 
 class MapPaused(DomainError):
@@ -133,21 +137,66 @@ def _results(content, limit):
 
 
 def _candidates(pages, known):
-    """Take up to fifteen new cards in turn across titles, skipping repeated links and IDs."""
-    seen, chosen = set(known), []
-    for row in zip_longest(*pages):
-        for card in row:
-            if card and card["id"] not in seen and card["url"] not in seen:
-                chosen.append(card)
-                seen.update((card["id"], card["url"]))
-                if len(chosen) == 15:
-                    return chosen
+    """Alternate searches and then employers within each place group."""
+    seen = set(known)
+    queues = {"near": deque(), "unclear": deque(), "away": deque()}
+    for place, queue in queues.items():
+        groups = defaultdict(list)
+        turns = [[c for c in page if c.get("place", "unclear") == place] for page in pages]
+        for row in zip_longest(*turns):
+            for card in row:
+                if card and card["id"] not in seen and card["url"] not in seen:
+                    groups[card["employer"].casefold()].append(card)
+                    seen.update((card["id"], card["url"]))
+        for row in zip_longest(*groups.values()):
+            queue.extend(card for card in row if card)
+            if len(queue) >= 50:
+                break
+    near, unclear, away = queues["near"], queues["unclear"], queues["away"]
+    chosen = []
+    for slot in range(1, 51):
+        queue = unclear if slot % 5 == 0 and unclear else near or unclear or away
+        if not queue:
+            break
+        chosen.append(queue.popleft())
     return chosen
 
 
-def read_page(content):
-    """Discard a bad card without losing the rest of the page."""
-    return [card for item in _results(content, 50) if (card := _card(item))]
+def read_page(content, filters, close_title):
+    """Keep local ordering and a retry key without storing the site's free-form locations."""
+    cities = [
+        city for choice in filters.get("any_of", [filters]) for city in choice.get("cities") or []
+    ]
+    cards = []
+    for item in _results(content, 50):
+        if not (card := _card(item)):
+            continue
+        locations = item.get("locations")
+        location = ""
+        if isinstance(locations, list):
+            location = "; ".join(s for s in locations[:20] if _plain(s, 500))
+        remote = item.get("candidate_match") == "remote"
+        if not location or remote:
+            place = "unclear"
+        elif circles := filters.get("circles"):
+            place = circle_match({"location": location}, circles)
+        else:
+            place = (
+                "near"
+                if not cities or any(names_city(location, city) for city in cities)
+                else "away"
+            )
+        day = publication_day(item.get("posted_on")) or ""
+        revision = hashlib.sha256(encode([card, day, location, remote]).encode()).hexdigest()
+        cards.append(
+            (
+                bool(close_title and close_title(card["title"])),
+                day,
+                card | {"place": place, "revision": revision},
+            )
+        )
+    cards.sort(key=lambda entry: entry[:2], reverse=True)
+    return [card for _, _, card in cards]
 
 
 def with_boards(content, cards):
@@ -166,7 +215,9 @@ def with_boards(content, cards):
             continue
         source = item.get("source")
         if (
-            _card(item) != selected[key]
+            "source" in selected[key]
+            or not (checked := _card(item))
+            or any(selected[key][field] != value for field, value in checked.items())
             or not isinstance(source, dict)
             or source.get("kind") != "employer_board"
         ):

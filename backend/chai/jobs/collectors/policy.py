@@ -656,6 +656,7 @@ class ProviderBudget:
         self.charged = (provider,)
         self.requests = 0
         self.responses = []
+        self.last_response_url = None
         self.blocked = None
 
     def require_active(self):

@@ -110,6 +110,16 @@ class TaskOperations:
                 (encode(keys),),
             )
         }
+        cutoff = (day - timedelta(days=7)).isoformat()
+        source["opened"] = {
+            key: stamp for key, stamp in source["opened"].items() if cutoff < stamp <= state["day"]
+        }
+        known.update(
+            card["id"]
+            for page in state["pages"]
+            for card in page
+            if card.get("revision") in source["opened"]
+        )
         call = career_map.next_call(state, grant, day, known)
         if call is None:
             source["on_checkpoint"](state)
@@ -125,7 +135,9 @@ class TaskOperations:
                     complete=not pending,
                 )
             else:
-                state["pages"][-1] = career_map.read_page(content)
+                state["pages"][-1] = career_map.read_page(
+                    content, source["config"].get("filters") or {}, source["close_title"]
+                )
         except DomainError as error:
             if not budget.requests:
                 raise
@@ -183,6 +195,11 @@ class TaskOperations:
                 pass
         for ad in ads:
             source["on_item"](ad)
+        # A gate wait or a robots response does not count as opening the listing.
+        if budget.last_response_url == target:
+            for item in batch.values():
+                if revision := item.get("revision"):
+                    source["opened"][revision] = state["day"]
         state["unavailable_descriptions"] += len(batch) - len(ads)
         if refused or any(row["status"] in (401, 403, 407, 451) for row in budget.responses):
             state["access_refused"] = True

@@ -366,6 +366,7 @@ def _public_request(url, budget, maximum, consume, call=None):
             client.stream(method, url, headers=request_headers, json=body) as response,
         ):
             status, headers = response.status_code, response.headers
+            budget.last_response_url = url
             if (
                 budget.authorize is not None
                 and budget.provider == "workday"
