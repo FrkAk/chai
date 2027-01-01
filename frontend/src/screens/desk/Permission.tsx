@@ -41,6 +41,7 @@ export default function Permission({
 }) {
   const ai = useWhichAi();
   const profile = useEntries("language");
+  const [look, setLook] = useState<Schema<"Look">>();
   const [picked, pick] = useState<string>();
   const [other, type] = useState("");
   const names = profile.data ?? [];
@@ -73,6 +74,7 @@ export default function Permission({
     ask,
     settledWish,
     answers,
+    look,
   );
   const start = useStart(app.id);
   const shown = preview.data;
@@ -358,6 +360,7 @@ export default function Permission({
                   model: program.model,
                   effort: program.effort,
                   language: shown.language,
+                  look: shown.look,
                   ask_ids: ask,
                   wish,
                   in_short: answers,
@@ -427,6 +430,35 @@ export default function Permission({
             </p>
           ))}
       </Field>
+      {shown && (
+        <Field group label="Look of the CV">
+          <div className="desk-looks">
+            {(
+              [
+                "classic",
+                "modern",
+                "executive",
+                "leadership",
+                "compact",
+              ] as const
+            ).map((name) => {
+              const selected = (look ?? shown.look) === name;
+              return (
+                <Button
+                  key={name}
+                  main={selected}
+                  aria-pressed={selected}
+                  disabled={start.isPending}
+                  onClick={() => setLook(name)}
+                >
+                  <img src={`/assets/cv-${name}.webp`} alt="" />
+                  {name[0].toUpperCase() + name.slice(1)}
+                </Button>
+              );
+            })}
+          </div>
+        </Field>
+      )}
       {noRoom}
       {inside}
     </Over>

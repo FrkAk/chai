@@ -14,7 +14,7 @@ from chai.desk.documents.pdf import pdf_text
 from chai.desk.headings import SECTIONS
 from chai.desk.page import review, selection
 from chai.desk.proposal import compile_payload, stored
-from chai.desk.snapshot import Facts
+from chai.desk.snapshot import Facts, Look
 from chai.errors import DomainError
 from document_fixtures import text_pdf
 from preparation_fixtures import career_entry, entry as snapshot_entry, facts, highlight
@@ -1172,11 +1172,14 @@ def test_an_upgraded_cv_copies_the_entry_order_of_its_saved_pdf(monkeypatch, tmp
         assert text.index(f"\n{project.title},") < text.index(f"\n{old_project.title},")
 
 
-@pytest.mark.parametrize("print_pdf", [False, pytest.param(True, marks=pytest.mark.renderer)])
-def test_employer_heading_does_not_extend_a_promotion(tmp_path, print_pdf):
+@pytest.mark.parametrize(
+    "look", [None, *(pytest.param(look, marks=pytest.mark.renderer) for look in Look)]
+)
+def test_employer_heading_does_not_extend_a_promotion(tmp_path, look):
     """One employer period, two title periods and places, including in the saved copy."""
     frozen = facts("en")
-    older, newer = frozen.entries[:2]
+    older, newer, project = frozen.entries[:3]
+    project.job_id = newer.id
     for item, title, company, location, start, end in [
         (older, "Operator", "Elm Works GmbH", "Kiel", "2018", "2020"),
         (newer, "Team lead", "Elm Works", "Bonn", "2021", "2024"),
@@ -1190,7 +1193,7 @@ def test_employer_heading_does_not_extend_a_promotion(tmp_path, print_pdf):
     page.sources["1"] = [older.id]
     page.jobs.append(page.jobs[0].model_copy(update={"entry": "1", "lines": []}))
     details = review(frozen, page.model_dump(), {})
-    assert details["sections"][0]["entries"] == ["2", "1"]
+    assert details["sections"][0]["entries"] == ["2", "3", "1"]
     assert details["employer_headings"]["2"].startswith("Elm Works, 2018")
     assert "2024" in details["employer_headings"]["2"]
     assert details["entry_headings"]["2"].startswith("Team lead, Bonn, 2021")
@@ -1199,13 +1202,21 @@ def test_employer_heading_does_not_extend_a_promotion(tmp_path, print_pdf):
     snapshot = encode({"facts": frozen.model_dump()})
     text = copy_from(snapshot, saved)
     assert text.count("Elm Works") == 1
-    assert text.index("Elm Works") < text.index("Team lead, Bonn") < text.index("Operator, Kiel")
-    if print_pdf:
-        pdf = render.make_pdf(frozen, choice, tmp_path).pdf
+    assert (
+        text.index("Elm Works")
+        < text.index("Team lead, Bonn")
+        < text.index(f"Projects: {project.title}")
+        < text.index("Operator, Kiel")
+    )
+    if look:
+        pdf = render.make_pdf(frozen, choice, tmp_path, look).pdf
         text = pdf_text(pdf)
         assert text.count("Elm Works") == 1
         assert (
-            text.index("Elm Works") < text.index("Team lead, Bonn") < text.index("Operator, Kiel")
+            text.index("Elm Works")
+            < text.index("Team lead, Bonn")
+            < text.index(f"Projects: {project.title}")
+            < text.index("Operator, Kiel")
         )
     legacy = frozen.model_dump(exclude={"entries": {"__all__": {"separate"}}})
     assert copy_from(encode({"facts": legacy}), saved).count("Elm Works") == 2

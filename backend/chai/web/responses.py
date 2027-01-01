@@ -15,6 +15,7 @@ from ..ai_runs import AiRun, Effort, RunDefaults
 from ..career.models import Employment
 from ..career.preferences import PreferenceItem
 from ..desk.proposal import FreshPage
+from ..desk.snapshot import Look
 from ..jobs.discovery.models import SiteTerms
 from ..jobs.judging import MAX_AD_AGE_DAYS, Refusal, ReportState
 from ..jobs.judging.reserve import PlanLimits
@@ -1778,6 +1779,7 @@ class LeftOut(BaseModel):
 
 
 class CVPreview(BaseModel):
+    look: Look
     digest: str
     language: Language
     job: CVJob

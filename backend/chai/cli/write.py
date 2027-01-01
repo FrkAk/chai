@@ -5,7 +5,7 @@ import json
 from ..desk import fresh
 from ..desk.proposal import FreshProposal
 from ..desk.render import RenderFailed, make_pdf
-from ..desk.snapshot import Facts
+from ..desk.snapshot import Facts, Look
 from ..home import chai_home
 from .cv import ask, receive
 
@@ -41,7 +41,7 @@ def main():
             saved(answer | {"proposal": choice.model_dump()})
         else:
             choice = FreshProposal.model_validate(proposal)
-        result = make_pdf(facts, choice, folder)
+        result = make_pdf(facts, choice, folder, Look(body.get("look", Look.CLASSIC)))
         (folder / "cv.pdf").write_bytes(result.pdf)
         send({"sha256": result.sha256})
     except TimeoutError:

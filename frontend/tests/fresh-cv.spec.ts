@@ -596,6 +596,11 @@ test("one yes, one question, and the draft waits to be read and used", async ({
   await expect(may.locator(".ch-goes")).toContainText("Your Writing rules");
   await expect(may.locator(".ch-goes")).toContainText("“What I am”");
   await expect(may.getByLabel("The first lines of your CV")).toHaveCount(0);
+  await expect(may.getByRole("button", { name: "Classic" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await may.getByRole("button", { name: "Executive" }).click();
   await fitsViewport(page);
   await may.getByRole("button", { name: "Allow and make it" }).click();
   await expect(page.locator(".ch-steps li")).toHaveText([
@@ -607,6 +612,7 @@ test("one yes, one question, and the draft waits to be read and used", async ({
     "Writing the CV",
   );
   expect(shown.started?.login_version).toBe(login_version);
+  expect(shown.started?.look).toBe("executive");
   await fitsViewport(page);
   shown.now = draft;
   await expect(
