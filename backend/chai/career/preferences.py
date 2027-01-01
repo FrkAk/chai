@@ -39,6 +39,7 @@ from ..language_signals import normalize_languages
 from ..models import Input, NonBlank
 from ..store import events
 from .outgoing import job_facts, private_words
+from .profile_chat import check_list_removal
 from .records import _setting, _write_setting
 
 SECTIONS = ("looking_for", "ruled_out", "facts", "writing", "working_with_me")
@@ -368,6 +369,8 @@ class PreferencesService:
                 conflict(details={"current_version": row[2], "id": section, "section": section})
             if section == RULES and actor.is_agent:
                 return _propose_rules(conn, section_record(row), items, actor)
+            if section in ("looking_for", "ruled_out") and not actor.is_agent:
+                check_list_removal(conn, row["items"], items)
             return self._save_section(conn, row, items, value.decision)
 
     @staticmethod

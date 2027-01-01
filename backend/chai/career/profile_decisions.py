@@ -15,7 +15,7 @@ from .models import CareerDates, CareerReview, EntryCreate, EntryKind, EntryUpda
 from .outgoing import private_words
 from .preferences import PreferencesService, PreferencesUpdate, _section_row
 from .profile_changes import Item
-from .profile_chat import Target, resolve
+from .profile_chat import Target, follow_replacements, resolve, shared_replies
 
 
 class Choice(Item):
@@ -454,9 +454,11 @@ def _apply(career, conn, plan):
     return created
 
 
-def _record(conn, message_id, index, parts, status):
+def _record(conn, message_id, index, parts, status, replies=None):
     """Log the decision without logging its words."""
     conn.execute("UPDATE chat_messages SET parts=? WHERE id=?", (encode(parts), message_id))
+    if replies is not None:
+        follow_replacements(conn, *replies)
     chats.advance_profile(conn)
     events.record(
         conn,
@@ -474,6 +476,7 @@ def save(ws, request, message_id, index, digest, edits=None):
             plan = _comparison(conn, change, message_id, index, edits)
             if plan["digest"] != digest:
                 conflict(details={"comparison": plan})
+            replies = shared_replies(ws, conn)
             created = _apply(ws.career, conn, plan)
         except ValidationError as error:
             raise invalid(error) from None
@@ -487,7 +490,7 @@ def save(ws, request, message_id, index, digest, edits=None):
             after=fingerprint(after),
             into=plan["into"],
         )
-        _record(conn, message_id, index, parts, "saved")
+        _record(conn, message_id, index, parts, "saved", replies)
     return {"saved": True}
 
 
@@ -499,6 +502,7 @@ def undo(ws, request, message_id, index):
         after = _state(conn, [*before["entries"], *created], before["sections"])
         if fingerprint(after) != change["after"]:
             conflict()
+        replies = shared_replies(ws, conn)
         for key in created:
             _review(ws.career, conn, "entry", key, visibility="hidden")
         for key, entry in before["entries"].items():
@@ -519,7 +523,7 @@ def undo(ws, request, message_id, index):
         for key, section in before["sections"].items():
             _list(conn, "wish", key, section["items"])
         change["status"] = "undone"
-        _record(conn, message_id, index, parts, "undone")
+        _record(conn, message_id, index, parts, "undone", replies)
     return {"undone": True}
 
 
