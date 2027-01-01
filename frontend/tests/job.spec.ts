@@ -13,7 +13,7 @@ import {
   triageOf,
   unique,
 } from "./ads";
-import { review } from "./cv";
+import { fromMenu, review } from "./cv";
 import { showControls } from "./desk";
 import { test, expect, type Page } from "./fixtures";
 import {
@@ -51,14 +51,7 @@ const decide = (page: Page, name: string) =>
     .getByRole("main")
     .getByRole("button", { name, exact: true })
     .filter({ visible: true });
-const more = async (page: Page, name: string) => {
-  const button = page.getByRole("button", { name: /^More for/ });
-  // A menu closes when the page moves under it.
-  await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
-  await button.click();
-  await page.getByRole("menuitem", { name }).click();
-};
+const more = (page: Page, name: string) => fromMenu(page, /^More for/, name);
 const sheet = (page: Page) => page.getByRole("dialog");
 const LONG =
   "Northwind Data moves the freight data of forty ports. You build pipelines in Python and SQL, keep them running and talk to the people who read the reports. We work in Zurich, two days a week from home. You bring three years of practice with data, and you like to write things down.";

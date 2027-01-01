@@ -99,7 +99,7 @@ export const keep = (page: Page) =>
 
 /** Choose something from a menu. It closes when the page moves under it, as it
  * can when the button had to come into view first. */
-export const fromMenu = (page: Page, menu: string, item: string) =>
+export const fromMenu = (page: Page, menu: string | RegExp, item: string) =>
   expect(async () => {
     const choice = page.getByRole("menuitem", { name: item });
     if (!(await choice.isVisible()))
