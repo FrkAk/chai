@@ -3992,8 +3992,14 @@ export interface components {
       always_include: boolean;
       approved: boolean;
       position: number;
+      proof?: components["schemas"]["Quote"] | null;
       text: string;
       visibility: string;
+      warning?: string | null;
+      /**
+       * @default false
+       */
+      web: boolean;
     };
     ComparedJob: {
       dates: components["schemas"]["CareerDates"] | null;
@@ -4017,6 +4023,10 @@ export interface components {
       removed: number;
       text: Record<string, unknown>;
     } & Record<string, unknown>;
+    /**
+     * The same numbered copy approved for one CV reading.
+     */
+    ComparisonCV: { name?: string | null; sent: string; text: string };
     /**
      * The remaining grant, narrowed by later saves. Manual overlaps hold a board separately.
      */
@@ -6267,6 +6277,7 @@ export interface components {
       status: "pending" | "skipped" | "saved" | "undone" | "expired";
     };
     ProfileQuestion: {
+      cv?: components["schemas"]["ComparisonCV"] | null;
       expected_version: number;
       provider: "claude" | "codex" | "antigravity";
       text: string;
@@ -6310,6 +6321,7 @@ export interface components {
        * @default false
        */
       allow: boolean;
+      cv?: components["schemas"]["ComparisonCV"] | null;
       digest: string;
       expected_version: number;
       provider: "claude" | "codex" | "antigravity";

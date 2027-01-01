@@ -6,6 +6,7 @@ from fastapi import Request
 from pydantic import BaseModel, Field, StrictBool
 
 from ...ai_runs import Effort
+from ...assistant.cv_contacts import CVSource
 from ...career import profile_decisions, profile_organization
 from ...career.models import CareerDates, EntryKind
 from ...career.preferences import PreferenceItem
@@ -21,7 +22,14 @@ CHAT = "/career/chat"
 ANSWER = CHAT + "/{message_id}"
 
 
+class ComparisonCV(CVSource):
+    """The same numbered copy approved for one CV reading."""
+
+    sent: str = Field(min_length=1, max_length=800000)
+
+
 class ProfileQuestion(Input):
+    cv: ComparisonCV | None = None
     expected_version: int = Field(ge=0)
     provider: Harness
     text: str = Field(min_length=1, max_length=20_000)
@@ -233,6 +241,9 @@ class ComparedJob(BaseModel):
 
 class ComparedFact(ProfileFact):
     position: int
+    proof: Quote | None = None
+    warning: str | None = None
+    web: bool = False
 
 
 class ComparedEntry(ProfileParent):

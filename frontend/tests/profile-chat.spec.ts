@@ -930,3 +930,49 @@ test("insertions and reordered facts use the words of their neighbors", async ({
   await expect(sheet).not.toContainText("Position");
   await fitsViewport(page);
 });
+
+test("each new fact has a choice and its own proof", async ({ page }) => {
+  const fact = {
+    visibility: "visible",
+    approved: true,
+    always_include: false,
+    position: 0,
+  };
+  const { sheet, saves } = await organize(
+    page,
+    [
+      {
+        text: "Led a team.",
+        proof: { message: 1, text: "Led a team" },
+        warning: "You hid this fact before",
+      },
+      {
+        text: "Worked in Bonn.",
+        proof: { message: 2, text: "Bonn" },
+        warning: "This fact hasn’t been checked yet",
+      },
+      { text: "Repaired pumps.", web: true },
+      { text: "Made maps.", proof: { message: 3, text: "Maps" } },
+    ].map((details, i) => ({
+      key: "fact:" + i,
+      linked: false,
+      before: compared("Engineer"),
+      after: compared("Engineer", { facts: { f: { ...fact, ...details } } }),
+    })),
+  );
+  const checks = sheet.getByRole("checkbox");
+  await expect(checks).toHaveCount(4);
+  for (const i of [0, 1, 2]) await expect(checks.nth(i)).not.toBeChecked();
+  await expect(checks.nth(3)).toBeChecked();
+  await checks.nth(3).uncheck();
+  await expect(checks.nth(3)).toHaveAccessibleDescription(/Made maps/);
+  await checks.nth(3).check();
+  await expect(sheet).toContainText("“Bonn”");
+  await expect(sheet).toContainText("Pages to check");
+  await expect(sheet).toContainText("You hid this fact before");
+  await fitsViewport(page);
+  await checks.nth(1).check();
+  await button(page, "Save 2 changes").click();
+  await expect(button(page, "Undo")).toBeVisible();
+  expect(saves[0].omit).toEqual(["fact:0", "fact:2"]);
+});

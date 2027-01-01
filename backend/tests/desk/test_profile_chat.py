@@ -176,7 +176,7 @@ def test_unusable_changes_are_refused(bad):
         checked(REPLY | {"changes": [CHANGE | bad]}, material, [])
 
 
-def test_only_new_facts_take_their_place_from_where():
+def test_new_facts_and_skills_take_their_place_from_where():
     """The short label resolves to the original revision, even on an explicit removal."""
     from chai.career.profile_chat import Target
 
@@ -194,7 +194,9 @@ def test_only_new_facts_take_their_place_from_where():
     assert second["targets"] == {"F1": fact._asdict()} and second["where"] is None
     (removed,) = checked(REPLY | {"changes": [CHANGE | {"from": ["E1"], "into": []}]}, material, [])
     assert removed["targets"] == first["targets"]
-    for bad in (CHANGE | {"where": "E1"}, change | {"where": "F1"}):
+    (skill,) = checked(REPLY | {"changes": [CHANGE | {"where": "E1"}]}, material, [])
+    assert skill["targets"] == first["targets"]
+    for bad in (CHANGE | {"where": "F1"}, change | {"where": "F1"}):
         with pytest.raises(ValueError):
             checked(REPLY | {"changes": [bad]}, material, [])
 
@@ -281,7 +283,16 @@ async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monke
     monkeypatch.setattr(page.ws.discovery, "fetch_bytes", fetch)
     monkeypatch.setattr(chat_web, "search", search)
     ask = {"reply": "<search/>", "changes": [], "organization": None, "question": None}
-    page.clis("claude", claude(REPLY), **{"<search/>": claude(ask)})
+    organization = {
+        "entries": [],
+        "facts": [{"to": "E1", "text": "Built a mill."}],
+        "skills": [],
+        "quotes": [{"message": 1, "text": "SQL"}],
+        "hide": [],
+    }
+    page.clis(
+        "claude", claude(REPLY | {"organization": organization}), **{"<search/>": claude(ask)}
+    )
     seen, body = await shown(page, text="SQL https://example.org/work https://example.org/missing")
     assert (
         not pages
@@ -298,6 +309,14 @@ async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monke
     first, second = [r["prompt"] for r in page.clis.runs("claude")]
     assert "Built a mill." in first and "https://example.org/missing\ncould not be read" in first
     assert "Public detail." in second and "<search/>" not in second
+    assert "Pages to check" in reply["text"] and "https://example.net/trade" in reply["text"]
+    assert "https://example.org/missing" not in reply["text"]
+    from chai.career.profile_organization import decide
+
+    with acting_as(OWNER):
+        plan = decide(page.ws, page.request, reply["id"])
+    (fact,) = plan["rows"][0]["after"]["facts"].values()
+    assert fact["web"] and not fact["proof"]
 
 
 async def test_reply_links_and_independent_changes_survive_bad_words(page):
@@ -359,3 +378,131 @@ def test_only_whole_typed_web_links_can_be_opened(monkeypatch):
     assert sent == " ".join(urls) + " I use SQL."
     profile_web.pages(SimpleNamespace(discovery=discovery), None, None, sent, [])
     assert visited == urls
+
+
+async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
+    """The owner compares against checked entries without adding the CV to later questions."""
+    from chai.web.interfaces.profile_chat import ComparisonCV
+
+    career_entry(page.ws.career, "Mechanic")
+    career_entry(page.ws.career, "Secret", visibility="hidden")
+    cv = ComparisonCV(
+        text="Example Person\nSQL\nLocal", name="Example Person", sent="[name]\nSQL\n[removed]"
+    )
+    body = SimpleNamespace(provider="claude", text="Compare", expected_version=0, cv=cv)
+    good = CHANGE | {"quotes": [{"message": 2, "text": "SQL"}]}
+    page.clis("claude", claude(REPLY | {"changes": [CHANGE, good]}))
+    with acting_as(OWNER):
+        seen = await profile_chat.preview(page.ws, body, page.request)
+    assert "Mechanic" in seen["sent"] and "2: SQL" in seen["sent"]
+    assert all(word not in seen["sent"] for word in ("Secret", "Example Person", "Local"))
+    body.account, body.digest, body.allow = seen["account"], seen["digest"], False
+    with pytest.raises(DomainError, match="allow"):
+        await send(page, body)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete", dict(reply)
+    parts = json.loads(reply["parts"])
+    assert [part["kind"] for part in parts] == ["comparison", "change", "omitted"]
+    assert parts[1]["quotes"] == good["quotes"]
+    after, _ = await shown(page, version=2, text="More?")
+    assert not after["allowed"] and "SQL" not in after["sent"]
+
+
+@pytest.mark.parametrize("web,cv,kept", [(False, True, 1), (False, False, 1), (True, False, 2)])
+def test_each_fact_needs_its_own_words(web, cv, kept):
+    """An unrelated quote cannot admit another fact, even next to a valid one."""
+    from chai.career.profile_chat import Target
+
+    material = SimpleNamespace(
+        messages={1: "SQL"},
+        targets={"E1": Target("entry", "job", 1)},
+        sources={"kind": "comparison" if cv else "chat", "web": web},
+    )
+    proof = {"message": 1, "text": "SQL"}
+    fact = {"text": "Used SQL.", "to": "E1"}
+    proposal = {
+        "entries": [],
+        "skills": [],
+        "hide": [],
+        "quotes": [proof],
+        "facts": [fact | {"proof": proof}, fact, fact | {"proof": {"message": 2, "text": "SQL"}}],
+    }
+    parts = checked(REPLY | {"changes": [], "organization": proposal}, material, [])
+    assert len(parts[0]["proposal"]["facts"]) == kept
+    assert parts[-1]["kind"] == "omitted"
+
+
+async def test_no_proposal_for_an_existing_skill(page):
+    """An identical spelling apart from case needs no comparison."""
+    career_entry(page.ws.career, "Mechanic", skills=["SQL"])
+    proposal = {
+        "entries": [],
+        "skills": [{"to": "E1", "text": "sql"}],
+        "facts": [],
+        "quotes": [],
+        "hide": [],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [], "organization": proposal}))
+    _, body = await shown(page)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete"
+    assert len(json.loads(reply["parts"])) == 1
+
+
+async def test_identical_replacements_leave_the_original_alone(page):
+    """Keep the useful neighbour without offering another copy of a checked fact."""
+    from preparation_fixtures import highlight
+
+    job = career_entry(page.ws.career, "Designer", skills=["SQL"])
+    highlight(page.ws.career, job, "Trained three people.")
+    career_entry(page.ws.career, "Planner")
+    changes = [
+        CHANGE | {"from": [label], "into": [ITEM | {"kind": kind, "text": text}]}
+        for label, kind, text in [
+            ("F1", "fact", "Trained three people."),
+            ("S1", "skill", "SQL"),
+            ("E1", "entry", "Designer"),
+        ]
+    ]
+    revised = CHANGE | {
+        "from": ["E2"],
+        "into": [ITEM | {"kind": "entry", "text": "Planner", "place": "Bonn"}],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [*changes, revised]}))
+    _, body = await shown(page)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    parts = json.loads(reply["parts"])
+    assert [part["kind"] for part in parts] == ["sources", "change"]
+    assert parts[1]["from"] == ["E2"]
+
+
+@pytest.mark.parametrize("kind", ["experience", "project", "education", "skill", "language"])
+async def test_new_skills_on_a_named_entry_keep_their_quotes_and_choices(page, kind):
+    """The short form with where has the same comparison, save and Undo as organization."""
+    from chai.career.profile_organization import decide, undo
+
+    entry = career_entry(page.ws.career, "Workshop", kind=kind, skills=["Lathe"])
+    where = "L1" if kind == "language" else "E1"
+    change = CHANGE | {"where": where, "into": [ITEM, ITEM | {"text": "Go"}]}
+    page.clis("claude", claude(REPLY | {"changes": [change]}))
+    _, body = await shown(page)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    parts = json.loads(reply["parts"])
+    assert parts[1]["kind"] == "organization"
+    assert parts[1]["proposal"]["quotes"] == CHANGE["quotes"]
+    with acting_as(OWNER):
+        talk = page.ws, page.request, reply["id"]
+        plan = decide(*talk)
+        assert [r["key"] for r in plan["rows"]] == ["skill:0", "skill:1"]
+        decide(*talk, plan["digest"], ["skill:1"])
+        assert page.ws.career.get_entry(entry)["skills"] == ["Lathe", "SQL"]
+        undo(*talk)
+        assert page.ws.career.get_entry(entry)["skills"] == ["Lathe"]

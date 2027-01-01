@@ -323,6 +323,9 @@
       padding-block: 10px;
       gap: 8px;
     }
+    .cv-consent > p {
+      flex-basis: 100%;
+    }
     .cv-consent > button {
       text-wrap: balance;
     }

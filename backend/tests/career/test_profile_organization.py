@@ -246,7 +246,7 @@ def test_profile_orders_entries_and_each_choice_keeps_its_line_order(owner, keep
     ws.career.update_entry(school, EntryUpdate(expected_version=2, title="Academy"))
     highlight(ws.career, school, "Studied surveying.")
     career_entry(ws.career, "Engineer", dates={"kind": "single", "start": "2020"})
-    omit = {"both": [], "lines": ["new:job"], "job": [group]}[keep]
+    omit = {"both": [], "lines": ["new:job"], "job": [group, "fact:1"]}[keep]
     decide(ws, request, "a", plan["digest"], omit)
     jobs = ws.career.list_entries(kind="experience")["items"]
     assert [e["title"] for e in jobs] == ["Engineer", "Designer", "Surveyor"] + (
@@ -749,6 +749,19 @@ def test_clearing_profile_erases_the_comparison_and_undo_but_keeps_saved_work(ow
             assert marker.encode() not in file.read_bytes()
 
 
+def test_moving_a_duplicate_skill_changes_only_its_source(owner):  # noqa: F811
+    """A join keeps the destination spelling and never writes an unchanged list."""
+    ws, request = owner
+    source = career_entry(ws.career, "Design", skills=["sql", "Go"])
+    destination = career_entry(ws.career, "Support", skills=["SQL"])
+    propose(ws, skills=[{"source": "S1", "to": "E2"}])
+    plan = decide(ws, request, "a")
+    assert [row["key"] for row in plan["rows"]] == [source]
+    decide(ws, request, "a", plan["digest"])
+    assert ws.career.get_entry(source)["skills"] == ["Go"]
+    assert ws.career.get_entry(destination)["skills"] == ["SQL"]
+
+
 @pytest.mark.parametrize(
     "change,start,end",
     [({"start": "2019"}, "2019", "2021"), ({"end": "2022"}, "2018", "2022")],
@@ -782,3 +795,72 @@ def test_no_period_to_inherit_for_a_new_entry(owner):  # noqa: F811
                 }
             ],
         )
+
+
+def test_each_addition_can_stay_out_of_a_save(owner):  # noqa: F811
+    """A local warning and proof travel with the right fact, even on the same job."""
+    ws, request = owner
+    job = career_entry(ws.career, "Planner")
+    highlight(ws.career, job, "Led a team.", visibility="hidden")
+    highlight(ws.career, job, "Drew maps.", verified=False)
+    proof = {"message": 1, "text": "River Works"}
+    propose(
+        ws,
+        facts=[
+            {"to": "E1", "text": text, "proof": proof}
+            for text in ("LED  a team.", "Drew maps.", "Joined River Works.")
+        ],
+        skills=[{"to": "E1", "text": "SQL"}, {"to": "E1", "text": "Go"}],
+    )
+    plan = decide(ws, request, "a")
+    rows = plan["rows"]
+    assert len(rows) == 5
+    facts = [next(iter(row["after"]["facts"].values())) for row in rows[:3]]
+    assert [f["proof"] for f in facts] == [proof] * 3
+    assert [f["warning"] for f in facts] == [
+        "You hid this fact before",
+        "This fact hasn’t been checked yet",
+        None,
+    ]
+    decide(ws, request, "a", plan["digest"], [rows[i]["key"] for i in (0, 1, 3)])
+    assert ws.career.get_entry(job)["skills"] == ["Go"]
+    assert len(ws.db.all("SELECT id FROM claims WHERE visibility='visible' AND approved")) == 1
+    undo(ws, request, "a")
+    assert ws.career.get_entry(job)["skills"] == []
+
+
+@pytest.mark.parametrize("keep_move", [True, False])
+def test_additions_are_independent_of_a_move_on_the_same_job(owner, keep_move):  # noqa: F811
+    """Either end of a move may receive unrelated additions without joining its choice."""
+    ws, request = owner
+    job = career_entry(ws.career, "Planner")
+    other = career_entry(ws.career, "Surveyor")
+    line = highlight(ws.career, job, "Measured roads.")
+    highlight(ws.career, job, "Worked in Bonn.", visibility="hidden")
+    proof = {"message": 1, "text": "River Works"}
+    propose(
+        ws,
+        facts=[
+            {"source": "F1", "to": "E2"},
+            {"to": "E1", "text": "Made maps.", "proof": proof},
+            {"to": "E1", "text": "Worked in Bonn.", "proof": proof},
+        ],
+        skills=[{"to": "E2", "text": "Go"}],
+    )
+    plan = decide(ws, request, "a")
+    rows = {r["key"]: r for r in plan["rows"]}
+    assert set(rows) == {job, other, "fact:1", "fact:2", "skill:0"}
+    group = rows[job]["group"]
+    assert group and rows[other]["group"] == group
+    assert not rows["fact:2"]["linked"]
+    omit = ["fact:2", "skill:0"] if keep_move else [group, "fact:2"]
+    decide(ws, request, "a", plan["digest"], omit)
+    assert ws.career.get_highlight(line)["career_id"] == (other if keep_move else job)
+    assert ws.career.get_entry(other)["skills"] == ([] if keep_move else ["Go"])
+    assert [
+        r["text"]
+        for r in ws.db.all("SELECT text FROM claims WHERE visibility='visible' AND id!=?", (line,))
+    ] == ["Made maps."]
+    undo(ws, request, "a")
+    assert ws.career.get_highlight(line)["career_id"] == job
+    assert ws.career.get_entry(other)["skills"] == []
