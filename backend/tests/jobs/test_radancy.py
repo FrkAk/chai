@@ -168,3 +168,43 @@ def test_only_selected_city_and_board_paths_are_accepted():
     with pytest.raises(DomainError) as error:
         resolve_source(source())
     assert error.value.code == "managed_source"
+
+
+def test_scheduled_check_reads_only_the_confirmed_city(board, collection, monkeypatch):
+    """Use the same gate, city route and identity for confirmation and collection."""
+    from chai.jobs.discovery.directory import read_boards
+    from chai.jobs.discovery.managed import require_destination
+    from jobs.test_managed_sources import confirm, proposal, release
+
+    _, calls = board
+    workspace, service = collection
+    [entry] = read_boards(
+        json.dumps(
+            [
+                {
+                    "kind": "radancy",
+                    "name": "Example",
+                    "cities": ["Bonn", "Berlin"],
+                    "industries": ["woodwork"],
+                    "provenance": ORIGIN + "/en",
+                    "reviewed_on": "2026-12-30",
+                    "limitations": "Some ads list several cities.",
+                    "copyright": "© Example",
+                    **{key: value for key, value in source()["config"].items() if key != "filters"},
+                }
+            ]
+        )
+    )
+    release(monkeypatch, 2, entry)
+    choice = proposal(service, kinds=["radancy"], cities=["Bonn"])
+    review = service.review_source_confirmation(choice)
+    assert [row["city_searches"] for row in review["items"]] == [["Bonn"]]
+    confirm(service, choice, review)
+    assert not calls
+    task = service.claim_task("board-reader")
+    service.run_task(task, "board-reader")
+    assert calls == [ORIGIN + "/robots.txt", FIRST, NEXT, JOB], service.get_task(task["id"])
+    [item] = workspace.list_jobs()["items"]
+    assert workspace.get_job(item["id"])["metadata"]["copyright"] == "© Example"
+    with pytest.raises(DomainError, match="reviewed source"):
+        require_destination(entry.resolve({"DE": ["Berlin"]}), "GET", FIRST)

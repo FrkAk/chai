@@ -94,6 +94,30 @@ PROVIDERS = {
 # sentence, where known the terms' address, and for a blocked site its host.
 TERMS = [
     (
+        "radancy",
+        "Radancy",
+        "unverified",
+        "Munich Re allows personal, noncommercial use with a copyright notice. Permission for automatic checks is unverified.",
+        "https://www.munichre.com/en/general/legal-notice.html",
+        None,
+    ),
+    (
+        "typo3",
+        "BWI careers",
+        "risk",
+        "BWI’s career site restricts copying. Automatic checks save a copy of each matching ad.",
+        "https://www.bwi.de/nutzungsbedingungen",
+        None,
+    ),
+    (
+        "suxess",
+        "4suxess",
+        "unverified",
+        "Chai could not read the employer’s terms. Permission for automatic checks is unverified.",
+        "https://www.eon.com/de/agb.html",
+        None,
+    ),
+    (
         "google_careers",
         "Google Careers",
         "ok",
