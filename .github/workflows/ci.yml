@@ -88,6 +88,8 @@ jobs:
           python-version: '3.14'
           enable-cache: true
       - run: uv sync --locked
+      - name: Print a CV with Chrome
+        run: uv run pytest -q -m renderer 'backend/tests/desk/test_preparation_render.py::test_a_synthetic_cv_renders_to_one_a4_page_with_its_text[en-printed1]'
       - name: Build and start the demo on first use
         run: |
           uv run --no-sync python - <<'PY'

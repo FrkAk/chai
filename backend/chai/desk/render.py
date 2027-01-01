@@ -85,6 +85,8 @@ def print_paper(state_dir: Path, title: str, language: str, css: str, body: str)
         command = [
             browser,
             "--headless",
+            # With an empty HOME, Chrome on macOS would ask for a Keychain.
+            "--use-mock-keychain",
             "--no-first-run",
             "--disable-extensions",
             "--disable-background-networking",
