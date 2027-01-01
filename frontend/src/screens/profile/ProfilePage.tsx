@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Main } from "../../shell/Main";
 import { href, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
+import { Fold } from "../../ui/Fold";
 import { peekDraft } from "../../ui/drafts";
 import { Fact as State } from "../../ui/Marks";
 import { Trouble, Waiting } from "../../ui/Trouble";
@@ -585,6 +586,7 @@ function Item({ record }: { record: CvRecord }) {
           {q.question} <span className="ch-soft">{q.because}</span>
         </span>
       ));
+  const old = lines.filter((line) => line.cv_source);
   const draft = draftOf(entry, lines);
   const toEdit = editWords(entryDraft(entry), draft);
   const id = useId();
@@ -631,8 +633,7 @@ function Item({ record }: { record: CvRecord }) {
           {lines.map((line) => (
             <li className="ch-row" key={line.id}>
               <div className="grow">
-                {line.text} <OldLines source={line.cv_source} />
-                {about(line.id)}
+                {line.text} {about(line.id)}
                 {line.always_include && (
                   <strong className="nowrap">Always in my CV</strong>
                 )}
@@ -641,6 +642,13 @@ function Item({ record }: { record: CvRecord }) {
             </li>
           ))}
         </ul>
+      )}
+      {old.length > 0 && (
+        <Fold title="Show my old CV lines">
+          {old.map((line) => (
+            <OldLines key={line.id} source={line.cv_source} titled={false} />
+          ))}
+        </Fold>
       )}
       <Skills items={entry.skills} />
       <StaysOut entry={entry} lines={lines} />

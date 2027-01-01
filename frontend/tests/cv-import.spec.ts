@@ -1735,8 +1735,14 @@ test("edited facts keep only their own old lines through import and review", asy
   const article = page.getByRole("article", { name: title });
   await expect(article).toContainText("How far ahead did you plan?");
   await expect(article).not.toContainText("Who trained with you?");
-  await expect(article).toContainText(lines[2]);
+  const old = article.getByText("Show my old CV lines");
+  await expect(article.getByText(lines[2], { exact: false })).toBeHidden();
+  await old.click();
+  await expect(article).toContainText("2. " + lines[2]);
+  await expect(article).not.toContainText("In your old CV");
   await expect(article).not.toContainText(lines[3]);
+  await old.click();
+  await expect(article.getByText(lines[2], { exact: false })).toBeHidden();
   await expect
     .soft(article.getByText(corrected).filter({ visible: true }))
     .toHaveCount(1);
