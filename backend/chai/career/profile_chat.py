@@ -14,6 +14,7 @@ from ..errors import DomainError, conflict
 from ..store import chats
 from ..store.idempotency import fingerprint
 from .outgoing import chat_line, private_words
+from .records import employment_of
 
 
 class Target(NamedTuple):
@@ -39,7 +40,7 @@ class Preview(NamedTuple):
     fact_parents: list[str]
 
 
-def _entry(row, private):
+def _entry(row, private, jobs):
     """Keep the fields shown on the entry, including a language's level in its summary."""
     fields = [row["title"], row["organization"], row["place"]]
     words = [chat_line(value, private) for value in fields if isinstance(value, str)]
@@ -49,7 +50,21 @@ def _entry(row, private):
         if dates["kind"] == "period":
             period += " to " + ("now" if dates["current"] else dates["end"])
         words.append(period)
-    words.append(chat_line(row["narrative"], private))
+    if row["kind"] == "experience":
+        employment = employment_of(row, {"employment_kind": row["employment"]})
+        if not row["employment"]:
+            employment += " (as the title says)"
+        words.extend(
+            [
+                f"Work type: {employment}",
+                f"Level: {row['level'] or 'as the title says'}",
+                "Shown separately: " + ("yes" if row["separate"] else "no"),
+            ]
+        )
+    if job := jobs.get(row["job_id"]):
+        words.append(f"Job: {job}")
+    if description := chat_line(row["narrative"], private):
+        words.append(f"Description: {description}")
     return " | ".join(filter(None, words))
 
 
@@ -80,7 +95,7 @@ def _records(conn, private):
     unchecked = 0
     facts = {}
     for row in conn.execute(
-        "SELECT c.id,c.version,c.knowledge_id,c.text,c.approved,k.verified,k.visibility "
+        "SELECT c.id,c.version,c.knowledge_id,c.text,c.always_include,c.approved,k.verified,k.visibility "
         "FROM claims c JOIN knowledge k ON k.id=c.knowledge_id "
         "WHERE c.visibility='visible' AND k.visibility<>'hidden' ORDER BY c.rowid"
     ):
@@ -89,8 +104,11 @@ def _records(conn, private):
         elif row["verified"] and row["visibility"] == "visible":
             facts.setdefault(row["knowledge_id"], []).append(row)
 
+    entries = []
+    jobs = {}
     for row in conn.execute(
-        "SELECT id,version,kind,title,organization,dates,skills,narrative,"
+        "SELECT id,version,kind,title,organization,dates,skills,narrative,separate,job_id,"
+        "metadata->>'employment_kind' AS employment,metadata->>'job_level' AS level,"
         "CASE WHEN json_type(metadata,'$.location')='text' THEN metadata->>'location' END AS place,"
         "verified,visibility FROM knowledge "
         "WHERE visibility<>'hidden' ORDER BY rowid"
@@ -109,7 +127,11 @@ def _records(conn, private):
         key = label(Target(target, entry, version))
         if kind not in ("skill", "language"):
             fact_parents.append(key)
-        profile.append(f"{key}: {kind.capitalize()}: {_entry(row, private)}")
+        if kind == "experience":
+            jobs[entry] = key
+        # A project may precede its job. Render entries once all job labels are known.
+        entries.append((len(profile), key, row))
+        profile.append("")
         for index, skill in enumerate(skills):
             if text := chat_line(skill, private):
                 name = label(
@@ -123,7 +145,10 @@ def _records(conn, private):
                         "fact", fact["id"], fact["version"], parent_id=entry, parent_version=version
                     )
                 )
-                profile.append(f"{name}: Fact on {key}: {text}")
+                what = "Starred fact" if fact["always_include"] else "Fact"
+                profile.append(f"{name}: {what} on {key}: {text}")
+    for index, key, row in entries:
+        profile[index] = f"{key}: {row['kind'].capitalize()}: {_entry(row, private, jobs)}"
     return targets, wishes, profile, unchecked, fact_parents
 
 

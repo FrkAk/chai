@@ -276,3 +276,39 @@ def test_history_starts_after_the_last_turn_based_on_withdrawn_words(app, change
     assert result.messages == {1: "Question later", 3: "I ask for EUR 75000"}
     assert "Answer later" in result.sent
     assert "earlier" not in result.sent and "affected" not in result.sent
+
+
+def test_profile_names_job_settings_stars_and_visible_project_parents(app):
+    """Only a checked job can be named as a project's parent, even if saved later."""
+    career = app.state.career
+    project = career_entry(career, "Press", kind="project")
+    job = career_entry(
+        career,
+        "Mechanic",
+        separate=True,
+        narrative="Repair work",
+        metadata={"employment_kind": "internship", "job_level": "junior", "note": "Private"},
+    )
+    career.update_entry(project, EntryUpdate(expected_version=2, job_id=job))
+    highlight(career, job, "Maintained presses", always_include=True)
+    sent = shown(app).sent
+    assert "Project: Press | Job: E2" in sent
+    assert "Work type: internship | Level: junior | Shown separately: yes" in sent
+    assert "Description: Repair work" in sent and "Starred fact on E2: Maintained presses" in sent
+    assert job not in sent and "Private" not in sent
+    review(career, "entry", career.get_entry(job), "hidden", True)
+    assert "Job:" not in shown(app).sent
+
+
+def test_title_based_work_type_and_level_differ_from_explicit_choices(app):
+    """The same title may be an internship or a job the owner marked as regular work."""
+    career = app.state.career
+    inferred = career_entry(career, "Engineering Intern")
+    chosen = career_entry(
+        career, "Engineering Intern", metadata={"employment_kind": "work", "job_level": "none"}
+    )
+    assert career.get_entry(inferred)["employment"] == "internship"
+    assert career.get_entry(chosen)["employment"] == "work"
+    sent = shown(app).sent
+    assert "Work type: internship (as the title says) | Level: as the title says" in sent
+    assert "Work type: work | Level: none" in sent

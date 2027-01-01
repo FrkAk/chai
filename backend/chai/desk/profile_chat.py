@@ -19,7 +19,9 @@ from .chat_run import preview_for
 
 QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
 SHARING = (
-    "Your checked, visible Profile entries, employers, facts, skills and languages, your wishes, "
+    "Your checked, visible Profile entries, employers, facts, skills and languages, "
+    "including descriptions, work types, levels, separate titles, stars and links between projects and jobs, "
+    "your wishes, "
     "unmet job requirements and this conversation. Saved pay, notes and files stay here. "
     "Pay you type in a message goes with it. Check for missed contact details."
 )
