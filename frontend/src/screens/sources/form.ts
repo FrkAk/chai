@@ -6,6 +6,7 @@ import {
   kindOf,
   list,
   shortUrl,
+  SITES,
   text,
   type SourceKind,
   type SourceView,
@@ -217,11 +218,14 @@ export function problems(draft: Draft, board = "") {
   const found: Partial<Record<keyof Draft, string>> = {};
   if (draft.kind === "search") {
     if (!draft.query.trim()) found.query = "The words are missing.";
+    const turkish = SITES.filter(
+      ([id]) => ["eleman", "kariyer"].includes(id) && draft.sites.includes(id),
+    );
     if (
-      draft.sites.includes("eleman") &&
+      turkish.length > 0 &&
       (draft.country !== "türkiye" || !draft.location.trim())
     )
-      found.sites = "Choose Türkiye and enter a city for Eleman.net.";
+      found.sites = `Choose Türkiye and enter a city for ${turkish.map(([, label]) => label).join(" and ")}.`;
     if (!draft.sites.length) found.sites = "Choose at least one site.";
     if (
       draft.sites.some((site) => NATIONAL_SITES.includes(site)) &&

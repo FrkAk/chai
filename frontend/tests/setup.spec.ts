@@ -197,7 +197,7 @@ test("a search begins with the answers, and comes back to the next step", async 
   await expect(heading(page)).toHaveText("Who walks your street?");
   await press(page, "Go on");
   await expect(sheet(page)).toContainText(
-    "LinkedIn, Indeed, Glassdoor, Arbeitsagentur or Eleman.net",
+    "LinkedIn, Indeed, Glassdoor, Arbeitsagentur, Eleman.net or Kariyer.net",
   );
   await pick(page, /^Search job sites/);
   await press(page, "Write the search");

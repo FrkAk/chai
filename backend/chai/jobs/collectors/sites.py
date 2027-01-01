@@ -11,6 +11,7 @@ from ..._vendor.sites.model import Country, DescriptionFormat, JobType, ScraperI
 from ...errors import DomainError
 from ..posting import circle_match, count_places, matches_filters
 from ..search_places import linkedin_location
+from .policy import PROVIDERS
 
 # Keep the original defaults for saved searches that omit the list.
 SEARCH_PROVIDERS = ("linkedin", "indeed", "glassdoor")
@@ -25,9 +26,9 @@ class SitesConfig(BaseModel):
         max_length=100,
         description="The portal market, such as switzerland, uk or usa. Indeed and Glassdoor need it. For LinkedIn, chai adds it to town names.",
     )
-    providers: list[Literal["linkedin", "indeed", "glassdoor", "arbeitsagentur", "eleman"]] = Field(
-        default_factory=lambda: list(SEARCH_PROVIDERS), min_length=1, max_length=5
-    )
+    providers: list[
+        Literal["linkedin", "indeed", "glassdoor", "arbeitsagentur", "eleman", "kariyer"]
+    ] = Field(default_factory=lambda: list(SEARCH_PROVIDERS), min_length=1, max_length=6)
     radius_km: int = Field(
         default=25,
         ge=0,
@@ -73,11 +74,12 @@ class SitesConfig(BaseModel):
 
     @model_validator(mode="after")
     def country_for_national_sites(self):
-        if "eleman" in self.providers and (
+        turkish = [PROVIDERS[name][0] for name in ("eleman", "kariyer") if name in self.providers]
+        if turkish and (
             self.country != Country.TURKEY.value
             or self.location.strip().lower() in ("", "türkiye", "turkey")
         ):
-            raise ValueError("Choose Türkiye and enter a city for Eleman.net.")
+            raise ValueError(f"Choose Türkiye and enter a city for {' and '.join(turkish)}.")
         national = [name for name in ("indeed", "glassdoor") if name in self.providers]
         if national and not self.country:
             raise ValueError(
@@ -98,7 +100,7 @@ def request_estimate(config, preview=False):
     for provider in cfg.providers:
         if provider == "arbeitsagentur":
             minimum, maximum = 1, 1 + min(count, 25)
-        elif provider == "eleman":
+        elif provider in ("eleman", "kariyer"):
             minimum, maximum = 1, 2 + min(count, 30)
         elif provider == "linkedin":
             minimum, maximum = 1, (count + 9) // 10 + count
@@ -176,10 +178,10 @@ def collect(config, provider, budget, *, html_text, preview=False, source=None):
     if provider not in cfg.providers:
         raise DomainError(422, "source_provider", "This provider is not part of the saved search.")
     limit = min(cfg.results_wanted, 3) if preview else cfg.results_wanted
-    if provider in ("arbeitsagentur", "eleman"):
-        from . import arbeitsagentur, eleman
+    if provider in ("arbeitsagentur", "eleman", "kariyer"):
+        from . import arbeitsagentur, eleman, kariyer
 
-        reader = eleman if provider == "eleman" else arbeitsagentur
+        reader = {"arbeitsagentur": arbeitsagentur, "eleman": eleman, "kariyer": kariyer}[provider]
         items = reader.collect(cfg, source if source is not None else {}, budget, limit)
         return items, budget.diagnostics()
     if provider == "indeed" and not preview:

@@ -48,12 +48,14 @@ class DiscoveryService(SourceBatches, SourceOperations, RunOperations, TaskOpera
     ):
         if provider_id == "manual":
             provider_id = provider_for_url(url)
-        if provider_id == "eleman":
-            from ..collectors.eleman import AD, read_page
+        if provider_id in ("eleman", "kariyer"):
+            from ..collectors import eleman, kariyer
 
-            if not AD.fullmatch(url):
-                raise DomainError(422, "invalid_url", "Paste the address of an Eleman.net ad.")
-            return read_page(url, budget or self.http_budget(provider_id), maximum).encode()
+            reader = eleman if provider_id == "eleman" else kariyer
+            if len(url) > 400 or not reader.AD.fullmatch(url):
+                site = "an Eleman.net" if provider_id == "eleman" else "a Kariyer.net"
+                raise DomainError(422, "invalid_url", f"Paste the address of {site} ad.")
+            return reader.read_page(url, budget or self.http_budget(provider_id), maximum).encode()
         if provider_id == "softgarden":
             from ..collectors.softgarden import job_number, reader
 

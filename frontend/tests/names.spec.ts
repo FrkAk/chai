@@ -1065,7 +1065,7 @@ test("a picked city alone supplies the site and each title can have its own dist
     });
 });
 
-test("First steps offers Eleman.net for a city in Türkiye", async ({
+test("First steps offers both Turkish job sites for a city in Türkiye", async ({
   page,
 }) => {
   await showAi(page, {});
@@ -1074,18 +1074,23 @@ test("First steps offers Eleman.net for a city in Türkiye", async ({
   await page.getByLabel("Place", { exact: true }).fill("İzmir");
   await page.getByLabel("Country").selectOption("türkiye");
   await press(page, "Go on");
-  const site = page.getByRole("checkbox", { name: "Eleman.net" });
-  await expect(site).not.toBeChecked();
-  await expect(
-    page.getByText(/The site may limit or block these checks/),
-  ).toBeVisible();
-  await site.check();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Eleman.net" }),
-  ).toBeVisible();
+  for (const name of ["Eleman.net", "Kariyer.net"]) {
+    const site = page.getByRole("checkbox", { name });
+    await expect(site).not.toBeChecked();
+    const card = site.locator("../..");
+    await expect(
+      card.getByText(/The site may limit or block these checks/),
+    ).toBeVisible();
+    await site.check();
+    await expect(
+      page.getByRole("status").filter({ hasText: name }),
+    ).toBeVisible();
+  }
   await rows(page).first().getByLabel("Country").selectOption("austria");
-  await expect(site).toBeHidden();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Eleman.net" }),
-  ).toBeHidden();
+  for (const name of ["Eleman.net", "Kariyer.net"]) {
+    await expect(page.getByRole("checkbox", { name })).toBeHidden();
+    await expect(
+      page.getByRole("status").filter({ hasText: name }),
+    ).toBeHidden();
+  }
 });

@@ -2,24 +2,20 @@
 
 import json
 import re
-import time
 from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
 
-from ...common import encode, posting_complete
+from ...common import posting_complete
 from ...errors import DomainError
-from ..discovery.network import PublicResponse, fetch_public_get
-from ..discovery.resolution import _CareersPage
-from ..discovery.robots import MAX_ROBOTS_BYTES, parse_robots
 from ..discovery.visible import html_text
 from ..duplicate_signals import _fold
 from ..fetching import _bounded_posting, _job_metadata, structured_posting
 from .details import collect_details
+from .turkish import MAX_PAGE, read_public_page
 
 ROOT = "https://www.eleman.net"
 AD = re.compile(r"https://www\.eleman\.net/is-ilani/([a-z0-9-]{1,250}-i([0-9]{1,15}))")
-MAX_PAGE = 2 * 1024 * 1024
 
 
 def _broken():
@@ -29,64 +25,9 @@ def _broken():
     )
 
 
-def _get(path, budget, maximum):
-    """Refuse redirects and stop all searches when the site refuses access."""
-    reply = fetch_public_get(ROOT + path, budget=budget, maximum=maximum)
-    if 300 <= reply.status < 400 or reply.status in (401, 403):
-        budget.stop_access("Eleman.net did not return the public page. Chai stopped.")
-    page = _CareersPage()
-    page.feed(reply.content.decode(errors="replace"))
-    if page.access_check or page.login_title:
-        budget.stop_access("Eleman.net asked for a sign-in or a robot check. Chai stopped.")
-    return reply
-
-
-def _rules(budget):
-    """Keep the last readable robots.txt privately at the gate for one day."""
-    db = budget.store.db
-    cached = db.one(
-        "SELECT json_extract(runtime,'$.robots') AS rules FROM providers WHERE id='eleman'"
-    )["rules"]
-    if cached:
-        stamp, text = json.loads(cached)
-        if stamp <= time.time() < stamp + 86400:
-            return parse_robots(PublicResponse(200, "text/plain", text.encode()))
-    reply = _get("/robots.txt", budget, MAX_ROBOTS_BYTES)
-    rules = parse_robots(reply)
-    if rules is None:
-        raise DomainError(422, "robots_unavailable", "Eleman.net did not provide its robots.txt.")
-    with db.transaction() as conn:
-        conn.execute(
-            "UPDATE providers SET runtime=json_set(runtime,'$.robots',?) WHERE id='eleman'",
-            (encode([time.time(), reply.content.decode()]),),
-        )
-    return rules
-
-
-def read_page(url, budget, maximum=MAX_PAGE):
-    """Check the exact path, including query parameters, before opening it."""
-    path = url.removeprefix(ROOT)
-    if not _rules(budget).allows(path):
-        raise DomainError(
-            422, "robots_denied", "Eleman.net does not allow programs to read this page."
-        )
-    reply = _get(path, budget, min(maximum, MAX_PAGE))
-    if reply.status in (404, 410):
-        raise DomainError(
-            422,
-            "source_http",
-            "Eleman.net could not find this page.",
-            {"http_status": reply.status},
-        )
-    if reply.status != 200:
-        raise _broken()
-    try:
-        body = reply.content.decode()
-    except UnicodeDecodeError:
-        raise _broken() from None
-    if not re.search(r"</body>\s*</html>\s*$", body, re.IGNORECASE):
-        raise _broken()
-    return body
+def read_page(url, budget, maximum=MAX_PAGE, *, search=False):
+    """Read an Eleman page through the shared Turkish portal gate."""
+    return read_public_page(url, ROOT, budget, maximum, search=search)
 
 
 def _resolve(ref):
@@ -184,10 +125,12 @@ def collect(config, source, budget, limit):
         if not re.fullmatch("[a-z0-9-]+", slug):
             raise DomainError(422, "source_provider", "Enter a city in Türkiye for Eleman.net.")
         query = urlencode({"aranan": config.query, "arandi": "e"})
-        return _listing(read_page(f"{ROOT}/is-ilanlari/{slug}?{query}", budget), config.query, city)
+        return _listing(
+            read_page(f"{ROOT}/is-ilanlari/{slug}?{query}", budget, search=True), config.query, city
+        )
 
     def read(url):
         """Read a single ad under the same gate as the list."""
-        return _detail(read_page(url, budget), url)
+        return _detail(read_page(url, budget, search=True), url)
 
     return collect_details(config, source, "eleman", min(limit, 30), listing, _resolve, read)
