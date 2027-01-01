@@ -275,6 +275,7 @@ export function ProfileTalk({
             to={company}
             goes={[
               "Checked, visible entries, employers, facts, skills and languages",
+              "Descriptions, work types, levels, separate titles, stars and which jobs projects belong to",
               "Your job wishes and what job checks found missing or unclear",
               "This talk and what you type, including pay",
             ]}
