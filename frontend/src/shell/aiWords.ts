@@ -4,8 +4,10 @@ import { holding, holdOf, type Hold } from "./ai.ts";
 import { hasLeft, nameOf, NAMES, noChecksBefore, onceMore } from "./limit.ts";
 import { allowedOnce, needsYou, type Checks } from "./needs.ts";
 
+type Run = Checks["runs"][number];
+
 /** With the names that Settings has for each kind of work. */
-const DOES: Record<Checks["runs"][number]["purpose"], string> = {
+const DOES: Record<Run["purpose"], string> = {
   chat: "is answering you",
   web_search: "is searching the web",
   make_cv: "is making a CV",
@@ -14,15 +16,21 @@ const DOES: Record<Checks["runs"][number]["purpose"], string> = {
   check_job: "is checking new jobs",
 };
 
+/** A run that the person allowed once: "Codex is making a CV". */
+export const runSays = ({ program, purpose }: Run) =>
+  `${NAMES[program]} ${DOES[purpose]}`;
+
 /** When it tries again or goes on, "soon" where that is not known. */
 export const nextTry = (at: string | null, now: Date) =>
   at ? onceMore(at, now) : "soon";
 
-interface Now {
+export interface Now {
   /** The sentence: "Claude is checking new jobs". */
   does: string;
   /** What else is true: how many wait, when it goes on, what helps. */
   more?: string;
+  /** `more` only counts the jobs that wait. */
+  counts?: boolean;
   works?: boolean;
   /** The person has to do something: why, and where. */
   needs?: Hold;
@@ -42,7 +50,8 @@ export function aiNow(checks: Checks, now = new Date()): Now | null {
   const once = allowedOnce(checks);
   if (once)
     return {
-      does: `${NAMES[once.program]} ${DOES[once.purpose]}`,
+      does: runSays(once),
+      more: checks.progress.goes_on ? "The checks go on" : undefined,
       works: true,
     };
   if (state === "automation_paused")
@@ -68,6 +77,7 @@ export function aiNow(checks: Checks, now = new Date()): Now | null {
           ? `${formatNumber(waiting)} ${waiting === 1 ? "is" : "are"} waiting`
           : undefined,
       ),
+      counts: true,
       works: true,
     };
   // "Goes on Monday" has its "on" already.

@@ -1,16 +1,24 @@
 // The AI in the header: a teapot that boils while it works, what it does now,
 // and a small sheet with more.
-import { Fragment, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useChecks, usePlan } from "../query/shell";
 import { cx } from "../ui/cx";
 import { capital } from "../ui/format";
-import Answers from "./Answers";
 import { aiLine, aiNow, news, noNews } from "./aiWords";
-import { allowedOnce } from "./needs";
-import { hasLeft, inShort, openLimits, question } from "./limit";
+import { inShort } from "./limit";
+import { part } from "./part";
 import { LEVELS, pots } from "./plan";
-import { href, useRoute } from "./router";
+import { useRoute } from "./router";
 import { anotherWord } from "./teaWords";
+
+// The header stays whole without this code.
+const Sheet = part(
+  () =>
+    import("./AiSheet").catch(() => ({
+      default: () => <p>Load the page again to see more.</p>,
+    })),
+  null,
+);
 
 /** What the AI does now, null without one, and what chai answered if that is about now. */
 export function useAiNow() {
@@ -57,18 +65,18 @@ const WORD_STAYS = 60;
 function Works({
   does,
   more,
-  asks,
+  matters,
   plan,
 }: {
   does: string;
   more?: string;
-  /** `more` is a question about the plan, which comes before a word. */
-  asks: boolean;
+  /** `more` is a question about the plan or says that the checks go on. It comes before a word. */
+  matters: boolean;
   plan: Pots;
 }) {
   const [word, setWord] = useState(anotherWord);
   // The desk of one application, with its offer or its no, is no place for them.
-  const plain = useRoute().id === "application" || asks;
+  const plain = useRoute().id === "application" || matters;
   return (
     <span
       className="now"
@@ -92,16 +100,26 @@ export default function AiNow() {
   const next = checks && now ? news(heard, checks, now) : heard;
   if (next !== heard) setHeard(next);
   // What the person allowed once can be the work of the other program.
+  const once = checks?.runs.filter(({ purpose }) => purpose !== "check_job");
   const program =
     checks && checks.state !== "account_changed"
-      ? (allowedOnce(checks)?.program ?? checks.harness)
+      ? (once![0]?.program ?? checks.harness)
       : null;
   const used = usePlan(program, checks?.account);
   const sheet = useId();
   const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const { id } = useRoute();
   if (!now) return null;
   const { does, more, needs, works } = now;
+  // The sheet is about the checks as long as they go on, whatever runs beside them.
+  const beside = !!once?.length && checks!.progress.goes_on;
+  const shown = beside
+    ? aiNow({
+        ...checks!,
+        runs: checks!.runs.filter((run) => !once.includes(run)),
+      })!
+    : now;
   // After a read that failed, the last answer is not about now.
   const plan = pots(
     used.isSuccess ? used.data : undefined,
@@ -113,7 +131,7 @@ export default function AiNow() {
     checks && id !== "application" && program === checks.harness
       ? inShort(checks)
       : null;
-  const second = asked ?? more;
+  const second = beside ? more : (asked ?? more);
   const [upper, lower] = plan.map(({ says }) => says);
   return (
     <div className="ai-now">
@@ -129,7 +147,12 @@ export default function AiNow() {
       >
         <span aria-hidden="true">
           {works ? (
-            <Works does={does} more={second} asks={!!asked} plan={plan} />
+            <Works
+              does={does}
+              more={second}
+              matters={beside || !!asked}
+              plan={plan}
+            />
           ) : (
             <span className={cx("now", needs && "needs")}>
               <Pot film="rest" plan={plan} note={!!needs} />
@@ -149,7 +172,7 @@ export default function AiNow() {
         className="ch-menu ai-sheet"
         popover="auto"
         role="dialog"
-        aria-label={does}
+        aria-label={shown.does}
         tabIndex={-1}
         onBeforeToggle={({ currentTarget: box, newState }) => {
           if (newState !== "open") return;
@@ -159,45 +182,20 @@ export default function AiNow() {
           box.style.setProperty("--right", `${right}px`);
         }}
         onToggle={({ currentTarget, newState }) => {
+          setOpen(newState === "open");
           if (newState === "open") currentTarget.focus();
         }}
       >
-        <strong>{does}</strong>
-        {(needs?.why ?? more) && <p>{needs?.why ?? more}</p>}
-        <p className="used">
-          How much of the plan is used{upper ? "" : ": not known"}
-        </p>
-        {upper && <p>Top pot, {upper}</p>}
-        {lower && <p>Lower pot, {lower}</p>}
-        {checks &&
-          openLimits(checks).map((limit) => {
-            const { used, then } = question(checks, limit);
-            return (
-              <Fragment key={limit}>
-                <p className="used">
-                  {used} {then}
-                  {checks.plan![limit]!.holds &&
-                    hasLeft(checks) &&
-                    " What you start yourself still runs."}
-                </p>
-                <Answers
-                  checks={checks}
-                  limit={limit}
-                  // A second press would be about what comes next, unread.
-                  onDone={() => box.current?.hidePopover()}
-                  onLost={() => box.current?.focus()}
-                />
-              </Fragment>
-            );
-          })}
-        <a
-          href={needs?.to ?? href("settings", {}, { section: "preparation" })}
-          onClick={({ currentTarget }) =>
-            currentTarget.parentElement!.hidePopover()
-          }
-        >
-          {needs?.act ?? "AI settings"}
-        </a>
+        <strong>{shown.does}</strong>
+        {open && (
+          <Sheet
+            checks={checks}
+            now={shown}
+            program={beside ? checks!.harness : program}
+            others={once?.slice(beside ? 0 : 1)}
+            box={box}
+          />
+        )}
       </div>
       <span className="unseen" role="status">
         {next?.text}

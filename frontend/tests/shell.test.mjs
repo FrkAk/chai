@@ -197,6 +197,7 @@ const checks = (state, more = {}) => ({
   asked: [],
   enabled: state !== "off",
   harness: "claude",
+  progress: { goes_on: false },
   resume_at: null,
   runs: [],
   state,
@@ -279,6 +280,14 @@ test("what the AI does now is a sentence with its name and one more line", async
         [does, undefined, true],
         state,
       );
+  // Beside it the checks are not stopped, and the second line says so.
+  assert.deepEqual(
+    says("judging", {
+      runs: [run("chat"), run("check_job")],
+      progress: { goes_on: true },
+    }),
+    ["Claude is answering you", "The checks go on", true],
+  );
   assert.deepEqual(says("off"), [
     "Claude is off",
     "It checks no new jobs",
@@ -359,6 +368,25 @@ test("what the AI does now is a sentence with its name and one more line", async
   // Without an AI, and in a demo, there is nothing to say.
   assert.equal(says("off", { harness: null }), null);
   assert.equal(says("providers_closed"), null);
+});
+
+test("the time left is round and names the day when it is not today", async () => {
+  const { around, roughly } = await import("../src/shell/progress.ts");
+  const says = (minutes) => {
+    const at = later(minutes / 60).toISOString();
+    return [roughly(at, NOON), around(at, NOON)];
+  };
+  for (const [minutes, left, until] of [
+    [4, null, "around 12:05"],
+    [23, "25 minutes", "around 12:25"],
+    [104, "105 minutes", "around 13:45"],
+    [106, "2 hours", "around 14:00"],
+    [6 * 60 + 12, "6 hours", "around 18:00"],
+    [17.6 * 60, "18 hours", "tomorrow around 05:30"],
+    [70 * 60, "3 days", "Friday around 10:00"],
+    [30 * 24 * 60, "30 days", "21 January around 12:00"],
+  ])
+    assert.deepEqual(says(minutes), [left, until], `${minutes} minutes`);
 });
 
 test("the AI needs the person in every state that has a remedy, and says why", async () => {

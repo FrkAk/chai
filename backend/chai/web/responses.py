@@ -18,6 +18,7 @@ from ..desk.proposal import FreshPage
 from ..desk.snapshot import Look
 from ..jobs.discovery.models import SiteTerms
 from ..jobs.judging import MAX_AD_AGE_DAYS, Refusal, ReportState
+from ..jobs.judging.progress import CheckProgress
 from ..jobs.judging.reserve import PlanLimits
 from ..jobs.judging.settings import FirstStart
 from ..models import REASON_CHARS, AdPay, AdStates, Building, Harness, Language
@@ -1616,7 +1617,10 @@ class Matching(BaseModel):
         description="The jobs the owner asked to check now, the next one first. A failed one "
         "has changed nothing and stays for a day."
     )
-    used_today: int
+    used_today: int = Field(
+        description="Checks that count against daily_limit: those of the last 24 hours."
+    )
+    progress: CheckProgress
     runner_seen_at: str | None
     plan: PlanLimits | None = Field(
         description="How much of the allowed harness's plan is used, or null while not known."

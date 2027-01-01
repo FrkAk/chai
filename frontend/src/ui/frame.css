@@ -53,7 +53,7 @@
     font: 400 16px/1.2 var(--font-text);
     text-align: start;
   }
-  .ai-now small {
+  .ai-now .say small {
     display: block;
     font-size: inherit;
     color: var(--slip-hint);
@@ -135,6 +135,15 @@
   }
   .ai-sheet > .used {
     margin-top: 10px;
+    padding-top: 10px;
+    border-top: var(--line-row);
+  }
+  /* How many are checked, of those and the ones that wait. */
+  .ai-sheet > .bar {
+    height: 10px;
+    margin: 8px 16px;
+    border: var(--line-control);
+    background: linear-gradient(var(--ink-soft) 0 0) no-repeat;
   }
   .ch-top .ai-sheet > :is(a, button) {
     padding: 0 16px;

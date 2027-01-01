@@ -28,6 +28,7 @@ from . import (
     after,
     cancel_handouts,
     login_id,
+    progress,
     reserve,
 )
 from .order import next_fresh
@@ -866,6 +867,16 @@ def status(workspace, conn, history, stamp, *, ready=None):
     if not goes_on or held:
         free, opens = places
         places = 0, max((held if goes_on else resume) or "", "" if free else opens)
+    started = history["started"] if history else []
+    work = None
+    if data["enabled"] and starts and places[0] and (state == "judging" or checks):
+        work = progress.Work(
+            begins=["" if job["id"] in sure else start for job, start, _ in starts],
+            reads=sum(job["id"] in sure for job, _, _ in starts),
+            places=places[0],
+            limit=limit,
+            taken=[at for at, _ in started] + [stamp] * len(first),
+        )
     return (
         {
             "version": version,
@@ -903,6 +914,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
                 if wish.state != "answered"
             ],
             "used_today": used,
+            "progress": progress.view(conn, started, checks[-1:], work, stamp),
             "runner_seen_at": history["seen_at"] if history else None,
             "plan": limits,
         }

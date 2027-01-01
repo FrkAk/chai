@@ -14,10 +14,11 @@ from assistant.test_answer import APPROVED, delta, final, say_yes, server
 from assistant.test_cv_run import ACCOUNT, LOGIN
 from assistant.test_helper import native, until
 from assistant.test_preparation_harness import stream
-from chai.assistant import answer
+from chai.assistant import answer, browser
 from chai.career import ProfileUpdate
 from chai.desk import chat, inputs, second_look
-from cli.test_match import antigravity, claude, clis, counted  # noqa: F401
+from cli.test_match import FITS, Search, antigravity, claude, clis, counted  # noqa: F401
+from desk import test_writing
 from desk.test_conversation import talk  # noqa: F401
 from desk.test_second_look import said
 from preparation_fixtures import PROFILE, career_entry, highlight
@@ -829,3 +830,21 @@ def test_recheck_after_restart_uses_only_the_new_request(app, talk, clis, owner_
     [sent] = [run["prompt"] for run in clis.runs("claude") if run["prompt"]]
     assert sent == shown["second_look"]
     assert result["looked"] and [mark["text"] for mark in result["marks"]] == ["I led dispatch."]
+
+
+def test_the_job_checks_go_on_beside_an_answer_and_a_cv(page, app, owner_token, monkeypatch):
+    """While two runs that the person started hang, job after job is handed out and checked."""
+    monkeypatch.setattr(browser, "blocked", lambda: None)
+    page.clis("claude", {"hang": True}, Ahorn=claude(FITS), Birke=claude(FITS))
+    at_work = page.ws.helper.running
+    send(page, press(page)[1] | {"allow": True})
+    cv = f"/api/v1/applications/{page.key}/cv"
+    page.http.post(cv, json=test_writing.press(page.http, cv)[1]).raise_for_status()
+    until(lambda: set(at_work) == {"chat", "make_cv"})
+    search = Search(app, str(page.http.base_url), owner_token["headers"])
+    search.allow()
+    for name in ("Ahorn", "Birke"):
+        job = search.add(name)
+        until(lambda job=job: search.verdict(job))
+    assert set(at_work) == {"chat", "make_cv"}
+    assert page.http.get("/api/v1/matching").json()["progress"]["checked_today"] == 2
