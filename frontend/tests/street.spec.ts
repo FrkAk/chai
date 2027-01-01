@@ -332,6 +332,7 @@ test("the street sign and the last building both open closed applications", asyn
     .click();
   await expect(page).toHaveURL(/#applications\?stage=closed$/);
   await go(page, "today");
+  await settled(page);
   await street.last().click();
   await expect(page).toHaveURL(/#applications\?stage=closed$/);
 });
@@ -443,7 +444,7 @@ test("nothing breaks when somebody leaves the street before the cats are there",
 test("a cat on the pavement goes step by step, however wide the window is", async ({
   page,
 }) => {
-  await page.addInitScript(() => (Math.random = () => 0.1));
+  await page.addInitScript(() => (Math.random = () => 0.2));
   await page.setViewportSize({ width: 1425, height: 900 });
   await go(page, "today");
   await settled(page);
