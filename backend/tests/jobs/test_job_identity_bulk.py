@@ -404,14 +404,20 @@ def test_bulk_deletion_collects_orphan_blobs_once(workspace, monkeypatch):
         store_blob(workspace, job["id"], f"synthetic file {index}".encode())
     calls = []
     original = workspace.db.collect_blobs
-    monkeypatch.setattr(workspace.db, "collect_blobs", lambda: calls.append(1) or original())
+
+    def collect(*, forgot_jobs):
+        """Count cleanups and check that forgotten jobs have their index cleared."""
+        calls.append(forgot_jobs)
+        original(forgot_jobs=forgot_jobs)
+
+    monkeypatch.setattr(workspace.db, "collect_blobs", collect)
     result = workspace.bulk_jobs(
         {
             "action": "forget",
             "items": [{"id": job["id"], "expected_version": job["version"]} for job in jobs[:3]],
         }
     )
-    assert result["succeeded"] == 3 and len(calls) == 1
+    assert result["succeeded"] == 3 and calls == [True]
     assert count(workspace, "blobs") == 1
 
     attempts = [workspace.create_application({"job_id": jobs[3]["id"]})]

@@ -104,7 +104,7 @@ class Notes:
             if row is None:
                 missing("Note")
             check_version(row, expected_version)
-            c.execute("DELETE FROM notes WHERE id=?", (note_id,))
+            c.erase("DELETE FROM notes WHERE id=?", (note_id,))
             events.record(
                 c,
                 "note_deleted",

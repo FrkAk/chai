@@ -8,7 +8,7 @@ from ..models import ApplicationBulk, ApplicationPatch, JobBulk
 class BulkChanges:
     """Applying one action to many selected records."""
 
-    def _bulk(self, items, apply, deleting):
+    def _bulk(self, items, apply, action):
         """Run each versioned item on its own; collect orphaned blobs once per run."""
         results = []
         try:
@@ -31,8 +31,8 @@ class BulkChanges:
                         }
                     )
         finally:
-            if deleting and any(result["ok"] for result in results):
-                self.db.collect_blobs()
+            if action in ("forget", "delete") and any(result["ok"] for result in results):
+                self.db.collect_blobs(forgot_jobs=action == "forget")
         return batch_result(results)
 
     def bulk_jobs(self, value):
@@ -55,7 +55,7 @@ class BulkChanges:
                 result["application_id"] = (updated["application"] or {}).get("id")
             return result
 
-        return self._bulk(value.items, apply, value.action == "forget")
+        return self._bulk(value.items, apply, value.action)
 
     def bulk_applications(self, value):
         """Close with an outcome, reopen to a stage, or delete versioned attempts."""
@@ -98,4 +98,4 @@ class BulkChanges:
                 "version": updated["version"],
             }
 
-        return self._bulk(value.items, apply, value.action == "delete")
+        return self._bulk(value.items, apply, value.action)

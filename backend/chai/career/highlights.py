@@ -201,7 +201,7 @@ class HighlightOperations:
                 "DELETE FROM settings WHERE key IN (?,?)",
                 ("cv_source:" + highlight_id, "cv_questions:" + highlight_id),
             )
-            conn.execute("DELETE FROM claims WHERE id=?", (highlight_id,))
+            conn.erase("DELETE FROM claims WHERE id=?", (highlight_id,))
             events.record(
                 conn,
                 "highlight_deleted",

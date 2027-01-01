@@ -1,5 +1,7 @@
 """One private rehearsal of an owner's decision, without a model or a route."""
 
+from pathlib import Path
+
 import pytest
 
 from chai.actors import acting_as, token_actor
@@ -7,8 +9,10 @@ from chai.career import EntryUpdate
 from chai.career.profile_chat import preview
 from chai.career.profile_decisions import compare
 from chai.career.profile_organization import checked, decide, undo
+from chai.desk import profile_chat
 from chai.errors import DomainError
 from chai.store import chats
+from chai.store.operations import backup_file_for
 from preparation_fixtures import career_entry, highlight
 
 from .test_profile_decisions import TEMPLATE, owner  # noqa: F401
@@ -717,3 +721,28 @@ def test_every_organization_field_has_a_comparison(owner):  # noqa: F811
         and line.always_include
         and not line.approved
     )
+
+
+def test_clearing_profile_erases_the_comparison_and_undo_but_keeps_saved_work(owner):  # noqa: F811
+    """Only the old title in the conversation should disappear."""
+    ws, request = owner
+    marker = "quartzcloudworkshop"
+    job = career_entry(ws.career, marker)
+    propose(ws, entries=[{"ref": "E1", "title": "Lead"}])
+    plan = decide(ws, request, "a")
+    assert plan["before"][job]["title"] == marker
+    decide(ws, request, "a", plan["digest"])
+    with ws.db.connect() as idle:
+        idle.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        path = ws.db.path
+        assert marker.encode() in path.read_bytes()
+        profile_chat.clear(ws, profile_chat.read(ws, request)["version"], request)
+        assert not profile_chat.read(ws, request)["messages"]
+        assert ws.career.get_entry(job)["title"] == "Lead"
+        for file in (
+            path,
+            path.with_name(path.name + "-wal"),
+            path.with_name(path.name + "-shm"),
+            Path(backup_file_for(ws)),
+        ):
+            assert marker.encode() not in file.read_bytes()

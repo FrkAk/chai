@@ -917,7 +917,7 @@ class SourceOperations:
                 "WHERE source_id=? AND json_extract(payload,'$.place_match') IS NOT NULL",
                 (source_id,),
             )
-            connection.execute("DELETE FROM sources WHERE id=?", (source_id,))
+            connection.erase("DELETE FROM sources WHERE id=?", (source_id,))
             connection.execute(
                 "DELETE FROM settings WHERE key IN (?,?)", (OPENED + source_id, LISTED + source_id)
             )

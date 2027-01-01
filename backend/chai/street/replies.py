@@ -114,7 +114,7 @@ class ReplyChanges:
         if current is None:
             missing("Reply")
         if reply.remove:
-            conn.execute("DELETE FROM replies WHERE id=?", (reply.id,))
+            conn.erase("DELETE FROM replies WHERE id=?", (reply.id,))
             events.record(
                 conn,
                 "reply_removed",

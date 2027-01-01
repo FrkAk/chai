@@ -98,7 +98,7 @@ def company(conn, job_id, *, automatic=False):
 def forget(conn, key):
     """Remove every board and place for the name and keep its stop through manual checks."""
     prefix = key.rsplit(":", 1)[0]
-    conn.execute("DELETE FROM settings WHERE key GLOB ?", (prefix + ":*",))
+    conn.erase("DELETE FROM settings WHERE key GLOB ?", (prefix + ":*",))
     conn.execute(SET_SETTING, (prefix, "{}", now()))
 
 
