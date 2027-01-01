@@ -707,7 +707,7 @@ class JobChanges:
             )
             c.execute("DELETE FROM jobs WHERE id=?", (job_id,))
             if collect:
-                collect_unused(c)
+                collect_unused(c, forgot_jobs=True)
             # The job's own history is deleted with it; this record keeps only its id.
             events.record(c, "job_forgotten", subject=("job", job_id))
         return {"deleted": True, "id": job_id}

@@ -395,7 +395,7 @@ class Auth:
             row = conn.execute("SELECT name FROM api_tokens WHERE id=?", (record_id,)).fetchone()
             if row is None:
                 missing("Token")
-            conn.execute("DELETE FROM api_tokens WHERE id=?", (record_id,))
+            conn.erase("DELETE FROM api_tokens WHERE id=?", (record_id,))
             conn.execute(
                 "DELETE FROM transfer_grants WHERE json_extract(payload,'$.issuer')=?",
                 (record_id,),

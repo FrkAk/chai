@@ -222,6 +222,9 @@ def test_old_titles_papers_and_applications_survive_startup_and_restore(
     restored = Workspace(tmp_path / "restore" / "chai.sqlite")
     assert restore_database(restored, backup)["restored"]
     assert query(backup, "PRAGMA user_version") == [(version,)]
+    download = operations.backup_file_for(restored, backup)
+    assert query(download, "PRAGMA user_version") == [(version,)]
+    assert rows(download, "knowledge") == rows(backup, "knowledge")
     for target in (path, restored.db.path):
         assert query(target, "PRAGMA user_version") == [(CURRENT,)]
         assert not query(target, "SELECT * FROM cv_photos")

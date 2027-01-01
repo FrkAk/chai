@@ -24,6 +24,7 @@ STOP_CHAT = """UPDATE chat_messages SET checking=NULL,
  WHERE (state='writing' OR checking IS NOT NULL)"""
 file_bytes = upgrade.file_bytes
 LOCK_NAME = ".chai.lock"
+BACKUP_FULL = "Not enough free space for a backup."
 TEMP_PREFIX = ".chai-temp-"
 TEMP_BACKUP = re.compile(r"\.chai-temp-backup-[0-9]+-[0-9]+\.sqlite")
 TEMP_COPY = re.compile(
@@ -39,14 +40,26 @@ def utc_stamp():
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
+@contextmanager
+def _backup_space():
+    """Report a full volume even when only the final cleanup ran out of pages."""
+    try:
+        yield
+    except sqlite3.OperationalError as error:
+        if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_FULL:
+            raise
+        raise DomainError(507, "backup_room", BACKUP_FULL) from error
+
+
+@_backup_space()
 def write_backup(conn, temp):
     """Keep the sign-in secret out of backups and mark them for recovery on startup."""
     # VACUUM omits old free pages. Erase the current value without journaling it to disk.
     conn.execute("VACUUM INTO ?", (str(temp),))
-    with closing(sqlite3.connect(temp)) as copy, copy:
+    with closing(_connect(temp)) as copy, copy:
         copy.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER, False)
         copy.execute("PRAGMA journal_mode=MEMORY")
-        copy.execute("PRAGMA secure_delete=ON")
+        collect_unused(copy, forgot_jobs=True)
         auth = copy.execute("SELECT data FROM settings WHERE key='auth'").fetchone()
         if auth:
             data = json.loads(auth[0])
@@ -202,11 +215,22 @@ class _Connection(sqlite3.Connection):
     erased = False
     cleanup_pending = False
 
+    def erase(self, sql, params):
+        """Delete a record for good and request a checkpoint after commit."""
+        self.execute(sql, params)
+        self.erased = True
+
     def clear_log(self):
         """Do not wait for an export or backup that still needs old pages."""
         self.execute("PRAGMA busy_timeout=0")
-        self.cleanup_pending = bool(self.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0])
-        return self.cleanup_pending
+        return bool(self.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0])
+
+
+def _connect(path):
+    """Overwrite deleted rows in the workspace and in copies made during a deletion."""
+    conn = sqlite3.connect(path, timeout=10, factory=_Connection)
+    conn.execute("PRAGMA secure_delete=ON")
+    return conn
 
 
 class Database:
@@ -214,14 +238,16 @@ class Database:
         self.path = Path(path).resolve()
         self.lock = threading.RLock()
         self.closed = False
-        # A previous process may have stopped between the commit and the checkpoint.
-        self.cleanup_pending = self.path.with_name(self.path.name + "-wal").exists()
         with opening(self.path):
             self.path.parent.mkdir(parents=True, exist_ok=True)
             prepare(self.path)
             with self.connect() as conn:
                 conn.execute("PRAGMA journal_mode=WAL")
             self.path.chmod(0o600)
+            # A batch may have stopped after deleting its first record.
+            self.sweep_pending = True
+            self.cleanup_pending = False
+            self.retry_cleanup()
         from .compaction import compact
 
         compact(self)  # large deletions may have left most of the file free
@@ -237,7 +263,7 @@ class Database:
             raise sqlite3.OperationalError("Chai has stopped using this workspace.")
         if home_missing():
             raise sqlite3.OperationalError("Chai cannot find its folder.")
-        conn = sqlite3.connect(self.path, timeout=10, factory=_Connection)
+        conn = _connect(self.path)
         conn.row_factory = sqlite3.Row
         conn.create_function("posting_complete", 3, posting_complete, deterministic=True)
         conn.create_function("search_fold", 1, search_fold, deterministic=True)
@@ -265,11 +291,24 @@ class Database:
                 raise
 
             if conn.erased:
-                self.cleanup_pending = conn.clear_log()
+                try:
+                    self.cleanup_pending = conn.clear_log()
+                except sqlite3.Error:
+                    # The deletion committed. Only the checkpoint needs another try.
+                    self.cleanup_pending = True
+                conn.cleanup_pending = self.cleanup_pending
 
     def retry_cleanup(self):
-        """Retry only while an earlier deletion may still be in the log."""
-        if self.cleanup_pending:
+        """A later checkpoint cannot finish a sweep that ran out of space."""
+        if self.sweep_pending:
+            try:
+                self.collect_blobs(forgot_jobs=True)
+            except sqlite3.OperationalError as error:
+                if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_FULL:
+                    raise
+            else:
+                self.sweep_pending = False
+        elif self.cleanup_pending:
             with self.lock, self.connect() as conn:
                 self.cleanup_pending = conn.clear_log()
 
@@ -300,29 +339,34 @@ class Database:
         for suffix in ("", *SIDECARS):
             Path(str(name) + suffix).unlink(missing_ok=True)
 
+    @_backup_space()
     def backup(self, destination):
-        """Take an exact local snapshot for rollback. Use write_backup for portable copies."""
-        with self.lock, self.connect() as source, closing(sqlite3.connect(destination)) as target:
+        """Keep local credentials for rollback, but finish pending deletions in the copy."""
+        with self.lock, self.connect() as source, closing(_connect(destination)) as target:
             source.backup(target)
+            with target:
+                collect_unused(target, forgot_jobs=True)
 
-    def collect_blobs(self):
+    def collect_blobs(self, *, forgot_jobs=False):
         """Remove file bytes that no file references any more."""
         with self.transaction() as conn:
-            collect_unused(conn)
+            collect_unused(conn, forgot_jobs=forgot_jobs)
 
 
-def collect_unused(conn):
-    """Erase file bytes that no file references any more, in the caller's transaction."""
-    # This also makes the deletion below overwrite its pages: a CV can contain the picture.
-    collect_photos(conn)
-    removed = conn.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM files)")
-    if removed.rowcount:
-        conn.erased = True
+def collect_unused(conn, *, forgot_jobs=False):
+    """Finish a deletion, including one that had no files."""
+    if forgot_jobs:
+        # FTS5 keeps deleted words until its index segments merge.
+        conn.execute("INSERT INTO jobs_fts(jobs_fts) VALUES('optimize')")
+    # A downloaded pre-upgrade backup can still have the layout before photos.
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= 5:
+        collect_photos(conn)
+    conn.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM files)")
+    conn.erased = True
 
 
 def collect_photos(conn):
     """Keep the current photo and the versions a run or an editable CV still needs."""
-    conn.execute("PRAGMA secure_delete=ON")
     removed = conn.execute("""
         DELETE FROM cv_photos
         WHERE version IS NOT (SELECT version FROM settings WHERE key='cv_photo' AND data='true')

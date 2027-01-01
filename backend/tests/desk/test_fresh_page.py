@@ -981,7 +981,9 @@ def test_reopen_resumes_saved_cuts_only_until_another_cv_is_used(kept_cv, client
         f"/api/v1/documents/{draft['id']}",
         params={"expected_version": draft["version"], "proposed_only": True},
     ).raise_for_status()
-    assert client.get(path).json()["state"] == "thrown_away"
+    discarded = client.get(path).json()
+    assert discarded["state"] == "thrown_away"
+    assert discarded.get("page") is None
     assert client.post(path + "/reopen", json=current).json()["document_id"] != draft["id"]
     assert ws.documents.get_document(original["id"]) == original
 

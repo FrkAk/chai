@@ -66,7 +66,7 @@ def record(conn, key, kind, message_id=None):
 def clear(conn, key, version):
     """Forget the talk and its permission, leaving kept answers alone."""
     check_version(current(conn, key), version)
-    conn.execute("DELETE FROM chat_messages WHERE application_id IS ?", (key,))
+    conn.erase("DELETE FROM chat_messages WHERE application_id IS ?", (key,))
     conn.execute(
         "UPDATE chats SET version=version+1,permission=NULL WHERE application_id IS ?", (key,)
     )

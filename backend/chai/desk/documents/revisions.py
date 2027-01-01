@@ -529,7 +529,8 @@ class RevisionOperations:
         """Discard the run and its revision together, including all transfer grants."""
         document_id = document["id"]
         conn.execute(
-            "UPDATE preparation_runs SET state='thrown_away' WHERE revision_id=?", (document_id,)
+            "UPDATE preparation_runs SET state='thrown_away',proposal=NULL WHERE revision_id=?",
+            (document_id,),
         )
         application = conn.execute(
             "SELECT applications.job_id FROM applications JOIN documents ON documents.application_id=applications.id WHERE documents.id=?",

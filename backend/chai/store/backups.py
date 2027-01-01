@@ -30,7 +30,7 @@ from pathlib import Path
 from ..errors import DomainError
 from ..home import home_missing
 from . import compaction
-from .db import TEMP_BACKUP, clean_copies, file_bytes, utc_stamp, write_verified_copy
+from .db import BACKUP_FULL, TEMP_BACKUP, clean_copies, file_bytes, utc_stamp, write_verified_copy
 
 LOG = logging.getLogger(__name__)
 SETTING = "backup"
@@ -185,7 +185,7 @@ def run_if_due(db, moment=None):
     try:
         result = run_backup(db, backup_dir(db), backup_keep())
         if result is None:
-            attempt.update(outcome="skipped", error="Not enough free space for a backup.")
+            attempt.update(outcome="skipped", error=BACKUP_FULL)
         else:
             attempt.update(outcome="ok", name=result["name"])
     except Exception as error:
