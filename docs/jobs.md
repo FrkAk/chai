@@ -32,7 +32,9 @@ to 100 ads, others 20 at a time.
 
 ### Names of your work
 
-Under **Where jobs come from**, choose **Search job sites** to set up regular searches. Enter titles one per line
+In **First steps**, edit one title per row under **Search job sites**.
+
+Later, choose **Search job sites** under **Where jobs come from**. Enter titles one per line
 or let [Claude Code, Codex or Antigravity](your-ai.md) suggest three to five. Choose searches and sites or just add titles to
 **What I look for**.
 
@@ -40,8 +42,7 @@ or let [Claude Code, Codex or Antigravity](your-ai.md) suggest three to five. Ch
 
 LinkedIn and Arbeitsagentur forbid automatic reading. Indeed's rules do not allow programs to read its site without permission.
 Glassdoor's rules may forbid it too. Chai does not sign in there and waits between visits, but the site may block your
-internet address for a while. Whether you use such a search is your decision: Indeed is ticked at the start, and under
-**Add a source** also LinkedIn.
+internet address for a while. You decide whether to search. Indeed and LinkedIn start ticked.
 
 Chai skips StepStone. Add those ads yourself.
 

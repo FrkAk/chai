@@ -32,6 +32,7 @@ import {
   type SourceView,
 } from "./model";
 import { NamesOffer } from "./NamesOffer";
+import SearchOffer from "./SearchOffer";
 import { useStartNotice } from "./StartNotice";
 import { useSelection } from "./reviewed";
 import { useGate, useKindLabels, useSources } from "./queries";
@@ -590,13 +591,7 @@ export default function Where() {
               </span>
             )}
           </div>
-          {complete && !own.some((source) => kindOf(source) === "search") && (
-            <p>
-              Create a search for each job title. Chai can check LinkedIn,
-              Indeed, Glassdoor, Arbeitsagentur, Eleman.net or Kariyer.net
-              regularly.
-            </p>
-          )}
+          <SearchOffer />
           <Recovery on="sources" />
           <NamesOffer />
           <NewSources />

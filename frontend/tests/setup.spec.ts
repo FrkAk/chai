@@ -196,22 +196,33 @@ test("a search begins with the answers, and comes back to the next step", async 
   await press(page, "Skip");
   await expect(heading(page)).toHaveText("Who walks your street?");
   await press(page, "Go on");
-  await expect(sheet(page)).toContainText(
-    "LinkedIn, Indeed, Glassdoor, Arbeitsagentur, Eleman.net or Kariyer.net",
-  );
-  await pick(page, /^Search job sites/);
-  await press(page, "Write the search");
-  await expect(page.getByLabel("Job titles, one per line")).toHaveValue(work);
+  await expect(
+    page.getByRole("heading", { name: "Search job sites" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Job title", { exact: true })).toHaveValue(work);
   await expect(page.getByLabel("Place", { exact: true })).toHaveValue(
     "Graz, Austria",
   );
   await expect(page.getByLabel("Country")).toHaveValue("austria");
-  // It leads back to where the person came from.
+  if (page.viewportSize()!.width >= 1100) {
+    const actions = sheet(page)
+      .locator(".ch-acts")
+      .filter({ hasText: "More job titles" });
+    const tops = await actions.locator(".ch-link").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        return words.getBoundingClientRect().top;
+      }),
+    );
+    expect(tops).toHaveLength(3);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  }
+  await page.getByRole("link", { name: "More job titles" }).click();
+  await expect(page.getByLabel("Job titles, one per line")).toHaveValue(work);
   await page.getByRole("link", { name: "Back to the first steps" }).click();
   await expect(heading(page)).toHaveText("Where should chai look?");
-
-  await pick(page, /^Follow a company/);
-  await press(page, "Add the company");
+  await press(page, "Follow a company");
   const form = page.getByRole("dialog", { name: "Add a source" });
   // At a company their own title could hide a job under another name.
   await expect(form.getByLabel(/title/i).first()).toHaveValue("");
@@ -228,7 +239,7 @@ const inAdd = (page: Page, name: string) =>
 /** Start with a job instead of a source. */
 async function firstJob(page: Page) {
   await go(page, "setup?step=jobs");
-  await pick(page, /^I have one job already/);
+  await sheet(page).getByText("I have one job already").click();
   await press(page, "Add a job");
 }
 
@@ -245,7 +256,7 @@ test("one job is added here by its address", async ({ page }) => {
   await press(page, "Skip");
   await expect(current(page)).toHaveText("Review");
   await press(page, "Back");
-  await pick(page, /^I have one job already/);
+  await sheet(page).getByText("I have one job already").click();
   await press(page, "Add a job");
   await expect(paste(page)).toHaveValue(link);
   await inAdd(page, "Read it");
@@ -1564,10 +1575,15 @@ test("a chai without a reviewed list offers the other ways", async ({
     route.fulfill({ json: { directory_version: 1, items: [] } }),
   );
   await go(page, "setup?step=jobs");
-  await expect(sheet(page).getByRole("radio")).toHaveCount(3);
   await expect(
-    sheet(page).getByRole("radio", { name: /^Follow a company/ }),
-  ).toBeChecked();
+    sheet(page).getByRole("button", { name: "See the list" }),
+  ).toHaveCount(0);
+  await expect(
+    sheet(page).getByRole("button", { name: "Follow a company" }),
+  ).toBeVisible();
+  await expect(
+    sheet(page).getByRole("heading", { name: "Search job sites" }),
+  ).toBeVisible();
 });
 
 test("the reviewed list is opened from here and leads back", async ({
@@ -2699,7 +2715,9 @@ test.describe("a new workspace", () => {
     page,
   }) => {
     await open(page, "setup?step=jobs");
-    await expect(sheet(page)).toContainText("every 30 minutes, by itself");
+    await expect(sheet(page)).toContainText(
+      "Chai checks most reviewed sources every 30 minutes.",
+    );
     await press(page, "See the list");
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(current(page)).toHaveText("Review");
@@ -3030,8 +3048,7 @@ test.describe("a new workspace", () => {
     await press(page, "Go on");
     await expect(heading(page)).toHaveText("Where do you want to work?");
     await open(page, "setup?step=jobs");
-    await pick(page, /^Follow a company/);
-    await press(page, "Add the company");
+    await press(page, "Follow a company");
     const board = `synthetic${Date.now()}`;
     const form = page.getByRole("dialog", { name: "Add a source" });
     await form

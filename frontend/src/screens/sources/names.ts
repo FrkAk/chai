@@ -154,26 +154,35 @@ const within = (place: string, country: string) => {
   return short.endsWith(end) ? short.slice(0, -end.length) : short;
 };
 
+/** A wish, proposal and saved search can name the same place differently. */
+export function sameSearch(
+  row: Row,
+  other: Pick<Row, "query" | "country" | "remote" | "place" | "city">,
+) {
+  return (
+    row.city?.id === other.city?.id &&
+    row.city?.km === other.city?.km &&
+    row.country === other.country &&
+    row.remote === other.remote &&
+    plain(row.query) === plain(other.query) &&
+    within(row.place, row.country) === within(other.place, other.country)
+  );
+}
+
 /** The source that searches for this already; one that is on comes first. */
 export function sourceOf(row: Row, sources: SourceView[]) {
-  const same = sources.filter(({ kind, config, circles = [] }) => {
-    if (
-      row.city
-        ? circles.length !== 1 ||
-          circles[0].id !== row.city.id ||
-          circles[0].km !== row.city.km
-        : circles.length
-    )
-      return false;
-    const country = text(config.country) || row.country;
-    return (
+  const same = sources.filter(
+    ({ kind, config, circles = [] }) =>
       kindOf({ kind }) === "search" &&
-      plain(text(config.query)) === plain(row.query) &&
-      country === row.country &&
-      (config.is_remote === true) === row.remote &&
-      within(text(config.location), country) === within(row.place, country)
-    );
-  });
+      circles.length <= 1 &&
+      sameSearch(row, {
+        query: text(config.query),
+        country: text(config.country) || row.country,
+        remote: config.is_remote === true,
+        place: text(config.location),
+        city: circles[0],
+      }),
+  );
   return same.find(({ enabled }) => enabled) ?? same[0];
 }
 
