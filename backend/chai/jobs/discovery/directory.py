@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from ...errors import DomainError
 from ..collectors.arbeitnow import ArbeitnowConfig
 from ..collectors.map import MapSearch
 from ..collectors.policy import MAP_URL, PROVIDERS, TERMS, refuse_blocked_site
@@ -17,7 +18,7 @@ from ..places import country_code
 from ..posting import CITIES
 from ..scheduling import IntervalSchedule
 from .models import Input, SiteTerms
-from .resolution import require_automatic_collection, resolve_source
+from .resolution import require_automatic_collection, resolve_source, validate_board
 from .robots import LISTINGS
 
 Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
@@ -34,6 +35,7 @@ DirectoryKind = Literal[
     "ashby",
     "softgarden",
     "workable",
+    "workday",
 ]
 _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 _SLUG = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}"
@@ -41,7 +43,7 @@ BoardName = Annotated[
     str,
     Field(
         max_length=250,
-        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/)?)$",
+        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/|[A-Za-z0-9_-]{{1,120}})?)$",
     ),
 ]
 # What a board calls a job that is open to all of Germany.
@@ -72,8 +74,14 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
             raise ValueError("Invalid tenant.")
     elif kind in ("personio", "greenhouse", "workable") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
-    if board and (
+    if kind == "workday":
+        try:
+            validate_board(board, kind)
+        except DomainError as error:
+            raise ValueError("Invalid Workday board.") from error
+    elif board and (
         (kind in LISTINGS) != board.endswith("/")
+        or (kind not in LISTINGS and "/" in board)
         or ".xn--" in board
         or (kind != "dvinci" and "/portal/" in board)
     ):
@@ -107,13 +115,22 @@ class LeverBoard(DirectoryBoard):
     region: Literal["eu", "global"]
 
 
+class WorkdayBoard(DirectoryBoard):
+    """Verified offices in one vendor location facet, whose values combine with OR."""
+
+    facet: Annotated[str, Field(pattern=r"^[Ll]ocation[A-Za-z0-9_]{0,72}$")]
+    offices: dict[str, Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,120}$")]] = Field(
+        max_length=20
+    )
+
+
 class DirectoryEntry(Input):
     """A suggested source. Coverage describes the board as a whole."""
 
     key: DirectoryKey
     name: str = Field(min_length=1, max_length=200)
     kind: DirectoryKind
-    config: ArbeitnowConfig | LeverBoard | DirectoryBoard | MapSearch
+    config: ArbeitnowConfig | LeverBoard | WorkdayBoard | DirectoryBoard | MapSearch
     country: Country
     other_countries: dict[Country, list[str]] = Field(default_factory=dict, exclude_if=not_)
     cities: list[str] = Field(
@@ -146,6 +163,15 @@ class DirectoryEntry(Input):
             raise ValueError("Choose the cities to keep from the full feed.")
         if (self.kind == "lever") != isinstance(self.config, LeverBoard):
             raise ValueError("Only Lever needs a region.")
+        if (self.kind == "workday") != isinstance(self.config, WorkdayBoard) or (
+            isinstance(self.config, WorkdayBoard)
+            and (
+                not all(self.coverage.values())
+                or set(self.config.offices)
+                != {city for cities in self.coverage.values() for city in cities}
+            )
+        ):
+            raise ValueError("Workday needs one location facet value for each reviewed city.")
         if isinstance(self.config, DirectoryBoard) and ":" in self.config.board:
             raise ValueError("Use a plain board name.")
         board_identity(*self.identity)
@@ -184,6 +210,26 @@ class DirectoryEntry(Input):
     def resolve(self, places: Places, circles=()) -> dict:
         """Resolve the same reviewed settings for validation, creation and later releases."""
         selected = self.selected(places) if len(places) > 1 else places
+        if isinstance(self.config, WorkdayBoard):
+            offices = self.coverage
+            cities = sorted(
+                {
+                    city
+                    for code, wanted in self.selected(places).items()
+                    for city in offices[code]
+                    if wanted is None or city in wanted
+                }
+            )
+            filters = {
+                "only_cities": cities,
+                "circles": [c.model_dump() for c in circles if country_code(c.id) in selected],
+            }
+            config = self.config.model_dump(include={"board", "max_results"})
+            if cities:
+                config["facets"] = {
+                    self.config.facet: sorted({self.config.offices[city] for city in cities})
+                }
+            return resolve_source({"kind": self.kind, "config": config, "filters": filters})
         if self.kind in LISTINGS:
             offices = self.coverage
             filters = {
@@ -240,9 +286,16 @@ def checked_directory(
     keys, identities = set(), set()
     for item in directory.items:
         terms = item.terms
+        expected_status = (
+            "risk"
+            if item.kind == "workday"
+            else "unverified"
+            if item.kind in ("softgarden", "workable")
+            else "ok"
+        )
         if (
             terms.site != item.kind
-            or terms.status != ("unverified" if item.kind in ("softgarden", "workable") else "ok")
+            or terms.status != expected_status
             or terms.model_extra
             or not re.fullmatch(
                 r"https://(?:[a-z0-9-]+\.)+[a-z]+/[a-zA-Z0-9./_-]+", terms.url or ""
@@ -302,12 +355,28 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     options = {} if max_results is None else {"max_results": max_results}
     if kind == "lever":
         config = LeverBoard(board=board, region=shown.pop("region"), **options)
+    elif kind == "workday":
+        config = WorkdayBoard(
+            board=board, facet=shown.pop("facet"), offices=shown.pop("offices"), **options
+        )
     else:
         config = DirectoryBoard(board=board, **options)
     key = f"{kind}-{board}"
     if kind == "softgarden" and board.endswith(".career.softgarden.de"):
         key = f"softgarden-{hashlib.sha256(board.encode()).hexdigest()}"
-    if kind in ("lever", "ashby"):
+    if kind == "workday":
+        key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
+        provider = {
+            "schedule": {"minutes": 1440},
+            "terms": {
+                "site": kind,
+                "name": "Workday",
+                "status": "risk",
+                "note": "Workday’s terms restrict automated reading. The site may block Chai.",
+                "url": "https://www.workday.com/en-us/legal/site-terms.html",
+            },
+        }
+    elif kind in ("lever", "ashby"):
         destination = destination_board(kind, board, getattr(config, "region", None))
         key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
         provider = {
@@ -364,7 +433,7 @@ _boards = read_boards(Path(__file__).with_name("directory.json").read_text(encod
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=15,
+    revision=16,
     items=[
         {
             "key": "arbeitnow-de",

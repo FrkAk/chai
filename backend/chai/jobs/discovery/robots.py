@@ -286,6 +286,22 @@ def parse_robots(response: PublicResponse) -> RobotsPolicy | None:
     return RobotsPolicy((rules,))
 
 
+def cached_policy(base, cache, save, budget):
+    """Keep parsed policy input across the batches of one collection check."""
+    if time.time() >= cache.get("robots_until", 0):
+        reply = fetch_public_get(base + "/robots.txt", budget=budget, maximum=MAX_ROBOTS_BYTES)
+        rules = parse_robots(reply)
+        cache["robots"] = reply.content.decode("utf-8") if rules else None
+        cache["robots_until"] = time.time() + 3600
+        if save:
+            save()
+        return rules
+    raw = cache["robots"]
+    return (
+        parse_robots(PublicResponse(200, "text/plain", raw.encode())) if raw is not None else None
+    )
+
+
 def download_listing(source, maximum, consume):
     """Reuse a rules decision only for the same task or preview waiting at the gate."""
     filename = LISTINGS[source["kind"]]

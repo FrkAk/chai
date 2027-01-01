@@ -3,6 +3,7 @@
 import json
 import re
 from operator import not_
+from urllib.parse import unquote
 
 from pydantic import Field
 
@@ -22,7 +23,7 @@ from ...store.operations import (
 )
 from .. import places, search_proposal
 from ..collectors.arbeitnow import API
-from ..collectors.company import PERSONIO_ENGLISH_PATH, workable_url
+from ..collectors.company import PERSONIO_ENGLISH_PATH, workable_url, workday_api
 from ..collectors.map import MapSearch, pending_card
 from ..collectors.policy import MAP_URL, ProviderDeferred
 from ..job_signals import lost_places, refresh_place_matches
@@ -411,6 +412,8 @@ def _held(conn):
 def _settings(item, scope):
     """Build the source columns that a confirmed watch takes from the release."""
     resolved = item.resolve(scope.places, scope.circles)
+    if item.kind == "workday" and (not resolved["config"]["facets"] or item.key in scope.pending):
+        return {"enabled": 0}
     if pending := scope.pending.get(item.key):
         filters = resolved["config"]["filters"]
         filters["circles"] = [c for c in filters["circles"] if c["id"] not in pending.ids]
@@ -831,11 +834,37 @@ def verify_task(service, conn, task, lease=None, *, card=None):
     return expected
 
 
-def require_destination(source, method, url, *, card=None):
+def require_destination(source, method, url, *, card=None, body=None):
     """Allow only the released adapter requests for this exact destination."""
     kind, config = source["kind"], source["config"]
     board = config.get("board")
-    if kind == "career_ops":
+    if kind == "workday":
+        api = workday_api(board)
+        if method == "POST" and url == api + "/jobs" and isinstance(body, dict):
+            offset = body.get("offset")
+            facets = config.get("facets")
+            if (
+                facets
+                and type(offset) is int
+                and type(body.get("limit")) is int
+                and 0 <= offset < config.get("max_candidates", 2000)
+                and offset % 20 == 0
+                and body
+                == {"appliedFacets": facets, "limit": 20, "offset": offset, "searchText": ""}
+            ):
+                return
+        allowed = url == f"https://{board.partition('/')[0]}/robots.txt"
+        detail = url.removeprefix(api)
+        if url.startswith(api) and re.fullmatch(r"/job/(?:[^/?#\\\s]+/)*[^/?#\\\s]+", detail):
+            try:
+                parts = (unquote(part, errors="strict") for part in detail.split("/")[2:])
+                allowed = all(
+                    part not in (".", "..") and not re.search(r"[/%?#\\\x00-\x1f\x7f]", part)
+                    for part in parts
+                )
+            except UnicodeDecodeError:
+                allowed = False
+    elif kind == "career_ops":
         if card is None:
             if method == "POST" and url == MAP_URL:
                 return
@@ -881,7 +910,7 @@ def require_destination(source, method, url, *, card=None):
             url in (base + "jobs?content=true", base + "jobs", base + "offices")
             or re.fullmatch(re.escape(base) + r"jobs/[0-9]+", url)
         )
-    if method != "GET" or not allowed:
+    if method != "GET" or body is not None or not allowed:
         raise DomainError(
             409, "managed_destination", "This request does not belong to the reviewed source."
         )

@@ -501,6 +501,9 @@ class TaskOperations:
         provider = task["payload"]["provider"]
         source["provider"] = provider
         source["task_id"] = task["id"]
+        if watch and provider == "workday":
+            key = source["id"].removeprefix(managed.MANAGED_PREFIX).partition("_")[0]
+            source["workday_offices"] = self._directory[1][key].config.offices
         filters = source["config"].get("filters") or {}
         board = source["config"].get("board", "")
         prefix = board_prefix(source) or (
@@ -576,9 +579,9 @@ class TaskOperations:
                 conn.execute("BEGIN")
                 return bool(managed.verify_task(self, conn, task, lease, card=card))
 
-        def authorize(conn, method, url):
+        def authorize(conn, method, url, *, body=None):
             """Charge only a released adapter URL under the same live lease."""
-            managed.require_destination(watch, method, url, card=card)
+            managed.require_destination(watch, method, url, card=card, body=body)
             if provider == "career_ops" and card is None:
                 state = source["checkpoint"]
                 if state["day"] != datetime.now(UTC).date().isoformat():
@@ -1021,6 +1024,9 @@ class TaskOperations:
                 current, last = self._check_scope(connection, task, lease)
                 if current and state == "succeeded":
                     message = result.get("map_error")
+                    if notice := source.get("office_notice"):
+                        message = result["office_notice"] = notice
+                        result["diagnostics"][0].setdefault("warnings", []).append(notice)
                     self._finish_listing(
                         connection,
                         source,

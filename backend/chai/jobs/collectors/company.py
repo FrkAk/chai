@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_mod
 from ...common import now
 from ...errors import DomainError
 from ..duplicate_signals import COUNTRY_CODES, location_parts, place_name
-from ..posting import circle_match, count_places, matches_filters
+from ..posting import circle_match, count_places, matches_filters, names_city
 from .catalog import COMPANY_ADAPTERS
 from .policy import ProviderDeferred, epoch
 
@@ -197,6 +197,12 @@ def posting_places(listed, detail):
     return places(*str(detail).split(" · "), *str(listed).split(" · "))
 
 
+def workday_api(board):
+    """Address the public listing and detail routes for this exact tenant and site."""
+    host, site = board.split("/", 1)
+    return f"https://{host}/wday/cxs/{host.split('.')[0]}/{site}"
+
+
 def board_error(error, kind, board):
     """A board's listing that is missing or too large, named for its owner."""
     status = (error.details or {}).get("http_status")
@@ -306,7 +312,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     left = set()
     looked_at = (
         page_limit
-        if "only_cities" in (config.get("filters") or {})
+        if kind != "workday" and "only_cities" in (config.get("filters") or {})
         else config.get("max_candidates", 2000)
     )
     max_candidates = min(looked_at, 3 if preview else 10000)
@@ -1174,22 +1180,58 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=row.get("releasedDate"),
             )
     elif kind == "workday":
+        from ..discovery.network import HTTP_BUDGET
+        from ..discovery.robots import cached_policy
+
         host, site = board.split("/", 1)
-        tenant = host.split(".")[0]
-        api, public = f"https://{host}/wday/cxs/{tenant}/{site}", f"https://{host}/{site}"
+        origin = f"https://{host}"
+        api, public = workday_api(board), f"{origin}/{site}"
+        budget = HTTP_BUDGET.get()
+        if budget is not None and budget.authorize is not None:
+            rules = cached_policy(origin, checkpoint.setdefault("workday_robots", {}), save, budget)
+            send = request
+
+            def request(url, **kwargs):
+                """Apply the tenant's policy to each listing or detail request."""
+                if rules is not None and not rules.allows(url.removeprefix(origin)):
+                    raise DomainError(
+                        422, "robots_denied", "This site does not allow programs to read this page."
+                    )
+                return send(url, **kwargs)
+
         listed, paths, total = [], set(), None
+        facets = config.get("facets") or {}
+        approved = source.get("workday_offices")
+        office_facet = next(iter(facets), None)
+        offices = {}
         try:
             for offset in range(0, 20 if preview else max_candidates, 20):
                 payload = get(
                     api + "/jobs",
                     body={
-                        "appliedFacets": config.get("facets") or {},
+                        "appliedFacets": facets,
                         "limit": 20,
                         "offset": offset,
                         "searchText": "",
                     },
                 )
                 rows = records(payload, "jobPostings")
+                if approved and isinstance(payload.get("facets"), list):
+                    for facet in payload["facets"]:
+                        if (
+                            isinstance(facet, dict)
+                            and facet.get("facetParameter") == office_facet
+                            and isinstance(values := facet.get("values"), list)
+                            and all(
+                                isinstance(value, dict)
+                                and isinstance(value.get("id"), str)
+                                and value["id"]
+                                for value in values
+                            )
+                        ):
+                            offices.update(
+                                (value["id"], value.get("descriptor")) for value in values
+                            )
                 # Often only page one states the total. Past the end it can repeat.
                 reported = read_count(payload, "total", total)
                 if total is None:
@@ -1220,8 +1262,14 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 return path
             return None
 
+        cities = filters.get("only_cities") or []
+        confirmed_places = places(*cities)
         for row, path in select(
-            listed, lambda row: row.get("title"), listed_place, identity=listed_path, total=total
+            listed,
+            lambda row: row.get("title"),
+            lambda row: listed_place(row) or confirmed_places,
+            identity=listed_path,
+            total=total,
         ):
             key = f"{prefix}{path}"
             full = detail(key, api + path).get("jobPostingInfo") or {}
@@ -1242,6 +1290,26 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=full.get("startDate"),
                 locations=located,
             )
+        if confirmed_places:
+            # Even a complete office search says nothing about the rest of the board.
+            source["listing_empty"] = False
+        if approved and offices:
+            # Workday can omit an office with no openings. Only a new ID for the city is evidence.
+            changed = [
+                city
+                for city in cities
+                if approved[city] not in offices
+                and any(
+                    isinstance(label, str) and names_city(label, city) for label in offices.values()
+                )
+            ]
+            if changed:
+                office = (
+                    changed[0] + " office"
+                    if len(changed) == 1
+                    else (", ".join(changed[:-1]) + " and " + changed[-1] + " offices")
+                )
+                source["office_notice"] = f"The {office} may have changed on Workday."
     elif kind == "oracle":
         host, site = board.split("/", 1)
         base = f"https://{host}/hcmRestApi/resources/latest"

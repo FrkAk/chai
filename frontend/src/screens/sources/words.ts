@@ -151,7 +151,10 @@ function numbersOf(counts: unknown) {
 /** Why a check that worked did not read everything, or "". */
 function notAll(check: Partial<CheckView>) {
   const { unread } = numbersOf(check.counts);
-  return `${unread ? ` ${plural(unread, "ad")} could not be read.` : ""}${notComplete(check)}`;
+  const office = check.tasks?.find(
+    (task) => task.provider === "workday" && task.state === "succeeded",
+  )?.error;
+  return `${unread ? ` ${plural(unread, "ad")} could not be read.` : ""}${office ? ` ${office}` : ""}${notComplete(check)}`;
 }
 
 /** Why there is more on the site than the check brought, or "". */

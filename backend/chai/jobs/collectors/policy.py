@@ -647,7 +647,7 @@ class ProviderBudget:
             )
         raise access_error(reason)
 
-    def before(self, method, url):
+    def before(self, method, url, *, body=None):
         """Check the destination and reserve one request after any short interval wait."""
         self.require_open()
         self._check_active()
@@ -687,7 +687,7 @@ class ProviderBudget:
             charges = []
             with self.store.db.transaction() as connection:
                 if self.authorize is not None and self.provider != "career_ops":
-                    self.authorize(connection, method, url)
+                    self.authorize(connection, method, url, body=body)
                 for provider in self.charged:
                     row = connection.execute(
                         "SELECT * FROM providers WHERE id=?", (provider,)
@@ -730,7 +730,7 @@ class ProviderBudget:
                         )
                     if self.provider == "career_ops":
                         # Commit the search checkpoint and the charge together, never on a wait.
-                        self.authorize(connection, method, url)
+                        self.authorize(connection, method, url, body=body)
                     self.requests += 1
                     return
             wait = wait_until - moment

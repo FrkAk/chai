@@ -1672,3 +1672,65 @@ test("the old list stays until the person sees what a shorter distance leaves ou
   await expect(list(page)).not.toContainText("BakerLeipzig");
   expect(sent).toEqual([]);
 });
+
+for (const distance of [false, true]) {
+  test(`Workday covers only reviewed offices with a ${distance ? "distance" : "city"}`, async ({
+    page,
+  }) => {
+    const office = {
+      ...ABROAD[1],
+      name: "Example Works",
+      schedule: { kind: "interval" as const, minutes: 1440 },
+      kind: "workday" as const,
+      other_countries: {},
+      terms: {
+        ...ABROAD[1].terms,
+        site: "workday",
+        name: "Workday",
+        status: "risk" as const,
+        note: "Workday’s terms restrict automated reading. The site may block Chai.",
+      },
+    };
+    const area = {
+      country: "DE",
+      cities: ["Munich"],
+      ...(distance ? { circles: [{ id: 2867714, km: 18 }] } : {}),
+    };
+    await fakeDirectory(page, {
+      entries: [office],
+      saved: { ...area, kinds: ["workday"], excluded_keys: [] },
+    });
+    if (distance)
+      await page.route("**/api/v1/sources/directory/places", (route) =>
+        route.fulfill({
+          json: {
+            ...area,
+            centres: [
+              {
+                id: 2867714,
+                km: 18,
+                name: "Munich",
+                state: "Bavaria",
+                country: "Germany",
+              },
+            ],
+          },
+        }),
+      );
+    await openDirectory(page);
+    if (isPhone(page) && !distance)
+      await list(page)
+        .getByRole("button", { name: "Show list", exact: true })
+        .click();
+    const line = list(page)
+      .getByRole("row")
+      .filter({ has: tick(page, office.name) });
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(
+      distance
+        ? "Those clearly outside your distance are left out."
+        : "Only jobs that name a city you chose",
+    );
+    await expect(line).not.toContainText("for all of Germany");
+  });
+}
