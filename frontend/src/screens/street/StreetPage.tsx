@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useSetup } from "../../query/setup";
 import { useLastMatching } from "../../query/shell";
 import { useUpdates } from "../../query/updates";
+import { loaded } from "../../shell/Broken";
 import { Main } from "../../shell/Main";
 import { useShell } from "../../shell/context";
 import { OldData } from "../../shell/OldData";
@@ -23,11 +24,13 @@ import {
 } from "../applications/words";
 import { useApplications, useNewJobs } from "./data";
 import { SHOWN, standing, thingsSign, thingsToday } from "./model";
-import { FirstSteps, Picked, Status, Things } from "./Note";
+import { FirstSteps, Picked, Status } from "./Note";
 import { Paper } from "./Paper";
 import { Failed, NotRead, Part } from "./Part";
 import { Street } from "./Street";
 import { walk } from "./walk";
+
+const Things = lazy(() => loaded(() => import("./Things")));
 
 /** How the applications stand: a few of them, and the way to all. */
 function Standing({ apps }: { apps: ApplicationRow[] }) {
@@ -124,7 +127,7 @@ function MyStreet() {
       text: `${setup.done} of ${setup.total} done. Next, ${next.title[0].toLowerCase()}${next.title.slice(1)}`,
       action: next.action,
       href: href("setup", {}, { step: next.step }),
-      ids: [],
+      apps: [],
     });
   /** Say nothing is scheduled only when everything was read. */
   const known = apps && (things.length > 0 || setup.loaded);
@@ -140,7 +143,12 @@ function MyStreet() {
     if (first) return <FirstSteps setup={setup} reviewing={!!ready} />;
     if (ready && empty)
       return <p>Review your profile, sites and job checks.</p>;
-    if (apps && things.length > 0) return <Things things={things} />;
+    if (known)
+      return (
+        <Suspense fallback={<Waiting>Looking at what needs you</Waiting>}>
+          <Things things={things} />
+        </Suspense>
+      );
     if (lost)
       return (
         <Failed
@@ -151,7 +159,7 @@ function MyStreet() {
       );
     if (apps && setup.error)
       return <Failed main again={setup.retry} alone={!jobs.isError} />;
-    return known ? null : <Waiting>Looking at what needs you</Waiting>;
+    return <Waiting>Looking at what needs you</Waiting>;
   }
 
   return (
@@ -186,7 +194,7 @@ function MyStreet() {
                   : first
                     ? "Three steps and chai is ready"
                     : known
-                      ? thingsSign(things.length)
+                      ? thingsSign(things)
                       : "Today"
               }
             >

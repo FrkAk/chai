@@ -78,6 +78,7 @@ const by =
     if (!one || !other) return +!one - +!other;
     return (+(one > other) - +(one < other)) * down;
   };
+const byCreated = by((app) => app.created_at);
 const byUpdated = by((app) => app.updated_at, -1);
 const STAGES: StageKey[] = ["offer", "interview", "applied", "closed"];
 const byStage: Order = (a, b) =>
@@ -86,13 +87,13 @@ const byStage: Order = (a, b) =>
 /** The orders that decide, one after the other, in each group. */
 const IN_GROUP: Order[][] = [
   [by(appointment)],
-  [byDeadline],
-  [byDeadline],
+  [byDeadline, byCreated],
+  [byDeadline, byCreated],
   [by((app) => app.quiet_since)],
   [byStage, by((app) => app.closed_on ?? app.quiet_since, -1)],
 ];
 const IN_SORT: Record<Exclude<SortKey, "needs">, Order[]> = {
-  deadline: [byDeadline],
+  deadline: [byDeadline, byCreated],
   updated: [],
   applied: [by((app) => app.applied_at, -1)],
 };
@@ -226,6 +227,7 @@ export function undoOf(before: Application, after: Application): Patch {
     for (const key of STATUS) back[key] = before[key] ?? null;
   // Only a sent application that waits can carry reminders.
   const waits = before.stage === "applied";
+  if (waits && moved("news_on")) back.news_on = before.news_on ?? null;
   if (waits && moved("asked_again_on"))
     back.asked_again_on = before.asked_again_on ?? null;
   if ((waits || before.outcome === "no_response") && moved("snoozed_until"))

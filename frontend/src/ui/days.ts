@@ -24,6 +24,13 @@ export function today(now = new Date()) {
   return iso(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
+/** A day so many days from today. */
+export function inDays(days: number) {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  return today(day);
+}
+
 /** An ISO day in words: "2027-01-03" is "3 January 2027". */
 export function dayWords(day: string) {
   const [year, month, date] = day.split("-").map(Number);

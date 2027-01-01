@@ -26,6 +26,8 @@ from ..errors import DomainError
 APPLICATIONS_WITH_REMINDERS = """
 (
     SELECT *,
+        coalesce(quiet_days >= 7 AND coalesce(news_on,'') <= ?1
+                 AND coalesce(snoozed_until,'') <= ?1, 0) AS news_due,
         CASE WHEN snoozed_until > ?1 THEN NULL
              WHEN close_on <= ?1 THEN 'close'
              WHEN ask_again_on <= ?1 THEN 'ask_again' END AS reminder

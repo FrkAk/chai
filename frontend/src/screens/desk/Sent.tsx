@@ -2,7 +2,7 @@ import { useState } from "react";
 import { focusPage, onceGone } from "../../shell/Main";
 import { navigate, href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
-import { today } from "../../ui/days";
+import { inDays, today } from "../../ui/days";
 import { dayName, inert, isoDay, plural, weekday } from "../../ui/format";
 import { plainKey } from "../../ui/keys";
 import { Lamp, Mark } from "../../ui/Marks";
@@ -40,13 +40,6 @@ type Stage = keyof typeof STAMP;
 
 /** How long "Wait 14 more days" keeps an application quiet. */
 const WAIT_DAYS = 14;
-
-/** A day so many days from today. */
-function inDays(days: number) {
-  const day = new Date();
-  day.setDate(day.getDate() + days);
-  return isoDay(day);
-}
 
 /** No word for a while: ask once more, let it go, or wait. */
 function Quiet({ app }: { app: Application }) {

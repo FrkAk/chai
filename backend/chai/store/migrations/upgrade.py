@@ -19,7 +19,7 @@ from . import MIGRATIONS, OLDEST_SUPPORTED
 
 LOG = logging.getLogger(__name__)
 APPLICATION_ID = 0x63686169  # "chai"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 ROOM_FACTOR = 2.2
 MIB = 1024**2
 SCHEMA_SQL = Path(__file__).resolve().parents[1] / "schema.sql"

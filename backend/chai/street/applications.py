@@ -265,7 +265,7 @@ class ApplicationReads:
             projection += "app.priority,app.deadline,app.salary,app.required_documents,"
             projection += f"app.building,{EMPTY_SQL} AS empty,"
             projection += "app.requirements,app.asked_again_on,app.snoozed_until,app.quiet_since,"
-            projection += "app.quiet_days,app.ask_again_on,app.close_on,app.reminder,"
+            projection += "app.news_on,app.news_due,app.quiet_days,app.ask_again_on,app.close_on,app.reminder,"
             projection += f"{REQUIREMENT_COUNTS_SQL},"
             projection += f"(SELECT count(*) FROM documents d WHERE application_id=app.id AND {ACCEPTED_SQL.format(doc='d')}) AS documents_count,"
             projection += self._job_columns()

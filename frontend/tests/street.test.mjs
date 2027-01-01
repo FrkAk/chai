@@ -166,12 +166,18 @@ test("today: send, finish and decide are one thing each, however many there are"
         "Open the first",
       ],
       ["Finish the letter for Company C", "Due on Sunday", "Open"],
+      ["Make the CV for Company D", "Role D", "Open"],
       ["Company E, quiet for 52 days", "Ask again, or close it", "Decide"],
     ],
   );
   assert.deepEqual(
     one.map(({ href }) => href),
-    ["#applications/B", "#applications/C", "#applications/E"],
+    [
+      "#applications/B",
+      "#applications/C",
+      "#applications/D",
+      "#applications/E",
+    ],
   );
 
   const many = things([
@@ -316,13 +322,11 @@ test("today: an interview by tomorrow and an offer to answer this week come firs
     things(rows).map(({ title, text }) => [title, text]),
     [
       ["Interview with Company B", "Tomorrow"],
-      ["Answer the offer from Company C", "By 29 December"],
       [
-        "Answer the offer from Company F",
-        "They asked for an answer by 20 December",
+        "Answer 2 offers",
+        "Company C, Answer by 29 December · Company F, Answer by 20 December",
       ],
       ["Look at Company A once more", "One thing they ask for is still open"],
-      ["Send the application to Company A", "It is ready"],
     ],
   );
   const open = things([
@@ -332,10 +336,59 @@ test("today: an interview by tomorrow and an offer to answer this week come firs
   assert.equal(open.title, "Look at 2 applications once more");
   assert.equal(open.text, "3 things they ask for are still open");
   assert.equal(open.href, "#applications/B");
-  assert.equal(street.thingsSign(0), "Nothing scheduled today");
-  assert.equal(street.thingsSign(1), "One thing today");
-  assert.equal(street.thingsSign(3), "Three things today");
-  assert.equal(street.thingsSign(12), "12 things today");
+  assert.equal(
+    things([rows[5]])[0].text,
+    "They asked for an answer by 20 December",
+  );
+  assert.equal(street.thingsSign([], now), "Nothing scheduled today");
+  assert.equal(street.thingsSign(things(rows), now), "Left to do");
+  const due = things([row("A", { deadline: isoAgo(0) })])[0];
+  assert.equal(street.thingsSign([due], now), "One thing today");
+  assert.equal(
+    street.thingsSign(Array(3).fill(due), now),
+    "Three things today",
+  );
+  assert.equal(street.thingsSign(Array(12).fill(due), now), "12 things today");
+});
+
+test("undated CVs, interviews and weekly questions each take one row", () => {
+  const rows = [
+    row("A", { missing: ["cv"] }),
+    row("B", { missing: ["cv"] }),
+    ...["C", "D"].map((id) =>
+      row(id, { stage: "interview", next_interview: { day: isoAgo(0) } }),
+    ),
+    applied("E", 7, { news_due: true }),
+    applied("F", 9, { news_due: true }),
+  ];
+  const list = things(rows);
+  assert.deepEqual(
+    list.map((t) => t.title),
+    ["2 interviews", "2 jobs still need a CV", "Any news from Company E?"],
+  );
+  assert.deepEqual(
+    list.flatMap((t) => t.apps.map((a) => a.id)),
+    ["C", "D", "A", "B", "E", "F"],
+  );
+  assert.equal(list[2].news.id, "E");
+  assert.equal(street.thingsSign(list, now), "Three things today");
+});
+
+test("the weekly question shares the quiet reminder and never repeats an interview", () => {
+  for (const [days, reminder] of [
+    [14, "ask_again"],
+    [30, "close"],
+  ]) {
+    const app = applied("A", days, { reminder, news_due: true });
+    const list = things([app]);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].news, app);
+    assert.equal(list[0].action, "Decide");
+    assert.equal(things([{ ...app, news_due: false }])[0].news, undefined);
+    const talk = things([{ ...app, next_interview: { day: isoAgo(0) } }]);
+    assert.equal(talk.length, 1);
+    assert.equal(talk[0].title, "Interview with Company A");
+  }
 });
 
 test("the first ten open applications follow their buildings, across stages", () => {
@@ -446,4 +499,23 @@ test("no new job: it says whether chai looked, and only then that nothing is new
     why({ queued_tasks: 1 }).text,
     "Nothing new so far. Chai is looking right now.",
   );
+});
+
+test("equal deadlines and priorities keep activity order in each group", () => {
+  for (const fields of [
+    { ready: true },
+    { cv_writing: "review" },
+    { deadline: isoAgo(0) },
+    { ready: true, open_requirements: 1 },
+  ]) {
+    const [group] = things([
+      row("Newer", { ...fields, created_at: "2026-12-20" }),
+      row("Older", { ...fields, created_at: "2026-11-30" }),
+    ]);
+    assert.deepEqual(
+      group.apps.map((a) => a.id),
+      ["Newer", "Older"],
+    );
+    assert.match(group.href, /^#applications\/Newer(\?|$)/);
+  }
 });

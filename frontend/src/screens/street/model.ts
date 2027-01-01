@@ -8,6 +8,7 @@ import {
   daysBetween,
   formatNumber,
   nearDay,
+  isoDay,
 } from "../../ui/format.ts";
 import { href } from "../../shell/routes.ts";
 import {
@@ -28,8 +29,8 @@ export interface Thing {
   text: string;
   action: string;
   href: string;
-  /** The applications it names, which the list beside it need not repeat. */
-  ids: string[];
+  apps: ApplicationRow[];
+  news?: ApplicationRow;
 }
 
 /** Whether a day is at most `days` away, or already gone. */
@@ -56,25 +57,35 @@ function appointments(apps: ApplicationRow[], now: Date): Thing[] {
   const offers = apps.filter(
     (app) => app.stage === "offer" && within(7, app.answer_by, now),
   );
-  return [
-    ...talks.map((app) => ({
-      title: `Interview with ${nameOf(app)}`,
-      text: nextWords(app, now),
-      action: "Open",
-      href: deskHref(app.id),
-      ids: [app.id],
-    })),
-    ...offers.map((app) => ({
-      title: `Answer the offer from ${nameOf(app)}`,
-      text:
-        daysBetween(now, app.answer_by!) < 0
-          ? `They asked for an answer by ${nearDay(app.answer_by!, now)}`
-          : capital(`by ${nearDay(app.answer_by!, now)}`),
-      action: "Open",
-      href: deskHref(app.id),
-      ids: [app.id],
-    })),
-  ];
+  return [talks, offers].flatMap((group) => {
+    const [first] = group;
+    if (!first) return [];
+    const one = group.length === 1;
+    const talk = group === talks;
+    return [
+      {
+        title: talk
+          ? one
+            ? `Interview with ${nameOf(first)}`
+            : `${group.length} interviews`
+          : one
+            ? `Answer the offer from ${nameOf(first)}`
+            : `Answer ${group.length} offers`,
+        text: one
+          ? talk
+            ? nextWords(first, now)
+            : daysBetween(now, first.answer_by!) < 0
+              ? `They asked for an answer by ${nearDay(first.answer_by!, now)}`
+              : capital(`by ${nearDay(first.answer_by!, now)}`)
+          : group
+              .map((app) => `${nameOf(app)}, ${nextWords(app, now)}`)
+              .join(" · "),
+        action: one ? "Open" : "Open the first",
+        href: deskHref(first.id),
+        apps: group,
+      },
+    ];
+  });
 }
 
 /** The CVs that chai made and nobody has looked at, or those it could not make, as one thing. */
@@ -106,7 +117,7 @@ function newCvs(
         : [`Start with ${nameOf(first)}`, due].filter(Boolean).join(", "),
       action: one ? (made ? "Look at it" : "See why") : "Open the first",
       href: href("application", { id: first.id }, { look: "writing" }),
-      ids: waiting.map((app) => app.id),
+      apps: waiting,
     },
   ];
 }
@@ -127,7 +138,7 @@ function toSend(ready: ApplicationRow[], now: Date): Thing[] {
         : [`Start with ${nameOf(first)}`, due].filter(Boolean).join(", "),
       action: one ? "Open" : "Open the first",
       href: deskHref(first.id),
-      ids: [first.id],
+      apps: ready,
     },
   ];
 }
@@ -147,7 +158,7 @@ function toFinish(open: ApplicationRow[], now: Date): Thing[] {
       text: one ? capital(due) : `The first ${late ? "" : "is "}${due}`,
       action: one ? "Open" : "Open the first",
       href: deskHref(first.id),
-      ids: open.map((app) => app.id),
+      apps: open,
     },
   ];
 }
@@ -168,7 +179,7 @@ function toCheck(ready: ApplicationRow[]): Thing[] {
           : `${points} things they ask for are still open`,
       action: one ? "Open" : "Open the first",
       href: deskHref(first.id),
-      ids: open.map((app) => app.id),
+      apps: open,
     },
   ];
 }
@@ -193,7 +204,7 @@ function quiet(
         text: close ? "Ask again, or close it" : "Ask again, or wait",
         action: "Decide",
         href: deskHref(first.id),
-        ids: [first.id],
+        apps: due,
       },
     ];
   const least = Math.min(...due.map((app) => app.quiet_days ?? 0));
@@ -207,7 +218,7 @@ function quiet(
         {},
         { stage: "applied", waiting: close ? "1" : "ask" },
       ),
-      ids: due.map((app) => app.id),
+      apps: due,
     },
   ];
 }
@@ -218,45 +229,110 @@ export const thingsToday = (
   closeDays: number,
   now = new Date(),
 ): Thing[] => {
-  // While a new CV is open, nothing else is asked of an application.
-  const rest = apps
-    .filter(
-      (app) =>
-        app.stage === "shortlisted" &&
-        !newCv(app) &&
-        (app.ready || within(7, app.deadline, now)),
-    )
-    .sort(byDeadline);
-  const ready = rest.filter((app) => app.ready);
-  const send = toSend(ready, now);
+  const dates = appointments(apps, now);
+  const scheduled = new Set(dates.flatMap((thing) => thing.apps));
+  const pending = apps.filter(
+    (app) => app.stage === "shortlisted" && !newCv(app),
+  );
+  const missing = pending.filter(
+    (app) =>
+      !app.ready && app.missing.includes("cv") && !within(7, app.deadline, now),
+  );
+  const ready = pending.filter((app) => app.ready).sort(byDeadline);
+  const send = toSend(
+    ready.filter((app) => !app.open_requirements),
+    now,
+  );
   const finish = toFinish(
-    rest.filter((app) => !app.ready),
+    pending
+      .filter((app) => !app.ready && within(7, app.deadline, now))
+      .sort(byDeadline),
     now,
   );
   const check = toCheck(ready);
-  // Only the first application to send can bring its request forward.
+  // A point to check goes before sending, unless another application is due sooner.
   const work = ready[0]?.open_requirements
-    ? rest[0].ready
-      ? [check, send, finish]
-      : [finish, check, send]
-    : [send, finish, check];
+    ? finish.length &&
+      finish[0].apps[0].deadline! < (ready[0].deadline || "9999")
+      ? [...finish, ...check, ...send]
+      : [...check, ...send, ...finish]
+    : [...send, ...finish, ...check];
+  const [first] = missing;
+  if (first)
+    work.push({
+      title:
+        missing.length === 1
+          ? `Make the CV for ${nameOf(first)}`
+          : `${missing.length} jobs still need a CV`,
+      text:
+        missing.length === 1
+          ? String(first.job.title || "")
+          : `Start with ${nameOf(first)}`,
+      action: missing.length === 1 ? "Open" : "Open the first",
+      href: deskHref(first.id),
+      apps: missing,
+    });
+  const sent = apps.filter(
+    (app) => app.stage === "applied" && !scheduled.has(app),
+  );
+  const reminders = [
+    ...quiet(sent, "close", closeDays),
+    ...quiet(sent, "ask_again", closeDays),
+  ];
+  const waiting = sent.filter((app) => app.news_due && !app.reminder);
+  const [news] = waiting;
+  if (news)
+    reminders.push({
+      title: `Any news from ${nameOf(news)}?`,
+      text: [
+        news.job.title,
+        waiting.length > 1 && `and ${waiting.length - 1} more`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      action: "Open",
+      href: deskHref(news.id),
+      apps: waiting,
+      news,
+    });
+  else {
+    // When the two reminders coincide, ask on the same row.
+    const next = sent.find((app) => app.news_due);
+    const row = next && reminders.find((thing) => thing.apps.includes(next));
+    if (row) row.news = next;
+  }
   return [
-    ...appointments(apps, now),
+    ...dates,
     ...newCvs(apps, "review", now),
     ...newCvs(apps, "failed", now),
-    ...work.flat(),
-    ...quiet(apps, "close", closeDays),
-    ...quiet(apps, "ask_again", closeDays),
+    ...work,
+    ...reminders,
   ];
 };
 
 const NUMBERS = ["One", "Two", "Three", "Four", "Five", "Six"];
 
-/** The sign over them: "Three things today". */
-export const thingsSign = (count: number) =>
-  count
+/** Only work with a date today gets today's heading. */
+export function thingsSign(things: Thing[], now = new Date()) {
+  const count = things.length;
+  if (!count) return "Nothing scheduled today";
+  const today = isoDay(now);
+  const dated = things.some((thing) =>
+    thing.apps.some((app) =>
+      app.stage === "shortlisted"
+        ? app.deadline === today
+        : app.stage === "offer"
+          ? app.answer_by === today
+          : (app.next_interview &&
+              talkDay(app.next_interview, now) === "today") ||
+            app.ask_again_on === today ||
+            app.close_on === today,
+    ),
+  );
+  return dated
     ? `${NUMBERS[count - 1] ?? count} thing${count === 1 ? "" : "s"} today`
-    : "Nothing scheduled today";
+    : "Left to do";
+}
 
 /** How many applications stand beside the street before "All open applications". */
 export const SHOWN = 10;

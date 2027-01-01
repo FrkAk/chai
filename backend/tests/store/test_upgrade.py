@@ -166,6 +166,7 @@ PRAGMA user_version=1;
         app = create_app(path, start_worker=False)
         app.state.auth.setup("synthetic-upgrade-password")
         seed_demo(app)
+        app.state.workspace.db.execute("ALTER TABLE applications DROP COLUMN news_on")
         app.state.workspace.db.backup(backup)
 
     Database(path)
@@ -187,6 +188,28 @@ PRAGMA user_version=1;
             assert not query(
                 target, f"SELECT 1 FROM {table} WHERE chat_key IS NOT 'app:' || application_id"
             )
+
+
+def test_schema_two_keeps_applications_without_pausing_news(original, tmp_path):
+    """Opening a workspace and restoring a backup both start without a weekly pause."""
+    path = tmp_path / "old.sqlite"
+    path.write_bytes(original)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript("ALTER TABLE applications DROP COLUMN news_on; PRAGMA user_version=2;")
+    Database(path)
+    backup = upgrade.files(path).pre_upgrade
+    restored = Workspace(tmp_path / "restore" / "chai.sqlite")
+    assert restore_database(restored, backup)["restored"]
+    assert query(backup, "PRAGMA user_version") == [(2,)]
+    columns, before = rows(backup, "applications")
+    assert before
+    for target in (path, restored.db.path):
+        assert query(target, "PRAGMA user_version") == [(CURRENT,)]
+        assert (
+            query(target, f"SELECT rowid,{','.join(columns)} FROM applications ORDER BY rowid")
+            == before
+        )
+        assert not query(target, "SELECT id FROM applications WHERE news_on IS NOT NULL")
 
 
 def test_upgrade_preserves_the_original_and_every_row(path, original, tmp_path):

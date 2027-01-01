@@ -15,32 +15,8 @@ import {
 } from "../applications/words";
 import type { SetupStep } from "../setup/checklist";
 import { useHasBrief } from "./data";
-import { standsWords, type Thing } from "./model";
+import { standsWords } from "./model";
 import { Part } from "./Part";
-
-/** What needs the person today. The first one is the main button. */
-export function Things({ things }: { things: Thing[] }) {
-  return (
-    <div className="ch-rows things">
-      {things.map(({ title, text, action, href }, index) => (
-        <div key={`${title} ${href}`} className="ch-row">
-          <div className="grow">
-            <strong>{title}</strong>
-            <br />
-            {text}
-          </div>
-          <a
-            className={cx("ch-btn", !index && "main")}
-            href={href}
-            aria-label={`${action}: ${title}`}
-          >
-            {action}
-          </a>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** The three first steps: the name, the button that does it, and what for. */
 const STEPS: Record<SetupStep, { name: string; action: string; why: string }> =

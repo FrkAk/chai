@@ -100,6 +100,7 @@ const FIELDS: Record<string, string> = {
   required_documents: "papers they want",
   requirements: "things they ask for",
   salary: "pay",
+  news_on: "day to ask about news",
   snoozed_until: "day to wait until",
 };
 /** A smaller change in words, whatever the service calls it. */

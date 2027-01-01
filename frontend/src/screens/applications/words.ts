@@ -76,11 +76,10 @@ export function dueWords(deadline: string, now = new Date()) {
   return days > 1 && days < 7 ? `due on ${day}` : `due ${day}`;
 }
 
-/** Who comes first, wherever there is an order: the next deadline, then the priority, then the oldest. */
+/** The next deadline, then priority. Street keeps activity order for ties. */
 export const byDeadline = (a: ApplicationRow, b: ApplicationRow) =>
   (a.deadline || "9999").localeCompare(b.deadline || "9999") ||
-  (a.priority ?? 9) - (b.priority ?? 9) ||
-  a.created_at.localeCompare(b.created_at);
+  (a.priority ?? 9) - (b.priority ?? 9);
 
 /** An interview as it was agreed: a day, and a time where it takes place. */
 export type Talk = Schema<"InterviewTime">;

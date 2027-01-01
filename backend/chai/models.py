@@ -390,9 +390,12 @@ class ReplyChange(ReplySchedule):
 
 
 class ReminderFields(Input):
-    """Owner actions on an Applied application. Null takes back either action."""
+    """Owner actions on an Applied application. Null takes back an action."""
 
     asked_again_on: PastDay | None = Field(default=None, description="Owner only. Follow-up day.")
+    news_on: Day | None = Field(
+        default=None, description="Owner only. Ask about news again on this day."
+    )
     snoozed_until: Day | None = Field(
         default=None,
         description="Owner only. Resume reminders on this day. An elapsed pause has no effect.",
@@ -976,6 +979,7 @@ VERSIONED_FIELDS = (
     "closed_on",
     "closing_note",
     "asked_again_on",
+    "news_on",
     "snoozed_until",
     "priority",
     "deadline",

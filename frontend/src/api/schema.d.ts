@@ -2651,6 +2651,8 @@ export interface components {
        * cv, letter and requirement:<id> still missing.
        */
       missing: Array<string>;
+      news_due: boolean;
+      news_on?: string | null;
       /**
        * Earliest interview that has not begun. A day without a time counts from midnight to the end of that day in the caller's time zone. Null when none remain.
        */
@@ -2769,6 +2771,8 @@ export interface components {
        * cv, letter and requirement:<id> still missing.
        */
       missing: Array<string>;
+      news_due: boolean;
+      news_on?: string | null;
       /**
        * Earliest interview that has not begun. A day without a time counts from midnight to the end of that day in the caller's time zone. Null when none remain.
        */
@@ -2856,6 +2860,10 @@ export interface components {
        * Application version required for reply_fix, reminders, priority, deadline, documents, requirements, questions, answers or salary.
        */
       expected_version?: number | null;
+      /**
+       * Owner only. Ask about news again on this day.
+       */
+      news_on?: string | null;
       outcome?: "accepted" | "rejected" | "not_pursued" | "no_response" | null;
       priority?: number | null;
       /**
@@ -2924,6 +2932,10 @@ export interface components {
        */
       deadline?: string | null;
       expected_version: number;
+      /**
+       * Owner only. Ask about news again on this day.
+       */
+      news_on?: string | null;
       /**
        * Required to close: accepted, rejected (by the employer), not_pursued (stopped by the owner) or no_response (no answer within the no-reply period; only for a sent application).
        */
@@ -3011,6 +3023,8 @@ export interface components {
        * cv, letter and requirement:<id> still missing.
        */
       missing: Array<string>;
+      news_due: boolean;
+      news_on?: string | null;
       /**
        * Earliest interview that has not begun. A day without a time counts from midnight to the end of that day in the caller's time zone. Null when none remain.
        */

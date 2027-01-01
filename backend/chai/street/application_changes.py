@@ -297,17 +297,23 @@ class ApplicationChanges:
     @staticmethod
     def _update_reminders(conn, row, changes, status, sent, reply):
         """Validate owner actions and invalidate pauses on new activity."""
-        if changes.keys() & {"asked_again_on", "snoozed_until"}:
+        if changes.keys() & {"asked_again_on", "snoozed_until", "news_on"}:
             require_owner("record a follow-up or pause reminders")
         if not sent:
-            if changes.get("asked_again_on") or changes.get("snoozed_until"):
+            if (
+                changes.get("asked_again_on")
+                or changes.get("snoozed_until")
+                or changes.get("news_on")
+            ):
                 raise DomainError(409, "application_not_sent", "Record sending before a follow-up.")
-            changes.update(asked_again_on=None, snoozed_until=None)
+            changes.update(asked_again_on=None, snoozed_until=None, news_on=None)
             return
         asked = changes.get("asked_again_on")
         pause = changes.get("snoozed_until")
         # A closed no-response record can retain a pause until it is reopened.
-        if status != "applied" and (asked or (pause and changes["outcome"] != "no_response")):
+        if status != "applied" and (
+            asked or changes.get("news_on") or (pause and changes["outcome"] != "no_response")
+        ):
             raise DomainError(409, "application_stage", "Reminders apply only while Applied.")
         if asked and asked < local_day(sent):
             raise DomainError(422, "asked_again_on", "Use the sending day or a later day.")
