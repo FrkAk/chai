@@ -130,8 +130,6 @@ export function PreviewText({
       "The last company search reached the plan limit. Automatic searches resume after the wait.",
     timeout:
       "The last company search timed out. Automatic searches resume after a short wait.",
-    restricted_page:
-      "Chai stopped the company search because the agent tried to open Kununu, Glassdoor or LinkedIn. No results were saved. Choose Look again on the job to retry.",
     tool_violation:
       "Chai stopped the last company search because the harness reported an unexpected action or warning. Check the harness before trying again.",
     unusable_answer:
@@ -169,7 +167,6 @@ export function PreviewText({
       )}
       <p>This uses your plan. Other sites may see search words.</p>
       {job && data.allowed && <p>This search is outside the daily limit.</p>}
-      {provider && DETAILS[provider].retry && <p>{DETAILS[provider].retry}</p>}
     </>
   );
   const clues = (

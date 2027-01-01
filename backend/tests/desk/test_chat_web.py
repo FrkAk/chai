@@ -247,9 +247,9 @@ async def test_codex_search_uses_cached_results_and_the_same_workspace(page, mon
         assert attempts[0]["argv"][-3:] == ["-m", shown["search_model"], "-"]
 
 
-@pytest.mark.parametrize("code", ["restricted_page", "timeout", "tool_violation"])
-def test_only_a_restricted_page_repeats_the_public_question(page, monkeypatch, code):  # noqa: F811
-    """A second restricted page ends the search too."""
+@pytest.mark.parametrize("code", ["timeout", "tool_violation"])
+def test_a_failed_public_question_is_not_repeated(page, monkeypatch, code):  # noqa: F811
+    """Report a failed search without sending the question again."""
     program(page)
     search = AsyncMock(return_value={"code": code})
     monkeypatch.setattr(chat_web.web_run, "search", search)
@@ -257,8 +257,8 @@ def test_only_a_restricted_page_repeats_the_public_question(page, monkeypatch, c
     result = finished(page, send(page, body | {"allow": True}))
     assert result["search_state"] == "failed"
     assert "Nothing was found on the web" in runs(page)[-1]["prompt"]
-    assert search.await_count == (2 if code == "restricted_page" else 1)
-    assert all(call.args[2] == shown["search_text"] for call in search.await_args_list)
+    search.assert_awaited_once()
+    assert search.await_args.args[2] == shown["search_text"]
 
 
 def test_the_ad_cannot_supply_a_query_or_start_a_search(page):  # noqa: F811

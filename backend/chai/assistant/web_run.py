@@ -18,10 +18,6 @@ class Forbidden(OSError):
     """Stop the supervisor as soon as the program reports an unexpected action."""
 
 
-class RestrictedPage(Forbidden):
-    """The program tried to open a site allowed only in search excerpts."""
-
-
 class CodexWarning(Forbidden):
     """Stop a structured run without treating a warning as an answer."""
 

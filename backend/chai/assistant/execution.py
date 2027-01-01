@@ -16,7 +16,6 @@ Outcome = Literal[
     "model_unavailable",
     "schema_rejected",
     "tool_violation",
-    "restricted_page",
     "timeout",
     "failed",
     "update_required",
