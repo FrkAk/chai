@@ -229,6 +229,11 @@ class ApplicationReads:
         order = {
             "newest": "app.created_at DESC",
             "oldest": "app.created_at ASC",
+            # Papers and notes have their own history and leave app.updated_at alone.
+            "activity": "coalesce((SELECT max(e.created_at) FROM events e "
+            "WHERE e.application_id=app.id AND e.actor<>'system' AND "
+            "(e.kind IN ('application_created','application_updated','cv_started','cv_stopped') "
+            "OR e.subject_type IN ('note','reply','document','file'))),app.created_at) DESC",
             "company": "j.company,j.title",
             "stage": "app.status,app.updated_at DESC",
             "applied": "app.applied_at DESC",

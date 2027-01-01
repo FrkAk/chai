@@ -22,7 +22,7 @@ import {
   type ApplicationRow,
 } from "../applications/words";
 import { useApplications, useNewJobs } from "./data";
-import { SHOWN, standing, thingsSign, thingsToday, type Thing } from "./model";
+import { SHOWN, standing, thingsSign, thingsToday } from "./model";
 import { FirstSteps, Picked, Status, Things } from "./Note";
 import { Paper } from "./Paper";
 import { Failed, NotRead, Part } from "./Part";
@@ -30,13 +30,7 @@ import { Street } from "./Street";
 import { walk } from "./walk";
 
 /** How the applications stand: a few of them, and the way to all. */
-function Standing({
-  apps,
-  things,
-}: {
-  apps: ApplicationRow[];
-  things: Thing[];
-}) {
+function Standing({ apps }: { apps: ApplicationRow[] }) {
   const open = apps.filter((app) => app.stage !== "closed").length;
   if (!apps.length)
     return (
@@ -46,7 +40,7 @@ function Standing({
     <>
       {open ? (
         <div className="ch-rows standing">
-          {standing(apps, things).map((app) => (
+          {standing(apps).map((app) => (
             <div key={app.id} className="ch-row">
               <div className="grow">
                 <a href={lineHref(app)} lang={languageOf(app)}>
@@ -92,7 +86,7 @@ function MyStreet() {
   const updates = useUpdates(!demo);
   // Days read differently after midnight, also when nothing else changed.
   useLocalDay();
-  const applications = useApplications();
+  const applications = useApplications("activity");
   const jobs = useNewJobs();
   const reads = [applications, jobs];
   const setup = useSetup();
@@ -235,7 +229,7 @@ function MyStreet() {
             }
           >
             {apps ? (
-              <Standing apps={apps} things={things} />
+              <Standing apps={apps} />
             ) : lost ? (
               <NotRead />
             ) : (

@@ -5,6 +5,8 @@ import sqlite3
 
 import pytest
 
+from chai.actors import OWNER, acting_as
+from chai.desk.documents import DocumentCreate, DocumentService
 from chai.store.backups import run_backup
 from chai.store.operations import restore_database
 from chai.store.snapshots import export_records
@@ -79,3 +81,28 @@ def test_building_survives_backup_restore_and_export(workspace, tmp_path):
     assert workspace.get_application(second["id"])["building"] == "townhall"
     [record] = json.loads("".join(export_records(workspace.db)))["applications"]
     assert record["building"] == "townhall"
+
+
+def test_activity_counts_papers_and_notes_but_not_reads_or_background_work(workspace):
+    """The most recent action leads, even if it did not edit the application."""
+
+    def first():
+        """Read just the first building."""
+        return workspace.list_applications(sort="activity", limit=1)["items"][0]["id"]
+
+    with acting_as(OWNER):
+        jobs = [
+            workspace.ingest_job({"title": title, "posting": title}) for title in ("Cook", "Baker")
+        ]
+        a, b = [workspace.create_application({"job_id": job["id"]}) for job in jobs]
+        workspace.get_application(a["id"])
+        assert first() == b["id"]
+        workspace.add_note(a["job_id"], {"application_id": a["id"], "body": "Call on Friday."})
+        assert first() == a["id"]
+        DocumentService(workspace).create_document(
+            DocumentCreate(application_id=b["id"], kind="cv", pdf={"name": "cv.pdf", "size": 1})
+        )
+        assert first() == b["id"]
+        workspace.update_application(a["id"], {"expected_version": 1, "stage": "applied"})
+    workspace.add_note(b["job_id"], {"application_id": b["id"], "body": "Background note."})
+    assert first() == a["id"]

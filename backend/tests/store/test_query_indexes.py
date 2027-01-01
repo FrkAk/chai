@@ -34,6 +34,7 @@ QUERIES = [
         "child",
     ),
     ("SELECT * FROM events ORDER BY created_at DESC LIMIT 12", "events"),
+    ("SELECT max(created_at) FROM events WHERE application_id=? AND actor<>'system'", "events"),
     ("SELECT id FROM events WHERE job_id=?", "events"),
     ("SELECT * FROM notes WHERE job_id=? ORDER BY created_at DESC", "notes"),
     ("SELECT id FROM notes WHERE application_id=?", "notes"),

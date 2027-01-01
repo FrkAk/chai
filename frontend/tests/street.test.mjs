@@ -99,8 +99,8 @@ test("the day of an interview is named where it takes place", () => {
       },
     });
     assert.deepEqual(
-      street.standing([app, here], []).map(({ id }) => id),
-      ["B", "A"],
+      street.standing([app, here]).map(({ id }) => id),
+      ["A", "B"],
     );
   });
   // A zone that this browser has never heard of keeps nobody out.
@@ -270,8 +270,8 @@ test("a CV in progress stands beside the street with its deadline, whatever else
     row("N", { deadline: "2026-12-22" }),
     making,
   ];
-  const shown = street.standing(rows, []);
-  assert.equal(shown.length, street.SHOWN);
+  const shown = street.standing(rows);
+  assert.equal(shown.length, rows.length);
   assert.ok(shown.includes(making));
   assert.equal(
     words.nextWords(making, now),
@@ -338,27 +338,17 @@ test("today: an interview by tomorrow and an offer to answer this week come firs
   assert.equal(street.thingsSign(12), "12 things today");
 });
 
-test("the applications beside today: one of every stage, first those it does not name", () => {
-  const rows = [
-    applied("quiet", 52, { reminder: "close" }),
-    row("offer", { stage: "offer", answer_by: "2026-12-30" }),
-    row("talk", { stage: "interview" }),
-    applied("older", 12),
-    applied("newer", 6),
-    row("first", { ready: true, deadline: "2026-12-31" }),
-    row("second", { ready: true, deadline: "2027-01-03" }),
-    row("closed", { stage: "closed", outcome: "rejected" }),
-  ];
-  const shown = (list) =>
-    street.standing(list, things(list)).map((app) => app.id);
-  assert.deepEqual(shown(rows), ["offer", "talk", "second", "older"]);
-  // With fewer stages the longest quiet ones fill the place.
-  assert.deepEqual(
-    shown(rows.filter(({ id }) => ["talk", "older", "newer"].includes(id))),
-    ["talk", "older", "newer"],
+test("the first ten open applications follow their buildings, across stages", () => {
+  const rows = Array.from({ length: 12 }, (_, i) =>
+    row(String(i), { on_street: true }),
   );
-  // The only one is shown, also when today names it.
-  assert.deepEqual(shown([rows[5]]), ["first"]);
+  rows[1].stage = "closed";
+  rows[3].stage = "offer";
+  assert.deepEqual(
+    street.standing(rows).map((app) => app.id),
+    ["0", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+  );
+  assert.deepEqual(street.streetOf(rows).shown, rows);
 });
 
 test("a building shows the state, and says it in one sentence", () => {

@@ -5,14 +5,12 @@ import type { Schema } from "../../api/client";
 import type { BuildingState } from "../../ui/art.ts";
 import {
   capital,
-  dayOf,
   daysBetween,
   formatNumber,
   nearDay,
 } from "../../ui/format.ts";
 import { href } from "../../shell/routes.ts";
 import {
-  appointment,
   byDeadline,
   deskHref,
   dueWords,
@@ -22,7 +20,6 @@ import {
   standOf,
   talkDay,
   type ApplicationRow,
-  type StageKey,
 } from "../applications/words.ts";
 
 /** One thing to do today, with the button that does it. */
@@ -261,46 +258,12 @@ export const thingsSign = (count: number) =>
     ? `${NUMBERS[count - 1] ?? count} thing${count === 1 ? "" : "s"} today`
     : "Nothing scheduled today";
 
-const STANDING: StageKey[] = [
-  "offer",
-  "interview",
-  "ready",
-  "applied",
-  "shortlisted",
-];
-/** What decides who comes first within a stage: what comes next. */
-function nextMoment(app: ApplicationRow) {
-  const day = (app.stage === "applied" && app.quiet_since) || app.deadline;
-  return appointment(app) || (day ? +dayOf(day) : Infinity);
-}
-
 /** How many applications stand beside the street before "All open applications". */
-export const SHOWN = 4;
+export const SHOWN = 10;
 
-/**
- * How the applications stand: a few of the open ones, of every stage at least
- * one if there is room, and first those that today does not name.
- */
-export function standing(apps: ApplicationRow[], things: Thing[]) {
-  const named = new Set(things.flatMap(({ ids }) => ids));
-  return STANDING.flatMap((stage, index) =>
-    apps
-      .filter((app) => standOf(app) === stage)
-      .sort(
-        (a, b) =>
-          +named.has(a.id) - +named.has(b.id) || nextMoment(a) - nextMoment(b),
-      )
-      .map((app, place) => ({
-        app,
-        index,
-        // A CV in progress is not on today's sheet. Keep it in sight here.
-        place: newCv(app) === "running" ? -1 : place,
-      })),
-  )
-    .sort((a, b) => a.place - b.place)
-    .slice(0, SHOWN)
-    .sort((a, b) => a.index - b.index)
-    .map(({ app }) => app);
+/** Open applications in the same order as their buildings. */
+export function standing(apps: ApplicationRow[]) {
+  return apps.filter((app) => app.stage !== "closed").slice(0, SHOWN);
 }
 
 /** What a building shows of its application, or null for an empty plot. */

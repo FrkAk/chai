@@ -182,8 +182,8 @@ function useWhereabouts(
 const CLOSED = href("applications", {}, { stage: "closed" });
 
 /**
- * The street: the tea house, then a building for each application in the order
- * they were started. A long one scrolls in the walkway (`walkway`), so that the
+ * The street: the tea house, then a building for each application by recent
+ * activity. A long one scrolls in the walkway (`walkway`), so that the
  * snow and the trams stay in their place.
  */
 export function Street({

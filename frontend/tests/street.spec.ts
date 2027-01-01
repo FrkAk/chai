@@ -89,7 +89,7 @@ async function answers(page: Page, url: string | RegExp, change: object) {
 async function onlyApplication(page: Page, query: string) {
   await answers(
     page,
-    /\/api\/v1\/applications\?.*sort=oldest/,
+    /\/api\/v1\/applications\?.*sort=activity/,
     await call(page, "/applications?" + query),
   );
   await page.reload();
@@ -158,7 +158,7 @@ test("Street says what needs the person today, what is new and how the applicati
   await go(page, "today");
   await expect(page).toHaveTitle("Street · Chai");
   await settled(page);
-  const all = await call(page, "/applications?sort=oldest&limit=200");
+  const all = await call(page, "/applications?sort=activity&limit=200");
   const ready = await call(
     page,
     "/applications?stage=ready&sort=deadline&limit=1",
@@ -184,13 +184,15 @@ test("Street says what needs the person today, what is new and how the applicati
     note(page).getByRole("link", { name: /^Go through them:/ }),
   ).toHaveAttribute("href", "#applications?stage=applied&waiting=1");
 
-  // Beside it how they stand, each stage with its word.
+  // Beside it, the first ten open applications in building order.
   const counts = all.stage_counts;
   const open =
     counts.shortlisted + counts.applied + counts.interview + counts.offer;
-  await expect(standing(page).locator(".ch-lamp").first()).toHaveText("Ready");
-  await expect(standing(page).locator(".ch-mark.interview")).toHaveText(
-    "Interview",
+  await expect(standing(page).locator(".standing strong")).toHaveText(
+    all.items
+      .filter((app: { stage: string }) => app.stage !== "closed")
+      .slice(0, 10)
+      .map((app: { job: { company: string } }) => app.job.company),
   );
   const list = standing(page).getByRole("link", {
     name: `All ${open} open applications`,
@@ -210,7 +212,12 @@ test("Street says what needs the person today, what is new and how the applicati
     .getByRole("link", { name: /^Open the first: Send/ })
     .click();
   await expect(page).toHaveURL(new RegExp(`#applications/${first.id}$`));
+  await call(page, `/applications/${first.id}`, "PATCH", {
+    expected_version: first.version,
+    priority: 5,
+  });
   await go(page, "today");
+  await expect(standing(page).locator(".ch-lamp").first()).toHaveText("Ready");
   await paper(page)
     .getByRole("link", { name: `Read all ${jobs.total}` })
     .click();
@@ -221,14 +228,14 @@ test("Street says what needs the person today, what is new and how the applicati
 async function openStreet(page: Page) {
   await go(page, "today");
   await settled(page);
-  const all = await call(page, "/applications?sort=oldest&limit=200");
+  const all = await call(page, "/applications?sort=activity&limit=200");
   const shown = all.items.filter(
     (app: { on_street: boolean }) => app.on_street,
   );
   return { street: lots(page), shown, closed: all.total - shown.length };
 }
 
-test("every application on the street has its own building and sign, in the order they were started", async ({
+test("every application on the street has its own building and sign, most recent activity first", async ({
   page,
 }) => {
   const { street, shown } = await openStreet(page);
@@ -254,6 +261,31 @@ test("every application on the street has its own building and sign, in the orde
       images.map((image) => image.clientWidth / 60),
     );
   expect(new Set(sizes)).toEqual(new Set([scale]));
+});
+
+test("a change refreshes a building in place until Street opens again", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { street, shown } = await openStreet(page);
+  const position = shown.findIndex(
+    (app: { stage: string }, i: number) => i > 0 && app.stage === "applied",
+  );
+  const app = shown[position];
+  await call(page, `/applications/${app.id}`, "PATCH", {
+    expected_version: app.version,
+    reply: { kind: "interview" },
+  });
+  await poll(page);
+  await expect(street.nth(position + 1)).toHaveAccessibleName(/, interview\./);
+  await go(page, "jobs");
+  await go(page, "today");
+  await expect(lots(page).nth(1).locator(".name")).toHaveText(
+    `${app.job.title} - ${app.job.company}`,
+  );
+  await expect(standing(page).locator(".ch-mark.interview").first()).toHaveText(
+    "Interview",
+  );
 });
 
 test("the street starts at the first buildings and the page fits the window", async ({
@@ -348,7 +380,7 @@ test("cats are on the street, are in nobody's way and hold still when asked", as
 
   // Back from another page, where the building they went to is.
   await go(page, "jobs");
-  const { items } = await call(page, "/applications?sort=oldest&limit=200");
+  const { items } = await call(page, "/applications?sort=activity&limit=200");
   const last = items.findLast((app: { on_street: boolean }) => app.on_street);
   await go(page, `today?building=${last.id}`);
   await expect(cats).toHaveCount(3);
@@ -439,7 +471,7 @@ test("a building someone goes to says what stands there, and the way to its desk
 }) => {
   await go(page, "today");
   await settled(page);
-  const { items } = await call(page, "/applications?sort=oldest&limit=200");
+  const { items } = await call(page, "/applications?sort=activity&limit=200");
   const shown = items.filter((app: { on_street: boolean }) => app.on_street);
   const sign = note(page).getByRole("heading");
   await standsAt(page, 0);
@@ -452,7 +484,7 @@ test("a building someone goes to says what stands there, and the way to its desk
   await expect(first).toBeFocused();
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(note(page)).toContainText(
-    `${shown[0].job.title}. ${shown[0].job.location}.AppliedOne light on. They have your papers.`,
+    `${shown[0].job.title}. ${shown[0].job.location}.`,
   );
   await expect(page.locator("#content .ch-btn.main")).toHaveText(["Open Desk"]);
   await standsAt(page, 1);
@@ -485,6 +517,16 @@ test("a building someone goes to says what stands there, and the way to its desk
   await lots(page).nth(shown.length).click();
   await standsAt(page, shown.length);
   await expect(person(page)).toBeInViewport({ ratio: 1 });
+
+  const sent = shown.findIndex(
+    (app: { stage: string }) => app.stage === "applied",
+  );
+  await lots(page)
+    .nth(sent + 1)
+    .click();
+  await expect(note(page)).toContainText(
+    "AppliedOne light on. They have your papers.",
+  );
 
   // An interview: only a brief that was written can be read.
   const talk = shown.findIndex(
@@ -1124,7 +1166,7 @@ test("Street does not say “nothing new” when chai did not look, or could not
 test("a part that could not be read says so and can be tried again; the rest stays", async ({
   page,
 }) => {
-  const applications = /\/api\/v1\/applications\?.*sort=oldest/;
+  const applications = /\/api\/v1\/applications\?.*sort=activity/;
   let broken = true;
   await page.route(applications, (route) =>
     broken

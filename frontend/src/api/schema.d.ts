@@ -8043,6 +8043,7 @@ export interface operations {
         sort?:
           | "relevance"
           | "updated"
+          | "activity"
           | "newest"
           | "oldest"
           | "company"
