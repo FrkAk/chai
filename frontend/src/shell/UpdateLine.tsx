@@ -3,7 +3,7 @@ import { sameWorkspace } from "../api/client";
 import { useLastMatching } from "../query/shell";
 import { queryClient } from "../query/query";
 import { useUpdates } from "../query/updates";
-import { Update, releaseWords } from "../screens/street/Update";
+import { ReleaseNotes, Update, releaseWords } from "../screens/street/Update";
 import { keepAgain, someUnkept } from "../ui/drafts";
 import { Line } from "../ui/Frame";
 import { isTyping } from "../ui/keys";
@@ -22,7 +22,13 @@ function unfinished() {
 }
 
 /** Follow a press across pages and the restart, even if the answer briefly goes away. */
-export function UpdateLine({ street }: { street: boolean }) {
+export function UpdateLine({
+  street,
+  applications,
+}: {
+  street: boolean;
+  applications?: number;
+}) {
   const { data, refetch, failureCount, dataUpdatedAt, errorUpdatedAt } =
     useUpdates(false);
   const { say } = useSlip();
@@ -36,23 +42,27 @@ export function UpdateLine({ street }: { street: boolean }) {
   const checks = useLastMatching();
   const [offer, setOffer] = useState<string | null>();
   const [heard, setHeard] = useState<string>();
+  // A newer offer waits for the first application. The installed release does not.
+  const newer = applications && data?.notice;
+  const notice = newer ? data.available : data?.updated ? data.running : null;
   if (!street && offer !== undefined) {
     if (offer) setHeard(offer);
     setOffer(undefined);
   }
-  if (street && offer === undefined && data && checks) {
+  if (street && applications != null && offer === undefined && data && checks) {
     // When returning to Street the previous page can still have focus until it unmounts.
     const late = document.querySelector(".street") && pageInUse();
     const plan = document.documentElement.clientWidth < 700 && askedOf(checks);
-    setOffer(data.notice && !late && !plan ? data.available : null);
+    setOffer(!late && !plan ? notice : null);
   }
   useEffect(() => {
     const version = history.state?.chaiUpdated;
-    if (version) {
+    if (version && (!street || data)) {
       history.replaceState(null, "");
-      say({ text: `Chai ${version} is running.` });
+      if (!street || !data?.updated)
+        say({ text: `Chai ${version} is running.` });
     }
-  }, [say]);
+  }, [say, street, data]);
   useEffect(() => {
     if (!target) return;
     let gone = false;
@@ -84,7 +94,7 @@ export function UpdateLine({ street }: { street: boolean }) {
       clearInterval(timer);
     };
   }, [target, active, done, refetch, say, data?.running]);
-  const shown = data?.notice && offer === data.available && !active && !done;
+  const shown = data && !!notice && offer === notice && !active && !done;
   const progress = done
     ? `Chai ${target} is ready. ${!active && unfinished() ? "Finish editing to reload." : "This page will reload."}`
     : !active
@@ -100,10 +110,14 @@ export function UpdateLine({ street }: { street: boolean }) {
               : `Getting chai ${target} ready. You can keep working.`;
   return (
     <Line
-      status={shown ? releaseWords(data, true) : progress}
+      status={shown ? releaseWords(data, notice) : progress}
       quiet={shown && offer === heard && !target}
     >
-      {shown && <Update data={data} street />}
+      {shown && (
+        <ReleaseNotes street version={notice}>
+          {newer ? <Update data={data} street /> : null}
+        </ReleaseNotes>
+      )}
     </Line>
   );
 }

@@ -155,7 +155,7 @@ export const FIRST_SESSION = [
 ] as const;
 
 /** The project's repository, where help is asked for. */
-const REPOSITORY = "https://github.com/FrkAk/chai";
+export const REPOSITORY = "https://github.com/FrkAk/chai";
 
 /** Where a problem is reported. */
 export const NEW_ISSUE = `${REPOSITORY}/issues/new/choose`;

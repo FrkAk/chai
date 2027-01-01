@@ -233,11 +233,13 @@ def test_turning_off_during_a_check_stops_the_next_one(workspace, clock, monkeyp
         status = updates.choose(workspace, False, 0)
         assert not status["failed"] and not status["current"]
         updates.dismiss(workspace, "1.10.0")
+        updates.dismiss(workspace, "1.9.0")
         return False
 
     monkeypatch.setattr(updates, "_fetch", in_flight)
     assert updates.look(workspace)["failed"]
     assert not updates.read(workspace)["notice"]
+    assert not updates.read(workspace)["updated"]
     clock.advance(updates.DAY)
     updates.look(workspace)
     assert len(calls) == 1
@@ -505,3 +507,30 @@ def test_a_newer_offer_waits_until_the_running_installation_finishes(app, owner_
             assert active["available"] == "1.10.0"
             assert active["release_url"].endswith("/v1.10.0")
         assert browser.get(URL).json()["available"] == "1.11.0"
+
+
+def test_release_notes_start_with_the_first_update(tmp_path, monkeypatch, github):
+    """A fresh workspace skips its starting version, even after a restart."""
+    from chai import __version__
+
+    monkeypatch.setattr(updates, "__version__", __version__)
+    ws = Workspace(tmp_path / "new.sqlite")
+    assert not updates.read(Workspace(ws.db.path))["updated"]
+    monkeypatch.setattr(updates, "__version__", "2.0.0")
+    assert updates.read(ws)["updated"]
+    assert not updates.dismiss(ws, "2.0.0")["updated"]
+    assert not github[0]
+
+
+def test_release_notes_from_an_unmarked_workspace_survive_restore(app, client, github, tmp_path):
+    """An old workspace can skip versions and keep checks off throughout."""
+    ws = app.state.workspace
+    ws.db.execute("DELETE FROM settings WHERE key='update_check'")
+    updates.choose(ws, False, 0)
+    backup = tmp_path / "older.sqlite"
+    ws.db.backup(backup)
+    assert client.get(URL).json()["updated"]
+    assert not client.post(URL + "/dismiss", json={"version": "1.9.0"}).json()["updated"]
+    restore_database(ws, backup)
+    assert not updates.read(Workspace(ws.db.path))["updated"]
+    assert not github[0]

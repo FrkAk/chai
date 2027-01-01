@@ -1730,6 +1730,7 @@ class AtLoginStatus(BaseModel):
 
 class UpdateStatus(BaseModel):
     running: str
+    updated: bool
     installation: Literal["ready", "preparing", "backup", "restarting", "failed"] | None = None
     daily: bool
     version: int

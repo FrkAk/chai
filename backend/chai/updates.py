@@ -33,7 +33,7 @@ def _last(ws, stamp):
     """A clock correction can put both the last look and its due time in the future."""
     check = ws.get_settings("update_check")["data"]
     if max(check.get("attempt", 0), check.get("checked", 0)) > stamp:
-        return {"dismissed": check.get("dismissed")}
+        return {"dismissed": check.get("dismissed"), "seen": check.get("seen")}
     return check
 
 
@@ -52,6 +52,8 @@ def read(ws, *, manual=False):
         and datetime.fromtimestamp(checked).date() == datetime.fromtimestamp(stamp).date()
     )
     return {
+        "running": __version__,
+        "updated": not check.get("seen") or _number(check["seen"]) < _number(__version__),
         "daily": choice["data"]["daily"],
         "version": choice["version"],
         "checked_at": datetime.fromtimestamp(checked, UTC).isoformat() if checked else None,
@@ -75,10 +77,17 @@ def choose(ws, daily, expected_version):
 def dismiss(ws, version):
     """Hide only the version the owner saw."""
     with ws.db.lock:
-        if read(ws)["available"] != version:
-            conflict("The available version changed. Check Settings again.")
+        status = read(ws)
         check = ws.get_settings("update_check")["data"]
-        ws.set_settings("update_check", {**check, "dismissed": version})
+        if version == __version__:
+            if not status["updated"]:
+                return status
+            check["seen"] = version
+        elif status["available"] == version:
+            check["dismissed"] = version
+        else:
+            conflict("The available version changed. Check Settings again.")
+        ws.set_settings("update_check", check)
         return read(ws)
 
 
@@ -192,7 +201,8 @@ def look(ws, *, manual=False, stopping=None):
         with ws.db.lock:
             if ws.db.closed or (stopping and stopping.is_set()):
                 return
-            check["dismissed"] = ws.get_settings("update_check")["data"].get("dismissed")
+            saved = ws.get_settings("update_check")["data"]
+            check.update(dismissed=saved.get("dismissed"), seen=saved.get("seen"))
             ws.set_settings("update_check", check)
             if manual and wait > 0 and check["failed"] is not False:
                 _wait(wait)

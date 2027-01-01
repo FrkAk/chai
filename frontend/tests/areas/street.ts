@@ -74,6 +74,18 @@ export const screens: Screen[] = [
   },
   ...updateScreens("street"),
   {
+    name: "street-updated",
+    route: "today",
+    prepare: async (page) => {
+      const { version } = await call(page, "/workspace");
+      const data = await showUpdate(page);
+      data.running = version;
+      data.updated = true;
+      data.notice = false;
+      data.available = data.release_url = null;
+    },
+  },
+  {
     name: "street-update-plan",
     route: "today",
     prepare: async (page) => {
