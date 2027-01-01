@@ -790,14 +790,15 @@ const from = (start: string, end?: string) => ({
   end,
   current: !end,
 });
+/** The service sends the newest first. */
 const CV: Entry[] = [
+  { kind: "experience", title: "Nurse, night shift", dates: from("2021") },
+  { kind: "experience", title: "Ward nurse", dates: from("2018", "2021") },
   {
     kind: "experience",
     title: "Support technician",
     dates: from("2014", "2016"),
   },
-  { kind: "experience", title: "Nurse, night shift", dates: from("2021") },
-  { kind: "experience", title: "Ward nurse", dates: from("2018", "2021") },
   { kind: "experience", title: "Hidden job", visibility: "hidden" },
   { kind: "language", title: "Deutsch" },
   { kind: "language", title: "English (C1)" },

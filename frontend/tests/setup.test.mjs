@@ -201,13 +201,14 @@ test("checks that wait for the person do not count as going on", () => {
 });
 
 test("Profile offers languages, past jobs and the town", () => {
-  let position = 0;
+  // The service sends jobs newest first, even when they were saved in reverse.
+  let position = 50;
   const entry = (kind, title, dates = null, visibility = "visible") => ({
     kind,
     title,
     dates,
     visibility,
-    position: position++,
+    position: position--,
   });
   const period = (start, end) => ({
     kind: "period",
@@ -226,14 +227,14 @@ test("Profile offers languages, past jobs and the town", () => {
         ...entry("experience", "Tutor", period("2025")),
         employment: "volunteer",
       },
-      entry("experience", "Support technician", period("2014", "2016-05")),
-      entry("experience", "Without a date"),
-      entry("experience", "Nurse, night shift", period("2018-03", "2021")),
-      entry("experience", "backend  Engineer", period("2012", "2013")),
-      entry("experience", "Backend engineer", period("2021")),
       entry("experience", "Secret agent", period("2023"), "ask"),
+      entry("experience", "Backend engineer", period("2021")),
+      entry("experience", "Nurse, night shift", period("2018-03", "2021")),
+      entry("experience", "Support technician", period("2014", "2016-05")),
+      entry("experience", "backend  Engineer", period("2012", "2013")),
       entry("experience", "Cook", period("2010", "2011")),
       entry("experience", "Baker", period("2008", "2009")),
+      entry("experience", "Without a date"),
       entry("education", "Nursing", period("2005", "2008")),
       entry("language", "Deutsch"),
       entry("language", "German (native)"),

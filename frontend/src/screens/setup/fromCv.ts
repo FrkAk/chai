@@ -4,7 +4,7 @@
 import { countryCode } from "../../ui/countries.ts";
 import { languageCode, languageName } from "../../ui/languages.ts";
 import { periodOf } from "../profile/display.ts";
-import { byPosition, recency, type Dates } from "../profile/model.ts";
+import type { Dates } from "../profile/model.ts";
 import { QUESTIONS, type About, type Question } from "./model.ts";
 
 export interface FromCv {
@@ -60,9 +60,7 @@ function townOf(address: string) {
 
 /** What Profile has for the first steps, or null without anything to go by. */
 export function fromCv(entries: Entry[], address: string): FromCv | null {
-  const open = byPosition(entries).filter(
-    ({ visibility }) => visibility === "visible",
-  );
+  const open = entries.filter(({ visibility }) => visibility === "visible");
   if (!open.length) return null;
   const jobs = open
     .filter(
@@ -72,12 +70,7 @@ export function fromCv(entries: Entry[], address: string): FromCv | null {
     .map(({ title, dates }) => ({
       title: title.trim().replace(/\s+/g, " "),
       dates: periodOf(dates),
-      when: recency(dates),
-    }))
-    .sort(
-      ({ when: one }, { when: other }) =>
-        Number(one < other) - Number(one > other),
-    );
+    }));
   /** What the entries say that name a language, by its code. */
   const languages = new Map<string, Set<string>>();
   const unread = new Set<string>();
@@ -103,8 +96,7 @@ export function fromCv(entries: Entry[], address: string): FromCv | null {
         ({ title }, at) =>
           jobs.findIndex((one) => plain(one.title) === plain(title)) === at,
       )
-      .slice(0, JOBS)
-      .map(({ title, dates }) => ({ title, dates })),
+      .slice(0, JOBS),
     town: townOf(address),
   };
 }

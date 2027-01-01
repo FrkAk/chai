@@ -11,7 +11,7 @@ import type { Clash } from "../../ui/Both";
 import { keepDraft, readDraft, useDraft } from "../../ui/drafts";
 import { useSlip } from "../../ui/Slip";
 import { cached, writes, type Entry, type EntryFile } from "./data";
-import { batchesOf, byPosition, datesOf, placeNew } from "./model";
+import { batchesOf, datesOf } from "./model";
 import type { Failure } from "../ai/programs";
 import {
   changed,
@@ -25,26 +25,11 @@ import {
   type MeDraft,
 } from "./entry";
 import { failure } from "./failure";
-import { partOf } from "./display";
 
 /** The files of an entry that are added or taken out with the rest. */
 export interface FileChanges {
   added: File[];
   removed: EntryFile[];
-}
-
-/** Make room for a new entry where its dates put it: its position. */
-async function makeRoom(about: About) {
-  const part = byPosition(cached.entries()).filter(
-    (entry) => partOf(entry.kind) === partOf(about.kind),
-  );
-  const { position, moves } = placeNew(part, storedDates(about));
-  for (const move of moves)
-    await writes.updateEntry(move.id, {
-      expected_version: part.find((entry) => entry.id === move.id)!.version,
-      position: move.position,
-    });
-  return position;
 }
 
 type Kept = (change: Partial<EntryDraft>, files?: FileChanges) => void;
@@ -93,7 +78,7 @@ function fieldsOf(about: About, stored?: Entry) {
  */
 async function create(draft: EntryDraft, hold: Kept) {
   const { about } = draft.now;
-  const sent = draft.sent ?? { about, position: await makeRoom(about) };
+  const sent = draft.sent ?? { about };
   hold({ sent });
   try {
     const entry = await writes.createEntry({

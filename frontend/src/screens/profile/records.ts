@@ -29,7 +29,7 @@ export function recordsOf(
 ): CvRecord[] {
   const linesOf = groups(byPosition(highlights), (line) => line.career_id);
   const filesOf = groups(files, (file) => file.owner_id);
-  return byPosition(entries).map((entry) => {
+  return entries.map((entry) => {
     const lines = linesOf.get(entry.id) ?? [];
     return {
       entry,

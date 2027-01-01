@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from ..career.models import recency
 from ..common import comparable
 from ..jobs.verdicts import STORED_QUOTE_CHARS
 from ..models import Input
@@ -120,6 +121,7 @@ class FreshProposal(Input):
     form: Literal["fresh-v1"]
     page: FreshPage
     to_send: list[ToSend] = Field(max_length=6)
+    entry_order: list[str] | None = None
 
 
 def stored(answer: str) -> FreshProposal:
@@ -169,8 +171,24 @@ def _links(links: list[dict[str, str]]) -> dict[str, dict[str, str]]:
     return dict(zip(("linkedin", "github", "portfolio"), (found[key] for key in keys)))
 
 
-def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
-    """Print jobs newest first and projects in the order the writer chose."""
+def entry_order(facts: Facts, legacy_page: FreshPage | None = None) -> list[str]:
+    """Keep the original order of revisions saved before order was recorded."""
+    if legacy_page is None:
+        return [
+            item.id
+            for item in sorted(facts.entries, key=lambda item: recency(item.dates), reverse=True)
+        ]
+    projects = [legacy_page.sources[project.entry][0] for project in legacy_page.projects]
+    other = sorted(
+        (item for item in facts.entries if item.id not in projects),
+        key=lambda item: item.dates.start if item.dates else "",
+        reverse=True,
+    )
+    return projects + [item.id for item in other]
+
+
+def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None = None) -> dict:
+    """Lay out the chosen entries in the order of this revision."""
     entries = {entry.id: entry for entry in facts.entries}
     skills = {skill.id: skill.name for skill in facts.skills}
     ids = proposal.sources
@@ -197,13 +215,11 @@ def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
         """Only titles explicitly worded differently replace the original."""
         return titles.get(item.id, item.title)
 
-    def newest_first(ids: Container[str]) -> list[Entry]:
-        """The entries of ``ids`` in snapshot order, latest start first and undated last."""
-        return sorted(
-            (item for item in facts.entries if item.id in ids),
-            key=lambda item: item.dates.start if item.dates else "",
-            reverse=True,
-        )
+    ordered = [entries[key] for key in (entry_order(facts) if order is None else order)]
+
+    def in_order(ids: Container[str]) -> list[Entry]:
+        """Pick the section's entries in the order used to print this revision."""
+        return [item for item in ordered if item.id in ids]
 
     def issued_entries(ids: list[str]) -> list[dict]:
         """Certificates, awards and publications share the same title, issuer and date fields."""
@@ -213,13 +229,13 @@ def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
                 "org": item.organization,
                 "year": format_dates(item.dates, facts.language, labels),
             }
-            for item in newest_first(ids)
+            for item in in_order(ids)
         ]
 
     skill_names = [skills[key] for key in skill_ids if key not in facts.languages]
     languages = [skills[key] for key in skill_ids if key in facts.languages]
     job_rows = {"experience": [], "volunteering": []}
-    for item in newest_first(jobs):
+    for item in in_order(jobs):
         section = "volunteering" if item.employment == "volunteer" else "experience"
         job_rows[section].append(
             {
@@ -255,7 +271,7 @@ def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
                 "badge": format_dates(item.dates, facts.language, labels),
                 "bullets": bullets[item.id],
             }
-            for item in (entries[key] for key in projects)
+            for item in in_order(projects)
         ],
         "education": [
             {
@@ -265,7 +281,7 @@ def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
                 if labels
                 else degree_year(item.dates),
             }
-            for item in newest_first(degrees)
+            for item in in_order(degrees)
         ],
         "certifications": issued_entries(courses),
         "awards": issued_entries(awards),
@@ -292,7 +308,7 @@ def compile_payload(facts: Facts, proposal: FreshPage) -> dict:
                 ),
                 *bullets.get(item.id, (titles.get(key, texts[key]) for key in item.highlight_ids)),
             ]
-            for item in newest_first(other)
+            for item in in_order(other)
         ]
     payload["summary"] = proposal.summary.words
     if labels:

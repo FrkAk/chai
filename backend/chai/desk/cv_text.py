@@ -5,7 +5,7 @@ import re
 import unicodedata
 from html import escape
 
-from .proposal import compile_payload, stored
+from .proposal import compile_payload, entry_order, stored
 from .snapshot import Facts
 
 # Keep copied text consistent with the punctuation on saved PDFs.
@@ -38,7 +38,10 @@ def copy_from(snapshot: str | None, proposal: str | None) -> str | None:
         record = json.loads(snapshot)
         facts = Facts.model_validate(record["facts"])
         choice = stored(proposal)
-        return plain_text(compile_payload(facts, choice.page))
+        order = choice.entry_order
+        if order is None:
+            order = entry_order(facts, choice.page)
+        return plain_text(compile_payload(facts, choice.page, order))
     except ValueError, KeyError, IndexError, TypeError:
         # A partial snapshot must not prevent opening the stored PDF.
         return None

@@ -378,5 +378,5 @@ def make_pdf(facts, proposal, folder):
     checked = selection(facts, proposal.page)
     if checked.invalid:
         raise RenderFailed("selection", "Check the entries for this CV.", checked.invalid)
-    payload = compile_payload(facts, proposal.page)
+    payload = compile_payload(facts, proposal.page, proposal.entry_order)
     return render(Sources(payload, min(2, facts.page_budget.max_pages)), folder)
