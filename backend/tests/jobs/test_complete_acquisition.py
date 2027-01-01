@@ -828,3 +828,57 @@ def test_glassdoor_valid_empty_detail_results_finish_as_unavailable(collection, 
     assert final["result"]["unavailable_descriptions"] == 2
     assert final["result"].get("failure_attempts", 0) == 0
     assert calls == ["JobDetails"] * 3 and workspace.list_jobs()["total"] == 0
+
+
+def test_linkedin_searches_share_a_pause_but_indeed_and_reviewed_sources_continue(
+    collection, monkeypatch, discovery_clock
+):
+    """One LinkedIn refusal holds both titles, even across a restart, and no other site."""
+    from discovery_fixtures import mock_http, patch_discovery
+    from jobs.test_arbeitnow import ROWS, board
+    from jobs.test_managed_sources import confirm, proposal
+
+    workspace, service = collection
+    linkedin_calls, reviewed = [], []
+
+    def refuse(method, url, **kwargs):
+        """Refuse the first search and require a pause for the whole site."""
+        linkedin_calls.append(url)
+        return response(url, 429, "", {"Retry-After": "600"})
+
+    def listing(method, url, **kwargs):
+        """Return one complete Indeed ad while LinkedIn is unavailable."""
+        page = {"results": [indeed_job(1)], "pageInfo": {"nextCursor": None}}
+        return response(url, 200, json.dumps({"data": {"jobSearch": page}}))
+
+    transport(monkeypatch, refuse)
+    transport(monkeypatch, listing, indeed)
+    open_gate(service, "arbeitnow")
+    patch_discovery(monkeypatch, "public_url", lambda url: url)
+    mock_http(monkeypatch, board([ROWS], reviewed))
+    first = service.create_source(
+        SourceCreate(
+            name="Baker",
+            kind="sites",
+            enabled=True,
+            config={"query": "Baker", "providers": ["linkedin"]},
+        )
+    )
+    held = run_next(service)
+    assert held["source_id"] == first["id"] and held["state"] == "queued"
+    service = DiscoveryService(workspace)
+    service.create_source(
+        SourceCreate(
+            name="Engineer",
+            kind="sites",
+            enabled=True,
+            config={"query": "Engineer", "country": "germany", "providers": ["linkedin", "indeed"]},
+        )
+    )
+    confirm(service, proposal(service, kinds=["arbeitnow"]))
+    results = {task["payload"]["provider"]: task for task in (run_next(service) for _ in range(3))}
+    assert results["linkedin"]["state"] == "queued"
+    assert results["linkedin"]["next_run_at"] == held["next_run_at"]
+    assert len(linkedin_calls) == 1
+    assert reviewed and results["arbeitnow"]["result"]["created"]
+    assert results["indeed"]["result"]["created"] == 1

@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import type { ReactNode } from "react";
 import type { Schema } from "../../api/client";
-import { useLastMatching } from "../../query/shell";
 import { useShell } from "../../shell/context";
+import { part } from "../../shell/part";
 import { href, navigate } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
-import { Choice } from "../../ui/Choice";
 import { named, plural } from "../../ui/format";
+import { Waiting } from "../../ui/Trouble";
+import { useEntries } from "../profile/data";
+import { fromCv } from "./fromCv";
 import { within } from "../sources/city";
 import {
   countryName,
@@ -18,21 +20,16 @@ import { NamesOffer } from "../sources/NamesOffer";
 import { useDirectory, useSelection } from "../sources/reviewed";
 import { Looking } from "./Looking";
 
-type Way = "reviewed" | "company" | "search" | "job";
-/** The button of each way. */
-const GO: Record<Way, string> = {
-  reviewed: "See the list",
-  company: "Add the company",
-  search: "Write the search",
-  job: "Add a job",
-};
-/** How often chai looks there by itself, if the person changes nothing. */
-const OFTEN: Record<Exclude<Way, "job">, string> = {
-  reviewed: "into most of these pages every 30 minutes",
-  company: "into this page every hour",
-  search: "into these sites every 3 hours",
-};
 const NEXT = href("setup", {}, { step: "done" });
+
+/** Reuse the search editor without loading it on the earlier steps. */
+const FirstSearches = part<{ jobs: string[]; other: ReactNode }>(
+  () =>
+    import("../sources/JobTitles").then(({ FirstSearches }) => ({
+      default: FirstSearches,
+    })),
+  <Waiting>Reading your job titles.</Waiting>,
+);
 
 /** What the reviewed list holds, once it is known. */
 function useReviewed() {
@@ -80,73 +77,68 @@ function useReviewed() {
   };
 }
 
-/** Where chai looks: one way now, the others any time later. */
+/** Keep the reviewed list and the editable job searches on the same step. */
 export default function Places({
   city,
 }: {
   city?: Schema<"SearchCity"> | null;
 }) {
   const reviewed = useReviewed();
-  const start = useLastMatching()?.before_start;
-  const [picked, setPicked] = useState<Way>();
-  const way = picked ?? (reviewed.none ? "company" : "reviewed");
+  const entries = useEntries();
   const { addFirstJob } = useShell();
-
-  /** Go where the way begins. */
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (way === "reviewed")
-      return navigate(href("reviewed", {}, { from: "setup" }));
-    if (way === "search") return navigate(href("names", {}, { from: "setup" }));
-    if (way === "job") return addFirstJob();
-    navigate(href("source", {}, { from: "setup", kind: way }));
-  }
   return (
-    <form className="contents" noValidate onSubmit={submit}>
+    <>
       <h1 className="ch-sign" tabIndex={-1}>
         Where should chai look?
       </h1>
       {city && <p>{within(city)}.</p>}
-      <Choice<Way>
-        label="Where should chai look?"
-        value={way}
-        onChange={setPicked}
-        options={[
-          ...(reviewed.none
-            ? []
-            : [
-                {
-                  value: "reviewed" as const,
-                  label: "Start with our reviewed list",
-                  hint: reviewed.words,
-                },
-              ]),
-          {
-            value: "company",
-            label: "Follow a company I like",
-            hint: "Paste the address of its careers page",
-          },
-          {
-            value: "search",
-            label: "Search job sites",
-            hint: "Choose titles and a place on LinkedIn, Indeed, Glassdoor, Arbeitsagentur, Eleman.net or Kariyer.net",
-          },
-          {
-            value: "job",
-            label: "I have one job already",
-            hint: "Paste its address or its text",
-          },
-        ]}
-      />
-      <NamesOffer setup />
+      {!reviewed.none && (
+        <div className="ch-row wrap">
+          <div className="grow">
+            <h2 className="ch-lead">Reviewed sources</h2>
+            <p>{reviewed.words}.</p>
+          </div>
+          <Button
+            onClick={() => navigate(href("reviewed", {}, { from: "setup" }))}
+          >
+            See the list
+          </Button>
+        </div>
+      )}
       <Looking>
-        {way !== "job" && (
-          <p>
-            {start ? "After Start, chai looks" : "Chai then looks"} {OFTEN[way]}
-            , by itself.
-          </p>
+        {!reviewed.none && (
+          <p>Chai checks most reviewed sources every 30 minutes.</p>
         )}
       </Looking>
+      <div className="stack">
+        {entries.isPending ? (
+          <Waiting>Reading your job titles.</Waiting>
+        ) : (
+          <FirstSearches
+            jobs={
+              fromCv(entries.data ?? [], "")?.jobs.map((job) => job.title) ?? []
+            }
+            other={<TextButton onClick={() => navigate(NEXT)}>Skip</TextButton>}
+          />
+        )}
+        <NamesOffer setup />
+      </div>
+      <div className="ch-acts">
+        <a className="ch-link" href={href("names", {}, { from: "setup" })}>
+          More job titles
+        </a>
+        <TextButton
+          onClick={() =>
+            navigate(href("source", {}, { from: "setup", kind: "company" }))
+          }
+        >
+          Follow a company
+        </TextButton>
+        <details>
+          <summary className="ch-link">I have one job already</summary>
+          <Button onClick={addFirstJob}>Add a job</Button>
+        </details>
+      </div>
       <div className="foot">
         <Button
           onClick={() =>
@@ -155,13 +147,7 @@ export default function Places({
         >
           Back
         </Button>
-        <span className="ch-acts">
-          <TextButton onClick={() => navigate(NEXT)}>Skip</TextButton>
-          <Button main type="submit">
-            {GO[way]}
-          </Button>
-        </span>
       </div>
-    </form>
+    </>
   );
 }

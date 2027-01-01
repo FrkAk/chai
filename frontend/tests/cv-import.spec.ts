@@ -1516,7 +1516,7 @@ test("from the first steps the AI picked there reads it after one press, while t
   // At the end of the step it is in sight too, and the buttons are free.
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect(news).toBeInViewport({ ratio: 1 });
-  for (const name of ["Back", "See the list"])
+  for (const name of ["Back", "Skip"])
     expect(
       await page.getByRole("button", { name }).evaluate((button) => {
         const { left, top, width, height } = button.getBoundingClientRect();

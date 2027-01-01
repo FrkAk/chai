@@ -10,6 +10,7 @@ import { useProposal } from "./proposal";
 export function NamesOffer({ setup }: { setup?: boolean }) {
   const { data } = useProposal();
   const running = data?.state === "running";
+  if (setup && data?.state === "ready" && !data.outdated) return null;
   const waiting = data?.searches.length ?? 0;
   if (!running && !waiting) return null;
   return (

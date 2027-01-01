@@ -20,7 +20,7 @@ import { Brew } from "../../ui/Reel";
 import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble, Waiting } from "../../ui/Trouble";
 import { PROGRAMS, readyOf } from "../ai/programs";
-import { aboutFrom } from "../setup/model";
+import { aboutFrom, BEGINS, sectionOf } from "../setup/model";
 import { AskForNames } from "./AskForNames";
 import { useStartNotice } from "./StartNotice";
 import { WithinSearch } from "./WithinSearch";
@@ -39,6 +39,7 @@ import {
   promise,
   rowOf,
   rowsOf,
+  sameSearch,
   sourceOf,
   whyNot,
   wishedNames,
@@ -78,7 +79,7 @@ const TITLES = "names:titles";
 const TYPED = "names:typed";
 const picked = (rows: Row[]): Picked => ({
   rows,
-  sites: ["indeed"],
+  sites: ["linkedin", "indeed"],
   keep: true,
   begun: false,
 });
@@ -109,6 +110,96 @@ const wordsOf = (picked: Picked) =>
       take,
     ]),
   ]);
+
+/** In First steps show the saved role lines, visible job titles and current proposals together. */
+export function FirstSearches({
+  jobs,
+  other,
+}: {
+  jobs: string[];
+  other: ReactNode;
+}) {
+  const wishes = usePreferences();
+  const proposal = useProposal();
+  const sources = useSources();
+  const ready = useAnswered(wishes, proposal, sources);
+  if (!ready || !wishes.data)
+    return <Waiting>Reading your job titles.</Waiting>;
+  const home = wishes.data.settings.city;
+  const section = sectionOf(wishes.data, "looking_for");
+  const roles =
+    section?.items.flatMap(({ text }) =>
+      typeof text === "string" && text.startsWith(BEGINS.work)
+        ? [text.slice(BEGINS.work.length)]
+        : [],
+    ) ?? [];
+  const wanted = wishedNames({
+    ...aboutFrom({}, wishes.data),
+    work: roles.join("\n"),
+  });
+  const country =
+    (home ? countryIn(home.country) : wanted.country) ||
+    usualCountry(sources.data?.items ?? []);
+  const proposed =
+    proposal.data?.state === "ready" && !proposal.data.outdated
+      ? proposal.data
+      : undefined;
+  const rows = typedOf({
+    titles: [wanted.titles, ...jobs].join("\n"),
+    place: home ?? wanted.place,
+    country,
+  }).rows;
+  for (const row of rowsOf(proposed?.searches ?? [])) {
+    if (!rows.some((other) => sameSearch(row, other))) rows.push(row);
+  }
+  if (!rows.length)
+    rows.push(
+      rowOf({
+        country,
+        city: home ?? undefined,
+        place: home?.name ?? wanted.place,
+      }),
+    );
+  // The city shares a settings version with unrelated choices like reminders.
+  const key = `setup:searches:${section?.version}:${home?.id}:${home?.km}:${proposed?.id}`;
+  return (
+    <FirstRows
+      key={key}
+      draftKey={key}
+      rows={rows}
+      proposal={proposed}
+      other={other}
+    />
+  );
+}
+
+/** Leave typed edits intact during refreshes and when the person opens the reviewed list. */
+function FirstRows({
+  draftKey,
+  rows,
+  proposal,
+  other,
+}: {
+  draftKey: string;
+  rows: Row[];
+  proposal?: Proposal;
+  other: ReactNode;
+}) {
+  const draft = useDraft(draftKey, { ...picked(rows), keep: false });
+  return (
+    <div className="names stack">
+      <Choose
+        setup
+        first
+        value={draft.value}
+        onChange={draft.change}
+        onDone={draft.reset}
+        proposal={proposal}
+        other={other}
+      />
+    </div>
+  );
+}
 
 /** The page, at the step it is at. */
 export default function Names() {
@@ -605,6 +696,7 @@ function Choose({
   onChange,
   proposal,
   setup,
+  first = false,
   onDone,
   other,
 }: {
@@ -612,6 +704,7 @@ function Choose({
   onChange: (value: Picked) => void;
   proposal?: Proposal;
   setup: boolean;
+  first?: boolean;
   /** All that was ticked is added. */
   onDone: () => void;
   /** The way that adds nothing. */
@@ -649,15 +742,17 @@ function Choose({
         )),
   );
   const sites = value.sites.filter((id) => choices.some(([one]) => one === id));
+  const missingCountry = taken.some((at) => !rows[at].country);
   // A title that chai searches for already belongs there as well, a paused one does not.
-  const looking =
-    wishes.data &&
-    withTitles(
-      wishes.data,
-      rows
-        .filter(({ take }, at) => there[at]?.enabled ?? take)
-        .map(({ query }) => query),
-    );
+  const looking = first
+    ? undefined
+    : wishes.data &&
+      withTitles(
+        wishes.data,
+        rows
+          .filter(({ take }, at) => there[at]?.enabled ?? take)
+          .map(({ query }) => query),
+      );
   /** How many searches and how many titles are added. */
   const searches = sites.length ? taken.length : 0;
   const titles = looking?.fits && keep ? looking.count : 0;
@@ -684,7 +779,11 @@ function Choose({
   return (
     <>
       <fieldset className="bare stack" disabled={add.isPending}>
-        <h2 className="ch-sign">Which of these should chai search for?</h2>
+        <h2 className="ch-sign">
+          {first
+            ? "Search job sites"
+            : "Which of these should chai search for?"}
+        </h2>
         {!sources.data && (
           <Trouble short="Could not load your sources.">
             Chai cannot tell which of these searches you have already.{" "}
@@ -793,7 +892,10 @@ function Choose({
                 </Check>
                 {site && (
                   <p className="thin">
-                    {site.note} {site.url && <Terms site={site} />}
+                    {id === "linkedin"
+                      ? "LinkedIn forbids automatic reading. LinkedIn may refuse searches for a while."
+                      : site.note}{" "}
+                    {site.url && <Terms site={site} />}
                   </p>
                 )}
               </div>
@@ -826,19 +928,26 @@ function Choose({
         <div className="ch-row wrap">
           <div className="grow" role="status">
             <div className="ch-lead">
-              {searches
-                ? promise(searches, sites)
-                : titles
-                  ? into
-                  : !taken.length
-                    ? "Nothing is ticked that chai could add."
-                    : looking === null
-                      ? "These titles are in What I look for already."
-                      : "Choose at least one job site."}
+              {missingCountry && searches
+                ? "Choose a country for each search."
+                : searches
+                  ? promise(searches, sites)
+                  : titles
+                    ? into
+                    : !taken.length
+                      ? "Nothing is ticked that chai could add."
+                      : looking === null
+                        ? "These titles are in What I look for already."
+                        : "Choose at least one job site."}
             </div>
-            {searches ? (
+            {searches && !terms.length ? (
+              "Reload if the site rules do not appear."
+            ) : searches ? (
               <>
-                {notice ?? "Chai looks there right away."} {titles ? into : ""}
+                {first && notice
+                  ? "Chai waits for Start."
+                  : (notice ?? "Chai looks there right away.")}{" "}
+                {titles ? into : ""}
               </>
             ) : titles ? (
               "No search is added."
@@ -854,7 +963,12 @@ function Choose({
             </fieldset>
             <Button
               main
-              disabled={!(searches || titles) || offline}
+              disabled={
+                !(searches || titles) ||
+                (!!searches &&
+                  (missingCountry || !sources.data || !terms.length)) ||
+                offline
+              }
               busy={add.isPending && "Adding"}
               onClick={(event) => {
                 // The second press of a double click can come before `isPending`.

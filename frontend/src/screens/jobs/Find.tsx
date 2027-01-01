@@ -44,6 +44,7 @@ const JobTable = part(() => import("./Rows"), <Ghosts />);
 const LEAD_LETTERS = 60;
 
 const Nothing = part(() => import("./Nothing"), null);
+const SearchOffer = part(() => import("../sources/SearchOffer"), null);
 
 /**
  * Above the jobs without a verdict: which stand first and, once other jobs
@@ -480,6 +481,7 @@ export default function FindJobs() {
                 )}
               </span>
             </div>
+            <SearchOffer />
             {view.section === "new" && (
               <Near
                 find={find}

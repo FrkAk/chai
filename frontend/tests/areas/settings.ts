@@ -556,15 +556,14 @@ export const screens: Screen[] = [
     name: "setup-jobs-one",
     route: "setup?step=jobs",
     workspace: "empty",
-    open: (page) =>
-      page.getByRole("radio", { name: /^I have one job/ }).check(),
+    open: (page) => page.getByText("I have one job already").click(),
   },
   {
     name: "setup-jobs-details",
     route: "setup?step=jobs",
     workspace: "empty",
     open: async (page) => {
-      await page.getByRole("radio", { name: /^I have one job/ }).check();
+      await page.getByText("I have one job already").click();
       await page
         .getByRole("region", { name: "First steps" })
         .getByRole("button", { name: "Add a job" })

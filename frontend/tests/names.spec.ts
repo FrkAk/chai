@@ -145,7 +145,7 @@ test("without an AI, each typed line becomes one search", async ({ page }) => {
   await expect(page.getByRole("link", { name: "New search" })).toBeVisible();
   await expect(page.getByText("Job site searches")).toBeVisible();
   await expect(
-    page.getByText(/Create a search for each job title/),
+    page.getByText(/Search job sites for each of your job titles/),
   ).toBeHidden();
   const added = await saved(page, "Pastry cook", "Baker", "Confectioner");
   expect(added.map(({ query }) => query).sort()).toEqual([
@@ -155,7 +155,7 @@ test("without an AI, each typed line becomes one search", async ({ page }) => {
   expect(added[0]).toMatchObject({
     location: "Graz, Austria",
     country: "austria",
-    providers: ["indeed"],
+    providers: ["linkedin", "indeed"],
   });
   // It begins anew.
   await go(page, "sources/names");
@@ -195,6 +195,7 @@ test("titles go into What I look for without any search", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Add 2 searches and 2 titles" }),
   ).toBeEnabled();
+  await page.getByRole("checkbox", { name: "LinkedIn" }).uncheck();
   await page.getByRole("checkbox", { name: "Indeed" }).uncheck();
   await expect(
     page.getByText("2 titles go into What I look for."),
@@ -237,6 +238,7 @@ test("without the tick, titles become searches only", async ({ page }) => {
   // It stays as the person left it.
   await page.reload();
   await expect(alsoThere(page)).not.toBeChecked();
+  await page.getByRole("checkbox", { name: "LinkedIn" }).uncheck();
   await page.getByRole("checkbox", { name: "Indeed" }).uncheck();
   await expect(page.getByText("Choose at least one job site.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Add 0/ })).toBeDisabled();
@@ -288,6 +290,7 @@ test("after a lost answer chai says where the titles may be", async ({
 }) => {
   const fake = await showProposals(page, proposal());
   await go(page, "sources/names");
+  await page.getByRole("checkbox", { name: "LinkedIn" }).uncheck();
   await page.getByRole("checkbox", { name: "Indeed" }).uncheck();
   await loseAnswerOf(page, "**/api/v1/preferences/looking_for");
   // The titles arrive, so the names go by what stood there before.
@@ -909,17 +912,36 @@ test("the first steps lead here with the titles, and on to the next step", async
     .poll(async () => (await lookingFor(page)).texts)
     .toContain("Where: Graz, Austria");
   await go(page, "setup?step=jobs");
-  await page.getByRole("radio", { name: /^Search job sites/ }).check();
-  await press(page, "Write the search");
-  await expect(titles(page)).toHaveValue(
-    "Bookkeeper\nPayroll clerk\nAccountant",
+  for (const [at, title] of [
+    "Bookkeeper",
+    "Payroll clerk",
+    "Accountant",
+  ].entries()) {
+    const row = rows(page).nth(at);
+    await expect(row.getByLabel("Job title", { exact: true })).toHaveValue(
+      title,
+    );
+    await expect(row.getByLabel("Place", { exact: true })).toHaveValue(
+      "Graz, Austria",
+    );
+    await expect(row.getByLabel("Country")).toHaveValue("austria");
+  }
+  await expect(page.getByRole("checkbox", { name: "Indeed" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "LinkedIn" })).toBeChecked();
+  await expect(page.getByRole("group", { name: "Job sites" })).toContainText(
+    "LinkedIn may refuse searches for a while.",
   );
-  await expect(page.getByLabel("Place", { exact: true })).toHaveValue(
-    "Graz, Austria",
-  );
-  await press(page, "Go on");
+  for (const title of ["Senior data engineer", "Software engineer"]) {
+    await page.getByRole("checkbox", { name: "Search for " + title }).uncheck();
+  }
+  await fitsViewport(page);
   await press(page, "Add 3 searches");
   await expect(heading(page)).toHaveText("Your street is open");
+  expect(
+    (await saved(page, "Bookkeeper", "Payroll clerk", "Accountant")).map(
+      (row) => row.providers,
+    ),
+  ).toEqual(Array(3).fill(["linkedin", "indeed"]));
 });
 
 for (const [form, address, label] of [
@@ -965,6 +987,7 @@ test("in the first steps, titles without a search lead back to where chai looks"
   page,
 }) => {
   await typeThree(page, "sources/names?from=setup");
+  await page.getByRole("checkbox", { name: "LinkedIn" }).uncheck();
   await page.getByRole("checkbox", { name: "Indeed" }).uncheck();
   await press(page, "Add 3 titles");
   await expect(heading(page)).toHaveText("Where should chai look?");
@@ -1093,4 +1116,115 @@ test("First steps offers both Turkish job sites for a city in Türkiye", async (
       page.getByRole("status").filter({ hasText: name }),
     ).toBeHidden();
   }
+});
+
+test("the first steps show proposals and profile titles without adding a skipped search", async ({
+  page,
+}) => {
+  await showProposals(page, proposal());
+  await page.route(/\/api\/v1\/career\/entries\?/, (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        items: [
+          {
+            kind: "experience",
+            visibility: "visible",
+            title: "Bookkeeper",
+            position: 1,
+          },
+        ],
+      },
+    }),
+  );
+  await go(page, "setup?step=jobs");
+  await expect(
+    page.getByRole("checkbox", { name: "Search for Bookkeeper" }),
+  ).toBeChecked();
+  const proposed = page.getByRole("checkbox", {
+    name: "Search for Payroll clerk",
+  });
+  await expect(proposed).toBeChecked();
+  await proposed.press("Space");
+  await expect(proposed).not.toBeChecked();
+  await page
+    .getByLabel("Job title", { exact: true })
+    .first()
+    .fill("Accounts assistant");
+  await press(page, "Skip");
+  await expect(heading(page)).toHaveText("Your street is open");
+  expect(
+    await saved(page, "Payroll clerk", "Accounts assistant", "Bookkeeper"),
+  ).toEqual([]);
+});
+
+/** Open Where to look with only these wishes and no titles from the profile. */
+async function openWishes(
+  page: Page,
+  texts = ["Roles: Payroll clerk", "Where: Graz, Austria"],
+) {
+  await page.route(/\/api\/v1\/career\/entries\?/, (route) =>
+    route.fulfill({ json: { total: 0, items: [] } }),
+  );
+  await go(page, "today");
+  await call(page, "/preferences/looking_for", "PUT", {
+    expected_version: (await lookingFor(page)).version,
+    items: texts.map((text) => ({ text })),
+  });
+  await go(page, "setup?step=jobs");
+}
+
+test("the first steps offer and save the same wish and proposal once", async ({
+  page,
+}) => {
+  await showProposals(page, proposal({ searches: [SEARCHES[0]] }));
+  await openWishes(page);
+  await expect(rows(page)).toHaveCount(1);
+  await press(page, "Add 1 search");
+  await expect(heading(page)).toHaveText("Your street is open");
+  expect(await saved(page, "Payroll clerk")).toHaveLength(1);
+});
+
+test("Go on tomorrow keeps the first search and its sites after a reload", async ({
+  page,
+}) => {
+  await openWishes(page);
+  const title = page.getByLabel("Job title", { exact: true });
+  const indeed = page.getByRole("checkbox", { name: "Indeed" });
+  const linkedin = page.getByRole("checkbox", { name: "LinkedIn" });
+  await expect(title).toHaveValue("Payroll clerk");
+  await title.fill("Bookkeeper");
+  await indeed.uncheck();
+  await linkedin.uncheck();
+  await page.getByRole("link", { name: "Go on tomorrow" }).click();
+  await expect(heading(page)).toHaveText("Street");
+  await go(page, "setup?step=jobs");
+  await expect(title).toHaveValue("Bookkeeper");
+  await page.reload();
+  await expect(title).toHaveValue("Bookkeeper");
+  await expect(indeed).not.toBeChecked();
+  await expect(linkedin).not.toBeChecked();
+  // An unrelated setting changes while the draft is open.
+  const { settings } = await call(page, "/preferences");
+  const changed = await call(page, "/settings", "PATCH", {
+    expected_version: settings.version,
+    no_reply_days: settings.no_reply_days + 1,
+  });
+  await page.reload();
+  await expect(title).toHaveValue("Bookkeeper");
+  await call(page, "/settings", "PATCH", {
+    expected_version: changed.version,
+    city: { id: 2867714, km: 24 },
+  });
+  await page.reload();
+  await expect(title).toHaveValue("Payroll clerk");
+  await expect(rows(page)).toContainText(["Within 24 km of Munich"]);
+  expect(await saved(page, "Payroll clerk", "Bookkeeper")).toEqual([]);
+});
+
+test("no job titles means one empty field even with a sentence in the wishes", async ({
+  page,
+}) => {
+  await openWishes(page, ["I would like to work near the water."]);
+  await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("");
 });

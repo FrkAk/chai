@@ -33,6 +33,9 @@
   .first .contents {
     display: contents;
   }
+  .first summary.ch-link {
+    align-content: center;
+  }
   .first .review > section {
     padding-top: var(--s1);
   }

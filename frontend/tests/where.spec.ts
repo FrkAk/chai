@@ -776,7 +776,7 @@ test("the line of the sources is only about what this page reads", async ({
 test("sources that were never read have no line that says from when they are", async ({
   page,
 }) => {
-  await goTimed(page, "jobs");
+  await goTimed(page, "preferences");
   await stopAnswering(page);
   await expect(oldLine(page)).toHaveCount(1);
   await page.evaluate(() => {
@@ -1163,7 +1163,7 @@ test("a small phone and a large zoom keep everything in reach", async ({
     await page.setViewportSize({ width, height: 640 });
     await go(page, "sources");
     await expect(
-      page.getByText(/Create a search for each job title/),
+      page.getByText(/Search job sites for each of your job titles/),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Search job sites" }),
@@ -1302,4 +1302,56 @@ test("Workday names the office that may have changed", async ({
   const line = row(page, "Example Works");
   await expect(line).toBeVisible();
   await expect(line).toContainText(error);
+});
+
+test("putting away the search suggestion on Jobs lasts on both pages", async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/sources\?/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await go(page, "jobs");
+  const link = page.getByRole("link", { name: "Set up searches" });
+  await expect(link).toHaveAttribute("href", "#sources/names");
+  await page
+    .getByRole("button", { name: "Hide this suggestion" })
+    .press("Enter");
+  await expect(link).toHaveCount(0);
+  await go(page, "sources");
+  await settled(page);
+  await expect(link).toHaveCount(0);
+  await page.reload();
+  await settled(page);
+  await expect(link).toHaveCount(0);
+});
+
+test("a paused search also keeps the offer off Jobs and Sources", async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/sources\?/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const items = data.items.filter(
+      (source: Schema<"Source">) => source.name === "Bakers",
+    );
+    await route.fulfill({ json: { ...data, items, total: items.length } });
+  });
+  await go(page, "jobs");
+  await expect(
+    page.getByRole("link", { name: "Set up searches" }),
+  ).toBeVisible();
+  await call(page, "/sources", "POST", {
+    name: "Bakers",
+    kind: "sites",
+    enabled: false,
+    config: { query: "Baker", providers: ["linkedin"] },
+  });
+  await page.reload();
+  for (const address of ["jobs", "sources"]) {
+    await go(page, address);
+    await settled(page);
+    await expect(
+      page.getByRole("link", { name: "Set up searches" }),
+    ).toHaveCount(0);
+  }
 });
