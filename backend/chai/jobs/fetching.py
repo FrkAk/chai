@@ -202,8 +202,31 @@ def structured_posting(body, *, employer_link=False, card=None, sections=None):
         if isinstance(identifier, dict):
             identifier = identifier.get("value")
         canonical = soup.find_all("link", rel="canonical", href=True)
+        job_link = None
+        # A root organization reference identifies the employer. Require the job's
+        # own canonical address before accepting it in place of a posting number.
+        if (
+            isinstance(identifier, str)
+            and re.fullmatch(r"https://[a-zA-Z0-9.-]+/#organization", identifier)
+            and len(canonical) == 1
+            and urlsplit(canonical[0]["href"]).path
+        ):
+            identifier = None
+            # A graph label, URN or home-page fragment does not name another job.
+            if isinstance(reference := node.get("@id"), str):
+                parts = urlsplit(reference)
+                if (
+                    parts.scheme in ("", "http", "https")
+                    and "/" in parts.path
+                    and parts.path.strip("/")
+                ):
+                    job_link = reference.partition("#")[0]
         if not _matches_card(
-            card, identifier, node.get("url"), *(link["href"] for link in canonical)
+            card,
+            identifier,
+            node.get("url"),
+            job_link,
+            *(link["href"] for link in canonical),
         ):
             return {}
     if sections:
@@ -374,7 +397,22 @@ def _matches_card(card, identifier, *links):
         return False
     address = card["url"]
     expected = normalize_url(address)
-    return all(normalize_url(urljoin(address, link)) == expected for link in links if link)
+    for link in links:
+        if not link:
+            continue
+        if not isinstance(link, str):
+            return False
+        actual = urljoin(address, link)
+        if normalize_url(actual) == expected:
+            continue
+        # Only the verified display parameters may vary on the same Softgarden path.
+        if not (
+            card["source"]["ats"] == "softgarden"
+            and actual.partition("?")[0] == address.partition("?")[0]
+            and map_target(card | {"url": actual})
+        ):
+            return False
+    return True
 
 
 def _map_api(card, data):

@@ -1274,3 +1274,34 @@ def test_restore_keeps_local_map_limits_without_grants_or_cards(
         discovery_clock.advance(4 * 3600)
         turn(gate)
     assert calls[today:] == ["Baker 0"]
+
+
+def test_organization_identifier_needs_the_same_canonical_job():
+    """A company reference cannot establish a job's identity or override another job."""
+    from chai.jobs.fetching import structured_posting
+
+    url = "https://mill.softgarden.io/job/12/Baker"
+    ad = listing(12, url + "?jobDbPVId=7&l=en", ats="softgarden")
+    data = {
+        "@type": "JobPosting",
+        "title": "Baker",
+        "description": "We bake bread in the morning.",
+        "identifier": {"@type": "PropertyValue", "value": "https://mill.example.org/#organization"},
+    }
+
+    def script(fields):
+        """One structured ad from the employer."""
+        return f'<script type="application/ld+json">{json.dumps(fields)}</script>'
+
+    canonical = f'<link rel="canonical" href="{url}">'
+    body = canonical + script(data)
+    assert structured_posting(body.encode(), card=ad)["title"] == "Baker"
+    for wrong in (
+        script(data),
+        body.replace("/12/", "/13/"),
+        body.replace("mill.softgarden", "other.softgarden"),
+        body + script(data),
+        canonical + script(data | {"identifier": {"value": "13"}}),
+        canonical + script(data | {"url": "/job/13/Baker"}),
+    ):
+        assert not structured_posting(wrong.encode(), card=ad)
