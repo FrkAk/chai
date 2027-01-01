@@ -9,6 +9,19 @@ from ..home import chai_home
 from .cv import ask, receive
 
 
+def _unpack(value):
+    """Remove only explicit omission markers. Null can clear a saved value."""
+    if isinstance(value, dict):
+        return {
+            key: _unpack(item)
+            for key, item in value.items()
+            if not (isinstance(item, dict) and len(item) == 1 and item.get("omit") is True)
+        }
+    if isinstance(value, list):
+        return [_unpack(item) for item in value]
+    return value
+
+
 def main():
     """Pass back fragments and then the whole answer, or why it stopped."""
     body, ready = receive()
@@ -32,4 +45,6 @@ def main():
         result = ask(body, ready, folder, body["sent"], schema, TIMEOUT, on_text=send)
     if body.get("profile_chat") and result.get("code") == "schema_rejected":
         result = {"proposal": None}
+    elif body.get("profile_chat") and "proposal" in result:
+        result["proposal"] = _unpack(result["proposal"])
     print(json.dumps(result), flush=True)

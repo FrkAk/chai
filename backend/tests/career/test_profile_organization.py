@@ -675,6 +675,7 @@ def test_every_organization_field_has_a_comparison(owner):  # noqa: F811
                 "source": "F1",
                 "to": "E3",
                 "text": "Draw roads.",
+                "proof": None,
                 "position": 2,
                 "always_include": True,
                 "approved": False,
@@ -746,3 +747,38 @@ def test_clearing_profile_erases_the_comparison_and_undo_but_keeps_saved_work(ow
             Path(backup_file_for(ws)),
         ):
             assert marker.encode() not in file.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "change,start,end",
+    [({"start": "2019"}, "2019", "2021"), ({"end": "2022"}, "2018", "2022")],
+)
+def test_a_partial_period_keeps_the_other_end(owner, change, start, end):  # noqa: F811
+    """A date edit may omit either endpoint of the existing period."""
+    ws, request = owner
+    job = career_entry(
+        ws.career, "Intern", dates={"kind": "period", "start": "2018", "end": "2021"}
+    )
+    propose(ws, entries=[{"ref": "E1", "dates": {"kind": "period", **change}}])
+    plan = decide(ws, request, "a")
+    decide(ws, request, "a", plan["digest"])
+    dates = ws.career.get_entry(job)["dates"]
+    assert (dates["start"], dates["end"]) == (start, end)
+
+
+def test_no_period_to_inherit_for_a_new_entry(owner):  # noqa: F811
+    """A missing endpoint cannot be invented from another job."""
+    ws, _ = owner
+    career_entry(ws.career, "Intern", dates={"kind": "period", "start": "2018", "end": "2021"})
+    with pytest.raises(ValueError):
+        propose(
+            ws,
+            entries=[
+                {
+                    "ref": "new:job",
+                    "kind": "experience",
+                    "title": "New",
+                    "dates": {"kind": "period", "start": "2020"},
+                }
+            ],
+        )

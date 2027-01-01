@@ -438,7 +438,7 @@ for line in sys.stdin:
     elif method=="turn/start":
         assert p["threadId"]=="T" and p["effort"]=="low"
         if scenario=="profile":
-            assert p["outputSchema"]["required"]==["changes","reply","question"]
+            assert p["outputSchema"]["required"]==["changes","organization","reply","question"]
             assert "organization" in p["outputSchema"]["properties"]
             assert "1 Person: I use SQL." in p["input"][0]["text"]
         elif scenario=="draft" and "outputSchema" in p:
@@ -486,7 +486,7 @@ for line in sys.stdin:
             notify("item/started",turnId="U",item={"id":"tool","type":"webSearch"})
         text = "x"*65537 if scenario=="oversized" else "Final"
         if scenario=="profile":
-            text = json.dumps({"changes": [], "reply": "Which project?", "question": None})
+            text = json.dumps({"changes": [], "organization": None, "reply": "Which project?", "question": None})
         if scenario=="draft":
             text = "<draft>My draft.</draft>"
             if "outputSchema" in p:
