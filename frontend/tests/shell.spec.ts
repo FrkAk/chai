@@ -278,8 +278,30 @@ test("the header and its line stay in sight, and nothing hides below them", asyn
   expect(await top(before)).toBeGreaterThan(await end());
   await expect(before).toBeInViewport({ ratio: 1 });
 
+  // The header is in sight already: what gets the focus there moves no page.
+  const at = () => page.evaluate(() => scrollY);
+  await scroll(600);
+  const add = header.getByRole("button", { name: "Add a job" });
+  await add.click();
+  await expect(page.getByRole("dialog", { name: "Add a job" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  expect(await at()).toBe(600);
+  await scroll(600);
+  await parts
+    .getByRole("link")
+    .first()
+    .evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(line.getByRole("button", { name: "Hide" })).toBeFocused();
+  expect(await at()).toBe(600);
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(header.locator(":focus")).toBeVisible();
+  expect(await at()).toBe(600);
+
   // The sheet of the pot opens below it, and stays there as the header does.
   await aiNow(page).click();
+  expect(await at()).toBe(600);
   const sheet = page.getByRole("dialog", {
     name: "Claude is checking new jobs",
   });
@@ -287,7 +309,10 @@ test("the header and its line stay in sight, and nothing hides below them", asyn
   expect(await top(sheet)).toBeCloseTo(pot.y + pot.height + 4, 0);
   await scroll(700);
   expect(await top(sheet)).toBeCloseTo(pot.y + pot.height + 4, 0);
-  await page.keyboard.press("Escape");
+  // In another window the pot can be elsewhere.
+  await page.setViewportSize({ width: 790, height: 1000 });
+  await expect(sheet).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   // Without the line they stand right below the header.
   const room = (await top(parts)) - (await end());

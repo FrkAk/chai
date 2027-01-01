@@ -376,7 +376,8 @@ function List({
     const frame = requestAnimationFrame(() => {
       sheet.focus({ preventScroll: true });
       const { top } = sheet.getBoundingClientRect();
-      if (top < 0 || top > innerHeight / 2)
+      const { scrollPaddingTop } = getComputedStyle(document.documentElement);
+      if (top < (parseFloat(scrollPaddingTop) || 0) || top > innerHeight / 2)
         sheet.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);

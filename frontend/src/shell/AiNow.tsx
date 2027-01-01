@@ -121,6 +121,9 @@ function Sheet({
           `${stays ? bottom : bottom + scrollY}px`,
         );
         box.style.setProperty("--right", `${right}px`);
+        // Below 800px it would lie elsewhere on the page.
+        if (stays)
+          addEventListener("resize", () => box.hidePopover(), { once: true });
       }}
       onToggle={({ currentTarget, newState }) => {
         setOpen(newState === "open");

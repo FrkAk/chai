@@ -16,6 +16,11 @@
       top: 0;
       z-index: 4;
     }
+    /* In sight already, so the focus moves no page. 116px: the most that a page
+       adds to the padding (first.css). The sheet of the pot scrolls by itself. */
+    .ch-head :not(.ai-sheet *) {
+      scroll-margin-top: calc(-116px - var(--stuck));
+    }
     .ch-head .ch-menu.ai-sheet {
       position: fixed;
       max-height: calc(100dvh - var(--top) - 20px);
