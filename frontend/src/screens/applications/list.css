@@ -11,6 +11,12 @@
   }
   /* Keep the field names and the details of each row for screen readers. */
   @container app (max-width: 699px) {
+    /* Keep room for the priority that a long press reveals. */
+    [data-id]:has(td.list-detail:nth-child(4))::after {
+      content: "";
+      display: block;
+      height: calc(1lh + 2px);
+    }
     .list-status label,
     .tools .search label,
     .ch-table .list-detail {
@@ -37,12 +43,6 @@
   }
   .going .ch-soft {
     margin-top: 8px;
-  }
-  /* What can be done with the picked rows stays in sight while more are picked. */
-  .held {
-    position: sticky;
-    top: 0;
-    z-index: 2;
   }
   /* A row under a finger moves with it, and what the swipe does stands beside it. */
   .ch-main:has(.listing) {

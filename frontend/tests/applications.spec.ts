@@ -230,9 +230,11 @@ test("the keys work without a row in focus first: j, k, x, Shift J, Escape, / an
   await expect(heading(page)).toHaveText("Applications");
   await page.keyboard.press("j");
   await expect(links(page).first()).toBeFocused();
+  const first = await links(page).first().boundingBox();
   await page.keyboard.press("x");
   const bar = page.getByRole("group", { name: "With what is picked" });
   await expect(bar).toContainText("1 picked");
+  expect(await links(page).first().boundingBox()).toEqual(first);
   await page.keyboard.press("Shift+J");
   await page.keyboard.press("Shift+J");
   await expect(bar).toContainText("3 picked");

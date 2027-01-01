@@ -335,7 +335,7 @@
     font-weight: 700;
   }
   .ch-main {
-    padding-bottom: 176px;
+    padding-bottom: max(176px, var(--picked-height, 0px));
     background: var(--city-paper) repeat-x 0 100% / 960px 128px;
     image-rendering: pixelated;
   }

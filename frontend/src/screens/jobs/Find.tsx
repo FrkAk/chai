@@ -300,7 +300,7 @@ function Several({ find, open }: { find: Find; open: OpenSheet }) {
   const aside = pickedJobs.filter((job) => job.triage === "dismissed");
   const read = ids.every((id) => seen.has(id));
   return (
-    <div className="tip">
+    <div className="held">
       <PickedBar picked={{ ids: { size: ids.length }, clear: picked.clear }}>
         {fresh.length > 0 && (
           <>
