@@ -280,6 +280,39 @@ def test_long_dates_stay_whole_and_on_the_page(state, look):
     assert 595 * 0.6 < left < 595 * 0.7
 
 
+@pytest.mark.renderer
+def test_no_heading_stands_alone_at_the_foot_of_a_page(state):
+    """A company, a title and the word above projects go to the next page with their lines."""
+    jobs = []
+    for number in range(150):
+        lines = ["Trained 20 operators."] * (number % 4 + 1)
+        project = {"name": "Packing line", "badge": "2022", "bullets": lines}
+        lead = {"employer": ["Elm Works"], "role": "Team lead", "dates": "2023", "bullets": lines}
+        cook = {"employer": [], "role": "Cook", "dates": "2021", "projects": [project]}
+        jobs += [lead, cook]
+    payload = {"candidate": {"name": "Lea Grünwald"}, "experience": jobs}
+    pdf = render(Sources(payload, 99), state).pdf
+    feet = [page.extract_text().splitlines()[-1] for page in PdfReader(io.BytesIO(pdf)).pages]
+    assert len(feet) > 30
+    assert [foot for foot in feet if not foot.startswith("•")] == []
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("section", ["experience", "projects", "other"])
+def test_entries_without_lines_fill_the_page(state, section):
+    """They may part at the foot of a page instead of moving to the next one together."""
+    payload = {
+        "candidate": {"name": "Lea Grünwald"},
+        "sections": {"other": "Other"},
+        "experience": [{"role": "Team lead", "bullets": ["Trained 20 operators."] * 30}],
+    }
+    key = {"experience": "role", "projects": "name", "other": "title"}[section]
+    payload[section] = payload.get(section, []) + [{key: f"Cook {n}"} for n in range(20)]
+    pages = PdfReader(io.BytesIO(render(Sources(payload, 2), state).pdf)).pages
+    assert ["Cook 0\n" in page.extract_text() for page in pages] == [True, False]
+    assert "Cook 19" in pages[1].extract_text()
+
+
 @pytest.mark.parametrize(
     "lost", ["Elm Works", "Munich", "Team lead", "2021", "Projects", "Packing line", "2022", "1999"]
 )
