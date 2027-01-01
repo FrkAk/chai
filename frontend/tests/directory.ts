@@ -65,6 +65,16 @@ export const WITH_AVATURE = [
   entry("example-grid", "Example Grid", "avature", ["Munich"], ["Energy"]),
 ];
 
+/** A second new employer in a different field. */
+export const PHENOM = entry(
+  "example-works",
+  "Example Works",
+  "phenom",
+  ["Munich"],
+  ["Manufacturing"],
+  true,
+);
+
 /** One board hires in both Munich and Amsterdam. */
 export const ABROAD = [
   ENTRIES[0],
@@ -224,6 +234,7 @@ export async function fakeDirectory(
     plan = undefined as Schema<"MapSearch"> | undefined,
     mapAdded = false,
     avatureAdded = false,
+    phenomAdded = false,
   } = {},
 ) {
   const confirmed: Schema<"SelectionConfirm">[] = [];
@@ -238,7 +249,7 @@ export async function fakeDirectory(
     waiting,
   };
   const running = new Set<string>();
-  if ((mapAdded || avatureAdded) && saved) {
+  if ((mapAdded || avatureAdded || phenomAdded) && saved) {
     state.confirmed = {
       ...saved,
       revision: 6,
@@ -246,8 +257,12 @@ export async function fakeDirectory(
       kinds: saved.kinds as Entry["kind"][],
       map_added: mapAdded,
       avature_added: avatureAdded,
+      phenom_added: phenomAdded,
     };
-    state.version = state.confirmation_version = state.waiting = 1;
+    state.version = state.confirmation_version = 1;
+    state.waiting = [mapAdded, avatureAdded, phenomAdded].filter(
+      Boolean,
+    ).length;
     for (const item of entries)
       if (saved.kinds.includes(item.kind)) running.add(item.key);
   }
@@ -311,13 +326,14 @@ export async function fakeDirectory(
         const on = running.has(item.key);
         const wanted =
           !excluded && (item.kind !== "career_ops" || !!plan?.searches.length);
+        const sendsCities = item.kind === "avature" || item.kind === "phenom";
         const citySearches = (choice?: Selection | null) =>
           item.cities.filter((city) => choice?.cities?.includes(city) ?? true);
         const changed =
           (item.kind === "career_ops" &&
             JSON.stringify(state.confirmed?.map_search) !==
               JSON.stringify(plan)) ||
-          (item.kind === "avature" &&
+          (sendsCities &&
             citySearches(state.confirmed).join() !==
               citySearches(selection).join());
         return {
@@ -325,7 +341,7 @@ export async function fakeDirectory(
           status: excluded ? "excluded" : "proposed",
           manual_sources: [],
           city_searches:
-            item.kind === "avature" && wanted && (!on || changed)
+            sendsCities && wanted && (!on || changed)
               ? citySearches(selection)
               : undefined,
           effect:

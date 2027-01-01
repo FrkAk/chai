@@ -179,6 +179,8 @@ export function initialChoice({ directory, state }: DirectoryRead) {
     kinds.push("workday");
   if (state.confirmed?.avature_added && !kinds.includes("avature"))
     kinds.push("avature");
+  if (state.confirmed?.phenom_added && !kinds.includes("phenom"))
+    kinds.push("phenom");
   return { ...saved, kinds };
 }
 
@@ -234,6 +236,7 @@ export const isConfirmed = ({ state, review }: DirectoryRead) =>
   !state.confirmed?.map_added &&
   !state.confirmed?.workday_added &&
   !state.confirmed?.avature_added &&
+  !state.confirmed?.phenom_added &&
   sameChoice(state.selection, review.selection) &&
   isScope(state.confirmed, review.selection) &&
   !review.stopping.length &&

@@ -30,7 +30,13 @@ from ..job_signals import lost_places, refresh_place_matches
 from ..judging.close_titles import wished_places
 from ..posting import names_city, place_names
 from . import selection
-from .directory import BoardName, DirectoryKey, DirectoryKind, board_identity, destination_board
+from .directory import (
+    BoardName,
+    DirectoryKey,
+    DirectoryKind,
+    board_identity,
+    destination_board,
+)
 from .feeds import inline_url
 from .models import Input
 from .robots import LISTINGS
@@ -64,6 +70,7 @@ class ConfirmedScope(selection.Geography):
     map_added: bool = Field(default_factory=bool, exclude_if=not_)
     workday_added: bool = Field(default_factory=bool, exclude_if=not_)
     avature_added: bool = Field(default_factory=bool, exclude_if=not_)
+    phenom_added: bool = Field(default_factory=bool, exclude_if=not_)
     # Confirmations before country selection only covered Germany.
     country: str = Field(default_factory=lambda: "DE", exclude_if=lambda code: code == "DE")
     excluded_keys: list[DirectoryKey]
@@ -94,6 +101,7 @@ class ConfirmedScope(selection.Geography):
         self.map_added = (self.map_added or self.revision < 13) and offered("career_ops")
         self.workday_added = (self.workday_added or self.revision < 16) and offered("workday")
         self.avature_added = (self.avature_added or self.revision < 18) and offered("avature")
+        self.phenom_added = (self.phenom_added or self.revision < 19) and offered("phenom")
 
 
 class ConfirmedSelection(selection.SelectionState):
@@ -174,6 +182,8 @@ def state(conn, directory):
             offered.kinds.append("workday")
         if scope.avature_added:
             offered.kinds.append("avature")
+        if scope.phenom_added:
+            offered.kinds.append("phenom")
         waiting = len(_wanted(directory, offered, _held(conn)).keys() - running) + scope.map_added
     return selection.read(conn, directory) | {
         "confirmed": scope.model_dump() if scope else None,
@@ -299,7 +309,13 @@ def review(conn, directory, body):
         effect, fields = effects.get(row["key"], ("none", {}))
         row["effect"] = effect
         row["watch"] = _watch(watch) if watch else None
-        if effect in ("start", "change") and wanted_kinds[row["key"]] == "avature":
+        if effect not in ("start", "change"):
+            continue
+        if wanted_kinds[row["key"]] == "phenom":
+            from ..collectors.phenom import cities
+
+            row["city_searches"] = cities(json.loads(fields["config"]))
+        elif wanted_kinds[row["key"]] == "avature":
             from ..collectors.avature import cities_to_search
 
             row["city_searches"] = cities_to_search(json.loads(fields["config"])["filters"])
@@ -919,6 +935,10 @@ def require_destination(source, method, url, *, card=None, body=None):
                 for city in avature.cities_to_search(config.get("filters") or {})
             )
         )
+    elif kind == "phenom":
+        from ..collectors.phenom import allowed as phenom_request
+
+        allowed = phenom_request(config, url)
     elif kind in LISTINGS:
         allowed = url in (
             f"https://{board.partition('/')[0]}/robots.txt",
