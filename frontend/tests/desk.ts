@@ -5,6 +5,8 @@ import { call, isPhone, settled } from "./session";
 /** What would be sent for a CV: invented facts, one of them to ask about. */
 export const PREVIEW: Schema<"CVPreview"> = {
   look: "classic",
+  with_photo: false,
+  has_photo: false,
   job: { title: "Engineer", company: "Example", location: "", text: "The ad." },
   language: "en",
   facts: [],
@@ -153,7 +155,11 @@ export async function showWriting(
       },
     }),
   );
-  const shown = { now, started: null as Schema<"CVStart"> | null };
+  const shown = {
+    now,
+    started: null as Schema<"CVStart"> | null,
+    photo: false,
+  };
   await page.route(`**/api/v1/applications/${id}/cv`, (route) => {
     if (route.request().method() === "POST") {
       shown.started = route.request().postDataJSON();
@@ -162,9 +168,21 @@ export async function showWriting(
     return route.fulfill({ json: shown.now });
   });
   await page.route(`**/api/v1/applications/${id}/cv/preview*`, (route) => {
-    const { language, wish, look = "classic" } = route.request().postDataJSON();
+    const {
+      language,
+      wish,
+      look = "classic",
+      with_photo = false,
+    } = route.request().postDataJSON();
     return route.fulfill({
-      json: { ...PREVIEW, language, look, sent: PREVIEW.sent + wish },
+      json: {
+        ...PREVIEW,
+        language,
+        look,
+        has_photo: shown.photo,
+        with_photo,
+        sent: PREVIEW.sent + wish,
+      },
     });
   });
   return shown;

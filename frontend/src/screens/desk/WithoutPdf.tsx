@@ -28,9 +28,9 @@ export function WithoutPdf({ all }: { all: Revision[] }) {
           busy={remove.isPending && "Removing"}
           onClick={() =>
             void remove.mutateAsync({ id, version: version.version }).then(
-              () =>
+              (notice) =>
                 say({
-                  text: `Removed version ${number}. Version ${before.revision_number} is in use again.`,
+                  text: `Removed version ${number}. Version ${before.revision_number} is in use again.${notice}`,
                 }),
               (error) => say({ text: refusal(error), stays: "refused" }),
             )

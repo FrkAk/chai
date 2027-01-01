@@ -378,7 +378,9 @@ def _has_heading(facts):
     return any(e.kind in ("experience", "project", "education") for e in facts.entries)
 
 
-def preview(conn, application_id, language, ask_ids, wish="", in_short=None, look=None):
+def preview(
+    conn, application_id, language, ask_ids, wish="", in_short=None, look=None, with_photo=None
+):
     """Build the permission screen and frozen local inputs from one SQLite snapshot.
 
     ``in_short`` has the person's yes or no to texts by their digest.
@@ -451,8 +453,14 @@ def preview(conn, application_id, language, ask_ids, wish="", in_short=None, loo
     rules = [text for (text,) in rules]
     sent = question(facts, job, private, wish, rules, marker.hexdigest()[:32], today)
     _work_places(conn, data)
+    photo = _setting(conn, "cv_photo", False)
+    if with_photo is None:
+        with_photo = photo["data"] and _setting(conn, "cv_with_photo", False)["data"]
+    elif not photo["data"]:
+        with_photo = False
     look = look or _setting(conn, "cv_look", Look.CLASSIC)["data"]
     record = {
+        "photo_version": photo["version"] if with_photo else None,
         "look": look,
         "job": job,
         "facts": data,
@@ -462,6 +470,8 @@ def preview(conn, application_id, language, ask_ids, wish="", in_short=None, loo
     }
     digest = hashlib.sha256(encode([application_id, last, generation, record]).encode()).hexdigest()
     return {
+        "has_photo": photo["data"],
+        "with_photo": with_photo,
         "look": look,
         "job": job,
         "language": language,

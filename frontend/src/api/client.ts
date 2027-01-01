@@ -146,11 +146,14 @@ const requests =
       ? [Init<Operation>?]
       : [Init<Operation>]
   ): Promise<Answer<Result<Operation>>> => {
-    const { params, body, signal } = (init ?? {}) as {
-      params?: { path?: Record<string, string>; query?: object };
-      body?: unknown;
-      signal?: AbortSignal;
-    };
+    const { params, body, signal } =
+      (init as
+        | {
+            params?: { path?: Record<string, string>; query?: object };
+            body?: unknown;
+            signal?: AbortSignal;
+          }
+        | undefined) ?? {};
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(params?.query ?? {}))
       for (const one of [value].flat())

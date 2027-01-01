@@ -25,6 +25,7 @@ Answers = Annotated[
 
 class CVQuery(Input):
     look: Look | None = None
+    with_photo: bool | None = None
     language: Language
     ask: list[Identifier] = Field(default_factory=list)
 
@@ -36,6 +37,7 @@ class CVWish(CVQuery):
 
 class CVStart(CVPermission):
     look: Look = Look.CLASSIC
+    with_photo: bool = False
     language: Language
     ask_ids: list[Identifier] = Field(default_factory=list)
     wish: str = Field(default="", max_length=500)

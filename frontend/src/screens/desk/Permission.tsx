@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { usePreviewText } from "../../query/ai";
 import type { Schema } from "../../api/client";
 import { href, navigate } from "../../shell/router";
@@ -42,6 +42,7 @@ export default function Permission({
   const ai = useWhichAi();
   const profile = useEntries("language");
   const [look, setLook] = useState<Schema<"Look">>();
+  const [photo, setPhoto] = useState<boolean>();
   const [picked, pick] = useState<string>();
   const [other, type] = useState("");
   const names = profile.data ?? [];
@@ -75,7 +76,33 @@ export default function Permission({
     settledWish,
     answers,
     look,
+    photo,
   );
+  const goes = useRef<HTMLUListElement>(null);
+  const [outOfSight, setOutOfSight] = useState(false);
+  /** Follow the list as the sheet scrolls or changes size. */
+  const watch = useCallback((foot: HTMLDivElement | null) => {
+    if (!foot) return;
+    const dialog = foot.closest("dialog")!;
+    /** On a phone the footer covers the bottom of the window. */
+    const check = () => {
+      const { top, bottom } = goes.current!.getBoundingClientRect();
+      const edge = Math.min(
+        dialog.clientHeight,
+        foot.getBoundingClientRect().top,
+      );
+      setOutOfSight(bottom <= 0 || top >= edge);
+    };
+    check();
+    const size = new ResizeObserver(check);
+    size.observe(dialog);
+    size.observe(foot.parentElement!);
+    dialog.addEventListener("scroll", check);
+    return () => {
+      size.disconnect();
+      dialog.removeEventListener("scroll", check);
+    };
+  }, []);
   const start = useStart(app.id);
   const shown = preview.data;
   // Other words need another yes.
@@ -253,6 +280,7 @@ export default function Permission({
         </p>
         {who}
         <GoesAndStays
+          goesRef={goes}
           to={company}
           goes={[
             "The job ad",
@@ -268,6 +296,7 @@ export default function Permission({
               : []),
           ]}
           stays={[
+            ...(shown.with_photo ? ["Your photo"] : []),
             "Your name, email, phone and links from your profile",
             "Facts you have hidden",
             "Your notes",
@@ -331,8 +360,18 @@ export default function Permission({
           </div>
         </Fold>
         {refused && <Trouble short={refused.what}>{refused.help}</Trouble>}
-        <div className="foot">
+        <div className="foot" ref={watch}>
           <TextButton onClick={leave}>Not now</TextButton>
+          {outOfSight && !waitingIn(run) && (
+            <TextButton
+              onClick={() => {
+                goes.current!.parentElement!.scrollIntoView({ block: "start" });
+                goes.current!.focus({ preventScroll: true });
+              }}
+            >
+              See what goes
+            </TextButton>
+          )}
           {waitingIn(run) ? (
             // Another start would throw away the one that waits.
             <a
@@ -361,6 +400,7 @@ export default function Permission({
                   effort: program.effort,
                   language: shown.language,
                   look: shown.look,
+                  with_photo: shown.with_photo,
                   ask_ids: ask,
                   wish,
                   in_short: answers,
@@ -459,6 +499,29 @@ export default function Permission({
           </div>
         </Field>
       )}
+      {shown &&
+        (shown.has_photo ? (
+          <Field group label="Photo on the CV">
+            <div className="ch-acts">
+              {[false, true].map((include) => {
+                const selected = (photo ?? shown.with_photo) === include;
+                return (
+                  <Button
+                    key={String(include)}
+                    main={selected}
+                    aria-pressed={selected}
+                    disabled={start.isPending}
+                    onClick={() => setPhoto(include)}
+                  >
+                    {include ? "With photo" : "Without photo"}
+                  </Button>
+                );
+              })}
+            </div>
+          </Field>
+        ) : (
+          <a href={href("profile")}>Add a photo in Profile</a>
+        ))}
       {noRoom}
       {inside}
     </Over>

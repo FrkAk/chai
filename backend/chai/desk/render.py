@@ -402,10 +402,10 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     return missing + [token for token in placeholders if token in text and token not in written]
 
 
-def make_pdf(facts, proposal, folder, look=Look.CLASSIC):
+def make_pdf(facts, proposal, folder, look=Look.CLASSIC, photo_png=None):
     """Check the selected facts and print the saved page intact."""
     checked = selection(facts, proposal.page)
     if checked.invalid:
         raise RenderFailed("selection", "Check the entries for this CV.", checked.invalid)
     payload = compile_payload(facts, proposal.page, proposal.entry_order)
-    return render(Sources(payload, min(2, facts.page_budget.max_pages), look), folder)
+    return render(Sources(payload, min(2, facts.page_budget.max_pages), look, photo_png), folder)

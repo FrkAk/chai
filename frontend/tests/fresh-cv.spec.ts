@@ -579,6 +579,48 @@ test("a refused save leads to another line without hiding the edit", async ({
   await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
 });
 
+test("the permission sheet leads back to what goes when the list is out of sight", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await first(page, "/applications?stage=ready&limit=1");
+  const shown = await showWriting(page, id);
+  shown.photo = true;
+  await showAi(page, { claude: program("signed_in") });
+  await go(page, `applications/${id}`);
+  await more(page, "Let chai put a CV together");
+  const may = page.getByRole("dialog");
+  const see = may.getByRole("button", { name: "See what goes" });
+  await expect(see).toHaveCount(0);
+  await may.getByRole("button", { name: "English", exact: true }).click();
+  await expect(
+    may.getByRole("button", { name: "Allow and make it" }),
+  ).toBeEnabled();
+  if (isPhone(page)) {
+    await expect(see).toBeInViewport();
+    expect(await findings(page)).toEqual([]);
+    await see.press("Enter");
+  } else {
+    await expect(see).toHaveCount(0);
+  }
+  const goes = may.getByRole("list", { name: "Goes to Anthropic" });
+  await expect(goes).toBeInViewport();
+  if (isPhone(page)) await expect(goes).toBeFocused();
+  await expect(see).toHaveCount(0);
+  await page.setViewportSize({
+    width: page.viewportSize()!.width,
+    height: 480,
+  });
+  await may.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight));
+  await expect(goes).not.toBeInViewport();
+  await expect(see).toBeInViewport();
+  await see.press("Enter");
+  await expect(goes).toBeFocused();
+  await expect(goes).toBeInViewport();
+  await expect(see).toHaveCount(0);
+  expect(shown.started).toBeNull();
+});
+
 test("one yes, one question, and the draft waits to be read and used", async ({
   page,
 }) => {
@@ -586,6 +628,7 @@ test("one yes, one question, and the draft waits to be read and used", async ({
   const id = await first(page, "/applications?stage=ready&limit=1");
   const draft = await proposal(page, id);
   const shown = await showWriting(page, id);
+  shown.photo = true;
   const login_version = "a".repeat(64);
   await showAi(page, { claude: program("signed_in", { login_version }) });
   await go(page, `applications/${id}`);
@@ -601,6 +644,8 @@ test("one yes, one question, and the draft waits to be read and used", async ({
     "true",
   );
   await may.getByRole("button", { name: "Executive" }).click();
+  await may.getByRole("button", { name: "With photo", exact: true }).click();
+  await expect(may.locator(".ch-stay")).toContainText("Your photo");
   await fitsViewport(page);
   await may.getByRole("button", { name: "Allow and make it" }).click();
   await expect(page.locator(".ch-steps li")).toHaveText([
@@ -613,6 +658,7 @@ test("one yes, one question, and the draft waits to be read and used", async ({
   );
   expect(shown.started?.login_version).toBe(login_version);
   expect(shown.started?.look).toBe("executive");
+  expect(shown.started?.with_photo).toBe(true);
   await fitsViewport(page);
   shown.now = draft;
   await expect(

@@ -322,7 +322,11 @@ export function useDeleteRevision({
       ["documents", "comparison", id],
     ],
     mutationFn: ({ id, version }: { id: string; version: number }) =>
-      deleteRevision(id, version, proposedOnly),
+      deleteRevision(id, version, proposedOnly).then((result) =>
+        result?.cleanup_pending
+          ? " Chai will clear the old files from disk when it can."
+          : "",
+      ),
   });
 }
 

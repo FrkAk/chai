@@ -1106,3 +1106,22 @@ def test_finished_or_failed_task_returns_freed_memory(monkeypatch):
     with pytest.raises(RuntimeError):
         Worker(None, stub)._run({"id": "other"}, "owner", threading.Event())
     assert stub.ran == ["task"] and released == [True, True]
+
+
+def test_scheduler_retries_a_busy_checkpoint(worker_setup, clock):
+    """A scheduled cycle clears old file bytes once a reader releases its snapshot."""
+    workspace, _, worker = worker_setup
+    db = workspace.db
+    paper = b"Old paper left in the database"
+    db.execute("INSERT INTO blobs VALUES('paper',?,?)", (paper, len(paper)))
+    with db.connect() as reader:
+        reader.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        reader.execute("BEGIN")
+        reader.execute("SELECT * FROM blobs").fetchall()
+        db.collect_blobs()
+        worker._schedule_loop(StopAfterWaits(1, clock))
+        assert paper in db.path.read_bytes()
+        reader.rollback()
+        worker._schedule_loop(StopAfterWaits(1, clock))
+        assert paper not in db.path.read_bytes()
+        assert not db.cleanup_pending

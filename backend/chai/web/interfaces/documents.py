@@ -12,6 +12,7 @@ from ...models import Versioned
 from ..responses import (
     Comparison,
     Deleted,
+    DeletedDocument,
     Document,
     DocumentDetail,
     DocumentPage,
@@ -80,7 +81,7 @@ def documents_compare(ws: WS, document_id: str, other_id: str = "") -> Compariso
 @operation("DELETE /documents/{document_id}", access=DESTRUCTIVE, tags=["documents"])
 def documents_delete(
     ws: WS, document_id: str, expected_version: Version, proposed_only: bool = False
-) -> Deleted:
+) -> DeletedDocument:
     """Delete a revision permanently with its files. Set proposed_only to discard a pending CV."""
     return ws.documents.delete_document(document_id, expected_version, proposed_only=proposed_only)
 

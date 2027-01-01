@@ -41,7 +41,8 @@ def main():
             saved(answer | {"proposal": choice.model_dump()})
         else:
             choice = FreshProposal.model_validate(proposal)
-        result = make_pdf(facts, choice, folder, Look(body.get("look", Look.CLASSIC)))
+        photo = (folder / "photo.png").read_bytes() if body.get("with_photo") else None
+        result = make_pdf(facts, choice, folder, Look(body.get("look", Look.CLASSIC)), photo)
         (folder / "cv.pdf").write_bytes(result.pdf)
         send({"sha256": result.sha256})
     except TimeoutError:

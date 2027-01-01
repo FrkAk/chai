@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { choosePhoto } from "./areas/profile";
 import {
   JUNIOR,
   SENIOR,
@@ -18,6 +19,58 @@ import { call, findings, fitsViewport, go, isPhone, upload } from "./session";
 // The sheets of Profile (#profile): about me, an entry with its lines and
 // files, and the skills. Each test starts from the seeded workspace
 // (fixtures.ts).
+
+test("a photo is cropped locally, saved and removed from Profile", async ({
+  page,
+}) => {
+  await go(page, "profile");
+  await choosePhoto(page);
+  await page.getByLabel("Zoom").press("ArrowRight");
+  await page.getByLabel("Left to right").press("Home");
+  const expected = await page
+    .locator("canvas.cv-photo")
+    .evaluate((node: HTMLCanvasElement) => node.toDataURL().split(",")[1]);
+  await fitsViewport(page);
+  await page.getByRole("button", { name: "Keep photo" }).click();
+  await page.getByRole("button", { name: "Change photo" }).click();
+  const saved = await call(page, "/career/photo");
+  const rendered = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + png;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d")!.drawImage(image, 0, 0);
+    return canvas.toDataURL().split(",")[1];
+  }, saved.png);
+  expect(rendered).toBe(expected);
+  await expect(page.getByAltText("Current CV photo")).toBeVisible();
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await page.getByRole("button", { name: "Remove for good" }).click();
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  expect((await call(page, "/career/photo")).png).toBeNull();
+});
+
+test("a saved photo removal can still be waiting for disk cleanup", async ({
+  page,
+}) => {
+  await go(page, "profile");
+  await choosePhoto(page);
+  await page.getByRole("button", { name: "Keep photo" }).click();
+  await page.getByRole("button", { name: "Change photo" }).click();
+  await page.route("**/api/v1/career/photo?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), cleanup_pending: true },
+    });
+  });
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await page.getByRole("button", { name: "Remove for good" }).click();
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  await expect(slip(page)).toContainText("will clear the old photo from disk");
+});
 
 const line = (page: Page, number: number) =>
   page.getByRole("textbox", { name: `Line ${number}`, exact: true });

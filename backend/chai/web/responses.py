@@ -50,6 +50,12 @@ class Deleted(Out):
     name: str | None = None
 
 
+class DeletedDocument(Deleted):
+    """A discarded paper may still await a checkpoint."""
+
+    cleanup_pending: bool | None = None
+
+
 class TransferGrant(Out):
     """A one-shot grant: send the request to ``url`` with ``headers`` before it expires."""
 
@@ -1778,7 +1784,15 @@ class LeftOut(BaseModel):
     unchecked: int
 
 
+class ProfilePhoto(BaseModel):
+    cleanup_pending: bool | None = None
+    version: int
+    png: str | None
+
+
 class CVPreview(BaseModel):
+    has_photo: bool
+    with_photo: bool
     look: Look
     digest: str
     language: Language

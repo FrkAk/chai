@@ -56,6 +56,11 @@ class NonNullUpdate(Input):
         return value
 
 
+class PhotoUpdate(Input):
+    expected_version: int = Field(ge=0, strict=True)
+    png: str = Field(min_length=1, max_length=1_500_000)
+
+
 class ProfileUpdate(NonNullUpdate):
     expected_version: int = Field(ge=0, strict=True)
     name: str | None = Field(default=None, max_length=200, description="Owner only.")

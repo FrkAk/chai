@@ -133,6 +133,10 @@ class Worker:
                     LOG.exception("Old collection runs and tasks could not be pruned.")
                 next_prune = time.monotonic() + wait
             if self.workspace is not None and not stopping.is_set():
+                try:
+                    self.workspace.db.retry_cleanup()
+                except Exception:
+                    LOG.exception("Could not clear the workspace log.")
                 # Checked on every cycle; a failure is recorded, never raised.
                 backups.run_if_due(self.workspace.db)
             self.beat = time.monotonic()
