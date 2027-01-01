@@ -3,6 +3,7 @@
 **Street** is the first page. Each open application has a building, and the building changes with it.
 The latest activity comes first.
 The chai house has what needs you today: an interview tomorrow, an application that is due, an offer to answer.
+After a week without a reply, the house asks for news. Press **Nothing yet** to be asked again in a week.
 Set the last day to apply on the [Desk](cv-and-letter.md), under **More › Deadline and priority**.
 
 **Applications** has all of them in a list, also the closed ones. **List only** there makes it your first page.

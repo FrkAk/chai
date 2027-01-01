@@ -28,6 +28,7 @@ Job checks, CVs and chats leave the model’s facts out until you confirm them i
 
 If the model calls “k8s” Kubernetes, compare the two and leave that skill out.
 Tick what is right. Nothing is kept until you add it.
+Later, press **Show my old CV lines** under an entry in Profile to see the lines behind its facts.
 
 Without an old CV, type it yourself: press **Add work**, **Add education** or the button of another part.
 

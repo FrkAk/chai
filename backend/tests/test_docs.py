@@ -55,7 +55,7 @@ def words(path):
 
 
 def test_the_guides_stay_short():
-    assert sum(words(path) for path in GUIDES) <= 5_900
+    assert sum(words(path) for path in GUIDES) <= 6_200
     assert words(ROOT / "README.md") <= 600
 
 
