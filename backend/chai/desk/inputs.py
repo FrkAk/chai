@@ -507,7 +507,7 @@ def _lost_fact(conn, facts, page, key, reason=None, *, story=False):
     )
 
 
-def recheck(conn, application_id, record, proposal):
+def recheck(conn, application_id, record, proposal, *, change_look=False):
     """Revalidate only printed facts, their parents and what new words rest on, in the document
     transaction.
 
@@ -574,7 +574,18 @@ def recheck(conn, application_id, record, proposal):
             same = any(s["entry_id"] == entry.id and s["text"] == entry.in_short for s in short)
             reason = "is no longer shared" if same else "changed or was removed"
             raise _lost_fact(conn, given, proposal.page, entry.id, reason, story=True)
-    if current["profile"] != frozen["profile"]:
+    contacts = frozen["profile"]
+    if change_look:
+        # A reprint keeps the old contact line. New links can appear between its links.
+        links = iter(facts.profile.links)
+        same = all(link in links for link in given.profile.links) and all(
+            not value or current["profile"][key] == value
+            for key, value in contacts.items()
+            if key != "links"
+        )
+    else:
+        same = current["profile"] == contacts
+    if not same:
         raise DomainError(409, "facts_changed", "Your contact details changed. Start again.")
     parents = {selected[key] for key in printed}
     claims = [key for key in printed if key != selected[key] and not key.startswith("skill:")]

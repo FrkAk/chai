@@ -127,7 +127,7 @@ def test_chai_demo_serves_a_temporary_workspace_and_removes_it(tmp_path, monkeyp
                     json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
                 )
                 assert response.status_code == 200, response.text
-            assert len(response.json()["result"]["tools"]) == 37
+            assert len(response.json()["result"]["tools"]) == 38
             context = client.get("/api/v1/workspace/context", headers=bearer).json()
             assert context["workspace"]["demo"] is True and context["counts"]["jobs"]
             assert client.get("/api/v1/workspace", headers=bearer).json()["demo"] is True

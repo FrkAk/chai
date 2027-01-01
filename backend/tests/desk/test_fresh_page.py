@@ -16,7 +16,7 @@ from chai.desk.page import review, selection
 from chai.desk.proposal import compile_payload, stored
 from chai.desk.snapshot import Facts, Look
 from chai.errors import DomainError
-from document_fixtures import text_pdf
+from document_fixtures import pdf_revision, text_pdf
 from preparation_fixtures import career_entry, entry as snapshot_entry, facts, highlight
 
 
@@ -938,6 +938,133 @@ def kept_cv(app, client, monkeypatch, tmp_path):
     assert original["editable_cv"]
     body = {"document_id": original["id"], "expected_version": original["version"]}
     return ws, application, source, path, original, body, use
+
+
+def test_a_new_look_needs_a_saved_page_and_the_right_to_write(kept_cv, client, token):
+    """An uploaded PDF has no printable page, and read-only keys cannot start a print."""
+    from conftest import McpClient
+
+    ws, app, _, _, original, _, _ = kept_cv
+    upload = pdf_revision(ws.documents, client.put, app, previous_id=original["id"])
+    path = "/api/v1/documents/" + upload["id"]
+    body = {
+        "expected_version": upload["version"],
+        "look": "modern",
+        "with_photo": False,
+        "idempotency_key": "one",
+    }
+    paper = client.get(path).json()
+    assert not paper["can_change_look"] and paper["look"] is None
+    blocked = client.post(path + "/look", json=body)
+    assert (
+        blocked.status_code == 409 and blocked.json()["error"]["message"] == paper["look_blocked"]
+    )
+    assert "file" in paper["look_blocked"]
+    key = token(scope="discovery")
+    assert client.post(path + "/look", headers=key["headers"], json=body).status_code == 403
+    _, error = McpClient(client, key).call(
+        "documents_change_look", dict(body, document_id=upload["id"])
+    )
+    assert error["code"] == "scope"
+
+
+def test_another_look_keeps_the_old_pdf_and_never_replaces_a_waiting_one(
+    kept_cv, client, agent_token
+):
+    """A 0.1.3 CV defaults to Classic. A failed print leaves a retry free."""
+    from conftest import McpClient
+
+    ws, app, _, path, original, _, _ = kept_cv
+    ws.db.execute(
+        "UPDATE preparation_runs SET snapshot=json_remove(snapshot,'$.look','$.photo_version') WHERE id='draft'"
+    )
+    doc = "/api/v1/documents/" + original["id"]
+    first = client.get(doc).json()
+    assert first["look"] == "classic" and not first["with_photo"] and first["can_change_look"]
+    body = {
+        "expected_version": first["version"],
+        "look": "modern",
+        "with_photo": False,
+        "idempotency_key": "one",
+    }
+    url = doc + "/look"
+    failed = client.post(url, json=body)
+    assert failed.status_code == 409 and failed.json()["error"]["code"] == "too_long"
+    assert "another look" in failed.json()["error"]["message"]
+    assert ws.documents.list_documents(application_id=app)["total"] == 1
+    assert client.get(path).json()["state"] == "used"
+    copy, error = McpClient(client, agent_token).call(
+        "documents_change_look", dict(body, document_id=first["id"])
+    )
+    assert error is None and copy["proposed"] and copy["previous_id"] == first["id"]
+    assert copy["look"] == "modern" and not copy["with_photo"]
+    assert client.post(url, json=body).raise_for_status().json()["id"] == copy["id"]
+    assert client.post(url, json=dict(body, idempotency_key="two")).status_code == 409
+    assert ws.documents.list_documents(application_id=app)["total"] == 2
+    assert (
+        ws.documents.list_documents(application_id=app, current=True)["items"][0]["id"]
+        == first["id"]
+    )
+    blocked = client.get(doc).json()
+    assert not blocked["can_change_look"] and "review" in blocked["look_blocked"]
+    assert blocked["files"] == first["files"]
+    assert ws.documents.get_document(first["id"]) == original
+    assert not client.get(path).json()["uses_ai"]
+
+
+def test_a_busy_or_interrupted_print_leaves_no_new_look(kept_cv, monkeypatch):
+    """A stopped print makes neither a new version nor a claim on the retry key."""
+    import asyncio
+
+    from chai.web.interfaces.documents import CVLook
+
+    ws, app, _, _, original, _, _ = kept_cv
+    body = CVLook(
+        expected_version=original["version"],
+        look="leadership",
+        with_photo=False,
+        idempotency_key="one",
+    )
+    with writing._printer(), pytest.raises(DomainError, match="Wait for it to finish"):
+        asyncio.run(writing.change_look(ws, original["id"], body))
+
+    async def cancel(*args):
+        """Stop after the lock is taken and before a result is available."""
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(writing, "_print", cancel)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(writing.change_look(ws, original["id"], body))
+    with writing._printer():
+        assert ws.documents.list_documents(application_id=app)["total"] == 1
+        assert not ws.db.one("SELECT 1 FROM idempotency_keys WHERE scope='documents'")
+
+
+def test_a_new_look_rechecks_facts_after_printing(kept_cv, client, monkeypatch):
+    """A withdrawn fact stops publication even when the PDF is ready."""
+    ws, app, source, _, original, _, _ = kept_cv
+    url = "/api/v1/documents/" + original["id"] + "/look"
+    body = {
+        "expected_version": original["version"],
+        "look": "compact",
+        "with_photo": False,
+        "idempotency_key": "one",
+    }
+    assert client.post(url, json=body).json()["error"]["code"] == "too_long"
+    read = writing._read_pdf
+
+    def withdraw(*args):
+        """Hide a printed fact while the browser is working."""
+        ws.db.execute("UPDATE claims SET visibility='hidden' WHERE id=?", (source,))
+        return read(*args)
+
+    monkeypatch.setattr(writing, "_read_pdf", withdraw)
+    for _ in range(2):
+        failed = client.post(url, json=body)
+        assert failed.status_code == 409 and failed.json()["error"]["code"] == "facts_changed"
+    paper = client.get("/api/v1/documents/" + original["id"]).json()
+    assert not paper["can_change_look"] and "no longer shared" in paper["look_blocked"]
+    assert ws.documents.list_documents(application_id=app)["total"] == 1
 
 
 def test_reopen_resumes_saved_cuts_only_until_another_cv_is_used(kept_cv, client):

@@ -829,6 +829,10 @@ class Document(Record):
     proposed: bool = False
     written_by: Harness | None = None
     editable_cv: bool = False
+    look: Look | None = None
+    with_photo: bool | None = None
+    can_change_look: bool = False
+    look_blocked: str | None = None
     application_id: str
     kind: str
     title: str

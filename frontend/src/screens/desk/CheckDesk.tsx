@@ -1,14 +1,20 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api, call, type Schema } from "../../api/client";
-import { useApiMutation } from "../../query/mutation";
+import { newKey } from "../../api/key";
+import { isConflict, useApiMutation } from "../../query/mutation";
 import { href, navigate } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { inert, plural } from "../../ui/format";
 import { Sheet } from "../../ui/Sheet";
 import { Trouble } from "../../ui/Trouble";
-import { TOUCHES, type Application } from "../applications/data";
+import {
+  TOUCHES,
+  type Application,
+  type RevisionDetail,
+} from "../applications/data";
 import { sentOn, undoOf } from "../applications/list";
-import { standOf } from "../applications/words";
+import { refusal, standOf } from "../applications/words";
 import type { DeskSlip } from "./Slips";
 import { useAdding, useChange } from "./data";
 import { PDF_RULE } from "./files";
@@ -27,11 +33,70 @@ import { forgetSite, openedSite } from "./opened";
 import { versionsOf } from "./queue";
 import type { VersionsView } from "./Versions";
 import { useByChai, Versions } from "./sheets";
-import { runKey, useRun } from "./cv";
+import { runKey, useRun, waitingIn } from "./cv";
 import { DeskPage, usePlaces } from "./DeskPage";
 import { WithoutPdf } from "./WithoutPdf";
 import { deskOf, lookAt } from "./where";
 import { useChooser } from "../../ui/Field";
+import { LookWindow } from "./Looks";
+
+/** Keep the saved version and a retry key for each look and photo choice. */
+function ChangeLook({
+  paper,
+  onClose,
+}: {
+  paper: RevisionDetail;
+  onClose: (printed: boolean) => void;
+}) {
+  const [key] = useState(newKey);
+  const portrait = useQuery({
+    queryKey: ["career", "has-photo"],
+    enabled: !paper.with_photo,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      !!(await call(api.GET("/api/v1/career/photo", { signal }))).png,
+  });
+  const print = useApiMutation({
+    mutationKey: runKey(paper.application_id),
+    touches: TOUCHES,
+    mutationFn: (body: Schema<"CVLook">) =>
+      call(
+        api.POST("/api/v1/documents/{document_id}/look", {
+          params: { path: { document_id: paper.id } },
+          body,
+        }),
+      ),
+  });
+  const error = print.error ?? portrait.error;
+  return (
+    <LookWindow
+      chosen={paper.look!}
+      photo={!!paper.with_photo}
+      print={{
+        hasPhoto: !!paper.with_photo || !!portrait.data,
+        busy: print.isPending,
+        error:
+          isConflict(error) && error.currentVersion
+            ? "This CV changed. Close this window and open the CV again."
+            : error
+              ? refusal(error)
+              : undefined,
+      }}
+      onClose={() => onClose(false)}
+      onUse={(look, with_photo) =>
+        print.mutate(
+          {
+            expected_version: paper.version,
+            look,
+            with_photo,
+            idempotency_key: `${key}-${look}-${with_photo}`,
+          },
+          { onSuccess: () => onClose(true) },
+        )
+      }
+    />
+  );
+}
 
 /** One paper beside what the check of its text found in it. */
 export default function CheckDesk({
@@ -62,6 +127,7 @@ export default function CheckDesk({
   const [slip, setSlip] = useState<DeskSlip | null>(null);
   const [versions, setVersions] = useState<VersionsView | null>(null);
   const [view, setView] = useState<View | undefined>();
+  const [changing, changeLook] = useState<RevisionDetail>();
   const [, setLeft] = useState(0);
   const { ask, asked } = useByChai(app);
   const word = wordOf(kind);
@@ -279,8 +345,14 @@ export default function CheckDesk({
                       ? "Open the draft"
                       : "Edit this CV"}
                   </Button>
+                  {paper.can_change_look && paper.look && (
+                    <TextButton onClick={() => changeLook(paper)}>
+                      Change the look
+                    </TextButton>
+                  )}
                   <span>This version stays as it is.</span>
                 </div>
+                {paper.look_blocked && <p>{paper.look_blocked}</p>}
                 {reopen.error && (
                   <Trouble short="Could not open a draft.">
                     {reopen.error.message}
@@ -324,6 +396,17 @@ export default function CheckDesk({
         onOpen={setSlip}
       />
       {asked}
+      {changing && (
+        <ChangeLook
+          paper={changing}
+          onClose={(printed) => {
+            changeLook(undefined);
+            // A lost answer can still leave a new CV waiting for review.
+            if (printed || app.cv_writing === "review" || waitingIn(run))
+              navigate(lookAt(app.id, "writing"));
+          }}
+        />
+      )}
       {versions && (
         <Versions
           app={app}

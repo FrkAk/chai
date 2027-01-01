@@ -1224,6 +1224,127 @@ def test_the_cv_language_and_a_changed_title_survive_a_local_edit(
 
 
 @pytest.mark.renderer
+@pytest.mark.parametrize(
+    "change",
+    ["add_location", "add_link", "change_phone", "remove_location", "remove_link", "fresh"],
+)
+def test_only_a_new_look_can_leave_out_new_contact_details(
+    app,
+    desk,
+    clis,  # noqa: F811
+    owner_token,
+    change,
+):
+    """Keep the contact line of a saved CV. A fresh draft still needs all current details."""
+    path, answer, _ = desk
+    career = app.state.career
+
+    def update(**fields):
+        """Change only the named fields in Profile."""
+        version = career.get_profile()["version"]
+        career.update_profile(ProfileUpdate(expected_version=version, **fields))
+
+    if change in ("add_location", "fresh"):
+        update(location="")
+    clis("claude", claude(answer), login=LOGIN)
+    with (
+        native(app) as url,
+        httpx.Client(base_url=url, headers=owner_token["headers"], timeout=30) as http,
+    ):
+        _, body = press(http, path)
+        http.post(path, json=body).raise_for_status()
+        doc = "/api/v1/documents/" + finished(http, path)["document_id"]
+        if change == "fresh":
+            update(location="Munich")
+            refused = http.post(doc + "/use", json={"expected_version": 1})
+            assert refused.status_code == 409 and refused.json()["error"]["code"] == "facts_changed"
+            return
+        original = http.post(doc + "/use", json={"expected_version": 1}).raise_for_status().json()
+        update(
+            **{
+                "add_location": {"location": "Munich"},
+                "add_link": {
+                    "links": [{"url": "https://portfolio.example.org"}, *PROFILE["links"]]
+                },
+                "change_phone": {"phone": "+41 00 000 00 01"},
+                "remove_location": {"location": ""},
+                "remove_link": {"links": []},
+            }[change]
+        )
+        paper = http.get(doc).raise_for_status().json()
+        choice = {
+            "expected_version": original["version"],
+            "look": "modern",
+            "with_photo": False,
+            "idempotency_key": "copy",
+        }
+        result = http.post(doc + "/look", json=choice)
+        if change in ("add_location", "add_link"):
+            assert result.status_code == 201, result.text
+            assert paper["can_change_look"] and not paper.get("look_blocked")
+            copy = result.json()
+            assert copy["text"].split() == original["text"].split()
+            http.post(
+                "/api/v1/documents/" + copy["id"] + "/use",
+                json={"expected_version": copy["version"]},
+            ).raise_for_status()
+        else:
+            assert result.status_code == 409 and result.json()["error"]["code"] == "facts_changed"
+            assert not paper["can_change_look"]
+            assert (
+                paper["look_blocked"]
+                == result.json()["error"]["message"]
+                == "Your contact details changed. Start again."
+            )
+
+
+@pytest.mark.renderer
+def test_a_new_look_prints_the_same_words_with_or_without_a_photo(
+    app,
+    desk,
+    clis,  # noqa: F811
+    owner_token,
+    agent_token,
+):
+    """Only the first CV asks the harness. Each new print waits for the owner's decision."""
+    path, answer, _ = desk
+    clis("claude", claude(answer), login=LOGIN)
+    with (
+        native(app) as url,
+        httpx.Client(base_url=url, headers=owner_token["headers"], timeout=30) as http,
+    ):
+        _, body = press(http, path)
+        http.post(path, json=body).raise_for_status()
+        run = finished(http, path)
+        doc = "/api/v1/documents/" + run["document_id"]
+        http.post(doc + "/use", json={"expected_version": 1}).raise_for_status()
+        original = http.get(doc).json()
+        save_photo(http, 0, "teal")
+        for look, photo in [("executive", True), ("compact", False)]:
+            choice = {
+                "expected_version": http.get(doc).json()["version"],
+                "look": look,
+                "with_photo": photo,
+                "idempotency_key": look,
+            }
+            if photo:
+                refused = http.post(doc + "/look", json=choice, headers=agent_token["headers"])
+                assert refused.status_code == 403
+            copy = http.post(doc + "/look", json=choice).raise_for_status().json()
+            assert copy["proposed"] and copy["look"] == look and copy["with_photo"] == photo
+            pdf = http.get(copy["files"][0]["url"]).raise_for_status().content
+            assert bool(PdfReader(io.BytesIO(pdf)).pages[0].images) == photo
+            doc = "/api/v1/documents/" + copy["id"]
+            http.post(doc + "/use", json={"expected_version": copy["version"]}).raise_for_status()
+            assert http.get(doc).json()["copy_text"] == original["copy_text"]
+            shown = http.get(path + "/preview", params={"language": "en"}).json()
+            assert shown["look"] == look and shown["with_photo"] == photo
+        assert http.get("/api/v1/documents/" + original["id"]).json()["files"] == original["files"]
+        assert len(clis.runs("claude")) == 1
+        assert counted(app.state.workspace, "make_cv") == {"claude": USED}
+
+
+@pytest.mark.renderer
 def test_the_photo_stays_with_the_pdf_and_out_of_agent_reads(
     app,
     desk,

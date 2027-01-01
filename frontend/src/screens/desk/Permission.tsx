@@ -21,6 +21,7 @@ import { planWords, PROGRAMS } from "../ai/programs";
 import { AllowOnce, LookAgain, NoAi, PickAi, useWhichAi } from "../ai/WhichAi";
 import { BLOCKED, leftOut, startRefused } from "./cvWords";
 import { lookAt } from "./where";
+import { Looks, PhotoChoice } from "./Looks";
 
 /** What a fact says, as the person reads it before saying that it may go. */
 const wordsOf = ({ title, organization, lines }: Schema<"CVAsk">) =>
@@ -481,22 +482,11 @@ export default function Permission({
       {shown &&
         (shown.has_photo ? (
           <Field group label="Photo on the CV">
-            <div className="ch-acts">
-              {[false, true].map((include) => {
-                const selected = (photo ?? shown.with_photo) === include;
-                return (
-                  <Button
-                    key={String(include)}
-                    main={selected}
-                    aria-pressed={selected}
-                    disabled={start.isPending}
-                    onClick={() => setPhoto(include)}
-                  >
-                    {include ? "With photo" : "Without photo"}
-                  </Button>
-                );
-              })}
-            </div>
+            <PhotoChoice
+              photo={photo ?? shown.with_photo}
+              disabled={start.isPending}
+              choose={setPhoto}
+            />
           </Field>
         ) : (
           <a href={href("profile")}>Add a photo in Profile</a>
@@ -504,99 +494,5 @@ export default function Permission({
       {noRoom}
       {inside}
     </Over>
-  );
-}
-
-type Look = Schema<"Look">;
-
-/** Trying looks on the example leaves the order alone until the person chooses one. */
-function Looks({
-  chosen,
-  photo,
-  disabled,
-  choose,
-}: {
-  chosen: Look;
-  photo: boolean;
-  disabled: boolean;
-  choose: (look: Look) => void;
-}) {
-  const [sample, show] = useState<Look>();
-  const [zoom, setZoom] = useState(false);
-  /** Keep the same order and selection marks in both windows. */
-  function buttons(large: boolean) {
-    return (
-      <div className={large ? "ch-acts" : "desk-looks"}>
-        {(
-          ["classic", "modern", "executive", "leadership", "compact"] as const
-        ).map((name) => {
-          const selected = (large ? sample : chosen) === name;
-          return (
-            <Button
-              key={name}
-              main={selected}
-              aria-pressed={selected}
-              data-focus={large && selected ? "" : undefined}
-              disabled={disabled}
-              onClick={() => (large ? show(name) : choose(name))}
-            >
-              {!large && <img src={`/assets/cv-${name}.webp`} alt="" />}
-              {name[0].toUpperCase() + name.slice(1)}
-            </Button>
-          );
-        })}
-      </div>
-    );
-  }
-  return (
-    <Field group label="Look of the CV">
-      {buttons(false)}
-      <TextButton
-        disabled={disabled}
-        onClick={() => {
-          setZoom(false);
-          show(chosen);
-        }}
-      >
-        See it large
-      </TextButton>
-      {sample && (
-        <Over
-          size="wide"
-          title="Example CV for an invented person"
-          onClose={() => show(undefined)}
-        >
-          {buttons(true)}
-          <div
-            className="desk-sample"
-            key={sample}
-            tabIndex={0}
-            role="group"
-            aria-label="Example CV"
-          >
-            <img
-              src={`/assets/cv-${sample}-${photo ? "photo" : "large"}.webp`}
-              alt={`Deniz Kaya’s ${sample} CV ${photo ? "with" : "without"} a photo`}
-              style={{ width: zoom ? "auto" : "100%" }}
-            />
-          </div>
-          <div className="foot">
-            <TextButton onClick={() => setZoom(!zoom)}>
-              {zoom ? "Fit to width" : "Zoom in"}
-            </TextButton>
-            <Button
-              main
-              disabled={disabled}
-              onClick={() => {
-                choose(sample);
-                show(undefined);
-              }}
-            >
-              Use this look
-            </Button>
-          </div>
-        </Over>
-      )}
-    </Field>
   );
 }

@@ -1242,6 +1242,21 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/documents/{document_id}/look": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Print a saved Chai CV locally for review with the same words. Only the owner can include a photo.
+     * Print a saved Chai CV locally for review with the same words. Only the owner can include a photo.
+     */
+    post: operations["documents_change_look"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/documents/{document_id}/use": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -3366,6 +3381,12 @@ export interface components {
       title: string;
     };
     CVJob: { company: string; location: string; text: string; title: string };
+    CVLook: {
+      expected_version: number;
+      idempotency_key: string;
+      look: components["schemas"]["Look"];
+      with_photo: boolean;
+    };
     CVPreview: {
       ask: Array<components["schemas"]["CVAsk"]>;
       blocked:
@@ -4270,6 +4291,10 @@ export interface components {
     Document: {
       application_id: string;
       /**
+       * @default false
+       */
+      can_change_look: boolean;
+      /**
        * @default []
        */
       career_ids: Array<string>;
@@ -4294,6 +4319,8 @@ export interface components {
       highlight_ids: Array<string>;
       id: string;
       kind: string;
+      look?: components["schemas"]["Look"] | null;
+      look_blocked?: string | null;
       /**
        * @default ""
        */
@@ -4312,6 +4339,7 @@ export interface components {
       text_from?: string | null;
       title: string;
       version: number;
+      with_photo?: boolean | null;
       written_by?: "claude" | "codex" | "antigravity" | null;
     } & Record<string, unknown>;
     DocumentCheck: {
@@ -4375,6 +4403,10 @@ export interface components {
     DocumentDetail: {
       application_id: string;
       /**
+       * @default false
+       */
+      can_change_look: boolean;
+      /**
        * @default []
        */
       career_ids: Array<string>;
@@ -4411,6 +4443,8 @@ export interface components {
       highlight_ids: Array<string>;
       id: string;
       kind: string;
+      look?: components["schemas"]["Look"] | null;
+      look_blocked?: string | null;
       /**
        * @default ""
        */
@@ -4433,6 +4467,7 @@ export interface components {
       text_from?: string | null;
       title: string;
       version: number;
+      with_photo?: boolean | null;
       written_by?: "claude" | "codex" | "antigravity" | null;
     } & Record<string, unknown>;
     DocumentPage: {
@@ -5813,6 +5848,10 @@ export interface components {
     NewDocument: {
       application_id: string;
       /**
+       * @default false
+       */
+      can_change_look: boolean;
+      /**
        * @default []
        */
       career_ids: Array<string>;
@@ -5837,6 +5876,8 @@ export interface components {
       highlight_ids: Array<string>;
       id: string;
       kind: string;
+      look?: components["schemas"]["Look"] | null;
+      look_blocked?: string | null;
       /**
        * @default ""
        */
@@ -5859,6 +5900,7 @@ export interface components {
        */
       uploads?: components["schemas"]["Uploads"] | null;
       version: number;
+      with_photo?: boolean | null;
       written_by?: "claude" | "codex" | "antigravity" | null;
     } & Record<string, unknown>;
     NewReply: {
@@ -12998,6 +13040,68 @@ export interface operations {
        * not_found
        */
       404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  documents_change_look: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { document_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: { "application/json": components["schemas"]["CVLook"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      201: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Document"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

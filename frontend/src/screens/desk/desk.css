@@ -15,7 +15,7 @@
   }
   .desk-sample {
     overflow: auto;
-    max-height: 62dvh;
+    max-height: clamp(240px, 100dvh - 380px, 62dvh);
   }
   .sillrow {
     margin-bottom: 14px;

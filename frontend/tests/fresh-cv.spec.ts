@@ -983,12 +983,197 @@ async function editableCV(page: Page) {
         ...paper,
         written_by: "claude",
         editable_cv: true,
+        look: "classic",
+        with_photo: false,
+        can_change_look: true,
+        look_blocked: null,
         copy_text: "Mara Grünwald\n\nProjekte\n• Fahrplan-Prüfer",
       },
     }),
   );
   return { id, draft, paper };
 }
+
+test("a new look prints once and waits beside the saved CV", async ({
+  page,
+}) => {
+  const { id, draft, paper } = await editableCV(page);
+  const shown = await showWriting(page, id, {
+    ...draft,
+    state: "used",
+    document_id: paper.id,
+  });
+  await page.route("**/api/v1/career/photo", (route) =>
+    route.fulfill({ json: { version: 1, png: "portrait" } }),
+  );
+  const wait = hold();
+  const requests: unknown[] = [];
+  await page.route(`**/documents/${paper.id}/look`, async (route) => {
+    requests.push(route.request().postDataJSON());
+    await wait.held;
+    shown.now = { ...draft, uses_ai: false, reopened: true };
+    await route.fulfill({
+      status: 201,
+      json: { id: draft.document_id, proposed: true },
+    });
+  });
+  await go(page, `applications/${id}?look=cv`);
+  const open = page.getByRole("button", { name: "Change the look" });
+  const sheet = page.getByRole("dialog", { name: "Change the look" });
+  const use = sheet.getByRole("button", { name: "Use this look" });
+  await open.press("Enter");
+  await expect(
+    sheet.getByRole("button", { name: "Classic (current)" }),
+  ).toBeFocused();
+  await sheet.getByRole("button", { name: "Compact" }).click();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  expect(requests).toEqual([]);
+  await open.click();
+  await expect(use).toBeDisabled();
+  await sheet.getByRole("button", { name: "Modern" }).click();
+  await sheet.getByRole("button", { name: "With photo", exact: true }).click();
+  await expect(sheet.getByRole("img")).toHaveAttribute(
+    "src",
+    "/assets/cv-modern-photo.webp",
+  );
+  await fitsViewport(page);
+  await use.press("Enter");
+  const printing = sheet.getByRole("button", { name: "Printing" });
+  await expect(printing).toHaveAttribute("aria-busy", "true");
+  await printing.press("Enter");
+  wait.release();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+  await expect(
+    page.getByText(`Version ${paper.revision_number} is kept`).first(),
+  ).toBeVisible();
+  expect(requests).toEqual([
+    {
+      expected_version: paper.version,
+      look: "modern",
+      with_photo: true,
+      idempotency_key: expect.stringMatching(/.+/),
+    },
+  ]);
+});
+
+test("a refused print keeps the chosen look and the retry key", async ({
+  page,
+}) => {
+  const { id, paper } = await editableCV(page);
+  const errors = [
+    [
+      "too_long",
+      "The CV ran over two pages. Try another look or print without a photo.",
+    ],
+    ["busy", "Chai is putting another CV together. Wait for it to finish."],
+    [
+      "facts_changed",
+      "Fact 1 is no longer shared. Check Profile and start again.",
+    ],
+  ];
+  const keys: string[] = [];
+  await page.route(`**/documents/${paper.id}/look`, (route) => {
+    const [code, message] = errors[keys.length];
+    keys.push(route.request().postDataJSON().idempotency_key);
+    return route.fulfill({ status: 409, json: { error: { code, message } } });
+  });
+  await go(page, `applications/${id}?look=cv`);
+  const open = page.getByRole("button", { name: "Change the look" });
+  await open.click();
+  const sheet = page.getByRole("dialog", { name: "Change the look" });
+  const look = sheet.getByRole("button", { name: "Leadership" });
+  await look.click();
+  for (const [, message] of errors) {
+    await sheet.getByRole("button", { name: "Use this look" }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(message);
+    await expect(look).toHaveAttribute("aria-pressed", "true");
+  }
+  expect(new Set(keys).size).toBe(1);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(open).toBeFocused();
+});
+
+test("after a lost print answer another look leads to the CV already waiting", async ({
+  page,
+}) => {
+  const { id, draft, paper } = await editableCV(page);
+  const shown = await showWriting(page, id, {
+    ...draft,
+    state: "used",
+    document_id: paper.id,
+  });
+  const reason = "Use or discard the CV waiting for review first.";
+  const keys = new Set<string>();
+  await page.route("**/api/v1/career/photo", (route) =>
+    route.fulfill({ json: { version: 1, png: "portrait" } }),
+  );
+  await page.route(`**/documents/${paper.id}/look`, (route) => {
+    const { idempotency_key } = route.request().postDataJSON();
+    const reused = keys.has(idempotency_key);
+    keys.add(idempotency_key);
+    if (shown.now?.state === "used") {
+      shown.now = { ...draft, uses_ai: false, reopened: true };
+      return route.abort();
+    }
+    const error = reused
+      ? {
+          code: "conflict",
+          message: "This idempotency key was used for another request.",
+        }
+      : { code: "look_blocked", message: reason };
+    return route.fulfill({ status: 409, json: { error } });
+  });
+  await go(page, `applications/${id}?look=cv`);
+  await page.getByRole("button", { name: "Change the look" }).click();
+  const sheet = page.getByRole("dialog", { name: "Change the look" });
+  const use = sheet.getByRole("button", { name: "Use this look" });
+  await sheet.getByRole("button", { name: "Modern" }).click();
+  await use.click();
+  await expect(sheet.getByRole("alert")).toContainText("Chai did not answer");
+  await sheet.getByRole("button", { name: "Compact" }).click();
+  await use.click();
+  await expect(sheet.getByRole("alert")).toHaveText(reason);
+  await sheet.getByRole("button", { name: "With photo", exact: true }).click();
+  await use.click();
+  await expect.poll(() => keys.size).toBe(3);
+  await expect(sheet.getByRole("alert")).toHaveText(reason);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
+  await expect(
+    page.getByText(`Version ${paper.revision_number} is kept`).first(),
+  ).toBeVisible();
+});
+
+test("only a CV that chai wrote explains why its look cannot change", async ({
+  page,
+}) => {
+  const { id, paper } = await editableCV(page);
+  const reason = "Use or discard the CV waiting for review first.";
+  await page.route(`**/api/v1/documents/${paper.id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...paper,
+        editable_cv: true,
+        look: "classic",
+        can_change_look: false,
+        look_blocked: reason,
+      },
+    }),
+  );
+  await go(page, `applications/${id}?look=cv`);
+  const open = page.getByRole("button", { name: "Change the look" });
+  await expect(page.getByText(reason)).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await page.unroute(`**/api/v1/documents/${paper.id}`);
+  await page.reload();
+  await settled(page);
+  await expect(
+    page.getByText(/Chai cannot change the look of a file/),
+  ).toHaveCount(0);
+  await expect(open).toHaveCount(0);
+});
 
 test("Copy as text takes the finished CV without the PDF line breaks", async ({
   page,
