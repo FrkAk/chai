@@ -24,7 +24,7 @@ function Quote({
 }) {
   return find ? (
     <TextButton
-      className="to-ad"
+      className="to-job"
       title="Show it in the ad"
       onClick={() => find(of)}
     >

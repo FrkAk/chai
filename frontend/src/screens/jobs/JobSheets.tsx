@@ -13,7 +13,7 @@ import { Over } from "../../ui/Over";
 import { SiteLink } from "../../ui/SiteLink";
 import { useSlip } from "../../ui/Slip";
 import { useSettled } from "../../ui/useSettled";
-import { placeOf, titleOf } from "./Ad";
+import { placeOf, titleOf } from "./JobCard";
 import { belongings } from "./belongings";
 import { Compared } from "./Compared";
 import { Details, draftOf } from "./Details";

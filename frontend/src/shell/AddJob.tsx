@@ -3,7 +3,7 @@ import { ApiError } from "../api/client";
 import { isRefusal } from "../api/refusal";
 import { isConflict } from "../query/mutation";
 import { useAddJob, useKnownJob } from "../query/shell";
-import { placeOf, titleOf } from "../screens/jobs/Ad";
+import { placeOf, titleOf } from "../screens/jobs/JobCard";
 import {
   fetchJob,
   toItsDesk,

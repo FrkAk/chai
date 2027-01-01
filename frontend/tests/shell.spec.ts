@@ -1549,7 +1549,7 @@ test("the ring of the keyboard focus is seen on the header and on a slip", async
 }) => {
   await go(page, "jobs");
   // A slip with an Undo, by the keys. It also makes the page one of a keyboard.
-  await expect(page.locator("[data-ad]").first()).toBeVisible();
+  await expect(page.locator("[data-job]").first()).toBeVisible();
   await page.keyboard.press("j");
   await page.keyboard.press("d");
   const slip = page.locator(".ch-slip");

@@ -6,11 +6,12 @@ import { call, go, isPhone, judge, settled } from "./session";
 
 export const unique = (name: string) =>
   `${name} ${test.info().project.name} ${Date.now()}`;
-export const ads = (page: Page) => page.locator(".ads").getByRole("article");
+export const ads = (page: Page) =>
+  page.locator(".job-cards").getByRole("article");
 export const ad = (page: Page, title: string) =>
   ads(page).filter({ hasText: title });
 export const titleOf = (page: Page, title: string) =>
-  page.locator(".ads").getByRole("link", { name: title, exact: true });
+  page.locator(".job-cards").getByRole("link", { name: title, exact: true });
 export const slip = (page: Page) => page.locator(".ch-slip");
 /** Open the line for the reason in the slip of a job just put aside. */
 export const sayWhy = (page: Page) =>

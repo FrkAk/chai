@@ -632,7 +632,7 @@ test("ads with a title like the person's stand first once the titles are named",
 
   // Street and Jobs begin with the same ad.
   await go(page, "today");
-  await expect(page.locator(".paper-ads > *").first()).toContainText(
+  await expect(page.locator(".paper-jobs > *").first()).toContainText(
     `Lighthouse keeper ${tag}`,
   );
   await go(page, "jobs");
@@ -1293,12 +1293,12 @@ test("checked languages narrow the list and an unchecked ad stays visible", asyn
   await titleOf(page, both.title).click();
   const main = page.getByRole("main");
   await expect(main).toContainText("The ad is in German and English");
-  await expect(main.locator(".ad-text")).not.toHaveAttribute("lang");
+  await expect(main.locator(".job-text")).not.toHaveAttribute("lang");
   await go(page, `jobs?job=${one.id}`);
-  await expect(main.locator(".ad-text")).toHaveAttribute("lang", "pt");
+  await expect(main.locator(".job-text")).toHaveAttribute("lang", "pt");
   await expect(main).toContainText("The ad is in Portuguese");
   await go(page, `jobs?job=${pending.id}`);
-  await expect(main.locator(".ad-text")).not.toHaveAttribute("lang");
+  await expect(main.locator(".job-text")).not.toHaveAttribute("lang");
   await expect(main).not.toContainText("The ad is in");
 });
 
@@ -1687,7 +1687,7 @@ test("a list of 2,000 is read page by page, and Back lands where it was left", a
     }),
   );
   await go(page, "jobs");
-  const names = page.locator(".lines [data-ad]");
+  const names = page.locator(".lines [data-job]");
   await expect(names).toHaveCount(36);
   await expect(page.getByText("1 to 36 of 2,000")).toBeVisible();
   await page.getByRole("button", { name: "Next page" }).click();

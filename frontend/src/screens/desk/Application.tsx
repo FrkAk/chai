@@ -43,7 +43,7 @@ const Sent = part(() => import("./Sent"), opening);
 const Closed = part(() => import("./Closed"), opening);
 const CheckDesk = part(() => import("./CheckDesk"), opening);
 // The ad is on every desk or beside it.
-void import("./Ad").catch(() => {});
+void import("./Posting").catch(() => {});
 
 /** Which desk an application lies on: by its status, and what is looked at. */
 function deskFor(app: Application, look: string | null) {

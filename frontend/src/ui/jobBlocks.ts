@@ -70,7 +70,7 @@ function isHeading(lines: Line[], at: number) {
 }
 
 /** The blocks of an ad. Every word stands in one of them, apart from the marks. */
-export function adBlocks(ad: string) {
+export function jobBlocks(ad: string) {
   const blocks: Block[] = [];
   const lines = linesOf(ad);
   lines.forEach((line, at) => {

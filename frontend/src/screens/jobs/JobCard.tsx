@@ -17,7 +17,7 @@ import {
 } from "./model";
 import { Reason } from "./Checks";
 import { ageOf, langOf } from "./summary";
-import { DECIDE, useAd } from "./useAd";
+import { DECIDE, useJobRow } from "./useJobRow";
 import type { Find } from "./useFind";
 
 interface Props {
@@ -102,14 +102,14 @@ export function Ad({
   return (
     <article
       className={cx(
-        "ad",
+        "job-card",
         lead && "lead",
         edge && "edge",
         !find.seen.has(job.id) && "new",
       )}
-      {...useAd(job, find)}
+      {...useJobRow(job, find)}
     >
-      <div className="ad-title">
+      <div className="card-title">
         <h2>
           <Title job={job} find={find} />
         </h2>
@@ -172,7 +172,7 @@ export function Ad({
 export function Line({ job, find }: Props) {
   const where = find.where.get(job.id);
   return (
-    <div {...useAd(job, find)}>
+    <div {...useJobRow(job, find)}>
       <PickRow job={job} find={find} />
       <strong>
         <Title job={job} find={find} />

@@ -29,7 +29,7 @@ export function usePicked(): Picked {
     if (!bar) return;
     const id = CSS.escape(last.current);
     const row = document.querySelector(
-      `[data-ad="${id}"], tr[data-id="${id}"]`,
+      `[data-job="${id}"], tr[data-id="${id}"]`,
     );
     const root = document.documentElement;
     const dock = document.querySelector<HTMLElement>(".ch-dock");

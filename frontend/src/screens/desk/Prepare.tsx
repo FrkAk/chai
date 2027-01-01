@@ -74,7 +74,7 @@ export default function Prepare({
   const { send, told, busy } = useChange(app);
   const [slip, setSlip] = useState<DeskSlip | null>(null);
   const [asking, setAsking] = useAsking(app);
-  const places = usePlaces("ad", visible);
+  const places = usePlaces("posting", visible);
   const { phone, choose, setOnStep, setSide } = places;
   const review =
     run &&
@@ -101,7 +101,7 @@ export default function Prepare({
   const arrival = result && shown !== result && !editing;
   if (arrival) {
     show(result);
-    setSide(review ? "cv" : "ad");
+    setSide(review ? "cv" : "posting");
     setOnStep(true);
   }
   const [wasWriting, setWasWriting] = useState(writing);

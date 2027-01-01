@@ -62,7 +62,7 @@ test("a job shows its ad with the quoted words, and what was made of it", async 
   const made = await judgedJobs(page, unique("Quotes"));
   await open(page, made.warehouse.id, "&verdict=hidden");
   await expect(title(page)).toHaveText("Warehouse clerk");
-  await expect(page.locator(".ad-text .q")).toHaveText(
+  await expect(page.locator(".job-text .q")).toHaveText(
     "The shift runs from 22:00 to 06:00. (Against what you look for)",
   );
   const note = page.getByRole("complementary", { name: "What to make of it" });
@@ -90,7 +90,7 @@ test("an ad is read as headings and lists, with a quote marked over its items", 
     },
   ]);
   await open(page, made.id);
-  const text = page.locator(".ad-text");
+  const text = page.locator(".job-text");
   await expect(text.getByRole("heading", { level: 2 })).toHaveText([
     "Your work",
     "What we offer",
@@ -156,7 +156,7 @@ test("each point is marked by what the person has, and leads to its words", asyn
   await expect(title(page)).toHaveText(
     heard("Senior backend engineer", "Not known"),
   );
-  const text = page.locator(".ad-text");
+  const text = page.locator(".job-text");
   await expect(text.locator("h2 .q")).toHaveText(
     heard("Three years with Python", "You have it"),
   );
@@ -190,7 +190,7 @@ test("each point is marked by what the person has, and leads to its words", asyn
   const sought = page.locator(".q.at[tabindex]");
   await expect(sought.first()).toBeFocused();
   await expect(sought.first()).toBeInViewport();
-  await expect(page.locator(".ad-text .q.at")).toHaveCount(3);
+  await expect(page.locator(".job-text .q.at")).toHaveCount(3);
   await answer
     .getByRole("button", { name: /Night shifts for/ })
     .first()
@@ -257,7 +257,7 @@ test("the whole answer stands on the job, first what is not met, and leads into 
   );
   await expect(answer).toContainText("How often do they call at night?");
   await expect(page.getByRole("main")).not.toContainText(/%|score|out of/i);
-  await expect(page.locator(".ad-text .q.look")).toHaveText(
+  await expect(page.locator(".job-text .q.look")).toHaveText(
     heard("We pay a yearly bonus.", "Good to know"),
   );
   expect(await findings(page)).toEqual([]);
@@ -361,7 +361,7 @@ test("a point says so when chai cannot show any more what it rests on", async ({
   );
   // The count still shows what the checker found at the time.
   await expect(note).toContainText("1 of 1 point");
-  await expect(page.locator(".ad-text .q")).toHaveText(
+  await expect(page.locator(".job-text .q")).toHaveText(
     heard("Python and SQL", "Not known"),
   );
 });
@@ -411,7 +411,7 @@ test("copying from an ad takes its words alone", async ({
     },
   ]);
   await open(page, made.id);
-  const text = page.locator(".ad-text p");
+  const text = page.locator(".job-text p");
   await expect(text).toContainText(heard("Python and SQL", "You have it"));
   await text.evaluate((el) => getSelection()!.selectAllChildren(el));
   await page.keyboard.press("ControlOrMeta+c");

@@ -1,6 +1,6 @@
 // The words of an ad that somebody quotes, found in its text. No React and no
 // requests: tested directly (tests/ui.test.mjs).
-import { SIGNS, type Stretch } from "./adBlocks.ts";
+import { SIGNS, type Stretch } from "./jobBlocks.ts";
 
 /** A quote, and what the person has for it. */
 export interface Mark {

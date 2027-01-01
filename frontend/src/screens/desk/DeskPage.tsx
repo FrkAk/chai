@@ -10,10 +10,10 @@ import { useTalk } from "../ai/talk";
 import { KIND_LABEL, type Current, type Kind } from "./papers";
 import { PaperSheet, sheet } from "./sheets";
 
-const JobAd = sheet("Job ad", () => import("./Ad"));
+const JobAd = sheet("Job ad", () => import("./Posting"));
 const Notes = sheet("Notes", () => import("./Past"));
 const Chat = sheet("Chai", () => import("./Chat"));
-type Side = "chat" | "look" | "ad" | Kind | "notes";
+type Side = "chat" | "look" | "posting" | Kind | "notes";
 type Tab = Side | "step";
 
 /** An unopened sheet costs nothing. Keep its controls and PDF when it is put aside. */
@@ -120,7 +120,9 @@ export function DeskPage({
 }) {
   const { phone, side, onStep, setOnStep, choose, visible } = places;
   const papers = current.tabs;
-  const sheets: { id: Side; label: string }[] = [{ id: "ad", label: "Job ad" }];
+  const sheets: { id: Side; label: string }[] = [
+    { id: "posting", label: "Job ad" },
+  ];
 
   if (extra?.id === "look") sheets.unshift(extra);
   for (const kind of ["cv", "letter"] as const) {
@@ -134,7 +136,7 @@ export function DeskPage({
   const talk = useTalk(app.id, sent);
   if (!sent || talk.data?.messages.length)
     sheets.push({ id: "chat", label: "Chai" });
-  const active = sheets.some((s) => s.id === side) ? side : "ad";
+  const active = sheets.some((s) => s.id === side) ? side : "posting";
   const alone = phone && onStep;
   const beside = visible && !alone ? active : null;
   // A paper arriving between down and up would move Notes away from the pointer.
@@ -218,7 +220,7 @@ export function DeskPage({
             group={alone || !visible ? null : "desk-prepare"}
             value={active}
           >
-            <Visited active={beside === "ad"}>
+            <Visited active={beside === "posting"}>
               <JobAd app={app} found={found} />
             </Visited>
             {papers.map((kind) => (

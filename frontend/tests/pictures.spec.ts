@@ -120,7 +120,7 @@ test("tour", async ({ page, session }) => {
     .first()
     .scrollIntoViewIfNeeded();
   // Keep the bottom edge between the employer and the reason it fits.
-  await page.locator(".paper-ads").evaluate((ads: HTMLElement) => {
+  await page.locator(".paper-jobs").evaluate((ads: HTMLElement) => {
     ads.style.marginTop = "14px";
   });
   await next();

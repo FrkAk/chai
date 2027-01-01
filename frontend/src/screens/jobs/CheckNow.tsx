@@ -10,7 +10,7 @@ import { Button, TextButton } from "../../ui/Button";
 import { useOffline } from "../../ui/Frame";
 import { NotDone } from "../../ui/Trouble";
 import { PROGRAMS } from "../ai/programs";
-import { once } from "./Ad";
+import { once } from "./JobCard";
 import { askedLine, refusedLine } from "./check";
 import { fetchJob } from "./data";
 import type { Job } from "./model";

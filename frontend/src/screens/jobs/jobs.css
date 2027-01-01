@@ -38,18 +38,18 @@
   .aside-groups {
     margin-top: 12px;
   }
-  [data-ad] h2 a,
+  [data-job] h2 a,
   .lines a,
-  [data-ad] th a,
+  [data-job] th a,
   .beside a {
     text-decoration: none;
   }
   .lines a:hover,
-  [data-ad] th a:hover,
+  [data-job] th a:hover,
   .beside a:hover {
     text-decoration: underline;
   }
-  [data-ad] .place {
+  [data-job] .place {
     font-weight: 400;
   }
   /* What is looked for can be a page of its own: here it is a reminder. */
@@ -82,43 +82,43 @@
   .loading {
     padding: 16px 0;
   }
-  .ad > .ghost {
+  .job-card > .ghost {
     width: 95%;
   }
-  .ad > .ghost:first-child {
+  .job-card > .ghost:first-child {
     width: 85%;
     height: 24px;
   }
-  .ad > .ghost:nth-child(2) {
+  .job-card > .ghost:nth-child(2) {
     width: 60%;
   }
-  .ad > .ghost:last-child {
+  .job-card > .ghost:last-child {
     width: 70%;
     margin-bottom: 52px;
   }
-  .ad-title {
+  .card-title {
     display: flex;
     justify-content: space-between;
     align-items: start;
     gap: 10px;
   }
-  .ad-title .tick {
+  .card-title .tick {
     display: grid;
     place-items: center;
     min-width: var(--target);
     min-height: var(--target);
     cursor: pointer;
   }
-  .ad-title .tick > * {
+  .card-title .tick > * {
     grid-area: 1 / 1;
   }
-  .ad-title .tick input:has(+ span) {
+  .card-title .tick input:has(+ span) {
     width: 100%;
     height: 100%;
     border: 0;
     background: none;
   }
-  .ad-title .tick span {
+  .card-title .tick span {
     pointer-events: none;
     font-weight: 700;
     text-decoration: underline;
@@ -154,7 +154,7 @@
   }
   /* Its words stand right over the answer. The room a finger needs is above them, the same
      for one line and for two. */
-  .to-ad {
+  .to-job {
     display: inline-flex;
     align-items: flex-end;
     margin-top: -10px;
@@ -176,7 +176,7 @@
   }
 
   /* A swipe: the ad follows the finger, and beside it stands what it will do. */
-  [data-ad] {
+  [data-job] {
     touch-action: pan-y;
   }
   .ch-main:has([data-pull]) {
@@ -209,7 +209,7 @@
     opacity: 0;
   }
   .lines > div,
-  [data-ad] th {
+  [data-job] th {
     position: relative;
   }
   :is(.lines, tr) .pick {
@@ -225,12 +225,12 @@
     padding-left: 8px;
     background: var(--page);
   }
-  [data-ad]:hover .pick,
-  [data-ad]:has(:focus-visible) .pick {
+  [data-job]:hover .pick,
+  [data-job]:has(:focus-visible) .pick {
     opacity: 1;
   }
   @media (hover: none) {
-    [data-ad]:hover .pick {
+    [data-job]:hover .pick {
       opacity: 0;
     }
   }
@@ -328,7 +328,7 @@
       padding-inline: 12px;
     }
     /* A row is a card: its words end before "See your application". */
-    [data-ad]:has(.act a) th {
+    [data-job]:has(.act a) th {
       padding-right: 168px;
     }
     tr .pick {
@@ -363,12 +363,12 @@
       --narrow: minmax(0, 1fr) 290px;
       gap: 24px;
     }
-    .ad.edge:not(.lead) {
+    .job-card.edge:not(.lead) {
       padding-left: 20px;
       border-left: 1px solid var(--ink);
     }
-    .ads:not(:has(> .lead)) > .ad:nth-child(odd),
-    .ads:has(> .lead) > .ad:nth-child(even) {
+    .job-cards:not(:has(> .lead)) > .job-card:nth-child(odd),
+    .job-cards:has(> .lead) > .job-card:nth-child(even) {
       padding-left: 0;
       border-left: 0;
     }

@@ -24,7 +24,7 @@ export function choicesOf(job: JobSummary): Choice[] {
 }
 
 /** The props of an ad's element. */
-export function useAd(
+export function useJobRow(
   job: JobSummary,
   { setCursor, picked, decide, where }: Find,
 ) {
@@ -58,7 +58,7 @@ export function useAd(
   }
 
   return {
-    "data-ad": job.id,
+    "data-job": job.id,
     onFocus: () => setCursor(job.id),
     onPointerDown(event: PointerEvent<HTMLElement>) {
       acted.current = false;
