@@ -14,6 +14,7 @@ from ...errors import DomainError
 from ..collectors.arbeitnow import ArbeitnowConfig
 from ..collectors.catalog import AVATURE_BOARD
 from ..collectors.map import MapSearch
+from ..collectors.phenom import BOARD as PHENOM_BOARD
 from ..collectors.policy import MAP_URL, PROVIDERS, TERMS, refuse_blocked_site
 from ..places import country_code
 from ..posting import CITIES
@@ -30,6 +31,7 @@ DirectoryKind = Literal[
     "career_ops",
     "greenhouse",
     "personio",
+    "phenom",
     "dvinci",
     "successfactors",
     "lever",
@@ -45,7 +47,7 @@ BoardName = Annotated[
     str,
     Field(
         max_length=250,
-        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/|[A-Za-z0-9_-]{{1,120}})?|{AVATURE_BOARD})$",
+        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/|[A-Za-z0-9_-]{{1,120}})?|{AVATURE_BOARD}|{PHENOM_BOARD})$",
     ),
 ]
 # What a board calls a job that is open to all of Germany.
@@ -78,6 +80,8 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
         raise ValueError("Invalid Avature portal.")
     elif kind in ("personio", "greenhouse", "workable") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
+    if kind == "phenom" and (not board or not re.fullmatch(PHENOM_BOARD, board)):
+        raise ValueError("Invalid Phenom board.")
     if kind == "workday":
         try:
             validate_board(board, kind)
@@ -85,7 +89,7 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
             raise ValueError("Invalid Workday board.") from error
     elif board and (
         (kind in LISTINGS or kind == "avature") != board.endswith("/")
-        or (kind not in LISTINGS and kind != "avature" and "/" in board)
+        or (kind not in LISTINGS and kind not in ("avature", "phenom") and "/" in board)
         or ".xn--" in board
         or (kind != "dvinci" and "/portal/" in board)
     ):
@@ -128,13 +132,26 @@ class WorkdayBoard(DirectoryBoard):
     )
 
 
+class PhenomBoard(DirectoryBoard):
+    """The reviewed city labels sent to one public, localized search page."""
+
+    board: Annotated[str, Field(max_length=250, pattern=f"^{PHENOM_BOARD}$")]
+    offices: dict[
+        str,
+        Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=100)]],
+            Field(min_length=1, max_length=6),
+        ],
+    ] = Field(max_length=20)
+
+
 class DirectoryEntry(Input):
     """A suggested source. Coverage describes the board as a whole."""
 
     key: DirectoryKey
     name: str = Field(min_length=1, max_length=200)
     kind: DirectoryKind
-    config: ArbeitnowConfig | LeverBoard | WorkdayBoard | DirectoryBoard | MapSearch
+    config: ArbeitnowConfig | LeverBoard | WorkdayBoard | PhenomBoard | DirectoryBoard | MapSearch
     country: Country
     other_countries: dict[Country, list[str]] = Field(default_factory=dict, exclude_if=not_)
     cities: list[str] = Field(
@@ -188,6 +205,15 @@ class DirectoryEntry(Input):
             )
         ):
             raise ValueError("Workday needs one location facet value for each reviewed city.")
+        if (self.kind == "phenom") != isinstance(self.config, PhenomBoard) or (
+            isinstance(self.config, PhenomBoard)
+            and (
+                self.other_countries
+                or not self.cities
+                or set(self.config.offices) != set(self.cities)
+            )
+        ):
+            raise ValueError("Phenom needs a search label for every reviewed city in one country.")
         if isinstance(self.config, DirectoryBoard) and ":" in self.config.board:
             raise ValueError("Use a plain board name.")
         board_identity(*self.identity)
@@ -258,7 +284,7 @@ class DirectoryEntry(Input):
                 "locations": locations,
                 "office_ids": [self.office_ids[city] for city in locations],
             }
-        elif self.kind in LISTINGS:
+        elif self.kind in LISTINGS or self.kind == "phenom":
             offices = self.coverage
             filters = {
                 "only_cities": [
@@ -272,11 +298,17 @@ class DirectoryEntry(Input):
             choices = [self._filters(code, cities) for code, cities in selected.items()]
             filters = choices[0] if len(choices) == 1 else {"any_of": choices}
         if circles:
-            if self.kind not in LISTINGS and self.kind != "avature":
+            if self.kind not in LISTINGS and self.kind not in ("avature", "phenom"):
                 filters = {}
             filters["circles"] = [c.model_dump() for c in circles if country_code(c.id) in selected]
         if self.kind == "career_ops":
             return {"kind": self.kind, "config": {"filters": filters}}
+        if isinstance(self.config, PhenomBoard):
+            return {
+                "kind": self.kind,
+                "config": self.config.model_dump() | {"country": self.country, "filters": filters},
+                "url": "",
+            }
         return resolve_source(
             self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
         )
@@ -317,6 +349,7 @@ def checked_directory(
         "avature": "risk",
         "softgarden": "unverified",
         "workable": "unverified",
+        "phenom": "unverified",
     }
     for item in directory.items:
         terms = item.terms
@@ -394,7 +427,9 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     if isinstance(shown.get("cities"), dict):
         [(shown["country"], shown["cities"])] = shown["cities"].items()
     options = {} if max_results is None else {"max_results": max_results}
-    if kind == "lever":
+    if kind == "phenom":
+        config = PhenomBoard(board=board, offices=shown.pop("offices"), **options)
+    elif kind == "lever":
         config = LeverBoard(board=board, region=shown.pop("region"), **options)
     elif kind == "workday":
         config = WorkdayBoard(
@@ -403,11 +438,22 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     else:
         config = DirectoryBoard(board=board, **options)
     key = f"{kind}-{board}"
-    if kind in ("avature", "workday") or (
+    if kind in ("avature", "workday", "phenom") or (
         kind == "softgarden" and board.endswith(".career.softgarden.de")
     ):
         key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
-    if kind in ("lever", "ashby"):
+    if kind == "phenom":
+        provider = {
+            "schedule": {"minutes": 1440},
+            "terms": {
+                "site": kind,
+                "name": "Phenom",
+                "status": "unverified",
+                "note": "The employer’s robots.txt controls which pages Chai reads. Permission for automatic checks is unverified.",
+                "url": f"https://{board.partition('/')[0]}/robots.txt",
+            },
+        }
+    elif kind in ("lever", "ashby"):
         destination = destination_board(kind, board, getattr(config, "region", None))
         key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
         provider = {
@@ -464,7 +510,7 @@ _boards = read_boards(Path(__file__).with_name("directory.json").read_text(encod
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=18,
+    revision=19,
     items=[
         {
             "key": "arbeitnow-de",

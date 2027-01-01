@@ -5,6 +5,7 @@ import {
   fakeDirectory,
   inRecovery,
   MANY,
+  PHENOM,
   withMap,
   WITH_AVATURE,
   WITH_TERMS,
@@ -16,6 +17,7 @@ import {
   answerAt,
   answersAgain,
   call,
+  describeSearch,
   findings,
   fitsViewport,
   go,
@@ -1056,6 +1058,47 @@ test("a new Avature provider needs its own confirmation", async ({ page }) => {
   expect(confirmations).toHaveLength(0);
   await confirm(page);
   expect(confirmations[0].selection.kinds).toEqual(["personio", "avature"]);
+});
+
+test("new employers follow the chosen fields and wait for confirmation", async ({
+  page,
+}) => {
+  await go(page, "today");
+  await describeSearch(page, { looking_for: ["Roles: Energy"], ruled_out: [] });
+  const confirmations = await fakeDirectory(page, {
+    entries: [...WITH_AVATURE, PHENOM],
+    avatureAdded: true,
+    phenomAdded: true,
+    saved: {
+      country: "DE",
+      cities: ["Munich"],
+      kinds: ["personio"],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+  await expect(list(page)).toContainText(
+    "Employers in fields you named in What I look for come first.",
+  );
+  const employers = list(page)
+    .getByRole("row")
+    .filter({ hasText: /Example Grid|Example Works/ });
+  await expect(employers.first()).toContainText("Example Grid");
+  await expect(tick(page, PHENOM.name)).toBeChecked();
+  await expect(employers.last()).toContainText(
+    "Only jobs that name a city you chose",
+  );
+  await expect(box(page)).toContainText(
+    "Chai sends the city name Munich to Example Grid and the city name Munich to Example Works.",
+  );
+  await fitsViewport(page);
+  expect(confirmations).toHaveLength(0);
+  await confirm(page);
+  expect(confirmations[0].selection.kinds).toEqual([
+    "personio",
+    "avature",
+    "phenom",
+  ]);
 });
 
 test("confirmation names city searches outside the visible employers", async ({

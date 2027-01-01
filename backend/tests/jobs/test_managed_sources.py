@@ -15,7 +15,7 @@ from chai.career.preferences import PreferencesService, PreferencesUpdate
 from chai.common import encode
 from chai.errors import DomainError
 from chai.jobs import places
-from chai.jobs.collectors import company
+from chai.jobs.collectors import company, phenom
 from chai.jobs.discovery import SourceBulk, SourceCreate, SourcePatch, feeds, managed, selection
 from chai.jobs.discovery.directory import (
     DIRECTORY,
@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 18
+    assert SourceDirectory.model_validate(directory).revision == 19
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -70,6 +70,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     assert Counter(entry["kind"] for entry in employers) == {
         "greenhouse": 38,
         "personio": 64,
+        "phenom": 1,
         "ashby": 62,
         "lever": 17,
         "dvinci": 12,
@@ -80,7 +81,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "avature": 1,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 170,
+        "DE": 171,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -94,6 +95,10 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
             assert entry["schedule"] == {"kind": "interval", "minutes": 60}
         elif entry["kind"] == "workday":
             assert entry["terms"]["status"] == "risk"
+            assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
+        elif entry["kind"] == "phenom":
+            assert entry["config"]["board"] in entry["provenance"]
+            assert entry["terms"]["status"] == "unverified"
             assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
         else:
             assert entry["config"]["board"] in entry["provenance"]
@@ -164,14 +169,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "d605ce2f69daacf482457e24f0da19cbf5236c7b199fa5b90a081e58f9111031"
+    assert found == "2cff10f20fbc957e3c21393e2ae24187783d81fae1234b83a5f3f6ec7bd41586"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        18,
-        "0e5c5ef302e550b3e97d239cb1b7c1b525c81ae0cfc0a5704af2248c21ebd7fd",
+        19,
+        "3af3ff004cfb5bd6cfed2a546f23b26b542c4eeda63d8800678cc7c7d7adeb19",
     )
 
 
@@ -292,7 +297,7 @@ def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
     assert boards
     for item in boards:
         filters = item.resolve({"DE": cities})["config"]["filters"]
-        if item.kind in LISTINGS or item.kind == "workday":
+        if item.kind in LISTINGS or item.kind in ("workday", "phenom"):
             selected = [city for city in item.cities if cities is None or city in cities]
             assert filters["only_cities"] == selected
             for city in item.cities:
@@ -1391,6 +1396,7 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
     """The owner who confirmed the previous release sees every addition together."""
     old_kinds = ["softgarden", "successfactors"]
     new_names = {
+        "Allianz",
         "Atos",
         "Deutsche Börse",
         "NTT DATA Business Solutions",
@@ -1411,15 +1417,32 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
     offline.schedule_due()
     state = offline.source_selection()
     assert state["waiting"] == len(new_names)
+    assert state["confirmed"]["phenom_added"]
     assert state["confirmed"]["workday_added"] and state["confirmed"]["avature_added"]
     assert state["selection"]["kinds"] == old_kinds
-    choice = proposal(offline, kinds=[*old_kinds, "workday", "avature"])
+    kinds = [*old_kinds, "workday", "avature", "phenom"]
+    choice = proposal(offline, kinds=kinds)
     review = offline.review_source_confirmation(choice)
     names = {item.key: item.name for item in DIRECTORY.items}
     starts = [row for row in review["items"] if row["effect"] == "start"]
     assert {names[row["key"]] for row in starts} == new_names
-    assert [names[row["key"]] for row in starts if row.get("city_searches")] == ["Siemens"]
+    assert {
+        names[row["key"]]: row["city_searches"] for row in starts if row.get("city_searches")
+    } == {
+        "Siemens": ["Berlin", "Frankfurt", "Munich"],
+        "Allianz": ["Berlin", "Frankfurt", "München", "Unterföhring (bei München)"],
+    }
     assert confirm(offline, choice, review)["waiting"] == 0
+    narrower = proposal(offline, kinds=kinds, cities=["Munich"])
+    changed = offline.review_source_confirmation(narrower)
+    assert {
+        names[row["key"]]: row["city_searches"]
+        for row in changed["items"]
+        if row.get("city_searches") and row["effect"] == "change"
+    } == {
+        "Siemens": ["Munich"],
+        "Allianz": ["München", "Unterföhring (bei München)"],
+    }
 
 
 def test_release_additions_removals_and_rollback_before_claim(offline, monkeypatch):
@@ -2634,3 +2657,235 @@ def test_town_update_recomputes_local_offices_on_the_same_feed(offline, monkeypa
     [source] = offline.list_sources()["items"]
     assert source["enabled"] and source["filters"]["only_cities"] == ["Bremen", "Hamburg"]
     assert offline.source_selection()["waiting"] == 0
+
+
+def phenom_entry():
+    """One invented Phenom board with two local offices."""
+    row = {
+        "kind": "phenom",
+        "board": "careers.example.org/de/de",
+        "name": "Example Industry",
+        "cities": ["Bonn", "Cologne"],
+        "abroad": True,
+        "industries": ["engineering"],
+        "provenance": "https://careers.example.org/de/de",
+        "reviewed_on": "2026-12-30",
+        "limitations": "The board lists several offices.",
+        "max_results": 1,
+        "offices": {"Bonn": ["Bonn"], "Cologne": ["Köln"]},
+    }
+    [board] = read_boards(json.dumps([row]))
+    return board
+
+
+def phenom_release(service, monkeypatch):
+    """Offer the invented Phenom board and confirm Bonn only."""
+    board = phenom_entry()
+    release(monkeypatch, 2, board)
+    service.providers.closed = False
+    open_gate(service, "phenom", "manual")
+    before = service.source_selection()
+    assert before["confirmed"] is None
+    reviewed = service.review_source_confirmation(
+        proposal(service, kinds=["phenom"], cities=["Bonn"])
+    )
+    assert service.source_directory()["items"][0]["terms"]["status"] == "unverified"
+    confirm(service, proposal(service, kinds=["phenom"], cities=["Bonn"]), reviewed)
+    return board.config.board
+
+
+def phenom_page(node, data, **counts):
+    """Make a bounded mock career page with the embedded board result."""
+    block = {node: {"status": 200, "data": data, **counts}}
+    return '<html lang="de"><script>phApp.ddo = ' + json.dumps(block) + ";</script></html>"
+
+
+def phenom_job(number, title, *offices):
+    """A job with explicit cities and countries as a listing or detail would give it."""
+    return {
+        "jobId": str(number),
+        "title": title,
+        "postedDate": f"2026-12-{number:02}T00:00:00Z",
+        "type": "Full-time",
+        "multi_location_array": [
+            {"city": city, "country": country, "location": f"{city}, {country}"}
+            for city, country in offices
+        ],
+    }
+
+
+def test_phenom_alternates_arrivals_and_waiting_ads(offline, monkeypatch, discovery_clock):
+    """A watched city can yield several ads across checks, while all stated offices survive."""
+    board = phenom_release(offline, monkeypatch)
+    current = phenom_job(3, "Workshop manager", ("Bonn", "Germany"), ("Paris", "France"))
+    older = phenom_job(1, "Design manager", ("Bonn", "Germany"))
+    wrong = phenom_job(2, "Unrelated manager", ("Bonn", "France"), ("Cologne", "Germany"))
+    unknown = phenom_job(4, "Unknown manager")
+    first = phenom.search_url(board, "Bonn", 0)
+    second = phenom.search_url(board, "Bonn", 10)
+    other_offices = [phenom_job(n, "Other team", ("Cologne", "Germany")) for n in range(5, 12)]
+    fixtures = {
+        first: phenom_page(
+            "eagerLoadRefineSearch",
+            {
+                "jobs": [current, wrong, unknown, *other_offices],
+                "ui_selections": {"city": ["Bonn"]},
+            },
+            totalHits=11,
+        ),
+        second: phenom_page(
+            "eagerLoadRefineSearch",
+            {"jobs": [older], "ui_selections": {"city": ["Bonn"]}},
+            totalHits=11,
+        ),
+    }
+    arriving = phenom_job(12, "New manager", ("Bonn", "Germany"))
+    for row in (current, older, arriving):
+        fixtures[f"https://{board}/job/{row['jobId']}"] = phenom_page(
+            "jobDetail", {"job": row | {"description": "<p>Support the team and run the shop.</p>"}}
+        )
+    calls = []
+
+    def serve(request):
+        """Check that the gated reads stay on the confirmed city's public pages."""
+        url = str(request.url)
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return httpx.Response(
+                200,
+                text="User-agent: *\nDisallow: /apply\n",
+                headers={"Content-Type": "text/plain"},
+            )
+        assert url in fixtures
+        return httpx.Response(200, text=fixtures[url])
+
+    mock_http(monkeypatch, serve)
+    for expected in [current, arriving, older]:
+        if expected is arriving:
+            fixtures[first] = phenom_page(
+                "eagerLoadRefineSearch",
+                {
+                    "jobs": [arriving, current, unknown, *other_offices],
+                    "ui_selections": {"city": ["Bonn"]},
+                },
+                totalHits=11,
+            )
+        task = offline.claim_task("board-reader")
+        offline.run_task(task, "board-reader")
+        assert calls, offline.get_task(task["id"])
+        assert calls[-4:] == [
+            "https://careers.example.org/robots.txt",
+            first,
+            second,
+            f"https://{board}/job/{expected['jobId']}",
+        ]
+        discovery_clock.advance(24 * 3600 + 1)
+        offline.schedule_due()
+    jobs = {job["title"]: job for job in offline.workspace.list_jobs()["items"]}
+    assert set(jobs) == {"Workshop manager", "Design manager", "New manager"}
+    assert jobs["Workshop manager"]["location"] == "Bonn, Germany · Paris, France"
+    saved = offline.workspace.get_job(jobs["Workshop manager"]["id"])
+    assert "Support the team and run the shop." in saved["posting"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["robots", "lost_filter", "wrong_language", "cut", "blocked", "paced", "captcha"]
+)
+def test_phenom_stops_at_a_denial_or_an_unreliable_page(offline, monkeypatch, failure):
+    """Stop the public board without reading another page or saving an incomplete ad."""
+    board = phenom_release(offline, monkeypatch)
+    current = phenom_job(3, "Workshop manager", ("Bonn", "Germany"))
+    first = phenom.search_url(board, "Bonn", 0)
+    url = f"https://{board}/job/3"
+    calls = []
+
+    def serve(request):
+        """Return a real gate stop or a list that no longer proves its city."""
+        address = str(request.url)
+        calls.append(address)
+        if address.endswith("/robots.txt"):
+            path = "/de/de/job/" if failure == "robots" else "/apply"
+            return httpx.Response(
+                200,
+                text=f"User-agent: *\nDisallow: {path}\n",
+                headers={"Content-Type": "text/plain"},
+            )
+        if address == first:
+            city = "Cologne" if failure == "lost_filter" else "Bonn"
+            empty = failure in ("wrong_language", "cut")
+            content = phenom_page(
+                "eagerLoadRefineSearch",
+                {"jobs": [] if empty else [current], "ui_selections": {"city": [city]}},
+                totalHits=0 if empty else 1,
+            )
+            if failure == "wrong_language":
+                content = content.replace('lang="de"', 'lang="fr"')
+            if failure == "cut":
+                content = content.removesuffix("</html>")
+            return httpx.Response(200, text=content)
+        assert address == url
+        if failure == "blocked":
+            return httpx.Response(403)
+        if failure == "paced":
+            return httpx.Response(429, headers={"Retry-After": "600"})
+        assert failure == "captcha"
+        return httpx.Response(200, text="<title>Verify you are human</title>")
+
+    mock_http(monkeypatch, serve)
+    claimed = offline.claim_task("board-reader")
+    offline.run_task(claimed, "board-reader")
+    assert calls == ["https://careers.example.org/robots.txt", first] + (
+        [] if failure in ("robots", "lost_filter", "wrong_language", "cut") else [url]
+    )
+    assert offline.workspace.list_jobs()["items"] == []
+    status = offline.get_task(claimed["id"])["state"]
+    assert status == (
+        "failed" if failure in ("robots", "lost_filter", "wrong_language", "cut") else "queued"
+    )
+    if failure in ("blocked", "captcha"):
+        assert not offline.providers.get("phenom")["policy"]["enabled"]
+
+
+def test_phenom_requests_require_the_reviewed_destination():
+    """Only the fixed URL form, locale and confirmed city may be sent."""
+    config = {
+        "board": "careers.example.org/de/de",
+        "offices": {"Bonn": ["Bonn"], "Cologne": ["Köln"]},
+        "filters": {"only_cities": ["Bonn"]},
+    }
+    watch = {"kind": "phenom", "config": config}
+    first = phenom.search_url(config["board"], "Bonn", 10)
+    managed.require_destination(watch, "GET", first)
+    for method, url in [
+        ("POST", first),
+        ("GET", first + "&keywords=private"),
+        ("GET", first.replace("Bonn", "K%C3%B6ln")),
+        ("GET", first.replace("/de/de/", "/global/en/")),
+        ("GET", first + "&s=1"),
+        ("GET", "https://other.example.org/de/de/job/1"),
+    ]:
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(watch, method, url)
+
+
+def test_an_agent_cannot_create_a_manual_phenom_search(offline):
+    """The owner chooses these board searches on Reviewed sources."""
+    with acting_as(token_actor("t", "Synthetic", "agent", "discovery")):  # noqa: SIM117
+        with pytest.raises(DomainError, match="Reviewed sources"):
+            offline.create_source(
+                SourceCreate(
+                    name="Example Works",
+                    kind="phenom",
+                    config={"board": "careers.example.org/de/de"},
+                )
+            )
+
+
+def test_new_reviewed_phenom_board_waits_for_existing_owners(offline, monkeypatch):
+    """An existing confirmation sees the addition before sending any Phenom request."""
+    release(monkeypatch, 14, employer() | {"cities": ["Bonn"]})
+    confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bonn"]))
+    release(monkeypatch, 19, employer() | {"cities": ["Bonn"]}, phenom_entry())
+    offline.schedule_due()
+    assert offline.source_selection()["waiting"] == 1
+    assert {item["kind"] for item in offline.list_sources()["items"]} == {"greenhouse"}

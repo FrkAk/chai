@@ -67,6 +67,7 @@ type Entry = NonNullable<
 /** These boards keep only ads that name one of the reviewed cities. */
 const needsCity = (entry: Entry) =>
   entry.kind === "avature" ||
+  entry.kind === "phenom" ||
   entry.kind === "successfactors" ||
   entry.kind === "dvinci" ||
   entry.kind === "workday";

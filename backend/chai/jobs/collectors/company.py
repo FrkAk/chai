@@ -10,6 +10,7 @@ import json
 import re
 import time
 import xml.etree.ElementTree as ET
+from collections import defaultdict, deque
 from copy import deepcopy
 from datetime import datetime, timedelta
 from functools import cache
@@ -313,7 +314,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     left = set()
     looked_at = (
         page_limit
-        if kind != "workday" and "only_cities" in (config.get("filters") or {})
+        if kind not in ("workday", "phenom") and "only_cities" in (config.get("filters") or {})
         else config.get("max_candidates", 2000)
     )
     max_candidates = min(looked_at, 3 if preview else 10000)
@@ -370,6 +371,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     # A time in the future is from a clock that was wrong. It must not hold up an ad.
     checked = {key: at for key, at in (source.get("detail_checked") or {}).items() if at <= started}
     opened = source.get("opened", {})
+    waiting = source.get("waiting_details", {})
+    source["new_first"] = checkpoint.get("new_first", source.get("new_first", False))
     for key in [key for key, at in opened.items() if at > started]:
         del opened[key]
     cutoff = (datetime.fromisoformat(started) - timedelta(hours=24)).isoformat(
@@ -398,7 +401,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         return max(checked.get(key, ""), opened.get(key, ""))
 
     def leave(key):
-        """Leave a page for a later check. Only a posting chai has is complete without it."""
+        """Leave an unread page for a later check."""
         if key not in known:
             left.add(key)
         return {}
@@ -465,32 +468,49 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             for key in opened.keys() - keys:
                 del opened[key]
 
-        def turn(pair):
-            """New postings first, then those opened longest ago, whether kept or not.
+        if source.get("listed_keys") is not None and not source.get("candidate_capped"):
+            for key in waiting.keys() - keys:
+                del waiting[key]
 
-            The new ones begin with the titles close to the work the owner looks for.
-            """
+        def unclear(pair):
+            """Prefer a known nearby office when two unread jobs have waited as long."""
+            row, _ = pair
+            item = listed_item(title(row), place(row), flags(row))
+            return circle_match(item, circles) == "unclear"
+
+        def turn(pair):
+            """Keep office and title priority within each visit, then revisit oldest reads."""
             row, post = pair
             key = f"{prefix}{post}"
             seen = key in known or key in opened
-            # A site can send a title of any length. As much of it is read as `add` keeps.
-            return seen, last_opened(key), not close_title(str(title(row) or "")[:400])
+            return (
+                last_opened(key) if seen else "",
+                not seen and bool(circles) and filter_place and unclear(pair),
+                kind != "phenom" and not close_title(str(title(row) or "")[:400]),
+            )
 
-        separate = COMPANY_ADAPTERS[kind].description_mode == "separate"
-        if not preview and separate:
-            matching.sort(key=turn)
-        if circles and filter_place:
-            # An unseen uncertain office still goes before a second look at a known one.
-            def priority(pair):
-                """Open fresh near jobs first, then rotate the remaining detail budget."""
-                row, post = pair
-                key = f"{prefix}{post}"
-                seen = separate and not preview and (key in known or key in opened)
-                item = listed_item(title(row), place(row), flags(row))
-                return seen, not seen and circle_match(item, circles) == "unclear"
-
-            matching.sort(key=priority)
-        if not preview and separate:
+        if preview or COMPANY_ADAPTERS[kind].description_mode != "separate":
+            if circles and filter_place:
+                matching.sort(key=unclear)
+        else:
+            visits = defaultdict(deque)
+            repeats = []
+            for pair in sorted(matching, key=turn):
+                key = f"{prefix}{pair[1]}"
+                if key in known or key in opened:
+                    repeats.append(pair)
+                else:
+                    visits[waiting.setdefault(key, started)].append(pair)
+            groups = deque(visits[date] for date in sorted(visits))
+            matching = []
+            newest = source["new_first"]
+            while groups:
+                end = -1 if newest else 0
+                matching.append(groups[end].popleft())
+                if not groups[end]:
+                    del groups[end]
+                newest = not newest
+            matching.extend(repeats)
             for _, post in matching[kept_at_most:]:
                 leave(f"{prefix}{post}")
         if len(matching) > kept_at_most:
@@ -514,6 +534,11 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             save()
             # Often an error or maintenance page during an outage: tried again later.
             raise unreadable() from error
+
+    def opened_detail(key):
+        """Spend a turn only for a real read, never a cached or deferred request."""
+        waiting.pop(key, None)
+        source["new_first"] = checkpoint["new_first"] = not source["new_first"]
 
     def detail(key, url, *, body=None, decode=None):
         if listing_only:
@@ -546,7 +571,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if kind in {"softgarden", "avature"} and error.code in {
+            if kind in {"softgarden", "avature", "phenom"} and error.code in {
                 "provider_access",
                 "robots_denied",
             }:
@@ -557,6 +582,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 source["collection_error"] = error
                 pending.add(key)
             else:
+                opened_detail(key)
                 attempts[key] = 3 if status in (404, 410) else attempts.get(key, 0) + 1
                 # Due again at once, but after the others that are due.
                 opened[key] = cutoff
@@ -570,6 +596,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             return {}
         attempts[key] = attempts.get(key, 0) + 1
         opened[key] = detail_checks[key] = now()
+        opened_detail(key)
         save()
         return result
 
@@ -622,6 +649,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             unavailable.discard(key)
             metadata["description_complete"] = True
             metadata["description_status"] = "complete"
+        if posting:
+            waiting.pop(key, None)  # Some listings already include the full description.
         items.append(
             {
                 "source_key": key,
@@ -950,6 +979,39 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 company=full.get("company"),
                 **full.get("metadata", {}),
             )
+    elif kind == "phenom":
+        from . import phenom
+
+        request = phenom.reader(config, checkpoint.setdefault("phenom_policy", {}), save)
+        rows = phenom.listing(config, get)
+        max_candidates = len(rows)
+        labels = phenom.cities(config)
+
+        def office_labels(row):
+            """Keep all stated offices for a job admitted by an explicit selected office."""
+            return places(*(office.get("location") for office in phenom.offices(row)))
+
+        for row, identity in select(
+            rows, lambda r: r.get("title"), office_labels, identity=lambda r: r["jobId"]
+        ):
+            url = f"https://{board}/job/{identity}"
+            full = detail(prefix + identity, url)
+            if full and not phenom.selected_office(full, labels, config["country"]):
+                continue
+            current = full or row
+            add(
+                row,
+                identity,
+                current.get("title"),
+                url,
+                office_labels(current),
+                text(current.get("description") or ""),
+                company=current.get("employingEntity"),
+                published_at=current.get("postedDate"),
+                job_type=[current[key] for key in ("type", "employmentType") if current.get(key)],
+            )
+        # A filtered search cannot establish that a job disappeared from the board.
+        source["listed_keys"] = None
     elif kind == "personio":
         base = f"https://{board}.jobs.personio.de"
         # The default feed determines which jobs exist and supplies their metadata.

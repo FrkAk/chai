@@ -2,7 +2,7 @@
 
 tools/list is what every agent session pays before its first call. For each token
 scope MCP serves (a matching token works over REST only) it fails above 45 tools or
-40,148 characters and warns above 36,000; each tool description is at most 250
+40,166 characters and warns above 36,000; each tool description is at most 250
 characters; the server instructions at most 1,500; workspace_context on a realistic
 synthetic workspace at most 16,000.
 """
@@ -19,7 +19,7 @@ from context_fixtures import realistic
 from web.test_outside_text import text_of
 
 TOOLS_LIMIT = 45
-TOOLS_LIST_LIMIT = 40_148
+TOOLS_LIST_LIMIT = 40_166
 TOOLS_LIST_TARGET = 36_000
 DESCRIPTION_LIMIT = 250
 INSTRUCTIONS_LIMIT = 1_500

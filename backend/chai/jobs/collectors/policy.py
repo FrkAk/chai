@@ -694,7 +694,7 @@ class ProviderBudget:
         # A company board can be on the company's own domain, where chai also reads pages by
         # their address: both keep the same pause and the same limits of the site.
         own_domain = (
-            self.provider in ("avature", "dvinci", "recruitee", "successfactors")
+            self.provider in ("avature", "dvinci", "phenom", "recruitee", "successfactors")
             and target_provider == "manual"
         )
         self.charged = ("manual", self.provider) if own_domain else (self.provider,)

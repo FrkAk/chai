@@ -572,8 +572,10 @@ class TaskOperations:
         scope = {key: value for key, value in source["config"].items() if key != "max_results"}
         row = self.db.one("SELECT data FROM settings WHERE key=?", (OPENED + source["id"],))
         remembered = json.loads(row["data"]) if row else {}
-        remembered = remembered["ads"] if remembered.get("scope") == scope else {}
-        source["opened"] = dict(remembered)
+        remembered = remembered if remembered.get("scope") == scope else {}
+        source["opened"] = dict(remembered.get("ads", {}))
+        source["waiting_details"] = dict(remembered.get("waiting", {}))
+        source["new_first"] = remembered.get("new_first", False)
 
         def active():
             """Recheck the live assignment before DNS, dial and pooled sends."""
@@ -796,7 +798,11 @@ class TaskOperations:
         else:
             with HTTP_BUDGET.set(budget):
                 postings = fetch_postings(source)
-        if source["opened"] != remembered:
+        if (
+            source["opened"] != remembered.get("ads", {})
+            or source["waiting_details"] != remembered.get("waiting", {})
+            or source["new_first"] != remembered.get("new_first", False)
+        ):
             with self.db.transaction() as connection:
                 persist(connection, result)
                 connection.execute(
@@ -804,7 +810,14 @@ class TaskOperations:
                     "DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at",
                     (
                         OPENED + source["id"],
-                        encode({"scope": scope, "ads": source["opened"]}),
+                        encode(
+                            {
+                                "scope": scope,
+                                "ads": source["opened"],
+                                "waiting": source["waiting_details"],
+                                "new_first": source["new_first"],
+                            }
+                        ),
                         now(),
                     ),
                 )

@@ -35,6 +35,7 @@ COMPANY_ADAPTERS = {
     "google_careers": CompanyAdapter("inline", candidates=False),
     "softgarden": CompanyAdapter("separate"),
     "avature": CompanyAdapter("separate"),
+    "phenom": CompanyAdapter("separate"),
     "personio": CompanyAdapter("inline"),
     "teamtailor": CompanyAdapter("inline"),
     "workable": CompanyAdapter("inline"),

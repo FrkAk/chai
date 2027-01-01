@@ -3867,6 +3867,7 @@ export interface components {
         | "career_ops"
         | "greenhouse"
         | "personio"
+        | "phenom"
         | "dvinci"
         | "successfactors"
         | "lever"
@@ -3880,6 +3881,7 @@ export interface components {
       map_search?: components["schemas"]["MapSearch"] | null;
       other_countries?: Record<string, Array<string> | null>;
       pending?: Record<string, components["schemas"]["PendingPlaces"]>;
+      phenom_added?: boolean;
       place_revision?: string | null;
       revision: number;
       selection_version: number;
@@ -4013,6 +4015,7 @@ export interface components {
         | components["schemas"]["ArbeitnowConfig"]
         | components["schemas"]["LeverBoard"]
         | components["schemas"]["WorkdayBoard"]
+        | components["schemas"]["PhenomBoard"]
         | components["schemas"]["DirectoryBoard"]
         | components["schemas"]["MapSearch"];
       country: string;
@@ -4023,6 +4026,7 @@ export interface components {
         | "career_ops"
         | "greenhouse"
         | "personio"
+        | "phenom"
         | "dvinci"
         | "successfactors"
         | "lever"
@@ -5761,6 +5765,17 @@ export interface components {
       today: components["schemas"]["RunTotal"];
       week: components["schemas"]["RunTotal"];
     };
+    /**
+     * The reviewed city labels sent to one public, localized search page.
+     */
+    PhenomBoard: {
+      board: string;
+      /**
+       * @default 100
+       */
+      max_results: number;
+      offices: Record<string, Array<string>>;
+    };
     PlaceMatch: {
       location: string;
       lost: boolean;
@@ -6989,6 +7004,7 @@ export interface components {
         | "google_careers"
         | "softgarden"
         | "avature"
+        | "phenom"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7104,6 +7120,7 @@ export interface components {
         | "google_careers"
         | "softgarden"
         | "avature"
+        | "phenom"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7184,6 +7201,7 @@ export interface components {
         | "google_careers"
         | "softgarden"
         | "avature"
+        | "phenom"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7265,6 +7283,7 @@ export interface components {
         | "google_careers"
         | "softgarden"
         | "avature"
+        | "phenom"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7341,6 +7360,7 @@ export interface components {
         | "google_careers"
         | "softgarden"
         | "avature"
+        | "phenom"
         | "personio"
         | "teamtailor"
         | "workable"

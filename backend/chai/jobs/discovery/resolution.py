@@ -95,7 +95,7 @@ class _CareersPage(HTMLParser):
         """Recognize a refusal that arrived with HTTP 200."""
         if self.in_title and re.search(
             r"\b(captcha|access denied|sign in|log in|login|verify you are human|just a moment)\b",
-            data,
+            data[:512],
             re.IGNORECASE,
         ):
             self.login_title = True
@@ -238,6 +238,10 @@ def validate_board(board: str, kind=None):
         pattern = r"[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com/[A-Za-z0-9_-]{1,120}"
     elif kind == "oracle":
         pattern = ORACLE_HOST + r"/[A-Za-z0-9_-]{1,120}"
+    elif kind == "phenom":
+        from ..collectors.phenom import BOARD
+
+        pattern = BOARD
     elif kind == "dvinci":
         pattern = r"(?=.{1,250}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+/(?:portal/[a-zA-Z0-9_-]{1,120}/)?"
     elif kind == "successfactors":
@@ -343,6 +347,8 @@ def resolve_source(value: dict, unopened=False) -> dict:
         dict(value.get("config") or {}),
         clean_address(value.get("url") or ""),
     )
+    if kind == "phenom":
+        raise DomainError(422, "managed_source", "Choose this board under Reviewed sources.")
     filters = value.get("filters") or {}
     if source_circles(filters):
         filters = {**filters, "locations": []}

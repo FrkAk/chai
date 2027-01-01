@@ -1037,6 +1037,7 @@ def test_a_greenhouse_board_reads_every_description_in_one_listing(collection, m
     assert run(service, source)["state"] == "succeeded"
     assert len(calls) <= 3 and not any("/jobs/" in url for url in calls)
     assert workspace.list_jobs()["total"] == 254
+    assert not service.db.one("SELECT 1 FROM settings WHERE key LIKE 'opened_ads:%'")
 
     # The text equals what one detail request a job reads.
     bulk, _, _ = collect("greenhouse", [("/jobs", greenhouse_jobs(3)), ("/offices", {})])
@@ -2020,6 +2021,50 @@ def smartrecruiters_board(monkeypatch, service, numbers, titles=None, **config):
         SourceCreate(name="Example", kind="smartrecruiters", config={"board": "example", **config})
     )
     return source, opened
+
+
+@pytest.mark.parametrize(
+    "limit, visits",
+    [(1, [[1], [11], [2], [13], [3]]), (2, [[1, 2], [3, 11], [4, 12], [5, 13], [6, 14]])],
+)
+def test_arrivals_and_oldest_waits_share_detail_reads(collection, monkeypatch, limit, visits):
+    """Even a single read alternates while new jobs keep arriving at the top."""
+    _, service = collection
+    numbers = list(range(1, 11))
+    source, opened = smartrecruiters_board(monkeypatch, service, numbers, max_results=limit)
+    for day, expected in enumerate(visits):
+        if day:
+            numbers.insert(0, 10 + day)
+        opened.clear()
+        assert run(service, source)["state"] == "succeeded"
+        assert opened == expected
+
+
+@pytest.mark.parametrize("limit, arrivals", [(1, [21]), (2, [21, 22]), (6, list(range(21, 31)))])
+def test_a_burst_stays_recent_until_read(collection, monkeypatch, limit, arrivals):
+    """The newest remaining group still gets every other read on the next visit."""
+    _, service = collection
+    numbers = list(range(1, 21))
+    source, opened = smartrecruiters_board(monkeypatch, service, numbers, max_results=limit)
+    assert finish(service, source)["state"] == "succeeded"
+    numbers[:0] = arrivals
+    opened.clear()
+    for _ in range(0, 2 * len(arrivals), limit):
+        assert finish(service, source)["state"] == "succeeded"
+    start = 0 if limit == 1 else 1
+    assert opened[start : 2 * len(arrivals) : 2] == arrivals
+
+
+def test_a_resumed_check_continues_with_the_other_end(collection, monkeypatch):
+    """One listing and one detail fill the first batch of each visit."""
+    _, service = collection
+    numbers = list(range(1, 21))
+    source, opened = smartrecruiters_board(monkeypatch, service, numbers, max_results=2)
+    monkeypatch.setattr(policy, "REQUEST_BATCH_SIZE", 2)
+    assert finish(service, source)["attempts"] > 1
+    numbers.insert(0, 21)
+    assert finish(service, source)["attempts"] > 1
+    assert opened == [1, 2, 3, 21]
 
 
 def test_the_checks_of_a_large_board_open_every_post_in_turn(collection, monkeypatch):
