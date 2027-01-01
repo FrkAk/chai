@@ -19,7 +19,7 @@ from context_fixtures import realistic
 from web.test_outside_text import text_of
 
 TOOLS_LIMIT = 45
-TOOLS_LIST_LIMIT = 40_257
+TOOLS_LIST_LIMIT = 40_277
 TOOLS_LIST_TARGET = 36_000
 DESCRIPTION_LIMIT = 250
 INSTRUCTIONS_LIMIT = 1_500

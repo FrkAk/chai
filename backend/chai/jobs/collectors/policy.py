@@ -697,7 +697,16 @@ class ProviderBudget:
         # their address: both keep the same pause and the same limits of the site.
         own_domain = (
             self.provider
-            in ("avature", "dvinci", "phenom", "suxess", "typo3", "recruitee", "successfactors")
+            in (
+                "avature",
+                "dvinci",
+                "phenom",
+                "radancy",
+                "suxess",
+                "typo3",
+                "recruitee",
+                "successfactors",
+            )
             and target_provider == "manual"
         )
         self.charged = ("manual", self.provider) if own_domain else (self.provider,)

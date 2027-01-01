@@ -440,6 +440,21 @@ def provider_postings():
             extraction="jobposting-jsonld",
             date_posted="2026-02-02",
         ),
+        _ats(
+            "radancy",
+            "careers.example.org/en",
+            "14",
+            "Shop manager",
+            "https://careers.example.org/en/job/berlin/shop-manager/42/14",
+            {
+                "id": "14",
+                "title": "Shop manager",
+                "path": "/en/job/berlin/shop-manager/42/14",
+                "cities": ["Berlin"],
+            },
+            extraction="jobposting-jsonld",
+            date_posted="2026-02-02",
+        ),
         _item(
             "phenom:careers.example.org/de/de:3",
             "Workshop manager",

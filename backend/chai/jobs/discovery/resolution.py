@@ -246,6 +246,10 @@ def validate_board(board: str, kind=None):
         from ..collectors.career_sitemap import SUXESS_BOARD, TYPO3_BOARD
 
         pattern = TYPO3_BOARD if kind == "typo3" else SUXESS_BOARD
+    elif kind == "radancy":
+        from ..collectors.radancy import BOARD
+
+        pattern = BOARD
     elif kind == "phenom":
         from ..collectors.phenom import BOARD
 
@@ -355,7 +359,7 @@ def resolve_source(value: dict, unopened=False) -> dict:
         dict(value.get("config") or {}),
         clean_address(value.get("url") or ""),
     )
-    if kind in ("phenom", "suxess", "typo3"):
+    if kind in ("phenom", "radancy", "suxess", "typo3"):
         raise DomainError(422, "managed_source", "Choose this board under Reviewed sources.")
     filters = value.get("filters") or {}
     if source_circles(filters):
