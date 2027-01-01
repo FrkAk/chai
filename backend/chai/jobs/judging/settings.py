@@ -17,6 +17,7 @@ from ...errors import DomainError, conflict
 from ...models import Harness, Identifier, Input, Since
 from ...store import events
 from ...store.operations import SET_SETTING, withdrawal
+from ..discovery import managed
 from ..groups import OFFER_SQL, waiting_jobs
 from ..verdicts import check_new
 from . import (
@@ -73,12 +74,14 @@ class FirstStart(Input):
 
     collection_version: StrictInt
     sources: dict[str, StrictInt]
+    reviewed: managed.StartList | None = None
 
 
-def first_start(conn):
+def first_start(workspace, conn):
     """Read the versions together so an addition or withdrawal invalidates Start."""
     switch = conn.execute("SELECT version FROM settings WHERE key='collection'").fetchone()
     return FirstStart(
+        reviewed=managed.first_list(conn, workspace.discovery._directory[0]),
         collection_version=switch[0] if switch else 0,
         sources=dict(conn.execute("SELECT id,version FROM sources WHERE enabled=1").fetchall()),
     )
@@ -867,7 +870,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
         {
             "version": version,
             "defaults": CHECK_DEFAULTS.model_dump(),
-            "before_start": first_start(conn) if data.get("before_start") else None,
+            "before_start": first_start(workspace, conn) if data.get("before_start") else None,
             "enabled": data["enabled"],
             "harness": harness,
             "daily_limit": limit,
@@ -1023,7 +1026,7 @@ def update(workspace, request, value: MatchingUpdate):
         stamp = now()
         fields = []
         if value.start:
-            if not data.get("before_start") or value.start != first_start(conn):
+            if not data.get("before_start") or value.start != first_start(workspace, conn):
                 conflict(
                     "Your search changed. Look at the sites again before you start.",
                     {"id": "matching", "current_version": version},
@@ -1034,9 +1037,17 @@ def update(workspace, request, value: MatchingUpdate):
                 raise DomainError(
                     409, "collection_off", "Looking is off. Turn it on before you start."
                 )
-            if not value.start.sources and not (value.allowed and waiting_jobs(conn, stamp[:10])):
+            if (
+                not value.start.sources
+                and not value.start.reviewed
+                and not (value.allowed and waiting_jobs(conn, stamp[:10]))
+            ):
                 raise DomainError(
                     409, "nothing_to_start", "Choose a site or add a job to check first."
+                )
+            if value.start.reviewed:
+                managed.reconcile(
+                    workspace.discovery, conn, workspace.discovery._directory[0], starting=True
                 )
             data["before_start"] = False
             fields.append("before_start")

@@ -15,8 +15,9 @@ chai knows where a person applies, what they earn and who turned them down. Thes
 A CV or a letter holds only facts the person gave and checked. If one is missing, ask. An ad
 is never a source for facts about the person.
 
-## Nothing leaves the computer unasked
+## What leaves the computer
 
+- Some job sources get search words and the work country.
 - Unless you turn it off in Settings, chai asks GitHub once a day about new versions without sending your job search data.
 - Before something goes to a harness, the person sees what goes, to which harness and
   which account, and agrees.

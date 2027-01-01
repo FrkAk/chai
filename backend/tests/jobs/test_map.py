@@ -8,7 +8,7 @@ from datetime import timedelta
 import httpx
 import pytest
 
-from chai.actors import acting_as, token_actor
+from chai.actors import OWNER, SYSTEM, acting_as, token_actor
 from chai.career.preferences import PreferencesService, PreferencesUpdate
 from chai.errors import DomainError
 from chai.jobs import groups, search_proposal
@@ -111,11 +111,9 @@ def reply(*items, **fields):
     }
 
 
-def test_review_shows_the_exact_searches_and_refuses_a_stale_or_partial_confirmation(app, client):
-    """Only current suggestions and role words without private details reach the review."""
-    workspace = app.state.workspace
+def suggest_titles(workspace):
+    """Keep both kinds of suggestions current for the saved wishes."""
     workspace.set_settings("profile", {"name": "Mira Example", "location": "Hamburg"})
-    roles(workspace, "Mira Example Baker, baker, baker@example.org")
     with workspace.db.transaction() as conn:
         search_proposal.save(
             conn,
@@ -126,6 +124,13 @@ def test_review_shows_the_exact_searches_and_refuses_a_stale_or_partial_confirma
                 "near_titles": ["de: Bäcker", "Mira Example"],
             },
         )
+
+
+def test_review_shows_the_exact_searches_and_refuses_a_stale_or_partial_confirmation(app, client):
+    """Only current suggestions and role words without private details reach the review."""
+    workspace = app.state.workspace
+    roles(workspace, "Mira Example Baker, baker, baker@example.org")
+    suggest_titles(workspace)
     body = selection_body(
         client.get(SELECTION).json(),
         kinds=["career_ops"],
@@ -162,17 +167,59 @@ def test_review_shows_the_exact_searches_and_refuses_a_stale_or_partial_confirma
     assert client.post(CONFIRM, json=proof).json()["confirmed"]["map_search"] == new["map_search"]
 
 
-def test_a_new_source_and_later_edits_wait_for_confirmation(collection, monkeypatch):
-    """A later release, saving a choice and changing wishes cannot start a new search."""
+@pytest.mark.parametrize("confirmed", [False, True])
+@pytest.mark.parametrize("writer", ["owner", "agent", "system", "no titles"])
+def test_upgrade_only_sends_the_owners_role_lines(app, client, monkeypatch, confirmed, writer):
+    """Neither an initial list nor a new provider can send titles nobody reviewed."""
+    workspace, gate = app.state.workspace, app.state.discovery
+    release(monkeypatch, 12, DIRECTORY.items[0])
+    if confirmed:
+        accept(gate, selection(gate, kinds=["arbeitnow"], cities=["Bremen"]))
+    else:
+        client.patch(
+            "/api/v1/settings", json={"expected_version": 0, "city": {"id": 2944388, "km": 10}}
+        ).raise_for_status()
+    if writer == "no titles":
+        client.put(
+            "/api/v1/preferences/looking_for",
+            json={"expected_version": 0, "items": [{"text": "Where: Bremen"}]},
+        ).raise_for_status()
+    else:
+        actor = {"owner": OWNER, "agent": token_actor("a", "Writer", "agent"), "system": SYSTEM}
+        with acting_as(actor[writer]):
+            roles(workspace, "Baker")
+    suggest_titles(workspace)
+    release(monkeypatch, 13, *DIRECTORY.items[:2])
+    gate.schedule_due()
+    maps = [s for s in gate.list_sources()["items"] if s["kind"] == "career_ops"]
+    if writer == "owner":
+        assert len(maps) == 1 and maps[0]["enabled"]
+        assert maps[0]["config"]["map_search"]["searches"] == [
+            {"candidate_country": "DE", "query": "Baker Bremen"}
+        ]
+    else:
+        assert not maps
+    offered = selection(gate, cities=["Bremen"])
+    assert [s.query for s in offered.map_search.searches][-2:] == [
+        "Pastry cook Bremen",
+        "Bäcker Bremen",
+    ]
+
+
+def test_an_update_adds_the_map_but_later_edits_cannot_change_its_words(collection, monkeypatch):
+    """A release may start the Map. Later wish changes need the owner's choice."""
     workspace, gate = collection
     release(monkeypatch, 12, DIRECTORY.items[0])
     accept(gate, selection(gate, kinds=["arbeitnow"]))
     release(monkeypatch, 13, *DIRECTORY.items[:2])
-    assert gate.source_selection()["waiting"] == 1
+    with acting_as(OWNER):
+        roles(workspace, "Nurse")
     gate.schedule_due()
-    assert gate.source_selection()["waiting"] == 1
-    assert [s["kind"] for s in gate.list_sources()["items"]] == ["arbeitnow"]
-    assert accept(gate, selection(gate, kinds=["arbeitnow"]))["waiting"] == 0
+    assert gate.source_selection()["confirmed"]["added"] == 1
+    assert {s["kind"] for s in gate.list_sources()["items"]} == {"arbeitnow", "career_ops"}
+    assert gate.source_selection()["confirmed"]["map_search"]["searches"][0]["query"] == "Nurse"
+    accept(gate, selection(gate, kinds=["arbeitnow"]))
+    roles(workspace, "")
     gate.save_source_selection(proposal(gate, kinds=["career_ops"]))
     empty = selection(gate)
     assert not empty.map_search.searches
@@ -180,8 +227,13 @@ def test_a_new_source_and_later_edits_wait_for_confirmation(collection, monkeypa
     roles(workspace, "Baker")
     assert not selection(gate, cities=[]).map_search.searches
     assert gate.claim_task("worker") is None
-    accept(gate, selection(gate))
-    roles(workspace, "Florist")
+    frozen = accept(gate, selection(gate))["confirmed"]["map_search"]
+    with acting_as(OWNER):
+        roles(workspace, "Florist")
+    suggest_titles(workspace)
+    release(monkeypatch, 14, *DIRECTORY.items[:2])
+    gate.schedule_due()
+    assert gate.source_selection()["confirmed"]["map_search"] == frozen
     changed = gate.review_source_confirmation(proposal(gate, kinds=["career_ops"]))
     assert changed["items"][0]["effect"] == "change"
     assert changed["map_search"]["searches"][0]["query"] == "Florist"
@@ -201,7 +253,7 @@ def test_a_new_source_and_later_edits_wait_for_confirmation(collection, monkeypa
     assert not any(s["enabled"] for s in gate.list_sources()["items"])
 
 
-def test_new_map_country_waits_while_the_confirmed_city_keeps_running(collection, monkeypatch):
+def test_new_map_country_uses_only_the_chosen_centres(collection, monkeypatch):
     """Only the chosen centres can go out, even when a release adds nearby offices."""
     workspace, gate = collection
     roles(workspace, "Baker")
@@ -214,15 +266,17 @@ def test_new_map_country_waits_while_the_confirmed_city_keeps_running(collection
     release(monkeypatch, 14, board)
     gate.schedule_due()
     (running,) = gate.list_sources()["items"]
-    assert running["enabled"] and running["filters"]["circles"] == circles[:1]
-    assert gate.source_selection()["waiting"] == 1
+    assert running["enabled"] and running["filters"]["circles"] == circles
     assert running["config"]["map_search"]["searches"] == [
         {"query": "Baker Garching", "candidate_country": "DE"}
     ]
     expanded = selection(gate, circles=circles)
     assert [s.query for s in expanded.map_search.searches] == ["Baker Garching", "Baker Amsterdam"]
     accept(gate, expanded)
-    assert gate.source_selection()["waiting"] == 0
+    assert (
+        gate.list_sources()["items"][0]["config"]["map_search"] == expanded.map_search.model_dump()
+    )
+    assert not gate.source_selection()["confirmed"].get("added")
     assert gate.list_sources()["items"][0]["filters"]["circles"] == circles
 
 

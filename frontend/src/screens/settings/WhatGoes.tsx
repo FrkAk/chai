@@ -441,8 +441,9 @@ export default function WhatGoes({
       {checks.before_start && (
         <p>
           Your employer may see what goes through a work account.{" "}
-          {Object.keys(checks.before_start.sources).length
-            ? "When you start, chai also looks on the sites you turned on."
+          {checks.before_start.reviewed ||
+          Object.keys(checks.before_start.sources).length
+            ? "Start turns on the sites in Review."
             : "When you start, chai checks the jobs you have and new ones as they come."}
         </p>
       )}

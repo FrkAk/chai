@@ -736,8 +736,10 @@ class RunOperations:
         """Scan one page of enabled sources and queue one catch-up per current due slot."""
         directory, _ = self._directory
         if self.db.one(
-            "SELECT 1 FROM settings WHERE key=? AND json_extract(data,'$.revision')<>?",
-            (CONFIRMATION, directory.revision),
+            "SELECT 1 FROM settings WHERE key=? AND json_extract(data,'$.revision')<>? "
+            "UNION ALL SELECT 1 FROM settings WHERE key='auth' "
+            "AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?)",
+            (CONFIRMATION, directory.revision, CONFIRMATION),
         ):
             with self.db.transaction() as connection:
                 managed.reconcile(self, connection, directory)

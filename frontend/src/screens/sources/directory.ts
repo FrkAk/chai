@@ -163,7 +163,7 @@ export function proposal(
   };
 }
 
-/** A new provider joins the proposal once, without changing any saved ticks. */
+/** The current selection already includes any new providers for these places. */
 export function initialChoice({ directory, state }: DirectoryRead) {
   const saved = state.selection;
   if (!saved) {
@@ -172,16 +172,7 @@ export function initialChoice({ directory, state }: DirectoryRead) {
       ? { ...choice, other_countries: undefined, ...state.suggested }
       : choice;
   }
-  const kinds = [...saved.kinds];
-  if (state.confirmed?.map_added && !kinds.includes("career_ops"))
-    kinds.push("career_ops");
-  if (state.confirmed?.workday_added && !kinds.includes("workday"))
-    kinds.push("workday");
-  if (state.confirmed?.avature_added && !kinds.includes("avature"))
-    kinds.push("avature");
-  if (state.confirmed?.phenom_added && !kinds.includes("phenom"))
-    kinds.push("phenom");
-  return { ...saved, kinds };
+  return saved;
 }
 
 /**
@@ -233,10 +224,6 @@ const isScope = (scope: Selection["confirmed"], choice: Choice) =>
 /** Whether the reviewed choice is what is confirmed, with nothing left to do. */
 export const isConfirmed = ({ state, review }: DirectoryRead) =>
   !!review &&
-  !state.confirmed?.map_added &&
-  !state.confirmed?.workday_added &&
-  !state.confirmed?.avature_added &&
-  !state.confirmed?.phenom_added &&
   sameChoice(state.selection, review.selection) &&
   isScope(state.confirmed, review.selection) &&
   !review.stopping.length &&

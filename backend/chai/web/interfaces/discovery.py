@@ -154,7 +154,7 @@ def source_selection_get(ws: WS) -> ConfirmedSelection:
     """Read the saved directory selection, the confirmed scope and current versions.
 
     Before the first save, selection is null and version is zero. confirmed is null
-    before the first confirmation and after a restore.
+    before a choice takes effect and after a restore.
     """
     return ws.discovery.source_selection()
 
@@ -165,7 +165,7 @@ def source_selection_update(ws: WS, body: SelectionUpdate) -> SelectionState:
 
     Send the directory revision, generation and selection version you read. An
     empty kinds list selects none. A narrower choice stops the sources it leaves out and
-    rechecks those whose jobs change. A wider one starts none until you confirm a new review.
+    rechecks those whose jobs change. Start, updates or confirmation can add sources.
     """
     return ws.discovery.save_source_selection(body)
 

@@ -1576,7 +1576,7 @@ test("the reviewed list is opened from here and leads back", async ({
   await fakeDirectory(page);
   await go(page, "setup?step=jobs");
   await expect(sheet(page)).toContainText(
-    "3 sources in Germany. We read their rules. You confirm once",
+    "3 sources in Germany. Choose where to look",
   );
   await page.getByRole("button", { name: "See the list" }).press("Enter");
   await expect(heading(page)).toHaveText("Reviewed sources");
@@ -1591,12 +1591,12 @@ test("the reviewed list says how many sources are in the person's cities", async
   await go(page, "setup?step=jobs");
   // One employer in both cities counts once.
   await expect(sheet(page)).toContainText(
-    "11 sources in Kiel and Munich and 2 for all of Germany. We read their rules.",
+    "11 sources in Kiel and Munich and 2 for all of Germany.",
   );
   await fakeDirectory(page, { entries: MANY, yours: ["Passau"] });
   await page.reload();
   await expect(sheet(page)).toContainText(
-    "2 sources for all of Germany, none in Passau. We read their rules.",
+    "2 sources for all of Germany, none in Passau.",
   );
 });
 
@@ -2638,6 +2638,63 @@ test.describe("a new workspace", () => {
     expect((await call(page, "/collection/runs")).total).toBe(0);
   });
 
+  test("Start accepts the reviewed list without a separate confirmation", async ({
+    page,
+  }) => {
+    await expect(heading(page)).toHaveText("Street");
+    await call(page, "/settings", "PATCH", {
+      expected_version: 0,
+      city: { id: 2867714, km: 25 },
+    });
+    await open(page, "setup?step=done");
+    await expect(sheet(page)).toContainText(
+      "1 reviewed source for your places.",
+    );
+    await expect(sheet(page)).toContainText("Arbeitnow Germany");
+    await expect(
+      sheet(page).getByRole("link", { name: "Change the list" }),
+    ).toHaveAttribute("href", "#sources/reviewed?from=setup");
+    expect((await call(page, "/collection/runs")).total).toBe(0);
+    await sheet(page)
+      .getByRole("button", { name: "Start looking" })
+      .press("Enter");
+    await expect(page).toHaveURL(/#today$/);
+    expect((await call(page, "/collection/runs")).total).toBe(1);
+  });
+
+  test("Review shows the outgoing city for a board confirmed before Start", async ({
+    page,
+  }) => {
+    await expect(heading(page)).toHaveText("Street");
+    const { before_start } = await call(page, "/matching");
+    const board = {
+      id: "managed_example",
+      version: 1,
+      enabled: true,
+      managed: true,
+      kind: "radancy",
+      name: "Example Works",
+      config: {},
+      schedule: { kind: "interval", minutes: 1440 },
+    };
+    await page.route(/\/api\/v1\/sources\?/, (route) =>
+      route.fulfill({ json: { total: 1, items: [board] } }),
+    );
+    await showChecks(page, "off", {
+      waiting: 0,
+      before_start: {
+        ...before_start,
+        sources: { [board.id]: board.version },
+        reviewed: { names: [], searches: ["Munich"], digest: "saved" },
+      },
+    });
+    await open(page, "setup?step=done");
+    const where = sheet(page).getByRole("region", { name: "Where chai looks" });
+    await expect(where).toContainText("Example Works");
+    await expect(where).toContainText("Chai sends “Munich” to some sources.");
+    await expect(where).not.toContainText("0 reviewed sources");
+  });
+
   test("the reviewed sources wait through a reload and a visit to Street", async ({
     page,
   }) => {
@@ -2661,7 +2718,7 @@ test.describe("a new workspace", () => {
     await page.reload();
     await open(page, "setup?step=done");
     await press(page, "Back");
-    await expect(sheet(page)).toContainText("You confirmed it.");
+    await expect(sheet(page)).toContainText("Your choice is saved.");
     await expect(sheet(page)).toContainText("Your source works.");
   });
 

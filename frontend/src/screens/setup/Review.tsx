@@ -103,10 +103,14 @@ function useReview(checks: ReturnType<typeof useMatching<Checks>>) {
 export type Seen = NonNullable<ReturnType<typeof useReview>["data"]>;
 
 /** Compare the enabled boards by identity, even when names and schedules match. */
-function sameSites({ list, collection }: Seen, start: Checks["before_start"]) {
+function sameSites(
+  { list, collection, checks }: Seen,
+  start: Checks["before_start"],
+) {
   const on = list.filter((site) => site.enabled);
   return (
     start &&
+    start.reviewed?.digest === checks.before_start?.reviewed?.digest &&
     collection.version === start.collection_version &&
     on.length === Object.keys(start.sources).length &&
     on.every(({ id, version }) => start.sources[id] === version)
@@ -211,7 +215,7 @@ function Choices({
   const { seen, login, out } = snapshot;
   const { checks, text, wishes, automation, collection } = seen;
   const start = checks.before_start;
-  const sites = seen.list.some((site) => site.enabled);
+  const sites = !!start?.reviewed || seen.list.some((site) => site.enabled);
   const described = wishes.sections.some(
     (s) => ["looking_for", "ruled_out"].includes(s.section) && s.items.length,
   );

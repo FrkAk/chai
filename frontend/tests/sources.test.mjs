@@ -1194,21 +1194,15 @@ test("site searches send one distance locally and use it for new Arbeitsagentur 
   assert.equal(kept.filters.circles, undefined);
 });
 
-test("new providers join the draft without changing saved exclusions", () => {
+test("the list keeps unticked kinds and saved exclusions", () => {
   const saved = {
     country: "DE",
     cities: ["Munich"],
     kinds: ["greenhouse"],
     excluded_keys: ["example-board"],
   };
-  const state = {
-    selection: saved,
-    confirmed: { avature_added: true, phenom_added: true },
-  };
-  const draft = directory.initialChoice({ state });
-  assert.deepEqual(draft, {
-    ...saved,
-    kinds: ["greenhouse", "avature", "phenom"],
-  });
-  assert.deepEqual(saved.kinds, ["greenhouse"]);
+  assert.deepEqual(
+    directory.initialChoice({ state: { selection: saved } }),
+    saved,
+  );
 });

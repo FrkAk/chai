@@ -111,11 +111,18 @@ def role_titles(lines):
     ]
 
 
-def map_searches(conn, places):
-    """Pair the owner's titles and current suggestions with the selected work locations."""
+def map_searches(conn, places, *, review):
+    """Include suggestions only when the owner can review the outgoing words."""
+    if (
+        not review
+        and not conn.execute(
+            "SELECT 1 FROM preference_sections WHERE section='looking_for' AND updated_by='owner'"
+        ).fetchone()
+    ):
+        return []
     private = private_words(conn)
     titles = role_titles(without(line, private) for line in looking_for_lines(conn))
-    saved = load(conn)
+    saved = load(conn) if review else None
     if saved and saved.get("searches_from") == digest(_facts(conn)):
         titles.extend(item["query"] for item in saved["searches"])
         for title in saved.get("near_titles", []):

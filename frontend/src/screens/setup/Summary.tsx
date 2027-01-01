@@ -177,10 +177,28 @@ function About({ profile, entries, highlights, wishes, list }: Seen) {
 /** Equal schedules share a line, including the place and sites of a search. */
 function Where({ list, checks, automation, collection }: Seen) {
   const on = list.filter((site) => site.enabled);
+  const reviewed = checks.before_start?.reviewed;
   const [all, show] = useState(false);
   const times = groups(all ? on : on.slice(0, 4), scheduleWords);
   return (
     <Row title="Where chai looks" to="sources">
+      {!!reviewed?.names.length && (
+        <p>
+          {plural(reviewed.names.length, "reviewed source")} for your places.{" "}
+          {together(all ? reviewed.names : reviewed.names.slice(0, 3))}.{" "}
+          {!all && reviewed.names.length > 3 && (
+            <TextButton onClick={() => show(true)}>
+              Show all {reviewed.names.length} sources
+            </TextButton>
+          )}{" "}
+          <a className="ch-link" href={href("reviewed", {}, { from: "setup" })}>
+            Change the list
+          </a>
+        </p>
+      )}
+      {!!reviewed?.searches.length && (
+        <p>Chai sends “{reviewed.searches.join("”, “")}” to some sources.</p>
+      )}
       {[...times].map(([time, sites]) => (
         <p key={time}>
           {together(
@@ -201,7 +219,7 @@ function Where({ list, checks, automation, collection }: Seen) {
           Show all {on.length} sites
         </TextButton>
       )}
-      {!on.length && (
+      {!on.length && !reviewed && (
         <p>
           {list.length ? "All sites are off." : "No sites chosen."}{" "}
           <a

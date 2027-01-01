@@ -96,7 +96,9 @@ function MyStreet() {
   const checks = useLastMatching();
   const ready =
     checks?.before_start &&
-    (checks.waiting || Object.keys(checks.before_start.sources).length);
+    (checks.waiting ||
+      checks.before_start.reviewed ||
+      Object.keys(checks.before_start.sources).length);
   const walkway = useRef<HTMLDivElement>(null);
   const asked = useRoute().query.get("building");
   const apps = applications.data?.items;
