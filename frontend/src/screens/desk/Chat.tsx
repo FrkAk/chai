@@ -110,16 +110,18 @@ export default function Chat({
         forget();
       } else {
         const again = typeof what === "object" && what;
+        const reading = what === "preview" || what === "switch";
         const body = {
           expected_version,
           provider,
-          text: again || tooLong ? "" : text,
+          // Only a look leaves out a text that is too long. A send is refused and keeps it.
+          text: again || (reading && tooLong) ? "" : text,
           ...(again || { question_id, retry_id }),
         };
         const shown = await call(
           api.POST(`${chat}/preview`, { params: { path }, body }),
         );
-        if (what === "preview" || what === "switch") {
+        if (reading) {
           pick(provider);
           show({ ...shown, question: question_id });
           setMore(true);

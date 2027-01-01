@@ -187,6 +187,22 @@ async def test_a_change_during_search_blocks_the_next_send_but_keeps_history(
     assert "Answer earlier" in again["sent"] and "Mechanic" in again["sent"]
 
 
+async def test_taking_the_yes_back_during_a_search_blocks_the_next_send(page, monkeypatch):
+    """The first text has gone. The one with the pages it asked for does not."""
+    page.clis("claude", claude(REPLY | {"reply": "<search/>", "changes": []}))
+
+    async def search(*args):
+        """Take the yes back while the search runs."""
+        page.ws.set_settings("harnesses", {})
+        return ["https://example.org/work\nWork on pumps."]
+
+    monkeypatch.setattr(profile_chat.profile_web, "search", search)
+    _, body = await shown(page)
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["code"] == "material_changed" and len(page.clis.runs("claude")) == 1
+
+
 async def test_an_edit_during_the_answer_still_requires_a_fresh_comparison(app, page, monkeypatch):
     """Both kinds of proposal must be compared against the latest records before saving."""
     from chai.career import profile_decisions, profile_organization

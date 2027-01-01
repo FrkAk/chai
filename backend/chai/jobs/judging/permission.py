@@ -10,7 +10,7 @@ from ...errors import DomainError
 from ...models import Harness, Input
 from ...store import events
 from ...store.operations import SET_SETTING, withdrawal
-from . import cancel_handouts, matches_login
+from . import cancel_handouts
 
 
 class HarnessPermission(Input):
@@ -43,7 +43,8 @@ def _workspace(provider, login):
 def read(conn, provider, login):
     """The yes for this harness, and whether it covers who is signed in now.
 
-    A yes to job checks or company searches from before the one question counts as well.
+    A yes to job checks counts as well, since the same kind of text goes. One to company searches
+    does not: it names far less.
     """
     signed_in = login.get("state") == "signed_in"
     now_in = login.get("account") or None, _workspace(provider, login)
@@ -58,19 +59,11 @@ def read(conn, provider, login):
         ):
             # Older job checks did not always know the workspace.
             place = _workspace(provider, checks) or now_in[1]
-            yes = {"account": checks["account"], "workspace": place, "at": checks.get("at")}
-    if yes:
-        covers = signed_in and (yes["account"], yes["workspace"]) == now_in
-        return {"account": yes["account"], "at": yes["at"], "current": covers}
-    searches = _setting(conn, "lookups").get("grant", {})
-    if (
-        signed_in
-        and searches.get("provider") == provider
-        and "account" in searches
-        and matches_login(login, searches["account"], searches["permission"], exact=True)
-    ):
-        return {"account": now_in[0], "at": None, "current": True}
-    return None
+            yes = {"account": checks["account"], "workspace": place, "at": checks["at"]}
+    if not yes:
+        return None
+    covers = signed_in and (yes["account"], yes["workspace"]) == now_in
+    return {"account": yes["account"], "at": yes["at"], "current": covers}
 
 
 def update(ws, request, body):

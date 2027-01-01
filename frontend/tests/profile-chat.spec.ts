@@ -113,7 +113,7 @@ test("the one question comes once for all messages, and a refused change stays o
   await expect(messages(page)).not.toContainText("lea@example.org");
   await button(page, "Send").click();
   await expect(
-    page.getByRole("heading", { name: "May Chai use Codex?" }),
+    page.getByRole("heading", { name: "May chai use Codex?" }),
   ).toBeFocused();
   expect(sent).toHaveLength(0);
   await button(page, "Use Codex").click();

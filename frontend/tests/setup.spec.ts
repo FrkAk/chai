@@ -560,7 +560,7 @@ test("the first step asks for the harness, and the last one for the job checks w
     "You can change the model and effort any time in Settings under AI.",
   );
   await expect(
-    sheet(page).getByRole("heading", { name: "May Chai use Claude Code?" }),
+    sheet(page).getByRole("heading", { name: "May chai use Claude Code?" }),
   ).toBeVisible();
   await expect(sheet(page)).toContainText(
     "Chai sends what each task needs: ads, your checked facts, your wishes and what you write. It goes to Anthropic, as reader@example.org.",

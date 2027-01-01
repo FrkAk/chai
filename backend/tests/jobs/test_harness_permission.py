@@ -1,7 +1,5 @@
 """One yes for a harness and its account covers all that chai asks it."""
 
-import pytest
-
 from answers import agreed
 from assistant.test_answer import APPROVED
 from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN
@@ -9,6 +7,7 @@ from chai.assistant import answer
 from chai.jobs.judging import login_version
 from chai.store.operations import enter_recovery
 from cli.test_match import UNSEEN, clis  # noqa: F401
+from jobs.test_verdicts import LOOKING_FOR, add_job, describe
 
 PATH = "/api/v1/ai"
 TOOLS = '{"mcpServers":{"notes":{}}}'
@@ -83,32 +82,40 @@ def test_new_antigravity_tools_keep_the_yes(client, clis, tmp_path):  # noqa: F8
     assert login["startup"]["servers"] == ["notes"] and login["permission"]["current"]
 
 
-def test_a_yes_to_job_checks_from_before_covers_the_rest(client, clis):  # noqa: F811
+def test_a_yes_to_job_checks_covers_the_rest(client, clis, token):  # noqa: F811
     """Nobody who allowed job checks is asked again. Taking the yes back ends them too."""
     clis("claude", {}, login=LOGIN)
+    ws = client.app.state.workspace
+    describe(ws.preferences, "looking_for", 0, LOOKING_FOR)
+    job = add_job(ws)["id"]
     checks = {"provider": "claude", "enabled": True, "allowed": True, "daily_limit": 150}
     checks |= {"expected_version": 0, "account": ACCOUNT, "agreed": agreed(client)}
     client.patch("/api/v1/matching", json=checks).raise_for_status()
     seen = see(client, "claude")["permission"]
     assert seen["account"] == ACCOUNT and seen["current"] and seen["at"]
+    ready = {"ready": ws.get_settings("matching")["data"]["allowed"]["id"]}
+    runner = token(scope="matching")["headers"]
+    taken = client.post("/api/v1/matching/next", headers=runner, json=ready).raise_for_status()
+    assert taken.json()["job"]["id"] == job
     clis("claude", {}, login=other(LOGIN))
     assert not see(client, "claude")["permission"]["current"]
     change(client, "claude", allowed=False).raise_for_status()
     assert see(client, "claude")["permission"] is None
     view = client.get("/api/v1/matching").json()
     assert view["harness"] is None and not view["enabled"]
+    assert not ws.get_settings("matching_runtime")["data"]["pending"]
 
 
-@pytest.mark.parametrize("same", [True, False])
-def test_a_yes_to_company_searches_from_before_counts_for_the_same_login(client, clis, same):  # noqa: F811
-    """Only a digest was kept. It can tell the same account, and never name another one."""
+def test_a_yes_to_company_searches_is_none_for_the_harness(client, clis):  # noqa: F811
+    """Its page names a company and its address, and a chat sends the checked facts."""
     clis("claude", {}, login=LOGIN)
-    login = {"account": ACCOUNT if same else "ben@example.org"}
-    grant = {"provider": "claude", "permission": "one", "account": login_version("one", login)}
+    grant = {"provider": "claude", "permission": "one"}
+    grant["account"] = login_version("one", {"account": ACCOUNT})
     ws = client.app.state.workspace
     ws.set_settings("lookups", {"grant": grant})
-    seen = see(client, "claude")["permission"]
-    assert seen == ({"account": ACCOUNT, "at": None, "current": True} if same else None)
+    assert see(client, "claude")["permission"] is None
+    assert not allowed(client, "claude", ACCOUNT)
+    change(client, "claude").raise_for_status()
     change(client, "claude", allowed=False).raise_for_status()
     assert ws.get_settings("lookups")["data"] == {}
 

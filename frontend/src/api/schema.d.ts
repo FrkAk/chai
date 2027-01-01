@@ -2591,10 +2591,7 @@ export interface components {
     };
     AIPermission: {
       account: string | null;
-      /**
-       * Null for a yes that an earlier version kept without a day.
-       */
-      at: string | null;
+      at: string;
       /**
        * It covers the account that is signed in now.
        */

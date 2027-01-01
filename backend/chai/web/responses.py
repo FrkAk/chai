@@ -1445,7 +1445,7 @@ class AIStartup(BaseModel):
 
 class AIPermission(BaseModel):
     account: str | None
-    at: str | None = Field(description="Null for a yes that an earlier version kept without a day.")
+    at: str
     current: bool = Field(description="It covers the account that is signed in now.")
 
 

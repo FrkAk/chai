@@ -1,5 +1,13 @@
 import { test, expect, type Page } from "./fixtures";
-import { call, findings, fitsViewport, go, isPhone, useTheme } from "./session";
+import {
+  call,
+  comeBack,
+  findings,
+  fitsViewport,
+  go,
+  isPhone,
+  useTheme,
+} from "./session";
 import { first } from "./areas/screen";
 import { antigravity, program, showAi, showChecks } from "./matching";
 import type { Schema } from "../src/api/client";
@@ -165,7 +173,7 @@ test("the question for the harness stands in the talk, and its yes sends the sam
   await input.fill(question);
   await button("Send").press("Enter");
   const asks = messages.getByRole("heading", {
-    name: "May Chai use Claude Code?",
+    name: "May chai use Claude Code?",
   });
   await expect(asks).toBeFocused();
   await expect(messages).toContainText(
@@ -1022,6 +1030,52 @@ test("Enter sends from the field, except for composition, a line break and the q
   await expect(input).toBeFocused();
 });
 
+test("words typed for a form question stay while the question for the harness stands, and after a refusal", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { path, input, button, sends, programs } = await withForm(page);
+  programs.claude = program("signed_in", { permission: null });
+  await go(page, path.slice(1));
+  await button("Ask chai: " + formQuestion).click();
+  await input.fill("Keep it short.");
+  await button("Send").click();
+  await expect(button("Use Claude Code")).toBeVisible();
+  await expect(input).not.toBeEditable();
+  await input.press("End");
+  await page.keyboard.type(" Or not.");
+  await button("See what goes").click();
+  await expect(input).not.toBeEditable();
+  await button("Back").click();
+  await expect(input).toHaveValue("Keep it short.");
+
+  // Signed out meanwhile, the question goes and the field is free.
+  const read = async (state: "signed_in" | "signed_out") => {
+    programs.claude = program(state, { permission: null });
+    await page.clock.fastForward(31_000);
+    await comeBack(page);
+  };
+  await read("signed_out");
+  await expect(button("Use Claude Code")).toHaveCount(0);
+  const long = "ü".repeat(2001);
+  await input.fill(long);
+  await read("signed_in");
+  const refused = page.waitForRequest("**" + path + "/chat/preview");
+  await page.route("**" + path + "/chat/preview", (route) =>
+    route.request().postDataJSON().text.length > 2000
+      ? route.fulfill({
+          status: 422,
+          json: { error: { code: "validation", message: "Too long." } },
+        })
+      : route.fallback(),
+  );
+  await button("Use Claude Code").click();
+  expect((await refused).postDataJSON().text).toBe(long);
+  await expect(page.getByRole("alert")).toContainText(["Too long."]);
+  await expect(input).toHaveValue(long);
+  expect(sends).toHaveLength(0);
+});
+
 test("a new talk offers the program picked in Settings when both are ready", async ({
   page,
 }) => {
@@ -1036,7 +1090,7 @@ test("a new talk offers the program picked in Settings when both are ready", asy
   const preview = page.waitForRequest("**" + path + "/chat/preview");
   await button("Send").click();
   expect((await preview).postDataJSON().provider).toBe("codex");
-  await expect(messages).toContainText("May Chai use Codex?");
+  await expect(messages).toContainText("May chai use Codex?");
   await expect(messages).toContainText("your own AGENTS.md");
 });
 

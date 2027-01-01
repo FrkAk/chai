@@ -70,7 +70,7 @@ export default function Allowed({
                     , as <bdi>{reported(account)}</bdi>
                   </>
                 )}
-                . Allowed{at && ` on ${formatDay(at)}`}.
+                . Allowed on {formatDay(at)}.
               </Row>
               {!current && program.state === "signed_in" && later !== other && (
                 <AllowHarness

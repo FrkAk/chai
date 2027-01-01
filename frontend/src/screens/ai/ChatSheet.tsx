@@ -330,7 +330,9 @@ export function ChatSheet({
   const missing = ai.data && notReady(ai.data[provider], provider);
   const offline = useOffline() && state.profile;
   const unavailable = choosing || !!missing || tooLong || !ai.data || offline;
-  const asking = !more && !writing && !missing && state.asking;
+  /** The yes sends the words that stand in the field, so they stay as they are until then. */
+  const waiting = !writing && !missing && state.asking;
+  const asking = !more && waiting;
 
   const loaded = !!talk.data;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -645,7 +647,7 @@ export function ChatSheet({
                         e.preventDefault();
                         if (enterSends && !e.repeat) action.mutate("send");
                       }}
-                      readOnly={busy}
+                      readOnly={busy || !!waiting}
                       onChange={(e) => {
                         const next = e.target.value;
                         if (more && !busy) back();

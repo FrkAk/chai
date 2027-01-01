@@ -88,7 +88,7 @@ export function AllowHarness({
         {unanswered ? (
           "Chai could not check your sign-in"
         ) : !permission || !account ? (
-          `May Chai use ${name}?`
+          `May chai use ${name}?`
         ) : permission.account === program.account ? (
           <>
             {name} is now signed in to another workspace, as {who}
@@ -100,7 +100,7 @@ export function AllowHarness({
         )}
       </h2>
       {unanswered ? null : permission && account ? (
-        <p>May Chai use this account?</p>
+        <p>May chai use this account?</p>
       ) : (
         <>
           <p>
@@ -130,7 +130,9 @@ export function AllowHarness({
           <Button
             main
             busy={allow.isPending && "Saving"}
-            onClick={() => void allowIt()}
+            onClick={(e) => {
+              if (e.detail < 2) void allowIt();
+            }}
           >
             {permission && account ? "Use this account" : `Use ${name}`}
           </Button>

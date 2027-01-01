@@ -910,7 +910,7 @@ test("AI: each yes stands with its account, another account is asked for and Tak
   await expect(allowed).toContainText(
     /Claude Code, as reader@example\.org\. Allowed on 1 Dec 2026\./,
   );
-  await expect(allowed).not.toContainText("May Chai use Claude Code?");
+  await expect(allowed).not.toContainText("May chai use Claude Code?");
   await expect(
     allowed.getByRole("heading", {
       name: "Codex is now signed in as work@example.org",
