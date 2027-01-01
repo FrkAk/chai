@@ -1,5 +1,6 @@
 """Small connection-per-operation SQLite store; no connections cross worker threads."""
 
+import json
 import os
 import re
 import sqlite3
@@ -38,13 +39,23 @@ def utc_stamp():
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
-def stamp_backup(copy):
-    """Mark a backup's continuity record, in the caller's transaction, so a start from a
-    copy of it holds everything (``operations.open_continuity``)."""
-    copy.execute(
-        "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES('continuity',?,1,?)",
-        (encode({"backup": True}), now()),
-    )
+def write_backup(conn, temp):
+    """Keep the sign-in secret out of backups and mark them for recovery on startup."""
+    # VACUUM omits old free pages. Erase the current value without journaling it to disk.
+    conn.execute("VACUUM INTO ?", (str(temp),))
+    with closing(sqlite3.connect(temp)) as copy, copy:
+        copy.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER, False)
+        copy.execute("PRAGMA journal_mode=MEMORY")
+        copy.execute("PRAGMA secure_delete=ON")
+        auth = copy.execute("SELECT data FROM settings WHERE key='auth'").fetchone()
+        if auth:
+            data = json.loads(auth[0])
+            data.pop("secret", None)
+            copy.execute("UPDATE settings SET data=? WHERE key='auth'", (encode(data),))
+        copy.execute(
+            "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES('continuity',?,1,?)",
+            (encode({"backup": True}), now()),
+        )
 
 
 def write_verified_copy(conn, temp, target, check=None):
@@ -56,11 +67,10 @@ def write_verified_copy(conn, temp, target, check=None):
     file are flushed to disk. On failure the temporary copy is removed and the
     error is raised.
     """
+    Path(temp).touch(mode=0o600, exist_ok=False)
     try:
-        conn.execute("VACUUM INTO ?", (str(temp),))
+        write_backup(conn, temp)
         with closing(sqlite3.connect(temp)) as copy:
-            with copy:
-                stamp_backup(copy)
             if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise sqlite3.DatabaseError("The copy failed its integrity check.")
             if check:
@@ -266,6 +276,7 @@ class Database:
             Path(str(name) + suffix).unlink(missing_ok=True)
 
     def backup(self, destination):
+        """Take an exact local snapshot for rollback. Use write_backup for portable copies."""
         with self.lock, self.connect() as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
 

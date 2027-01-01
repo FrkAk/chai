@@ -19,7 +19,7 @@ from ..common import encode, new_id, now
 from ..errors import DomainError
 from . import events
 from .compaction import compact, fsync_directory
-from .db import LOCK_NAME, STOP_CHAT, file_bytes, opening, stamp_backup
+from .db import LOCK_NAME, STOP_CHAT, file_bytes, opening, write_backup
 from .migrations import upgrade
 from .retention import KEPT_RUNS_PER_SOURCE, retention_days
 
@@ -776,13 +776,13 @@ def _restore_current(workspace, source_path, request):
     }
 
 
-def backup_file_for(workspace):
-    """A temporary consistent backup file."""
+def backup_file_for(workspace, path=None):
+    """Prepare a download from the live workspace or a kept backup, leaving both unchanged."""
     name = workspace.db.temp_file("backup")
     try:
-        workspace.db.backup(name)
-        with closing(sqlite3.connect(name)) as copy, copy:
-            stamp_backup(copy)
+        source = workspace.db.connect() if path is None else closing(upgrade.readonly(path))
+        with workspace.db.lock, source as conn:
+            write_backup(conn, name)
     except BaseException:
         workspace.db.remove_temp(name)
         raise

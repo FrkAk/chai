@@ -17,6 +17,7 @@ from chai.jobs.discovery import SourceCreate
 from chai.store import backups, operations
 from chai.web import app as app_module
 from chai.web.app import create_app
+from chai.web.background import update_backup
 from chai.workspace import Workspace
 from conftest import BASE_URL, PASSWORD, McpClient
 from jobs.test_managed_sources import confirm, confirmed_board, employer, proposal, release
@@ -365,7 +366,7 @@ def test_opening_a_backup_keeps_starts_without_the_daily_grant(path, tmp_path):
         assert history["started"] == started and "daily_grant" not in history
 
 
-@pytest.mark.parametrize("made", ["scheduled", "downloaded"])
+@pytest.mark.parametrize("made", ["scheduled", "downloaded", "update"])
 def test_a_backup_copied_over_after_a_crash_holds_everything(path, monkeypatch, tmp_path, made):
     """A backup made while serving and copied over the database after a crash reads as a
     replaced database, never as the crash alone."""
@@ -375,6 +376,8 @@ def test_a_backup_copied_over_after_a_crash_holds_everything(path, monkeypatch, 
     if made == "scheduled":
         written = backups.run_backup(workspace.db, tmp_path / "backups", 1)
         backup = tmp_path / "backups" / written["name"]
+    elif made == "update":
+        backup = update_backup(workspace.db)
     else:
         backup = operations.backup_file_for(workspace)
     killed(monkeypatch)
@@ -386,6 +389,8 @@ def test_a_backup_copied_over_after_a_crash_holds_everything(path, monkeypatch, 
     with serve(path) as client:
         assert held(client) == ("recovery_required", "recovery_required", "marker_mismatch")
         assert not client.app.state.discovery.get_source(source["id"])["enabled"]
+        login = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+        assert login.json()["authenticated"]
 
 
 @pytest.mark.parametrize(

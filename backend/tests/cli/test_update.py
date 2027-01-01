@@ -324,8 +324,10 @@ def test_the_switch_keeps_the_workspace_and_recovers_only_before_a_write(
     with httpx.Client(base_url=url, trust_env=False, timeout=3) as client:
         assert client.get("/health").json()["version"] == ("0.1.1" if changed else "0.1.0")
         assert client.get("/").text == ("new" if changed else "old")
-    if fault in ("sync", "start"):
-        assert "previous chai is running again" in output
+        if fault in ("sync", "start"):
+            assert "previous chai is running again" in output
+            login = client.post("/api/v1/auth/login", json={"password": "synthetic-password"})
+            assert login.json()["authenticated"]
 
 
 def test_rollback_keeps_the_database_and_backup_in_a_cache_directory(clone, installed):

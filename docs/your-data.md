@@ -23,7 +23,7 @@ Chai makes a backup each day while it runs, and keeps the last three in `~/.chai
 computer, so they are gone if it breaks or is stolen.
 
 Press **Download a backup** in **Settings › Your data** now and then, and keep the file somewhere else. It holds
-everything, also your papers and sign-in data, and is not encrypted.
+your job search, papers and sign-in data, and is not encrypted.
 
 **Restore a backup** replaces your job search data. Your password and your choice about daily update checks stay
 as they are. Afterwards:
