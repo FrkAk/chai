@@ -62,6 +62,8 @@ class ConfirmedScope(selection.Geography):
     kinds: list[DirectoryKind]
     map_search: MapSearch | None = Field(default=None, exclude_if=not_)
     map_added: bool = Field(default_factory=bool, exclude_if=not_)
+    workday_added: bool = Field(default_factory=bool, exclude_if=not_)
+    avature_added: bool = Field(default_factory=bool, exclude_if=not_)
     # Confirmations before country selection only covered Germany.
     country: str = Field(default_factory=lambda: "DE", exclude_if=lambda code: code == "DE")
     excluded_keys: list[DirectoryKey]
@@ -73,19 +75,25 @@ class ConfirmedScope(selection.Geography):
             return False
         return item.kind in self.kinds and bool(item.selected(self.places))
 
-    def notice_map(self, directory):
+    def notice_new_providers(self, directory):
         """A new provider cannot be among the kinds chosen before its release."""
-        self.map_added = (
-            (self.map_added or self.revision < 13)
-            and bool(self.kinds)
-            and "career_ops" not in self.kinds
-            and any(
-                item.kind == "career_ops"
-                and item.key not in self.excluded_keys
-                and item.selected(self.places)
-                for item in directory.items
+
+        def offered(kind):
+            """Whether this provider has a board the owner's confirmed places cover."""
+            return (
+                bool(self.kinds)
+                and kind not in self.kinds
+                and any(
+                    item.kind == kind
+                    and item.key not in self.excluded_keys
+                    and item.selected(self.places)
+                    for item in directory.items
+                )
             )
-        )
+
+        self.map_added = (self.map_added or self.revision < 13) and offered("career_ops")
+        self.workday_added = (self.workday_added or self.revision < 16) and offered("workday")
+        self.avature_added = (self.avature_added or self.revision < 18) and offered("avature")
 
 
 class ConfirmedSelection(selection.SelectionState):
@@ -160,8 +168,13 @@ def state(conn, directory):
     waiting = 0
     if scope:
         running.difference_update(scope.pending)
-        scope.notice_map(directory)
-        waiting = len(_wanted(directory, scope, _held(conn)).keys() - running) + scope.map_added
+        scope.notice_new_providers(directory)
+        offered = scope.model_copy(deep=True)
+        if scope.workday_added:
+            offered.kinds.append("workday")
+        if scope.avature_added:
+            offered.kinds.append("avature")
+        waiting = len(_wanted(directory, offered, _held(conn)).keys() - running) + scope.map_added
     return selection.read(conn, directory) | {
         "confirmed": scope.model_dump() if scope else None,
         "confirmation_version": version,
@@ -280,10 +293,16 @@ def review(conn, directory, body):
     # Confirming releases proposed destinations from any hold and leaves all others off.
     held = {target for target, status in targets.items() if status != "proposed"}
     effects = _effects(directory, scope, held, watches)
+    wanted_kinds = {item.key: item.kind for item in directory.items}
     for row in items:
         watch = watches.get(row["key"])
-        row["effect"] = effects[row["key"]][0] if row["key"] in effects else "none"
+        effect, fields = effects.get(row["key"], ("none", {}))
+        row["effect"] = effect
         row["watch"] = _watch(watch) if watch else None
+        if effect in ("start", "change") and wanted_kinds[row["key"]] == "avature":
+            from ..collectors.avature import cities_to_search
+
+            row["city_searches"] = cities_to_search(json.loads(fields["config"])["filters"])
     stopping = [
         _watch(watches[key])
         for key, (effect, _) in effects.items()
@@ -672,7 +691,7 @@ def reconcile(service, conn, directory):
             choice = resolved | {"kinds": choice["kinds"], "excluded_keys": choice["excluded_keys"]}
             scope.selection_version = selection.save(conn, current, choice)["version"]
     chosen = [item for item in directory.items if scope.covers(item)]
-    scope.notice_map(directory)
+    scope.notice_new_providers(directory)
     scope.revision = directory.revision
     try:
         additions = selection.new_reservations(conn, directory, choice, choice, chosen)
@@ -889,6 +908,17 @@ def require_destination(source, method, url, *, card=None, body=None):
         allowed = url == inline_url(kind, config)
     elif kind == "workable":
         allowed = url == workable_url(board)
+    elif kind == "avature":
+        from ..collectors import avature
+
+        allowed = (
+            url == f"https://{board.partition('/')[0]}/robots.txt"
+            or avature.job_number(board, url)
+            or any(
+                avature.page_offset(board, city, url) is not None
+                for city in avature.cities_to_search(config.get("filters") or {})
+            )
+        )
     elif kind in LISTINGS:
         allowed = url in (
             f"https://{board.partition('/')[0]}/robots.txt",

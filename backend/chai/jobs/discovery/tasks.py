@@ -505,6 +505,10 @@ class TaskOperations:
             key = source["id"].removeprefix(managed.MANAGED_PREFIX).partition("_")[0]
             source["workday_offices"] = self._directory[1][key].config.offices
         filters = source["config"].get("filters") or {}
+        if source["kind"] == "avature":
+            from ..collectors.avature import office_filters
+
+            filters = office_filters(filters)
         board = source["config"].get("board", "")
         prefix = board_prefix(source) or (
             provider + ":" if source["kind"] == "sites" else f"{source['kind']}:{board}:"

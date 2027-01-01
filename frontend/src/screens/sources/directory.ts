@@ -172,9 +172,14 @@ export function initialChoice({ directory, state }: DirectoryRead) {
       ? { ...choice, other_countries: undefined, ...state.suggested }
       : choice;
   }
-  if (state.confirmed?.map_added && !saved.kinds.includes("career_ops"))
-    return { ...saved, kinds: [...saved.kinds, "career_ops"] };
-  return saved;
+  const kinds = [...saved.kinds];
+  if (state.confirmed?.map_added && !kinds.includes("career_ops"))
+    kinds.push("career_ops");
+  if (state.confirmed?.workday_added && !kinds.includes("workday"))
+    kinds.push("workday");
+  if (state.confirmed?.avature_added && !kinds.includes("avature"))
+    kinds.push("avature");
+  return { ...saved, kinds };
 }
 
 /**
@@ -227,6 +232,8 @@ const isScope = (scope: Selection["confirmed"], choice: Choice) =>
 export const isConfirmed = ({ state, review }: DirectoryRead) =>
   !!review &&
   !state.confirmed?.map_added &&
+  !state.confirmed?.workday_added &&
+  !state.confirmed?.avature_added &&
   sameChoice(state.selection, review.selection) &&
   isScope(state.confirmed, review.selection) &&
   !review.stopping.length &&

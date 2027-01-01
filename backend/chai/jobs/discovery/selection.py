@@ -135,6 +135,7 @@ class ReviewedSource(Input):
         "settings, stop turns it off. A start or change queues a check."
     )
     watch: DirectoryWatch | None = Field(description="The current watch, null if none exists.")
+    city_searches: list[str] = Field(default_factory=list, exclude_if=not_)
 
 
 class LostPlace(Input):

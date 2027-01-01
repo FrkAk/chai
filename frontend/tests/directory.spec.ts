@@ -6,6 +6,7 @@ import {
   inRecovery,
   MANY,
   withMap,
+  WITH_AVATURE,
   WITH_TERMS,
 } from "./directory";
 import { showChecks } from "./matching";
@@ -1028,6 +1029,80 @@ test("new sources of the list are told and start after one more confirmation", a
   await expect(box(page)).toContainText("3 sources start when you confirm.");
   await confirm(page);
   await expect(told).toHaveCount(0);
+});
+
+test("a new Avature provider needs its own confirmation", async ({ page }) => {
+  const confirmations = await fakeDirectory(page, {
+    entries: WITH_AVATURE,
+    avatureAdded: true,
+    saved: {
+      country: "DE",
+      cities: ["Munich"],
+      kinds: ["personio"],
+      excluded_keys: [],
+    },
+  });
+  await go(page, "sources");
+  await expect(list(page)).toContainText(
+    "The reviewed list has 1 new source for you.",
+  );
+  await page.getByRole("link", { name: "Look at it" }).click();
+  await openDirectory(page);
+  await expect(
+    list(page).getByRole("checkbox", { name: "Avature" }),
+  ).toBeChecked();
+  await expect(list(page)).toContainText("Example Grid");
+  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  expect(confirmations).toHaveLength(0);
+  await confirm(page);
+  expect(confirmations[0].selection.kinds).toEqual(["personio", "avature"]);
+});
+
+test("confirmation names city searches outside the visible employers", async ({
+  page,
+}) => {
+  const grid = {
+    ...WITH_AVATURE.at(-1)!,
+    cities: ["Berlin", "Frankfurt", "Munich"],
+  };
+  const foundry = {
+    ...grid,
+    key: "example-foundry",
+    name: "Example Foundry",
+    cities: ["Munich"],
+  };
+  await fakeDirectory(page, {
+    entries: [...MANY, grid, foundry],
+    avatureAdded: true,
+    saved: {
+      country: "DE",
+      cities: null,
+      kinds: ["greenhouse", "personio"],
+      excluded_keys: [],
+    },
+  });
+  await openDirectory(page);
+  await expect(tick(page, grid.name)).toHaveCount(0);
+  await expect(box(page)).toContainText(
+    "Chai sends the city names Berlin, Frankfurt and Munich to Example Grid and the city name Munich to Example Foundry.",
+  );
+  await list(page).getByLabel("Find one").fill("nobody");
+  await expect(tick(page, grid.name)).toHaveCount(0);
+  await expect(box(page)).toContainText(
+    "Berlin, Frankfurt and Munich to Example Grid",
+  );
+  await confirm(page);
+  await openDirectory(page);
+  await city(page, "Munich").check();
+  await expect(box(page)).toContainText(
+    "Chai sends the city name Munich to Example Grid.",
+  );
+  await list(page).getByLabel("Find one").fill(grid.name);
+  const gridRow = list(page)
+    .getByRole("row")
+    .filter({ has: tick(page, grid.name) });
+  await expect(gridRow).toContainText("Only jobs in Munich.");
+  await fitsViewport(page);
 });
 
 test("a source of the person's own keeps its board", async ({ page }) => {

@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 17
+    assert SourceDirectory.model_validate(directory).revision == 18
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -77,9 +77,10 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "workday": 3,
         "softgarden": 7,
         "workable": 4,
+        "avature": 1,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 169,
+        "DE": 170,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -88,7 +89,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     terms_by_site = {row["site"]: row for row in service.source_schemas()["terms"]}
     for entry in employers:
         assert entry["industries"]
-        if entry["kind"] in ("softgarden", "workable"):
+        if entry["kind"] in ("avature", "softgarden", "workable"):
             assert entry["terms"] == terms_by_site[entry["kind"]]
             assert entry["schedule"] == {"kind": "interval", "minutes": 60}
         elif entry["kind"] == "workday":
@@ -124,6 +125,25 @@ def test_the_reviewed_libri_feed_filters_each_office_by_distance():
         assert not matches_filters({"location": other}, filters)
 
 
+def test_siemens_starts_with_only_the_reviewed_cities():
+    """The reviewed choice exposes the terms and confines searches to the chosen cities."""
+    (entry,) = [item for item in DIRECTORY.items if item.name == "Siemens"]
+    assert entry.identity == ("avature", "jobs.siemens.com/en_US/externaljobs/")
+    assert entry.coverage == {"DE": ["Berlin", "Frankfurt", "Munich"]}
+    assert entry.terms.status == "risk"
+    selected = {"DE": ["Munich"]}
+    config = entry.resolve(selected)["config"]
+    assert config["filters"] == {
+        "countries": ["DE"],
+        "locations": ["Munich"],
+        "office_ids": [2867714],
+    }
+    assert config["max_results"] == 20
+    berlin = {"DE": ["Berlin"]}
+    assert entry.resolve(berlin)["config"]["filters"]["locations"] == ["Berlin"]
+    assert entry.selected({"DE": ["Hamburg"]}) == {}
+
+
 def scope(cities):
     """What the owner confirmed, with these cities."""
     return managed.ConfirmedScope(
@@ -144,14 +164,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "627daa190daa7297fbbf5c6dbe45f1b8cd46e2d677b9c3557dc8f7ea41894d3f"
+    assert found == "d605ce2f69daacf482457e24f0da19cbf5236c7b199fa5b90a081e58f9111031"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        17,
-        "1a86e48633d5eaef6afda29ec02e6e38a616f29525f89ef7859aee49a49d88b6",
+        18,
+        "0e5c5ef302e550b3e97d239cb1b7c1b525c81ae0cfc0a5704af2248c21ebd7fd",
     )
 
 
@@ -1365,6 +1385,41 @@ def test_manual_move_suppresses_watch_across_release_changes(offline, monkeypatc
     assert offline.claim_task("worker") is None
     confirm(offline, proposal(offline, kinds=["greenhouse"]))
     assert offline.claim_task("worker")["source_id"] == source_id
+
+
+def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monkeypatch):
+    """The owner who confirmed the previous release sees every addition together."""
+    old_kinds = ["softgarden", "successfactors"]
+    new_names = {
+        "Atos",
+        "Deutsche Börse",
+        "NTT DATA Business Solutions",
+        "Vonovia",
+        "Libri",
+        "Airbus",
+        "GEA",
+        "ING",
+        "Siemens",
+    }
+    previous = [
+        item for item in DIRECTORY.items if item.kind in old_kinds and item.name not in new_names
+    ]
+    release(monkeypatch, 14, *previous)
+    confirm(offline, proposal(offline, kinds=old_kinds))
+    monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", DIRECTORY)
+    assert offline.source_selection()["waiting"] == len(new_names)
+    offline.schedule_due()
+    state = offline.source_selection()
+    assert state["waiting"] == len(new_names)
+    assert state["confirmed"]["workday_added"] and state["confirmed"]["avature_added"]
+    assert state["selection"]["kinds"] == old_kinds
+    choice = proposal(offline, kinds=[*old_kinds, "workday", "avature"])
+    review = offline.review_source_confirmation(choice)
+    names = {item.key: item.name for item in DIRECTORY.items}
+    starts = [row for row in review["items"] if row["effect"] == "start"]
+    assert {names[row["key"]] for row in starts} == new_names
+    assert [names[row["key"]] for row in starts if row.get("city_searches")] == ["Siemens"]
+    assert confirm(offline, choice, review)["waiting"] == 0
 
 
 def test_release_additions_removals_and_rollback_before_claim(offline, monkeypatch):

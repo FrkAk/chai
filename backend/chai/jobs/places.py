@@ -131,6 +131,15 @@ def country_code(identifier):
     return _place(identifier).region[:2]
 
 
+def named_points(name, countries=()):
+    """Resolve a complete place name to its points in the selected countries."""
+    return [
+        identifier
+        for identifier in _ids(_key(name))
+        if not countries or country_code(identifier) in countries
+    ]
+
+
 def suggest(text: str, limit: int = 10) -> list[dict]:
     """Rank by population, giving whole names priority after two typed characters."""
     key = _key(text)

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+AVATURE_BOARD = r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]+/(?:[A-Za-z0-9_-]+/){1,3}"
+
 
 @dataclass(frozen=True)
 class CompanyAdapter:
@@ -32,6 +34,7 @@ COMPANY_ADAPTERS = {
     "successfactors": CompanyAdapter("inline"),
     "google_careers": CompanyAdapter("inline", candidates=False),
     "softgarden": CompanyAdapter("separate"),
+    "avature": CompanyAdapter("separate"),
     "personio": CompanyAdapter("inline"),
     "teamtailor": CompanyAdapter("inline"),
     "workable": CompanyAdapter("inline"),
