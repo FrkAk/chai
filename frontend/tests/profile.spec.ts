@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { hold } from "./ads";
 import { choosePhoto } from "./areas/profile";
 import {
   JUNIOR,
@@ -20,6 +21,78 @@ import { call, findings, fitsViewport, go, isPhone, upload } from "./session";
 // files, and the skills. Each test starts from the seeded workspace
 // (fixtures.ts).
 
+test("Profile opens while the photo is still loading", async ({ page }) => {
+  const photo = hold();
+  await page.route("**/api/v1/career/photo", async (route) => {
+    await photo.held;
+    await route.continue();
+  });
+  await go(page, "profile");
+  try {
+    await expect(
+      page.getByRole("button", { name: "Edit about me" }),
+    ).toBeVisible();
+  } finally {
+    photo.release();
+  }
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+});
+
+test("a failed photo read can be retried from Profile", async ({ page }) => {
+  await page.route(
+    "**/api/v1/career/photo",
+    (route) => route.fulfill({ status: 422, json: {} }),
+    { times: 1 },
+  );
+  await go(page, "profile");
+  const error = page
+    .getByRole("alert")
+    .filter({ hasText: "Could not read the photo" });
+  await expect(error).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Edit about me" }),
+  ).toBeVisible();
+  const retry = error.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+});
+
+test("the portrait leaves room for a long name and email", async ({ page }) => {
+  await page.goto("/");
+  const { version } = await call(page, "/career/profile");
+  const name = "Alexandra Dominique Montgomery-Winterbourne";
+  const email = "alexandra.dominique.montgomery-winterbourne@example.org";
+  await call(page, "/career/profile", "PATCH", {
+    expected_version: version,
+    name,
+    email,
+  });
+  await go(page, "profile");
+  await choosePhoto(page);
+  await page.getByRole("button", { name: "Keep photo" }).click();
+  const change = page.getByRole("button", { name: "Change photo" });
+  await expect(change).toBeVisible();
+  const portrait = (await change.locator("img").boundingBox())!;
+  const heading = (await page.getByRole("heading", { name }).boundingBox())!;
+  const contact = (await page.getByText(email).boundingBox())!;
+  const edit = (await page
+    .getByRole("button", { name: "Edit about me" })
+    .boundingBox())!;
+  expect(edit.x + edit.width).toBeLessThanOrEqual(portrait.x);
+  if (isPhone(page)) {
+    expect(portrait.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+    expect(portrait.y).toBeGreaterThanOrEqual(contact.y + contact.height);
+    expect(portrait.width).toBeGreaterThanOrEqual(96);
+  } else {
+    expect(portrait.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    expect(portrait.x).toBeGreaterThanOrEqual(contact.x + contact.width);
+    expect(portrait.y).toBeCloseTo(heading.y, 0);
+    expect(portrait.width).toBeGreaterThanOrEqual(120);
+  }
+  await fitsViewport(page);
+});
+
 test("a photo is cropped locally, saved and removed from Profile", async ({
   page,
 }) => {
@@ -32,7 +105,9 @@ test("a photo is cropped locally, saved and removed from Profile", async ({
     .evaluate((node: HTMLCanvasElement) => node.toDataURL().split(",")[1]);
   await fitsViewport(page);
   await page.getByRole("button", { name: "Keep photo" }).click();
-  await page.getByRole("button", { name: "Change photo" }).click();
+  const change = page.getByRole("button", { name: "Change photo" });
+  await expect.soft(change).toBeFocused();
+  await change.click();
   const saved = await call(page, "/career/photo");
   const rendered = await page.evaluate(async (png) => {
     const image = new Image();
@@ -49,6 +124,7 @@ test("a photo is cropped locally, saved and removed from Profile", async ({
   await page.getByRole("button", { name: "Remove photo" }).click();
   await page.getByRole("button", { name: "Remove for good" }).click();
   await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeFocused();
   expect((await call(page, "/career/photo")).png).toBeNull();
 });
 

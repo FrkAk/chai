@@ -62,7 +62,7 @@ export function Photo() {
   if (photo.error && !open)
     return (
       <Trouble
-        short="Could not read the photo"
+        title="Could not read the photo"
         onRetry={() => void photo.refetch()}
         trying={photo.isFetching}
       />
@@ -70,12 +70,15 @@ export function Photo() {
   return (
     <>
       {current && (
-        <TextButton className="ch-row" onClick={() => setOpen(current)}>
+        <TextButton
+          className={current.png ? "stack s" : "ch-row"}
+          onClick={() => setOpen(current)}
+        >
           {current.png && (
             <img
               alt=""
-              width={48}
-              height={48}
+              width={128}
+              height={128}
               src={`data:image/png;base64,${current.png}`}
             />
           )}

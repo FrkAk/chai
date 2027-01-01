@@ -37,7 +37,33 @@
   .cv-top {
     align-items: flex-start;
   }
-  .cv-top .cv-lead {
+  .cv-me {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto minmax(var(--target), auto);
+    place-items: start;
+    column-gap: var(--s3);
+    overflow-wrap: anywhere;
+  }
+  .cv-me:not(:has(> .stack)) > .ch-btn {
+    grid-area: 1 / 2 / 3;
+  }
+  .cv-me:has(> .stack) {
+    gap: var(--s2) var(--s4);
+  }
+  .cv-me > .stack {
+    grid-area: 1 / 2 / 3;
+    align-items: center;
+  }
+  @container app (max-width: 699px) {
+    .cv-me:has(> .stack) .grow {
+      grid-column: span 2;
+    }
+    .cv-me > .stack {
+      grid-area: 2 / 2;
+    }
+  }
+  .cv-me .cv-lead {
     margin-top: 6px;
   }
   /* A number or an address stays in one piece where it fits into a line. */
