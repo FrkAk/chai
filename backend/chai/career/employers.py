@@ -39,3 +39,44 @@ def job_words(title, organization):
     title = _AT.sub(" ", one_line(title))
     name = re.escape(without_legal_form(organization))
     return re.sub(rf"(?<!\w){name}(?!\w)", " ", title, flags=re.IGNORECASE) if name else title
+
+
+def employer_blocks(jobs):
+    """Match continuous periods within each employer, keeping the supplied newest-first order.
+
+    Each tuple holds the entry id, employer, period, and whether to stand alone.
+    A concurrent job elsewhere does not interrupt an unbroken period.
+    """
+    by_name = {}
+    for key, name, dates, separate in jobs:
+        name = without_legal_form(name).casefold()
+        if name and dates and dates.kind == "period":
+            by_name.setdefault(name, []).append((key, dates, separate))
+
+    def month(value, default):
+        """Use bounds only for comparison, never to fill in a printed date."""
+        year, _, part = value.partition("-")
+        return int(year) * 12 + int(part or default)
+
+    result = {}
+    for records in by_name.values():
+        spans = []
+        last = -1
+        for key, dates, separate in sorted(records, key=lambda row: month(row[1].start, 1)):
+            if separate:
+                last = -1
+                continue
+            if month(dates.start, 1) > last + 1:
+                spans.append((dates, set()))
+            start, members = spans[-1]
+            members.add(key)
+            end = month(dates.end, 12) if dates.end else float("inf")
+            if end > last:
+                last = end
+                spans[-1] = (dates.model_copy(update={"start": start.start}), members)
+        for period, members in spans:
+            if len(members) > 1:
+                first = next(key for key, _, _ in records if key in members)
+                for key in members:
+                    result[key] = (first, period)
+    return result

@@ -19,7 +19,7 @@ from ..store.operations import SET_SETTING
 from .choosing import fact_numbers, question
 from .headings import format_dates
 from .page import selection
-from .snapshot import Entry, Facts, Highlight, Skill
+from .snapshot import Entry, Facts, Highlight, Skill, one_line
 
 
 def job_data(conn, application_id):
@@ -75,7 +75,7 @@ def _facts(conn, language, ask_ids, selected=None):
     rows = _fact_rows(
         conn,
         """
-        SELECT k.id AS entry_id,k.kind,k.organization,k.dates,k.skills,k.visibility,
+        SELECT k.id AS entry_id,k.kind,k.organization,k.dates,k.skills,k.visibility,k.separate,k.job_id,
                k.title AS own_title,k.metadata,
                k.kind='fact' AND EXISTS (
                  SELECT 1 FROM claims c
@@ -130,6 +130,8 @@ def _facts(conn, language, ask_ids, selected=None):
                 title=row["title"],
                 organization=place,
                 location="",
+                separate=bool(row["separate"]),
+                job_id=row["job_id"] if row["job_id"] in parents else None,
                 dates=dates,
                 highlight_ids=[],
             )
@@ -316,6 +318,22 @@ def remember(conn, texts):
         conn.execute(SET_SETTING, ("in_short", encode({"for_new_lines": sorted(kept)}), now()))
 
 
+def _work_places(conn, data):
+    """Add the place of work to the local print record only, after building the question."""
+    jobs = {e["id"]: e for e in data["entries"] if e["kind"] == "experience"}
+    if not jobs:
+        return
+    for key, place in conn.execute(
+        """SELECT id,metadata->>'location' FROM knowledge
+           WHERE id IN (SELECT value FROM json_each(?)) AND json_type(metadata,'$.location')='text'""",
+        (encode(list(jobs)),),
+    ):
+        try:
+            jobs[key]["location"] = one_line(place)
+        except ValueError:
+            raise DomainError(422, "validation", "Check the place of work in Profile.") from None
+
+
 def _printable(facts):
     """A job needs dates. Skip empty text."""
     entries = [e for e in facts.entries if e.title and (e.kind != "experience" or e.dates)]
@@ -432,6 +450,7 @@ def preview(conn, application_id, language, ask_ids, wish="", in_short=None):
     )
     rules = [text for (text,) in rules]
     sent = question(facts, job, private, wish, rules, marker.hexdigest()[:32], today)
+    _work_places(conn, data)
     record = {
         "job": job,
         "facts": data,
@@ -497,6 +516,7 @@ def recheck(conn, application_id, record, proposal):
     try:
         facts, sources, *_ = _facts(conn, frozen["language"], record["ask_ids"], selected)
         current = facts.model_dump(mode="json")
+        _work_places(conn, current)
     except ValueError:
         raise DomainError(409, "facts_changed", "Check the selected facts and try again.") from None
 
@@ -521,6 +541,16 @@ def recheck(conn, application_id, record, proposal):
         if key not in after:
             raise _lost_fact(conn, given, proposal.page, key)
         now = after[key]
+        if "job_id" not in original:
+            now.pop("job_id", None)
+        if "separate" not in original and "separate" in now:
+            # Older drafts printed neither the place of work nor grouped headings.
+            now.pop("separate")
+            if not original.get("location"):
+                now["location"] = ""
+        if original.get("job_id") not in printed and now.get("job_id") not in printed:
+            original.pop("job_id", None)
+            now.pop("job_id", None)
         if sources.get(key) != selected[key] or now != original:
             reason = (
                 "can no longer be used" if "name" in original and "name" not in now else "changed"

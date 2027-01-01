@@ -762,3 +762,21 @@ def test_a_source_keeps_the_same_circle_through_mcp_and_rest(mcp, owner_token):
     assert response.json()["filters"]["circles"] == [choice]
     assert response.json()["circles"] == detail["circles"]
     assert detail["circles"][0]["state"] == "Texas"
+
+
+def test_projects_can_name_visible_jobs_only(app, mcp):
+    """Hiding a job removes its id from a linked project's agent view."""
+
+    def save(**fields):
+        """Use the ordinary batch operation with one change."""
+        return ok(mcp.call("career_save", {"items": [fields]}))["items"][0]
+
+    job = save(title="Engineer", separate=True)
+    project = save(title="Map", kind="project", job_id=job["id"])
+    items = ok(mcp.call("career_get", {"ids": [project["id"], job["id"]]}))["items"]
+    assert items[0]["job_id"] == job["id"] and items[1]["separate"]
+    with app.state.workspace.db.transaction() as conn:
+        conn.execute("UPDATE knowledge SET visibility='hidden' WHERE id=?", (job["id"],))
+    read = ok(mcp.call("career_get", {"ids": [project["id"]]}))
+    assert job["id"] not in json.dumps(read)
+    assert not save(title="Atlas", kind="project", job_id=job["id"])["ok"]

@@ -345,6 +345,9 @@
   }
 
   /* Editable sections of the draft CV. */
+  .desk-marked .under-job {
+    margin-left: var(--s3);
+  }
   .desk-marked > section {
     padding: 10px 0 14px;
     border-top: 3px solid var(--ink);

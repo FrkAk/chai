@@ -32,6 +32,10 @@ h1 { font-size: 17pt; line-height: 1.2; text-wrap: balance; }
 }
 
 .job + .job, .project + .project { margin-top: 8pt; }
+.employer { margin-bottom: 3pt; }
+.job + .employer, .project.grouped + .employer, .project.grouped + .job { margin-top: 8pt; }
+.grouped { margin-left: 10pt; }
+.project.grouped { margin: 4pt 0 0 20pt; }
 .entry-line { font-weight: 700; break-after: avoid; }
 .period { white-space: nowrap; }
 

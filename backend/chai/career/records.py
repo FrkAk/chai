@@ -68,6 +68,9 @@ def _entry(row, fields=("metadata", "dates", "skills")):
     """A career entry row as returned by reads."""
     row = decode_record(row, fields)
     row["verified"] = bool(row["verified"])
+    row["separate"] = bool(row.get("separate"))
+    if "visible_job" in row:
+        row["job_id"] = row.pop("visible_job")
     if row["kind"] == "experience" and "metadata" in row:
         row["employment"] = employment_of(row, row["metadata"])
     return row

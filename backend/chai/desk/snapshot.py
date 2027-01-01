@@ -42,6 +42,9 @@ class Entry(Input):
     title: Wording
     organization: Line
     location: Line
+    # Snapshots from before grouping keep the individual headings they printed.
+    separate: bool = True
+    job_id: str | None = None
     dates: CareerDates | None
     highlight_ids: list[str]
     # What the person wrote under "In short", once they agreed that it goes.

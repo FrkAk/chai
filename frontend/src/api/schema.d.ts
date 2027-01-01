@@ -3341,6 +3341,7 @@ export interface components {
       competencies_heading?: string | null;
       document_id: string | null;
       draft_version?: number | null;
+      employer_headings?: Record<string, string> | null;
       ended_at: string | null;
       entry_headings?: Record<string, string> | null;
       id: string;
@@ -3369,6 +3370,7 @@ export interface components {
        * A proposal only: nothing of it is among the requirements by itself.
        */
       to_send: Array<components["schemas"]["CVToSend"]>;
+      under_jobs?: Array<string> | null;
       uses_ai: boolean;
       /**
        * The run before whose CV still waits to be used or thrown away. No start is taken until then.
@@ -3467,6 +3469,8 @@ export interface components {
     CareerEntry: {
       created_at: string;
       dates?: Record<string, unknown> | null;
+      employer_block?: string | null;
+      employer_dates?: Record<string, unknown> | null;
       /**
        * What a job was: metadata.employment_kind, which only the owner sets, or as the title says.
        */
@@ -3475,6 +3479,7 @@ export interface components {
       highlight_count?: number | null;
       highlight_preview?: string | null;
       id: string;
+      job_id?: string | null;
       kind: string;
       metadata?: Record<string, unknown> | null;
       narrative?: string | null;
@@ -3485,6 +3490,10 @@ export interface components {
       needs_check?: boolean | null;
       organization: string;
       position: number;
+      /**
+       * @default false
+       */
+      separate: boolean;
       /**
        * @default []
        */
@@ -3518,6 +3527,7 @@ export interface components {
        */
       expected_version?: number | null;
       idempotency_key?: string | null;
+      job_id?: string | null;
       kind?:
         | "experience"
         | "project"
@@ -3534,6 +3544,7 @@ export interface components {
       narrative?: string | null;
       organization?: string | null;
       position?: number | null;
+      separate?: boolean | null;
       skills?: Array<string> | null;
       title?: string | null;
     };
@@ -4313,6 +4324,7 @@ export interface components {
        * A retry with the same key returns the first result.
        */
       idempotency_key?: string | null;
+      job_id?: string | null;
       /**
        * @default "experience"
        */
@@ -4337,12 +4349,17 @@ export interface components {
        */
       organization: string;
       position?: number | null;
+      /**
+       * @default false
+       */
+      separate: boolean;
       skills?: Array<string>;
       title: string;
     };
     EntryUpdate: {
       dates?: components["schemas"]["CareerDates"] | null;
       expected_version: number;
+      job_id?: string | null;
       kind?:
         | "experience"
         | "project"
@@ -4359,6 +4376,7 @@ export interface components {
       narrative?: string | null;
       organization?: string | null;
       position?: number | null;
+      separate?: boolean | null;
       skills?: Array<string> | null;
       title?: string | null;
     };
@@ -4682,6 +4700,7 @@ export interface components {
        * A retry with the same key returns the first result.
        */
       idempotency_key?: string | null;
+      job_id?: string | null;
       /**
        * @default "experience"
        */
@@ -4707,6 +4726,10 @@ export interface components {
       organization: string;
       position?: number | null;
       questions?: Array<components["schemas"]["ImportQuestion"]>;
+      /**
+       * @default false
+       */
+      separate: boolean;
       skills?: Array<string>;
       title: string;
     };
@@ -10943,6 +10966,13 @@ export interface operations {
        * forbidden
        */
       403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

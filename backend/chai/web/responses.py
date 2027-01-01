@@ -913,6 +913,10 @@ NEEDS_CHECK = (
 
 
 class CareerEntry(Record):
+    job_id: str | None = None
+    separate: bool = False
+    employer_block: str | None = None
+    employer_dates: Json | None = None
     needs_check: bool | None = Field(default=None, description=NEEDS_CHECK)
     kind: str
     title: str
@@ -1905,6 +1909,8 @@ class CVRun(BaseModel):
     draft_version: int | None = None
     cited: dict[str, str] | None = None
     entry_headings: dict[str, str] | None = None
+    employer_headings: dict[str, str] | None = None
+    under_jobs: list[str] | None = None
     sections: list[CVSection] | None = None
     competencies_heading: str | None = None
     skills_heading: str | None = None

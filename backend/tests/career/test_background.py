@@ -746,3 +746,36 @@ def test_volunteering_has_its_own_time_skills_and_no_level(app):
     assert "Senior instructor, at a company" not in text
     assert "volunteering 1.3 years, now" in text
     assert "Skills used in volunteering, not in regular work: Welding" in text
+
+
+@pytest.mark.parametrize("kind", ["work", "internship"])
+def test_job_project_skills_follow_the_checked_job_but_keep_their_dates(app, kind):
+    """The project adds skill evidence without adding a job or revealing a withheld job."""
+    career = app.state.career
+    with acting_as(OWNER):
+        parent = career.create_entry(
+            EntryCreate(
+                **job("Designer", "2022-01", "2024-12", skills=["Drawing"]),
+                metadata={"employment_kind": kind},
+            )
+        )
+        project = career.create_entry(
+            EntryCreate(
+                **job(
+                    "Transit map", "2023-01", "2023-12", kind="project", skills=["Drawing", "QGIS"]
+                ),
+                job_id=parent["id"],
+            )
+        )
+        review(career, "entry", project, "visible", True)
+        assert "Skills used" not in shown(app)
+        review(career, "entry", parent, "visible", True)
+        facts = count(app)
+        assert (facts.work if kind == "work" else facts.early).months == 36
+        assert {s.name: s.used[kind].months for s in facts.skills} == {"Drawing": 36, "QGIS": 12}
+        text = shown(app)
+        assert "QGIS (1.0 years, until 2023)" in text and "own projects" not in text
+        review(career, "entry", career.get_entry(parent["id"]), "hidden", True)
+        text = shown(app)
+        assert "Skills: Drawing, QGIS" in text
+        assert "Designer" not in text and "Skills used" not in text

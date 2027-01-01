@@ -194,7 +194,19 @@ function Career({
   const [jumping, setJumping] = useState(false);
   const partsId = useId();
   const skills = profileSkills(records.map(({ entry }) => entry));
-  const byPart = groups(records, ({ entry }) => partOf(entry.kind));
+  const jobs = new Set(
+    records
+      .filter(({ entry }) => entry.kind === "experience")
+      .map(({ entry }) => entry.id),
+  );
+  const projects = groups(
+    records.filter(({ entry }) => entry.job_id && jobs.has(entry.job_id)),
+    ({ entry }) => entry.job_id!,
+  );
+  const byPart = groups(
+    records.filter(({ entry }) => !entry.job_id || !jobs.has(entry.job_id)),
+    ({ entry }) => partOf(entry.kind),
+  );
   const toCheck = records.flatMap(({ checks }) => checks).length;
   const toAsk = useQuestions().data?.length ?? 0;
   if (empty && !talk) return <FirstDay open={open} />;
@@ -272,6 +284,7 @@ function Career({
             key={part.id}
             part={part}
             records={byPart.get(part.id) ?? []}
+            projects={projects}
             skills={part.id === "skills" ? skills : undefined}
           />
         ))}
@@ -479,17 +492,46 @@ function profileSkills(entries: Entry[]) {
 function Entries({
   part,
   records,
+  projects,
   skills,
 }: {
   part: Part;
   records: CvRecord[];
+  projects: Map<string, CvRecord[]>;
   /** In the part "Skills", every skill of the profile. */
   skills?: ReturnType<typeof profileSkills>;
 }) {
   const edit = useEdit();
   const [all, setAll] = useState(false);
-  const shown = records.slice(0, all ? undefined : FIRST);
   const { uses, other, sources } = skills ?? {};
+  const blocks = [
+    ...groups(
+      records,
+      ({ entry }) => entry.employer_block ?? entry.id,
+    ).values(),
+  ];
+  /** Keep attached projects immediately below the title, even at the fold. */
+  function withProjects(record: CvRecord, grouped = false) {
+    const attached = projects.get(record.entry.id);
+    const item = (
+      <Item
+        key={record.entry.id}
+        record={record}
+        grouped={grouped}
+        uses={uses}
+      />
+    );
+    if (!attached) return item;
+    return (
+      <div key={record.entry.id} className="stack s cv-job">
+        {item}
+        {attached.map((project) => (
+          <Item key={project.entry.id} record={project} attached />
+        ))}
+      </div>
+    );
+  }
+  const shown = blocks.slice(0, all ? undefined : FIRST);
   return (
     <PartOfCv
       id={part.id}
@@ -507,14 +549,27 @@ function Entries({
       {!!uses?.size && (
         <p>Choose an underlined skill to see where you used it.</p>
       )}
-      {shown.map((record) =>
-        ["languages", "skills"].includes(part.id) && isShort(record) ? (
+      {shown.map((block) => {
+        const [record] = block;
+        if (block.length > 1)
+          return (
+            <section className="stack s cv-employer" key={record.entry.id}>
+              <div className="ch-row wrap cv-top">
+                <h3>{record.entry.organization}</h3>
+                <span>
+                  {periodOf(record.entry.employer_dates as Partial<Dates>)}
+                </span>
+              </div>
+              {block.map((job) => withProjects(job, true))}
+            </section>
+          );
+        return ["languages", "skills"].includes(part.id) && isShort(record) ? (
           <Short key={record.entry.id} record={record} uses={uses} />
         ) : (
-          <Item key={record.entry.id} record={record} uses={uses} />
-        ),
-      )}
-      {!all && records.length > FIRST && (
+          withProjects(record)
+        );
+      })}
+      {!all && blocks.length > FIRST && (
         <TextButton onClick={() => setAll(true)}>
           Show all {records.length}
         </TextButton>
@@ -666,7 +721,17 @@ function Short({ record, uses }: { record: CvRecord; uses?: Uses }) {
 }
 
 /** One entry: what it was, when, its lines, skills and files. */
-function Item({ record, uses }: { record: CvRecord; uses?: Uses }) {
+function Item({
+  record,
+  uses,
+  grouped,
+  attached,
+}: {
+  record: CvRecord;
+  uses?: Uses;
+  grouped?: boolean;
+  attached?: boolean;
+}) {
   const edit = useEdit();
   const { entry, lines, files, checks } = record;
   const questions = useQuestions().data ?? [];
@@ -698,11 +763,11 @@ function Item({ record, uses }: { record: CvRecord; uses?: Uses }) {
     employment && employment !== "work" ? EMPLOYMENTS[employment] : "";
   const level = draft.now.about.level;
   const where = [
-    kind,
+    attached ? "Project" : kind,
     countOf(entry),
     was,
     entry.needs_check && level && LEVELS[level],
-    entry.organization,
+    !grouped && entry.organization,
     placeOf(entry),
   ]
     .filter(Boolean)

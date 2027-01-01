@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from ..career.employers import employer_blocks
 from ..career.models import recency
 from ..common import comparable
 from ..jobs.verdicts import STORED_QUOTE_CHARS
@@ -187,6 +188,33 @@ def entry_order(facts: Facts, legacy_page: FreshPage | None = None) -> list[str]
     return projects + [item.id for item in other]
 
 
+def project_groups(projects: list[Entry], jobs: Container[str]):
+    """A project stands alone when the selected CV does not include its job."""
+    groups = {}
+    for project in projects:
+        parent = project.job_id if project.job_id in jobs else None
+        groups.setdefault(parent, []).append(project)
+    return groups
+
+
+def work_rows(jobs: list[Entry], language, labels):
+    """The same employer heading and order in the draft, plain copy and PDF."""
+    blocks = employer_blocks((job.id, job.organization, job.dates, job.separate) for job in jobs)
+    grouped = {}
+    for job in jobs:
+        block = blocks.get(job.id)
+        grouped.setdefault(block[0] if block else job.id, []).append(job)
+    for group in grouped.values():
+        for job in group:
+            company = job.organization
+            heading = ""
+            if block := blocks.get(job.id):
+                if job.id == block[0]:
+                    heading = company + ", " + format_dates(block[1], language, labels)
+                company = ""
+            yield job, company, heading
+
+
 def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None = None) -> dict:
     """Lay out the chosen entries in the order of this revision."""
     entries = {entry.id: entry for entry in facts.entries}
@@ -234,20 +262,41 @@ def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None =
 
     skill_names = [skills[key] for key in skill_ids if key not in facts.languages]
     languages = [skills[key] for key in skill_ids if key in facts.languages]
-    job_rows = {"experience": [], "volunteering": []}
-    for item in in_order(jobs):
-        section = "volunteering" if item.employment == "volunteer" else "experience"
-        job_rows[section].append(
+    sections = sections_for(facts.language, labels, bool(skill_names), bool(languages))
+    by_job = project_groups(in_order(projects), jobs)
+
+    def projects_of(parent):
+        """Identify a nested project even when the reader loses indentation."""
+        prefix = f"{sections['projects']}: " if parent else ""
+        return [
             {
-                # Keep the fallback company in saved payloads. Only the context prints.
-                "company": item.organization or title_of(item),
-                "context": item.organization,
-                "role": title_of(item),
-                "location": item.location,
-                "dates": format_dates(item.dates, facts.language, labels),
+                "name": prefix + title_of(item),
+                "badge": format_dates(item.dates, facts.language, labels),
                 "bullets": bullets[item.id],
             }
-        )
+            for item in by_job.get(parent, [])
+        ]
+
+    job_rows = {"experience": [], "volunteering": []}
+    for section, rows in job_rows.items():
+        chosen = [
+            item
+            for item in in_order(jobs)
+            if (item.employment == "volunteer") == (section == "volunteering")
+        ]
+        for item, company, heading in work_rows(chosen, facts.language, labels):
+            rows.append(
+                {
+                    "company": company or title_of(item),
+                    "context": company,
+                    **({"employer": heading} if company != item.organization else {}),
+                    **({"projects": projects_of(item.id)} if item.id in by_job else {}),
+                    "role": title_of(item),
+                    "location": item.location,
+                    "dates": format_dates(item.dates, facts.language, labels),
+                    "bullets": bullets[item.id],
+                }
+            )
     payload = {
         "lang": labels.get("language", facts.language),
         "page_format": "a4",
@@ -261,18 +310,10 @@ def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None =
             **_links(facts.profile.links),
             "title": title,
         },
-        "sections": sections_for(facts.language, labels, bool(skill_names), bool(languages)),
+        "sections": sections,
         "competencies": competencies,
         **job_rows,
-        "projects": [
-            {
-                "name": title_of(item),
-                # The HTML renderer puts a project's optional badge beside its name.
-                "badge": format_dates(item.dates, facts.language, labels),
-                "bullets": bullets[item.id],
-            }
-            for item in in_order(projects)
-        ],
+        "projects": projects_of(None),
         "education": [
             {
                 "title": title_of(item),
