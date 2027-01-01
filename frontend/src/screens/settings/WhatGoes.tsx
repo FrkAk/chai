@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call, type Schema } from "../../api/client";
+import { shellKeys } from "../../query/shell";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Check } from "../../ui/Field";
@@ -375,6 +376,8 @@ export default function WhatGoes({
   onClose: () => void;
 } & Decision) {
   const { name, company } = PROGRAMS[id];
+  // After a conflict the next reading must start with the refreshed settings.
+  const refreshing = useIsFetching({ queryKey: shellKeys.matching });
   const [checks] = useState(now);
   const [account] = useState(ai ? ai.account : now.account);
   const [loginVersion] = useState(ai?.loginVersion);
@@ -530,7 +533,12 @@ export default function WhatGoes({
             Load again
           </Button>
         ) : old ? (
-          <Button main key="again" onClick={() => onAgain(read ?? before)}>
+          <Button
+            main
+            key="again"
+            busy={!!lost && refreshing > 0 && "Reading settings"}
+            onClick={() => onAgain(read ?? before)}
+          >
             Read it again
           </Button>
         ) : ai ? (
