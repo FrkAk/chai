@@ -65,8 +65,11 @@ def native(app, setting="on"):
         patch.setenv("CHAI_AI_HELPER", setting)
         thread.start()
         until(lambda: server.started and (setting == "off" or app.state.workspace.helper))
+    url = f"http://127.0.0.1:{sock.getsockname()[1]}"
     try:
-        yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+        # ``started`` is set before the old runs are removed; no request is answered until then.
+        httpx.get(url + "/health", trust_env=False, timeout=20).raise_for_status()
+        yield url
     finally:
         server.should_exit = True
         thread.join(timeout=15)
