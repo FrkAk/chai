@@ -133,6 +133,10 @@ def recency(dates: CareerDates | None) -> str:
     return f"{int(dates.current)}{last} {dates.start}"
 
 
+MAX_POSITION = 2**63 - 1
+Position = Annotated[int, Field(ge=0, le=MAX_POSITION, strict=True)]
+
+
 class EntryFields(Input):
     @field_validator("title", "organization", check_fields=False)
     @classmethod
@@ -178,7 +182,7 @@ class EntryCreate(EntryFields):
     organization: str = Field(default="", max_length=300)
     dates: CareerDates | None = None
     skills: list[str] = Field(default_factory=list, max_length=200)
-    position: int | None = Field(default=None, ge=0, strict=True)
+    position: Position | None = None
     narrative: str = Field(default="", max_length=100000)
     metadata: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str | None = Field(
@@ -198,7 +202,7 @@ class EntryUpdate(EntryFields, NonNullUpdate):
     organization: str | None = Field(default=None, max_length=300)
     dates: CareerDates | None = None
     skills: list[str] | None = Field(default=None, max_length=200)
-    position: int | None = Field(default=None, ge=0, strict=True)
+    position: Position | None = None
     narrative: str | None = Field(default=None, max_length=100000)
     metadata: dict[str, Any] | None = None
 
@@ -246,7 +250,7 @@ class HighlightCreate(Input):
     )
     text: HighlightLine
     approved: bool = Field(default=False, description="true is owner only.")
-    position: int | None = Field(default=None, ge=0, strict=True)
+    position: Position | None = None
     always_include: bool = Field(
         default=False,
         description="Always include in the CV unless the job gives a reason to leave it out (★ in the dashboard); true is owner only.",
@@ -265,7 +269,7 @@ class HighlightUpdate(NonNullUpdate):
         default=None,
         description="true is owner only, as is withdrawing an approved one or changing its text or entry.",
     )
-    position: int | None = Field(default=None, ge=0, strict=True)
+    position: Position | None = None
     always_include: bool | None = Field(default=None, description="true is owner only.")
     metadata: dict[str, Any] | None = None
 

@@ -11,7 +11,7 @@ import type { Clash } from "../../ui/Both";
 import { keepDraft, readDraft, useDraft } from "../../ui/drafts";
 import { useSlip } from "../../ui/Slip";
 import { cached, writes, type Entry, type EntryFile } from "./data";
-import { batchesOf, datesOf } from "./model";
+import { batchesOf, datesOf, safePosition } from "./model";
 import type { Failure } from "../ai/programs";
 import {
   changed,
@@ -85,7 +85,7 @@ async function create(draft: EntryDraft, hold: Kept) {
   try {
     const entry = await writes.createEntry({
       ...fieldsOf(sent.about),
-      position: sent.position,
+      position: safePosition(sent.position),
       idempotency_key: draft.key,
     });
     return { entry, about: sent.about };
@@ -154,7 +154,7 @@ async function keepLine(at: EntryDraft, line: Line, kept: Kept) {
   const body = {
     text: line.text.trim(),
     always_include: line.always,
-    position: line.position,
+    position: safePosition(line.position),
   };
   const saved = old
     ? await writes.updateHighlight(line.key, {
@@ -167,7 +167,12 @@ async function keepLine(at: EntryDraft, line: Line, kept: Kept) {
         idempotency_key: line.key,
         approved: false,
       });
-  const now: Line = { ...line, key: saved.id, stored: true };
+  const now: Line = {
+    ...line,
+    key: saved.id,
+    position: saved.position,
+    stored: true,
+  };
   const before: Line = {
     ...now,
     checked: old?.checked ?? false,

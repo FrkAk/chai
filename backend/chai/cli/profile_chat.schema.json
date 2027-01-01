@@ -1,4 +1,44 @@
-{"type": "object", "properties": {
+{"type": "object", "$defs": {
+    "CareerDates": {"type": "object", "properties": {
+      "kind": {"enum": ["single", "period"], "type": "string"},
+      "start": {"type": "string"},
+      "end": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "current": {"type": "boolean"}
+    }, "required": ["kind", "start"], "additionalProperties": false},
+    "EntryEdit": {"type": "object", "properties": {
+      "ref": {"maxLength": 64, "pattern": "^([ELS][1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "type": "string"},
+      "kind": {"anyOf": [{"enum": ["experience", "project", "course", "education", "award", "publication", "fact", "skill", "language", "other"], "type": "string"}, {"type": "null"}]},
+      "title": {"anyOf": [{"maxLength": 300, "minLength": 1, "type": "string"}, {"type": "null"}]},
+      "organization": {"anyOf": [{"maxLength": 300, "type": "string"}, {"type": "null"}]},
+      "place": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+      "dates": {"anyOf": [{"$ref": "#/$defs/CareerDates"}, {"type": "null"}]},
+      "narrative": {"anyOf": [{"maxLength": 100000, "type": "string"}, {"type": "null"}]},
+      "employment_kind": {"anyOf": [{"enum": ["work", "internship", "student_job", "volunteer"], "type": "string"}, {"type": "null"}]},
+      "job_level": {"anyOf": [{"enum": ["junior", "mid", "senior", "staff", "principal", "lead", "manager"], "type": "string"}, {"const": "none", "type": "string"}, {"type": "null"}]},
+      "separate": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+      "job_id": {"anyOf": [{"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64}, {"type": "null"}]},
+      "verified": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+      "visibility": {"anyOf": [{"enum": ["visible", "ask"], "type": "string"}, {"type": "null"}]}
+    }, "required": ["ref"], "additionalProperties": false},
+    "FactEdit": {"type": "object", "properties": {
+      "source": {"anyOf": [{"type": "string", "pattern": "^F[1-9][0-9]*$"}, {"type": "null"}]},
+      "to": {"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64},
+      "text": {"anyOf": [{"maxLength": 5000, "minLength": 1, "type": "string"}, {"type": "null"}]},
+      "position": {"anyOf": [{"maximum": 1000000, "minimum": 0, "type": "integer"}, {"type": "null"}]},
+      "always_include": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+      "approved": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
+    }, "required": ["to"], "additionalProperties": false},
+    "Quote": {"type": "object", "properties": {
+      "message": {"type": "integer"},
+      "text": {"type": "string"}
+    }, "required": ["message", "text"], "additionalProperties": false},
+    "SkillEdit": {"type": "object", "properties": {
+      "source": {"anyOf": [{"type": "string", "pattern": "^S[1-9][0-9]*$"}, {"type": "null"}]},
+      "to": {"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64},
+      "text": {"anyOf": [{"maxLength": 200, "minLength": 1, "type": "string"}, {"type": "null"}]},
+      "keep_source": {"type": "boolean"}
+    }, "required": ["to"], "additionalProperties": false}
+}, "properties": {
   "changes": {"type": "array", "items": {"type": "object", "properties": {
     "quotes": {"type": "array",
       "items": {"type": "object", "properties": {"message": {"type": "integer"}, "text": {"type": "string"}}, "required": ["message", "text"], "additionalProperties": false},
@@ -20,6 +60,13 @@
       "description": "What remains: zero items for removal, one or more for replacement, splitting or an entry with facts."},
     "where": {"type": ["string", "null"], "description": "Existing entry label for a new fact. Null if the entry is proposed in the same change. Replacements keep their place and ignore this field."}
   }, "required": ["quotes", "from", "into", "where"], "additionalProperties": false}, "maxItems": 8},
+  "organization": {"anyOf": [{"type": "object", "properties": {
+      "quotes": {"items": {"$ref": "#/$defs/Quote"}, "type": "array"},
+      "entries": {"items": {"$ref": "#/$defs/EntryEdit"}, "maxItems": 50, "type": "array"},
+      "facts": {"items": {"$ref": "#/$defs/FactEdit"}, "maxItems": 200, "type": "array"},
+      "skills": {"items": {"$ref": "#/$defs/SkillEdit"}, "maxItems": 200, "type": "array"},
+      "hide": {"items": {"type": "string", "pattern": "^[ELSF][1-9][0-9]*$"}, "maxItems": 200, "type": "array"}
+    }, "required": ["quotes", "entries", "facts", "skills", "hide"], "additionalProperties": false}, {"type": "null"}]},
   "reply": {"type": "string", "description": "Short reply. Do not repeat changes or say anything is saved."},
   "question": {"type": ["string", "null"], "description": "One question, or null."}
 }, "required": ["changes", "reply", "question"], "additionalProperties": false}

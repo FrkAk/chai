@@ -19,6 +19,7 @@ import { cached, writes, type Highlight } from "./data";
 import {
   isHighlight,
   reviewOf,
+  safePosition,
   sendReview,
   undoReview,
   verifying,
@@ -337,7 +338,7 @@ function One({
       await writes.createHighlight({
         career_id: entry.id,
         text: line.text ?? "",
-        position: line.position,
+        position: safePosition(line.position),
         always_include: line.always_include,
         metadata: line.metadata ?? {},
         cv_source: line.cv_source,

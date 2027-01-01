@@ -41,7 +41,10 @@ Choose **Chat with chai** to add, rewrite or organize facts, or ask what could i
 A message can have up to 20,000 characters. If you paste a whole CV longer than 2,000 characters,
 choose **Bring this in as a CV** to import it instead of sending it in the chat.
 
-Compare each change, edit its words or skill headings, and choose a type for new entries. Saving marks the whole change as checked. Removing an entry hides its facts too. Saved papers stay the same. Undo works while nothing else has changed and you still have the chat.
+Compare each change, edit its words or skill headings, and choose a type for new entries.
+Saving marks new facts as checked unless they say **Not checked**.
+In **Compare changes**, untick entries to leave them out. Linked entries share one tick.
+Removing an entry hides its facts too. Saved papers stay the same. Undo works while nothing else has changed and you still have the chat.
 
 ## Is this true?
 

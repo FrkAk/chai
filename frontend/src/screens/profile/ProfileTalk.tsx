@@ -2,13 +2,15 @@ import { useLayoutEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, call, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
-import { useApiMutation } from "../../query/mutation";
+import { isConflict, useApiMutation } from "../../query/mutation";
 import { href, navigate } from "../../shell/router";
-import { TextButton } from "../../ui/Button";
+import { Button, TextButton } from "../../ui/Button";
 import { dropDraft } from "../../ui/drafts";
 import { Fold } from "../../ui/Fold";
 import { inert, plural } from "../../ui/format";
 import { GoesAndStays } from "../../ui/Sheet";
+import { useOffline } from "../../ui/Frame";
+import { refusal } from "../applications/words";
 import { Waiting } from "../../ui/Trouble";
 import {
   ChatAccount,
@@ -22,7 +24,98 @@ import {
 import { PROGRAMS } from "../ai/programs";
 import { conversation, profileChat as chat } from "../ai/talk";
 import { bringMessage } from "./reading";
+import { editor } from "./Editing";
 import { Decision, draftKey } from "./Decision";
+
+const Compare = editor(
+  "organization",
+  async () => (await import("./CompareEntries")).CompareOrganization,
+);
+
+/** Keep the large comparison out of the conversation until the owner opens it. */
+function Organization({
+  message,
+  proposal,
+}: {
+  message: string;
+  proposal: Schema<"OrganizationSummary">;
+}) {
+  const [open, show] = useState(false);
+  const offline = useOffline();
+  const undo = useApiMutation({
+    touches: ["career"],
+    mutationFn: () =>
+      call(
+        api.POST(`${chat}/{message_id}/organization/undo`, {
+          params: { path: { message_id: message } },
+        }),
+      ),
+  });
+  const { status, entries, facts, skills, hide } = proposal;
+  const summary = [
+    entries && plural(entries, "entry", "entries"),
+    facts && plural(facts, "fact"),
+    skills && plural(skills, "skill"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <section className="pick-change stack s">
+      {status === "pending" ? (
+        <>
+          <strong>
+            {[
+              summary && "Organize " + summary,
+              hide && "Hide " + plural(hide, "item"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </strong>
+          <div>
+            <Button onClick={() => show(true)} disabled={offline}>
+              Compare changes
+            </Button>
+          </div>
+          {open && (
+            <Compare
+              message={message}
+              quotes={proposal.quotes}
+              onClose={() => show(false)}
+            />
+          )}
+        </>
+      ) : (
+        <div className="ch-acts">
+          <strong>
+            {
+              {
+                saved: "Saved in Profile.",
+                undone: "Put back.",
+                skipped: "Left out.",
+                expired: "This change expired when you restored your data.",
+              }[status]
+            }
+          </strong>
+          {status === "saved" && (
+            <TextButton
+              disabled={offline || undo.isPending}
+              onClick={() => undo.mutate()}
+            >
+              Undo
+            </TextButton>
+          )}
+        </div>
+      )}
+      {undo.error && (
+        <p role="alert">
+          {isConflict(undo.error)
+            ? "This changed again. Chai could not put it back."
+            : refusal(undo.error)}
+        </p>
+      )}
+    </section>
+  );
+}
 
 type Preview = Schema<"ProfilePreview">;
 
@@ -251,6 +344,9 @@ export function ProfileTalk({
             {words(m.text)}
             {state.receipt(i) && <strong>{state.receipt(i)}</strong>}
             {interruption(m)}
+            {m.organization && (
+              <Organization message={m.id} proposal={m.organization} />
+            )}
             {!!m.changes.length && (
               <>
                 <h2 className="ch-sign">

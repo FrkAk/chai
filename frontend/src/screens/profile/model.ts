@@ -119,6 +119,10 @@ export const byPosition = <Item extends { position: number }>(
   items: Item[] = [],
 ) => [...items].sort((a, b) => a.position - b.position);
 
+/** Leave a rounded integer out. The service keeps the old position or appends a new line. */
+export const safePosition = (position?: number) =>
+  Number.isSafeInteger(position) ? position : undefined;
+
 // --- Skills of the whole record ---
 
 /** Every skill once (first spelling), the most used first. */

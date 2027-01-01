@@ -12,6 +12,17 @@ ENTRY = {
 }
 
 
+def test_import_appends_in_order_at_the_last_position(app, client):
+    """Equal positions use the time of each insertion within the batch."""
+    titles = ["Nurse", "Planner", "Surveyor"]
+    entries = [{"title": title} for title in titles]
+    entries[0]["position"] = 2**63 - 1
+    result = client.post(URL, json={"entries": entries}).raise_for_status().json()
+    assert all(item["position"] == 2**63 - 1 for item in result["items"])
+    assert len({item["created_at"] for item in result["items"]}) == len(titles)
+    assert [item["title"] for item in app.state.career.list_entries()["items"]] == titles
+
+
 def test_selected_lines_and_profile(app, client):
     """Keep accepted lines in order under their own entry, pending a separate review."""
     career = app.state.career

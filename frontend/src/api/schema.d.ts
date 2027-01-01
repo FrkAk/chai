@@ -747,6 +747,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/career/chat/{message_id}/organization": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Compare proposed entries with Profile without saving them.
+     * Compare proposed entries with Profile without saving them.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_organization_compare"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/organization/save": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Save the compared entries together, except those left out.
+     * Save the compared entries together, except those left out.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_organization_save"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/organization/skip": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Leave out the proposed changes to these entries.
+     * Leave out the proposed changes to these entries.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_organization_skip"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/career/chat/{message_id}/organization/undo": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Put back the entries saved together if they have not changed again.
+     * Put back the entries saved together if they have not changed again.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["profile_organization_undo"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/career/chat/{message_id}/save": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -3853,6 +3921,54 @@ export interface components {
       program: "claude" | "codex" | "antigravity";
       version: number;
     };
+    ComparedEntry: {
+      dates: components["schemas"]["CareerDates"] | null;
+      detail?: string | null;
+      facts: Record<string, components["schemas"]["ComparedFact"]>;
+      files: Record<string, string>;
+      job: components["schemas"]["ComparedJob"] | null;
+      kind:
+        | "experience"
+        | "project"
+        | "course"
+        | "education"
+        | "award"
+        | "publication"
+        | "fact"
+        | "skill"
+        | "language"
+        | "other";
+      narrative: string;
+      organization: string;
+      place: string | null;
+      separate: boolean;
+      skills: Array<string>;
+      title: string;
+      verified: boolean;
+      visibility: string;
+      work: Record<string, string>;
+    };
+    ComparedFact: {
+      always_include: boolean;
+      approved: boolean;
+      position: number;
+      text: string;
+      visibility: string;
+    };
+    ComparedJob: {
+      dates: components["schemas"]["CareerDates"] | null;
+      detail?: string | null;
+      id: string;
+      organization: string;
+      title: string;
+    };
+    ComparedRow: {
+      after: components["schemas"]["ComparedEntry"];
+      before: components["schemas"]["ComparedEntry"] | null;
+      group?: string | null;
+      key: string;
+      linked: boolean;
+    };
     Comparison: {
       added: number;
       document_id: string;
@@ -5755,6 +5871,19 @@ export interface components {
        */
       url: string;
     } & Record<string, unknown>;
+    OrganizationPlan: {
+      digest: string;
+      rows: Array<components["schemas"]["ComparedRow"]>;
+    };
+    OrganizationSave: { digest: string; omit?: Array<string> };
+    OrganizationSummary: {
+      entries: number;
+      facts: number;
+      hide: number;
+      quotes: Array<components["schemas"]["Quote"]>;
+      skills: number;
+      status: "pending" | "skipped" | "saved" | "undone" | "expired";
+    };
     OtherJob: {
       company: string;
       fit?: components["schemas"]["Fit"] | null;
@@ -6036,6 +6165,7 @@ export interface components {
       message?: string | null;
       model: string;
       number: number;
+      organization?: components["schemas"]["OrganizationSummary"] | null;
       provider: "claude" | "codex" | "antigravity";
       state: "writing" | "complete" | "stopped" | "failed";
       text: string;
@@ -10589,6 +10719,252 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ProfileComparison"];
         };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_organization_compare: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["OrganizationPlan"];
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_organization_save: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OrganizationSave"];
+      };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_organization_skip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  profile_organization_undo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { message_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
       };
       /**
        * unauthorized

@@ -310,7 +310,7 @@ export function newAboutMe(values: Partial<Me>, profile: Profile) {
 export const LINES = 100;
 
 /** An entry as the service stores it. */
-export function toStore(entry: FoundEntry, position: number) {
+export function toStore(entry: FoundEntry) {
   const selected = entry.lines.filter(({ take, text }) => take && text.trim());
   const questions = [
     ...(entry.questions ?? []),
@@ -340,7 +340,6 @@ export function toStore(entry: FoundEntry, position: number) {
     ...(entry.reading && {
       cv_sources: selected.map((line) => line.source ?? {}),
     }),
-    position,
     highlights: entry.reading ? lines : lines.slice(0, LINES),
   };
 }

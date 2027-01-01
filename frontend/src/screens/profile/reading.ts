@@ -21,9 +21,8 @@ interface Bringing extends LeftOut {
   text: string;
   step: "paste" | "allow" | "read" | "check";
   found: Found | null;
-  /** What was sent to be added, with the key and the place of its first time:
-   * sent again, the same content is the same entry. */
-  sent: Record<string, { position: number; idempotency_key: string }>;
+  /** Older drafts also sent a position. A retry must send the same fields. */
+  sent: Record<string, { position?: number; idempotency_key: string }>;
   /** Why the last try did not work; without it, `read` is still going on. */
   failure: Failure | null;
 }

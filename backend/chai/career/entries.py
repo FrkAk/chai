@@ -8,10 +8,19 @@ from ..common import check_page, check_version, encode, get_row, new_id, now
 from ..errors import DomainError, missing
 from ..store import events
 from ..store.idempotency import fingerprint, remember, replay
+from ..store.operations import SET_SETTING
 from .employers import employer_blocks
-from .models import CareerDates, EntryCreate, EntryUpdate, HighlightCreate, ImportEntry, recency
+from .models import (
+    MAX_POSITION,
+    CareerDates,
+    EntryCreate,
+    EntryUpdate,
+    HighlightCreate,
+    ImportEntry,
+    recency,
+)
 from .outgoing import LINE_NEEDS_CHECK, NEEDS_CHECK
-from .records import _entry, _fact, _highlight, _write_setting, values
+from .records import _entry, _fact, _highlight, values
 
 
 def _checks():
@@ -210,13 +219,14 @@ class EntryOperations:
 
     @staticmethod
     def _next_position(conn, table, entry_id=None):
+        """At SQLite's last integer, creation time orders the tied entries or lines."""
         if table == "claims":
             row = conn.execute(
                 "SELECT MAX(position) FROM claims WHERE knowledge_id=?", (entry_id,)
             ).fetchone()
         else:
             row = conn.execute("SELECT MAX(position) FROM knowledge").fetchone()
-        return (row[0] + 1) if row[0] is not None else 0
+        return min(row[0] + 1, MAX_POSITION) if row[0] is not None else 0
 
     def _insert_entry(self, conn, value, timestamp, *, imported=False):
         """Add one entry and return its id, or the id an earlier request with its key created."""
@@ -240,6 +250,10 @@ class EntryOperations:
         position = (
             value.position if value.position is not None else self._next_position(conn, "knowledge")
         )
+        # Questions share one reading time even when tied entries need distinct times.
+        reading = timestamp
+        if imported and position == MAX_POSITION:
+            timestamp = now()
         conn.execute(
             "INSERT INTO knowledge(id,kind,title,organization,dates,skills,position,narrative,metadata,created_at,updated_at,separate,job_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -278,7 +292,7 @@ class EntryOperations:
                 target = record_id if question.highlight is None else targets[question.highlight]
                 grouped.setdefault(target, []).append(question.model_dump(exclude={"highlight"}))
             for target, questions in grouped.items():
-                _write_setting(conn, "cv_questions:" + target, questions, 1)
+                conn.execute(SET_SETTING, ("cv_questions:" + target, encode(questions), reading))
         remember(conn, "knowledge", value.idempotency_key, digest, record_id)
         return record_id
 

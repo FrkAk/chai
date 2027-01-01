@@ -98,6 +98,10 @@ OWNER_ONLY_CALLS = {
         "json": {"message_id": "missing", "part": 0, "label": "Why?", "expected_version": 1}
     },
     "chat_clear": {"params": {"expected_version": 1}},
+    "profile_organization_compare": {},
+    "profile_organization_save": {"json": {"digest": "a" * 64}},
+    "profile_organization_skip": {},
+    "profile_organization_undo": {},
     "profile_chat_read": {},
     "profile_chat_preview": {"json": {"expected_version": 0, "provider": "claude", "text": "Why?"}},
     "profile_chat_send": {

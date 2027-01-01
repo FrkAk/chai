@@ -580,3 +580,346 @@ test("a long Profile message fits in full or goes to CV import without sending",
   await expect(cv).toHaveValue(text + "x");
   expect(sent).toHaveLength(0);
 });
+
+/** One saved job, with only the fields needed for the comparison. */
+function compared(
+  title: string,
+  fields: Partial<Schema<"ComparedEntry">> = {},
+): Schema<"ComparedEntry"> {
+  return {
+    title,
+    organization: "River Works",
+    kind: "experience",
+    verified: true,
+    visibility: "visible",
+    job: null,
+    separate: false,
+    work: {},
+    skills: [],
+    facts: {},
+    files: {},
+    dates: null,
+    narrative: "",
+    place: null,
+    ...fields,
+  };
+}
+
+/** Only the comparison and presses cross this boundary. */
+async function organize(
+  page: Page,
+  rows: Schema<"ComparedRow">[],
+  stale = false,
+) {
+  const { data } = await setup(page);
+  proposal(data);
+  const summary: Schema<"OrganizationSummary"> = {
+    status: "pending",
+    entries: rows.length,
+    facts: 0,
+    skills: 0,
+    hide: 0,
+    quotes: [],
+  };
+  const answer = data.messages[0];
+  answer.changes = [];
+  answer.organization = summary;
+  const url = "**" + path + "/a/organization";
+  const saves: Schema<"OrganizationSave">[] = [];
+  let reads = 0;
+  await page.route(url, (r) => {
+    reads++;
+    return r.fulfill({ json: { rows, digest: String(reads).repeat(64) } });
+  });
+  await page.route(url + "/save", (r) => {
+    saves.push(r.request().postDataJSON());
+    if (stale && saves.length === 1) {
+      rows[0].before!.title = "Designer";
+      return r.fulfill({
+        status: 409,
+        json: { error: { code: "conflict", status: 409 } },
+      });
+    }
+    summary.status = "saved";
+    return r.fulfill({ json: { saved: true } });
+  });
+  await page.route(url + "/undo", (r) => {
+    summary.status = "undone";
+    return r.fulfill({ json: { undone: true } });
+  });
+  await open(page);
+  await expect(button(page, "Compare changes")).toBeVisible();
+  expect(reads).toBe(0);
+  await button(page, "Compare changes").click();
+  const sheet = page.getByRole("dialog", { name: "Compare changes" });
+  await expect(sheet.getByRole("button", { name: /^Save / })).toBeVisible();
+  return { sheet, saves };
+}
+
+test("a stale comparison needs a fresh decision before saving and Undo", async ({
+  page,
+}) => {
+  const { sheet, saves } = await organize(
+    page,
+    [
+      {
+        key: "job",
+        linked: false,
+        before: compared("Developer"),
+        after: compared("Engineer"),
+      },
+      {
+        key: "study",
+        linked: false,
+        before: compared("College", { kind: "education" }),
+        after: compared("Academy", { kind: "education" }),
+      },
+    ],
+    true,
+  );
+  await sheet.getByRole("checkbox", { name: /College/ }).uncheck();
+  await button(page, "Save 1 entry").click();
+  await expect(sheet.getByRole("alert")).toContainText("Your profile changed");
+  expect(saves).toEqual([{ digest: "1".repeat(64), omit: ["study"] }]);
+  await button(page, "Compare again").click();
+  await expect(sheet).toContainText("Designer");
+  await expect(
+    sheet.getByRole("checkbox", { name: /College/ }),
+  ).not.toBeChecked();
+  await button(page, "Save 1 entry").click();
+  await button(page, "Undo").click();
+  await expect(messages(page)).toContainText("Put back.");
+  expect(saves[1]).toEqual({ digest: "2".repeat(64), omit: ["study"] });
+});
+
+test("joined entries keep their facts and hidden files visible for review", async ({
+  page,
+}) => {
+  const fact = {
+    text: "Made maps.",
+    position: 0,
+    approved: true,
+    always_include: true,
+    visibility: "visible",
+  };
+  const old = compared("Cartographer", {
+    files: { a: "Training.pdf" },
+    facts: { f: fact },
+  });
+  const job = compared("Surveyor");
+  const { sheet } = await organize(page, [
+    {
+      key: "a",
+      linked: true,
+      group: "group:join",
+      before: old,
+      after: { ...old, visibility: "hidden", facts: {} },
+    },
+    {
+      key: "b",
+      linked: true,
+      group: "group:join",
+      before: job,
+      after: { ...job, facts: { f: fact } },
+    },
+  ]);
+  const join = sheet.getByRole("checkbox", {
+    name: "Two job entries become one.",
+  });
+  await expect(sheet.getByRole("checkbox")).toHaveCount(1);
+  await join.uncheck();
+  await expect(sheet.getByRole("button", { name: /^Save / })).toBeDisabled();
+  await join.check();
+  for (const text of [
+    "Always in my CV",
+    "Training.pdf",
+    "Hidden, you can bring it back",
+    "Two job entries become one.",
+  ])
+    await expect(sheet).toContainText(text);
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+});
+
+test("fifteen entries keep the folded changes in the count and the decision", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 15 }, (_, i) => ({
+    key: String(i),
+    linked: false,
+    before: compared("Job " + i),
+    after: compared("Role " + i),
+  }));
+  const { sheet, saves } = await organize(page, rows);
+  await expect(sheet.getByRole("checkbox")).toHaveCount(4);
+  await sheet.getByText("11 more changes").click();
+  await sheet.getByRole("checkbox", { name: /Job 14/ }).uncheck();
+  await sheet.getByText("11 more changes").click();
+  await button(page, "Save 14 entries").click();
+  await expect(button(page, "Undo")).toBeVisible();
+  expect(saves[0].omit).toEqual(["14"]);
+});
+
+test("one tick leaves out all the new titles while a skill group stays", async ({
+  page,
+}) => {
+  const before = compared("Workshop team");
+  const rows = ["Assistant", "Technician", "Shift lead", "Manager"].map(
+    (title, i) => ({
+      key: String(i),
+      before: i === 0 ? before : null,
+      after: compared(title),
+      linked: true,
+      group: "group:split",
+    }),
+  );
+  const { sheet, saves } = await organize(page, [
+    ...rows,
+    {
+      key: "tools",
+      before: null,
+      after: compared("Tools", {
+        kind: "skill",
+        organization: "",
+        skills: ["Git", "Docker"],
+      }),
+      linked: false,
+    },
+  ]);
+  await expect(sheet.getByRole("checkbox")).toHaveCount(2);
+  await expect(sheet).not.toContainText("Type of entry");
+  await expect(sheet).not.toContainText("Checked");
+  await sheet
+    .getByRole("checkbox", {
+      name: "Workshop team becomes 4 titles at River Works.",
+    })
+    .uncheck();
+  await expect(sheet).not.toContainText("Shift lead");
+  await expect(sheet).toContainText("Tools · Git, Docker");
+  await button(page, "Save 1 skill group").click();
+  await expect(button(page, "Undo")).toBeVisible();
+  expect(saves[0].omit).toEqual(["group:split"]);
+});
+
+test("a project moves between namesake jobs", async ({ page }) => {
+  const parent = { title: "Designer", organization: "Elm", dates: null };
+  const project = compared("Map", { kind: "project", organization: "" });
+  const { sheet } = await organize(page, [
+    {
+      key: "map",
+      linked: false,
+      before: { ...project, job: { ...parent, id: "a", detail: "Berlin" } },
+      after: { ...project, job: { ...parent, id: "b", detail: "Munich" } },
+    },
+  ]);
+  await expect(sheet).toContainText("Designer · Elm · Berlin");
+  await expect(sheet).toContainText("Designer · Elm · Munich");
+  await fitsViewport(page);
+});
+
+/** A checked Profile line with its saved ordering key. */
+function drawing(text: string, position: number) {
+  return {
+    text,
+    position,
+    approved: true,
+    always_include: false,
+    visibility: "visible",
+  };
+}
+
+test("a linked move names the destination kind and section", async ({
+  page,
+}) => {
+  const line = drawing("Drew maps.", 0),
+    study = drawing("Studied rivers.", 1);
+  const old = compared("Designer", { facts: { line, study } });
+  const { sheet } = await organize(page, [
+    {
+      key: "a",
+      group: "chain",
+      linked: true,
+      before: old,
+      after: { ...old, facts: {} },
+    },
+    {
+      key: "p",
+      group: "chain",
+      linked: true,
+      before: null,
+      after: compared("Mapping", {
+        kind: "project",
+        organization: "",
+        facts: { line },
+      }),
+    },
+    {
+      key: "s",
+      group: "chain",
+      linked: true,
+      before: null,
+      after: compared("Mapping", {
+        kind: "education",
+        organization: "",
+        facts: { study },
+      }),
+    },
+  ]);
+  await expect(sheet.getByRole("checkbox")).toHaveCount(1);
+  for (const heading of ["Work", "Education", "Projects"])
+    await expect(
+      sheet.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
+  await expect(sheet).toContainText("New project");
+  await expect(sheet).toContainText("New education entry");
+  await fitsViewport(page);
+});
+
+test("insertions and reordered facts use the words of their neighbors", async ({
+  page,
+}) => {
+  const a = drawing("Sketch plans", 10),
+    b = drawing("Check roads", 20);
+  const job = compared("Designer", { facts: { a, b } });
+  const { sheet } = await organize(page, [
+    {
+      key: "designer",
+      linked: false,
+      before: job,
+      after: {
+        ...job,
+        facts: {
+          a,
+          b,
+          c: drawing("Draw maps", 2),
+          d: drawing("Color maps", 15),
+        },
+      },
+    },
+    {
+      key: "painter",
+      linked: false,
+      before: null,
+      after: compared("Painter"),
+    },
+    {
+      key: "survey",
+      linked: false,
+      before: compared("Surveyor", { facts: { a, b } }),
+      after: compared("Surveyor", {
+        facts: { a: { ...a, position: 30 }, b: { ...b, position: 3 } },
+      }),
+    },
+  ]);
+  await expect(sheet).toContainText("First");
+  await expect(sheet).toContainText("After “Sketch plans”");
+  await expect(sheet).not.toContainText("After “Designer");
+  const painter = sheet.getByRole("checkbox", { name: /Painter/ });
+  await painter.uncheck();
+  await expect(sheet).toContainText("Draw maps · First");
+  await expect(sheet).toContainText("Color maps · After “Sketch plans”");
+  await painter.check();
+  await expect(sheet).toContainText("New order");
+  await expect(sheet).not.toContainText("Position");
+  await fitsViewport(page);
+});

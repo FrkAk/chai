@@ -195,3 +195,78 @@ def test_profile_accepts_twenty_thousand_characters_without_cutting_the_talk(app
     )
     assert len(again["sent"]) > 60_000
     assert again["sent"].count(message) == 2
+
+
+def test_compare_organization_is_one_owner_decision(app, http, clis, agent_token):  # noqa: F811
+    """A fresh comparison is required after another window changes an entry."""
+    from chai.career import EntryUpdate
+
+    career = app.state.career
+    job = career_entry(career, "Developer")
+    fact = highlight(career, job, "Maintained maps.")
+    other = career_entry(career, "School", kind="education")
+    proposal = {
+        "quotes": [],
+        "entries": [
+            {"ref": "E1", "title": "Engineer"},
+            {"ref": "new:maps", "kind": "project", "title": "Maps", "job_id": "E1"},
+            {"ref": "E2", "title": "College"},
+        ],
+        "facts": [{"source": "F1", "to": "new:maps"}],
+        "skills": [],
+        "hide": [],
+    }
+    clis("claude", claude(REPLY | {"organization": proposal}))
+    path = ask(http)
+    last = http.get(path, headers=STREAM).raise_for_status().text
+    answer = http.get(path).json()
+    assert job not in last and answer["organization"]["status"] == "pending"
+    assert len(answer["changes"]) == 1
+    url = path + "/organization"
+    assert http.post(url, headers=agent_token["headers"]).status_code == 403
+    plan = http.post(url).raise_for_status().json()
+    assert set(plan) == {"rows", "digest"}
+    assert len(plan["rows"]) == 3
+    assert {row["key"] for row in plan["rows"] if not row["linked"]} == {other}
+    assert career.get_entry(job)["title"] == "Developer"
+    save = {"digest": plan["digest"], "omit": [job]}
+    assert http.post(url + "/save", json=save).status_code == 422
+    career.update_entry(job, EntryUpdate(expected_version=2, title="Designer"))
+    save["omit"] = [other]
+    assert http.post(url + "/save", json=save).status_code == 409
+    fresh = http.post(url).raise_for_status().json()
+    assert fresh["rows"][0]["before"]["title"] == "Designer"
+    save["digest"] = fresh["digest"]
+    assert http.post(url + "/save", json=save, headers=agent_token["headers"]).status_code == 403
+    http.post(url + "/save", json=save).raise_for_status()
+    assert career.get_entry(other)["title"] == "School"
+    assert career.get_entry(job)["title"] == "Engineer"
+    assert career.get_highlight(fact)["career_id"] != job
+    assert http.get(path).json()["organization"]["status"] == "saved"
+    career.update_entry(other, EntryUpdate(expected_version=2, title="Academy"))
+    assert http.post(url + "/save", json=save).status_code == 409
+    assert http.post(url + "/undo", headers=agent_token["headers"]).status_code == 403
+    http.post(url + "/undo").raise_for_status()
+    assert career.get_entry(job)["title"] == "Designer"
+    assert career.get_highlight(fact)["career_id"] == job
+    assert http.get(path).json()["organization"]["status"] == "undone"
+    assert career.get_entry(other)["title"] == "Academy"
+
+
+def test_skip_organization_leaves_the_small_change_open(http, clis):  # noqa: F811
+    """A proposal can be declined without affecting the reply's other decisions."""
+    block = {
+        "quotes": [],
+        "entries": [{"ref": "new:work", "kind": "experience", "title": "Pilot"}],
+        "facts": [],
+        "skills": [],
+        "hide": [],
+    }
+    clis("claude", claude(REPLY | {"organization": block}))
+    path = ask(http)
+    http.get(path, headers=STREAM).raise_for_status()
+    http.post(path + "/organization/skip").raise_for_status()
+    reply = http.get(path).json()
+    assert reply["organization"]["status"] == "skipped"
+    assert reply["changes"][0]["status"] == "pending"
+    assert http.post(path + "/organization").status_code == 409

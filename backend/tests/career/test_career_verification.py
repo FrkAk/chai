@@ -492,3 +492,26 @@ def test_only_the_owner_changes_the_profiles_name_and_contact(app, mcp, session,
     body["expected_version"] = version + 1
     response = rest(mcp, session, "PATCH", "/career/profile", body)
     assert response.status_code == 200 and response.json()[field] == PROFILE[field]
+
+
+@pytest.mark.parametrize("fact", [False, True])
+def test_ordinary_positions_use_the_full_storage_range(app, mcp, fact):
+    """A bad position cannot block the next save in the batch."""
+    job = entry(app.state.career)
+    if fact:
+        item = {"career_id": job["id"], "text": "Measured sites."}
+        key = app.state.career.list_highlights()["items"][0]["id"]
+        tool, path = "highlights_save", f"/career/highlights/{key}"
+    else:
+        item = {"title": "Planner"}
+        tool, path = "career_save", f"/career/entries/{job['id']}"
+    response = rest(mcp, mcp.token, "PATCH", path, {"position": 1_000_001, "expected_version": 1})
+    assert response.json()["position"] == 1_000_001
+    bad = {"position": 2**63}
+    response = rest(mcp, mcp.token, "PATCH", path, bad | {"expected_version": 2})
+    assert response.status_code == 422
+    refused, saved = ok(mcp.call(tool, {"items": [item | bad, item | {"position": 2**63 - 1}]}))[
+        "items"
+    ]
+    assert not refused["ok"] and "position" in str(refused["error"])
+    assert saved["ok"]

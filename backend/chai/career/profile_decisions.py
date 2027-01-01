@@ -32,12 +32,12 @@ def _refuse(message):
     raise DomainError(422, "profile_change", message)
 
 
-def _pending(ws, conn, request, message_id, index, undo=False):
+def _pending(ws, conn, request, message_id, index, undo=False, *, kind="change"):
     """Restore cancels outstanding decisions, even if the same message id returns."""
     check_owner(ws, conn, request, "change the profile")
     row = chats.snapshot(conn, None, message_id)
     parts = json.loads(row["parts"])
-    changes = [part for part in parts if part["kind"] == "change"]
+    changes = [part for part in parts if part["kind"] == kind]
     if row["state"] != "complete" or not 0 <= index < len(changes):
         missing("Change")
     change = changes[index]

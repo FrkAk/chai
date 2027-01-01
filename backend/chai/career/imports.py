@@ -105,7 +105,6 @@ class ImportOperations:
                     "The import contains invalid profile fields.",
                     error.errors(include_context=False),
                 ) from error
-        timestamp = now()
         identifiers = []
         with self.db.transaction() as conn:
             if value.looking_for:
@@ -119,8 +118,9 @@ class ImportOperations:
                 PreferencesService._save_section(conn, row, items)
             if profile_data is not None:
                 self._apply_profile(conn, profile_data, value.expected_profile_version)
+            reading = now()
             for item in value.entries:
-                identifiers.append(self._insert_entry(conn, item, timestamp, imported=True))
+                identifiers.append(self._insert_entry(conn, item, reading, imported=True))
         return {
             "profile": self.get_profile(),
             "items": [self.get_entry(record_id) for record_id in identifiers],
