@@ -472,7 +472,7 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
         # A portal path is case-sensitive and may itself exceed the 80-character key limit.
         key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
         provider = {
-            "schedule": {"minutes": 30},
+            "schedule": shown.pop("schedule", {"minutes": 30}),
             "terms": {
                 "site": kind,
                 "name": "d.vinci" if kind == "dvinci" else "SuccessFactors",
@@ -510,7 +510,7 @@ _boards = read_boards(Path(__file__).with_name("directory.json").read_text(encod
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=19,
+    revision=20,
     items=[
         {
             "key": "arbeitnow-de",
