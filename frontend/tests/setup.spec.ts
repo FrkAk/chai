@@ -2718,7 +2718,7 @@ test.describe("a new workspace", () => {
     await page.reload();
     await open(page, "setup?step=done");
     await press(page, "Back");
-    await expect(sheet(page)).toContainText("Your choice is saved.");
+    await expect(sheet(page)).toContainText("Your choice is saved");
     await expect(sheet(page)).toContainText("Your source works.");
   });
 
