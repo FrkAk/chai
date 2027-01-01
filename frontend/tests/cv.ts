@@ -141,3 +141,21 @@ export async function offerReading(
     }),
   );
 }
+
+/** One job at an invented employer, typed once for each of its two projects. */
+export async function typeTwice(page: Page) {
+  for (const [text, start, end] of [
+    ["Put six packing lines on one control system.", "2022-09", "2024-12"],
+    ["Brought a new bottling line into service.", "2021-03", "2022-08"],
+  ]) {
+    const { id } = await call(page, "/career/entries", "POST", {
+      title: "Automation engineer",
+      organization: "Elm Works",
+      dates: { kind: "period", start, end },
+    });
+    await call(page, "/career/highlights", "POST", { career_id: id, text });
+  }
+}
+/** The question above those two jobs. */
+export const oneJob = (page: Page) =>
+  page.getByRole("form", { name: "Is this one job with different projects?" });

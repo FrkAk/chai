@@ -928,6 +928,10 @@ class CareerEntry(Record):
     separate: bool = False
     employer_block: str | None = None
     employer_dates: Json | None = None
+    same_job: str | None = Field(
+        default=None,
+        description="Jobs with the same value have one title without a break. They may be one job with different projects.",
+    )
     needs_check: bool | None = Field(default=None, description=NEEDS_CHECK)
     kind: str
     title: str

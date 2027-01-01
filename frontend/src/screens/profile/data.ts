@@ -124,6 +124,14 @@ export const writes = {
         },
       }),
     ),
+  join: (items: Schema<"JobProject">[]) =>
+    call(api.POST("/api/v1/career/entries/join", { body: { items } })),
+  undoJoin: (id: string) =>
+    call(
+      api.POST("/api/v1/career/entries/{career_id}/join/undo", {
+        params: { path: { career_id: id } },
+      }),
+    ),
   createHighlight: (body: Schema<"HighlightCreate">) =>
     call(api.POST("/api/v1/career/highlights", { body })),
   updateHighlight: (id: string, body: Schema<"HighlightUpdate">) =>

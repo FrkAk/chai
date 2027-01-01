@@ -21,6 +21,7 @@ from ...career import (
     TemplateCreate,
     TemplateUpdate,
     models,
+    profile_organization,
 )
 from ...career.background import view
 from ...career.cv_read import Preview
@@ -154,6 +155,22 @@ def career_delete(ws: WS, career_id: str, expected_version: Version) -> Deleted:
     Only on the owner's explicit request; document revisions are unchanged.
     """
     return ws.career.delete_entry(career_id, expected_version)
+
+
+@operation("POST /career/entries/join", access=OWNER, status=201, tags=["career"])
+def career_join(ws: WS, body: models.JobProjects) -> CareerEntry:
+    """Make one job of several entries.
+
+    Each entry becomes a project under the new job, with its new title, and keeps its lines,
+    skills and files.
+    """
+    return profile_organization.join(ws, body)
+
+
+@operation("POST /career/entries/{career_id}/join/undo", access=OWNER, tags=["career"])
+def career_join_undo(ws: WS, career_id: str) -> dict[str, bool]:
+    """Turn the projects of the job made last back into jobs if nothing changed since."""
+    return profile_organization.undo_join(ws, career_id)
 
 
 @operation("POST /career/highlights/batch", access=WRITE, tags=["highlights"])

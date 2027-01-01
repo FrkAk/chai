@@ -5,6 +5,7 @@ If an unchecked fact is changed, job checks leave it out until you confirm it.
 
 Profile and new CVs list ongoing entries first, then the most recently finished.
 Titles at one employer stay together if there was no break between them.
+If two of them are the same, chai asks whether they are one job with different projects.
 To keep one apart, choose **Show this title separately** when you edit the job.
 
 ## Bring in an old CV

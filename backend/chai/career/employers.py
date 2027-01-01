@@ -52,6 +52,11 @@ def employer_blocks(jobs):
         name = without_legal_form(name).casefold()
         if name and dates and dates.kind == "period":
             by_name.setdefault(name, []).append((key, dates, separate))
+    return unbroken(by_name.values())
+
+
+def unbroken(groups):
+    """By entry id: the newest entry and the whole period of jobs without a break in one group."""
 
     def month(value, default):
         """Use bounds only for comparison, never to fill in a printed date."""
@@ -59,7 +64,7 @@ def employer_blocks(jobs):
         return int(year) * 12 + int(part or default)
 
     result = {}
-    for records in by_name.values():
+    for records in groups:
         spans = []
         last = -1
         for key, dates, separate in sorted(records, key=lambda row: month(row[1].start, 1)):

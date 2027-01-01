@@ -10,10 +10,12 @@ import {
   keep,
   lineMenu,
   linesOf,
+  oneJob,
   review,
   sheet,
   slip,
   told,
+  typeTwice,
 } from "./cv";
 import { call, findings, fitsViewport, go, isPhone, upload } from "./session";
 
@@ -1053,4 +1055,142 @@ test("a project moves under its job and back without changing its facts", async 
       .toBe(id || null);
     await fitsViewport(page);
   }
+});
+
+/** The two fields for the names of the projects, the newer period first. */
+const projectNames = (page: Page) =>
+  page
+    .getByRole("form", { name: "What did you work on?" })
+    .getByRole("textbox");
+
+test("one job typed twice becomes one job with two projects, and Undo splits it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await typeTwice(page);
+  await go(page, "profile");
+  await expect(oneJob(page)).toBeVisible();
+  expect(await findings(page)).toEqual([]);
+  await page.getByRole("button", { name: "Yes, one job" }).press("Enter");
+  const newer = page.getByLabel("September 2022 to December 2024");
+  const older = page.getByLabel("March 2021 to August 2022");
+  await expect(newer).toBeFocused();
+  await expect(newer).toHaveValue("");
+  await newer.fill("One control system");
+  await newer.press("Enter");
+  await expect(older).toBeFocused();
+  await expect(older).toHaveAccessibleDescription("This cannot be empty.");
+  expect(await findings(page)).toEqual([]);
+  if (isPhone(page)) await page.setViewportSize({ width: 360, height: 740 });
+  await fitsViewport(page);
+
+  // Cancel keeps what was typed.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    page.getByRole("button", { name: "Yes, one job" }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Yes, one job" }).click();
+  await expect(newer).toHaveValue("One control system");
+  await older.fill("New bottling line");
+  await older.press("Enter");
+
+  const made = slip(page, "Made it one job.");
+  await expect(made).toBeVisible();
+  const jobs = page.getByRole("article", { name: "Automation engineer" });
+  await expect(jobs).toHaveCount(1);
+  await expect(jobs).toContainText("Elm Works");
+  await expect(jobs).toContainText("March 2021 to December 2024");
+  for (const [name, line] of [
+    ["One control system", "Put six packing lines on one control system."],
+    ["New bottling line", "Brought a new bottling line into service."],
+  ]) {
+    const project = page.getByRole("article", { name, exact: true });
+    await expect(project).toContainText("Project");
+    await expect(project).toContainText(line);
+  }
+  await expect(oneJob(page)).toBeHidden();
+  await fitsViewport(page);
+
+  await made.getByRole("button", { name: "Undo" }).click();
+  await expect(oneJob(page)).toBeVisible();
+  await expect(jobs).toHaveCount(2);
+  await expect(
+    page.getByRole("article", { name: "One control system" }),
+  ).toHaveCount(0);
+});
+
+test("jobs that were kept apart are not asked about again, and Undo asks", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await typeTwice(page);
+  await go(page, "profile");
+  const jobs = page.getByRole("article", { name: "Automation engineer" });
+  await page.getByRole("button", { name: "No, keep them apart" }).click();
+  const apart = slip(page, "Kept them apart.");
+  await expect(apart).toBeVisible();
+  await expect(oneJob(page)).toBeHidden();
+  await expect(jobs).toHaveCount(2);
+  await expect(jobs.filter({ hasText: "Elm Works" })).toHaveCount(2);
+  await apart.getByRole("button", { name: "Undo" }).click();
+  await expect(oneJob(page)).toBeVisible();
+  await page.getByRole("button", { name: "No, keep them apart" }).click();
+  await expect(apart).toBeVisible();
+  await page.reload();
+  await expect(jobs).toHaveCount(2);
+  await expect(oneJob(page)).toBeHidden();
+});
+
+test("the names stay when a job was changed in another window", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await typeTwice(page);
+  await go(page, "profile");
+  await page.getByRole("button", { name: "Yes, one job" }).click();
+  const names = projectNames(page);
+  await names.first().fill("One control system");
+  await names.last().fill("New bottling line");
+  await changeEntry(page, "Automation engineer", { narrative: "Night shift." });
+  const make = page.getByRole("button", { name: "Make it one job" });
+  await make.click();
+  await expect(
+    page.getByText("A job was changed in another window. Try again."),
+  ).toBeVisible();
+  await expect(names.first()).toHaveValue("One control system");
+  await expect(names.last()).toHaveValue("New bottling line");
+  await make.click();
+  await told(page, "Made it one job.");
+  await expect(page.getByText("Night shift.")).toBeVisible();
+});
+
+test("the question stands at its two jobs and nowhere else", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [title, organization, start, end] of [
+    ["Planner", "Birch Works", "2018", "2019"],
+    ["Planner", "Birch Works", "2021", "2022"],
+    ["Shift lead", "Elm Works", "2025", "2025"],
+  ]) {
+    await call(page, "/career/entries", "POST", {
+      title,
+      organization,
+      dates: { kind: "period", start, end },
+    });
+  }
+  await go(page, "profile");
+  await expect(page.getByRole("article", { name: "Planner" })).toHaveCount(2);
+  await expect(oneJob(page)).toHaveCount(0);
+  await typeTwice(page);
+  await page.reload();
+  await expect(oneJob(page)).toHaveCount(1);
+  const places = await Promise.all(
+    [
+      page.getByRole("article", { name: "Shift lead" }),
+      oneJob(page),
+      page.getByRole("article", { name: "Automation engineer" }).first(),
+    ].map(async (part) => (await part.boundingBox())!.y),
+  );
+  expect(places).toEqual([...places].sort((a, b) => a - b));
 });

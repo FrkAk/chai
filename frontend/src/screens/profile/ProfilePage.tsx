@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { Main } from "../../shell/Main";
 import { href, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
@@ -43,6 +43,7 @@ import {
 import { useQuestions } from "./questions";
 import { useCv, type CvRecord } from "./records";
 import { OldLines } from "./OldLines";
+import { OneJob } from "./OneJob";
 import "./profile.css";
 
 /** Entries of one part shown before "Show all". */
@@ -595,7 +596,18 @@ function Entries({
                   {periodOf(record.entry.employer_dates as Partial<Dates>)}
                 </span>
               </div>
-              {block.map((job) => withProjects(job, true))}
+              {block.map((job) => {
+                const { id } = job.entry;
+                const same = block.filter(({ entry }) => entry.same_job === id);
+                return (
+                  <Fragment key={id}>
+                    {same.length > 0 && (
+                      <OneJob jobs={same.map(({ entry }) => entry)} />
+                    )}
+                    {withProjects(job, true)}
+                  </Fragment>
+                );
+              })}
             </section>
           );
         return ["languages", "skills"].includes(part.id) && isShort(record) ? (

@@ -6,11 +6,13 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, ValidationError
 
-from ..common import get_row, new_id, now
+from ..common import check_version, encode, get_row, new_id, now
 from ..errors import DomainError, conflict, invalid
 from ..models import Input
 from ..store.idempotency import fingerprint
+from ..store.operations import SET_SETTING
 from .employers import one_line
+from .entries import JOINED, job_blocks, remove_entry
 from .models import (
     CareerDates,
     Employment,
@@ -34,6 +36,7 @@ from .profile_decisions import (
     _review,
     _state,
 )
+from .records import _setting
 
 Position = Annotated[int, Field(ge=0, le=1_000_000, strict=True)]
 
@@ -694,6 +697,58 @@ def decide(ws, request, message_id, digest=None, omit=()):
     return {"saved": True}
 
 
+def _restore(career, conn, before, after):
+    """Put every entry and fact of ``before`` back, in place."""
+    # Hidden new projects would still pin their jobs, even after Undo.
+    for key, row in after.items():
+        if row.get("job_id") and row["job_id"] != before.get(key, {}).get("job_id"):
+            _edit(conn, key, {"job_id": None})
+    for key, row in sorted(before.items(), key=lambda item: bool(item[1].get("job_id"))):
+        current = after[key]
+        fields = {
+            k: row[k]
+            for k in (
+                "kind",
+                "title",
+                "organization",
+                "dates",
+                "narrative",
+                "skills",
+                "job_id",
+                "separate",
+            )
+            if row.get(k) != current.get(k)
+        }
+        if row["location"] != current["location"] or row["work"] != current["work"]:
+            metadata = json.loads(get_row(conn, "knowledge", key, "Entry")["metadata"])
+            for name in ("location", "employment_kind", "job_level"):
+                metadata.pop(name, None)
+            fields["metadata"] = metadata | row["location"] | row["work"]
+        if fields:
+            _edit(conn, key, fields)
+        review = {k: row[k] for k in ("verified", "visibility") if row[k] != current[k]}
+        if review:
+            _review(career, conn, "entry", key, **review)
+        for fact, previous in row["facts"].items():
+            saved = get_row(conn, "claims", fact, "Fact")
+            if saved["version"] == previous["version"]:
+                continue
+            career._edit_highlight(
+                conn,
+                fact,
+                HighlightUpdate(
+                    expected_version=saved["version"],
+                    career_id=key,
+                    text=previous["text"],
+                    position=previous["position"],
+                    always_include=bool(previous["always_include"]),
+                    approved=bool(previous["approved"]),
+                ),
+            )
+            if saved["visibility"] != previous["visibility"]:
+                _review(career, conn, "highlight", fact, visibility=previous["visibility"])
+
+
 def undo(ws, request, message_id):
     """Restore the whole decision only while all entries, files and facts still match."""
     with ws.db.transaction() as conn:
@@ -704,54 +759,7 @@ def undo(ws, request, message_id):
             conflict()
         replies = shared_replies(ws, conn)
         original = {fact for entry in before.values() for fact in entry["facts"]}
-        # Hidden new projects would still pin their jobs, even after Undo.
-        for key, row in after.items():
-            if row.get("job_id") and row["job_id"] != before.get(key, {}).get("job_id"):
-                _edit(conn, key, {"job_id": None})
-        for key, row in sorted(before.items(), key=lambda item: bool(item[1].get("job_id"))):
-            current = after[key]
-            fields = {
-                k: row[k]
-                for k in (
-                    "kind",
-                    "title",
-                    "organization",
-                    "dates",
-                    "narrative",
-                    "skills",
-                    "job_id",
-                    "separate",
-                )
-                if row.get(k) != current.get(k)
-            }
-            if row["location"] != current["location"] or row["work"] != current["work"]:
-                metadata = json.loads(get_row(conn, "knowledge", key, "Entry")["metadata"])
-                for name in ("location", "employment_kind", "job_level"):
-                    metadata.pop(name, None)
-                fields["metadata"] = metadata | row["location"] | row["work"]
-            if fields:
-                _edit(conn, key, fields)
-            review = {k: row[k] for k in ("verified", "visibility") if row[k] != current[k]}
-            if review:
-                _review(ws.career, conn, "entry", key, **review)
-            for fact, previous in row["facts"].items():
-                saved = get_row(conn, "claims", fact, "Fact")
-                if saved["version"] == previous["version"]:
-                    continue
-                ws.career._edit_highlight(
-                    conn,
-                    fact,
-                    HighlightUpdate(
-                        expected_version=saved["version"],
-                        career_id=key,
-                        text=previous["text"],
-                        position=previous["position"],
-                        always_include=bool(previous["always_include"]),
-                        approved=bool(previous["approved"]),
-                    ),
-                )
-                if saved["visibility"] != previous["visibility"]:
-                    _review(ws.career, conn, "highlight", fact, visibility=previous["visibility"])
+        _restore(ws.career, conn, before, after)
         for entry in after.values():
             for fact in entry["facts"].keys() - original:
                 _review(ws.career, conn, "highlight", fact, visibility="hidden")
@@ -769,3 +777,79 @@ def skip(ws, request, message_id):
         change["status"] = "skipped"
         _record(conn, message_id, 0, parts, "skipped")
     return {"skipped": True}
+
+
+def _one_job(rows, period):
+    """The job that ``rows``, newest first, are parts of. Where they disagree, it says nothing."""
+
+    def agreed(values):
+        """What is said, if nobody says something else."""
+        said = {value for value in values if value}
+        return said.pop() if len(said) == 1 else None
+
+    return EntryEdit(
+        ref="new:job",
+        kind="experience",
+        title=rows[0]["title"],
+        organization=rows[0]["organization"],
+        dates=period,
+        place=agreed(_place(row["location"].get("location")) for row in rows),
+        employment_kind=agreed(row["work"].get("employment_kind") for row in rows),
+        job_level=agreed(row["work"].get("job_level") for row in rows),
+        verified=all(row["verified"] for row in rows),
+        visibility=rows[0]["visibility"],
+    )
+
+
+def join(ws, value):
+    """Make one job of equal titles in a row, with each of them as a project under it."""
+    names = {item.career_id: item.title for item in value.items}
+    with ws.db.transaction() as conn:
+        for item in value.items:
+            row = get_row(conn, "knowledge", item.career_id, "Career entry")
+            check_version(row, item.expected_version)
+        _, same = job_blocks(conn)
+        newest, period = same.get(value.items[0].career_id, (None, None))
+        if names.keys() != {key for key, (first, _) in same.items() if first == newest}:
+            conflict()
+        before = _snapshot(conn, {"targets": {}}, names)
+        job = _one_job([before[newest], *(before[key] for key in names if key != newest)], period)
+        ids = {f"E{number}": key for number, key in enumerate(before, 1)}
+        edits = [job]
+        for ref, key in ids.items():
+            edit = {"ref": ref, "job_id": job.ref}
+            if key in names:
+                edit |= {"kind": "project", "title": names[key]}
+                # What the job says now. Another spelling or place stays with its project.
+                if before[key]["organization"] == job.organization:
+                    edit["organization"] = ""
+                if job.place and before[key]["place"] == job.place:
+                    edit["place"] = None
+            edits.append(EntryEdit(**edit))
+        [created] = _write_entries(ws.career, conn, edits, ids, before)
+        after = _snapshot(conn, {"targets": {}}, [*before, created])
+        way_back = {
+            "job": created,
+            "after": fingerprint(after),
+            "before": {
+                key: {name: said for name, said in row.items() if said != after[key][name]}
+                for key, row in before.items()
+            },
+        }
+        conn.execute(SET_SETTING, (JOINED, encode(way_back), now()))
+    return ws.career.get_entry(created)
+
+
+def undo_join(ws, job_id):
+    """Take the last ``join`` back while its job, projects, lines and files are as it left them."""
+    with ws.db.transaction() as conn:
+        way_back = _setting(conn, JOINED, {})["data"]
+        if way_back.get("job") != job_id:
+            conflict()
+        changed = way_back["before"]
+        after = _snapshot(conn, {"targets": {}}, [*changed, job_id])
+        if fingerprint(after) != way_back["after"]:
+            conflict()
+        _restore(ws.career, conn, {key: after[key] | row for key, row in changed.items()}, after)
+        remove_entry(conn, job_id)
+    return {"undone": True}

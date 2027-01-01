@@ -6,7 +6,8 @@ import pytest
 
 from chai.assistant.helper import Helper
 from chai.career import CareerService, ProfileUpdate
-from chai.career.models import CareerDates
+from chai.career.models import CareerDates, JobProjects
+from chai.career.profile_organization import join
 from chai.common import encode, now
 from chai.desk import fresh, inputs, render, writing
 from chai.desk.cv_text import copy_from
@@ -1349,6 +1350,59 @@ def test_employer_heading_does_not_extend_a_promotion(tmp_path, look):
         )
     legacy = frozen.model_dump(exclude={"entries": {"__all__": {"separate"}}})
     assert copy_from(encode({"facts": legacy}), saved).count("Elm Works") == 2
+
+
+def test_a_cv_prints_one_job_with_the_projects_it_was_typed_as(app):
+    """The company and title stand once, and both periods stand below as projects."""
+    ws = app.state.workspace
+    names = {}
+    for name, line, start, end in [
+        ("Control system", "Put six lines on one control system.", "2022-09", "2024-12"),
+        ("Bottling line", "Brought a line into service.", "2021-03", "2022-08"),
+    ]:
+        dates = CareerDates(kind="period", start=start, end=end)
+        key = career_entry(ws.career, "Engineer", organization="Elm Works", dates=dates)
+        highlight(ws.career, key, line)
+        names[key] = name
+
+    def printed():
+        """Every job and project of Profile with all its lines, as the CV lays them out."""
+        with ws.db.connect() as conn:
+            frozen, *_ = inputs._facts(conn, "en", [])
+        empty = "competencies", "skills", "education", "left_out", "questions", "to_send"
+        answer = {name: [] for name in empty}
+        answer |= {name: {"text": "Engineer.", "facts": []} for name in ("headline", "summary")}
+        for part, kind in (("jobs", "experience"), ("projects", "project")):
+            answer[part] = [
+                {
+                    "entry": str(number),
+                    "lines": [
+                        {"text": line.text, "facts": [f"{number}.1"], "why": ""}
+                        for line in frozen.highlights
+                        if line.id in entry.highlight_ids
+                    ],
+                }
+                for number, entry in enumerate(frozen.entries, 1)
+                if entry.kind == kind
+            ]
+        page = stored(fresh.from_answer(frozen, {}, answer).model_dump_json()).page
+        return compile_payload(frozen, page)
+
+    assert [row["role"] for row in printed()["experience"]] == ["Engineer", "Engineer"]
+    items = [
+        {"career_id": key, "expected_version": ws.career.get_entry(key)["version"], "title": name}
+        for key, name in names.items()
+    ]
+    join(ws, JobProjects(items=items))
+    page = printed()
+    [job] = page["experience"]
+    assert (job["company"], job["role"]) == ("Elm Works", "Engineer")
+    assert job["dates"] == "March 2021 to December 2024" and not job["bullets"]
+    assert [(row["name"], row["bullets"]) for row in job["projects"]] == [
+        ("Projects: Control system", ["Put six lines on one control system."]),
+        ("Projects: Bottling line", ["Brought a line into service."]),
+    ]
+    assert not page["projects"]
 
 
 @pytest.mark.parametrize("print_pdf", [False, pytest.param(True, marks=pytest.mark.renderer)])

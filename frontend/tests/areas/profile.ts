@@ -1,4 +1,4 @@
-import { offerReading } from "../cv";
+import { offerReading, oneJob, typeTwice } from "../cv";
 // Profile, how the papers look and are written, and what I look for.
 import { expect, type Page } from "../fixtures";
 import { call, connected } from "../session";
@@ -129,6 +129,15 @@ export const screens: Screen[] = [
         .fill("I built APIs and worked on the repair log.\n".repeat(450));
     },
   },
+  ...[false, true].map((naming): Screen => ({
+    name: `profile-one-job${naming ? "-names" : ""}`,
+    route: "profile",
+    prepare: typeTwice,
+    open: async (page) => {
+      await oneJob(page).scrollIntoViewIfNeeded();
+      if (naming) await press(page, "Yes, one job");
+    },
+  })),
   { name: "profile-empty", route: "profile", workspace: "empty" },
   {
     name: "profile-edit-me",
