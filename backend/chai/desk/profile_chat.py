@@ -44,9 +44,14 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
             model.split("-")[0]
         )
     cv = getattr(body, "cv", None)
+    grouping = getattr(body, "group_skills", False)
+    if grouping and cv:
+        raise DomainError(422, "comparison", "Choose one comparison at a time.")
     sharing = (
         "Your numbered CV and checked, visible Profile entries go to the harness once. Hidden or unchecked facts may be proposed again."
         if cv
+        else "Your checked, visible Profile entries, facts and skills go to the harness once. Your jobs keep their skills."
+        if grouping
         else SHARING
     )
     scope = {"account": account, "maker": maker, "sharing": sharing}
@@ -58,9 +63,10 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
         scope | disclosure | {"provider": body.provider, "generation": _generation(conn)}
     )
     marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
-    if cv:
-        material = profile_chat.compare_cv(
-            conn, QUESTION.with_name("profile_cv.prompt.txt").read_text(), marker, cv.sent
+    if cv or grouping:
+        template = "profile_cv.prompt.txt" if cv else "profile_skills.prompt.txt"
+        material = profile_chat.comparison(
+            conn, QUESTION.with_name(template).read_text(), marker, cv.sent if cv else None
         )
     else:
         material = profile_chat.preview(
@@ -103,7 +109,9 @@ def _prepare(ws, conn, request, body, account, code=None):
     saved = json.loads(current["permission"] or "{}")
     shown.update(
         code=code,
-        allowed=bool(not cv and not code and shown["maker"] and saved.get("chat") == grant),
+        allowed=bool(
+            material.search_text and not code and shown["maker"] and saved.get("chat") == grant
+        ),
     )
     return shown, material, grant
 
@@ -130,7 +138,7 @@ def _reserve(ws, body, request, message_id):
         comparison = material.sources["kind"] == "comparison"
         text = (
             "Compare my old CV with my profile."
-            if comparison
+            if getattr(body, "cv", None)
             else material.messages[max(material.messages)]
         )
         retry = None

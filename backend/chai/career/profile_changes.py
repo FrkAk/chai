@@ -95,7 +95,9 @@ def checked(raw, preview, private):
         if words and chat_line(words, private, links=True) != one_line(words):
             raise ValueError
     sources = getattr(preview, "sources", {})
-    cv = sources.get("kind") == "comparison"
+    if sources.get("skills") and answer.changes:
+        raise ValueError("Skill groups need one comparison.")
+    cv = sources.get("kind") == "comparison" and not sources.get("skills")
     for change in answer.changes:
         if cv and not change.quotes:
             raise ValueError("Missing CV lines.")

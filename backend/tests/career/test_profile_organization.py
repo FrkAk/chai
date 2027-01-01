@@ -829,6 +829,45 @@ def test_each_addition_can_stay_out_of_a_save(owner):  # noqa: F811
     assert ws.career.get_entry(job)["skills"] == []
 
 
+def test_standalone_skill_and_its_destination_are_one_choice(owner):  # noqa: F811
+    """Omitting the new group must keep the original standalone skill visible."""
+    ws, request = owner
+    skill = career_entry(ws.career, "Go", kind="skill")
+    propose(
+        ws,
+        entries=[
+            {"ref": "new:tools", "kind": "skill", "title": "Tools"},
+            {"ref": "new:other", "kind": "skill", "title": "Languages"},
+        ],
+        skills=[{"to": "new:tools", "text": "Go"}, {"to": "new:other", "text": "SQL"}],
+        hide=["S1"],
+    )
+    plan = decide(ws, request, "a")
+    groups = {r["key"]: r["group"] for r in plan["rows"]}
+    assert groups[skill] and groups[skill] == groups["new:tools"]
+    decide(ws, request, "a", plan["digest"], [groups[skill]])
+    assert ws.career.get_entry(skill)["visibility"] == "visible"
+
+
+def test_an_existing_group_can_take_another_skill_without_the_transfer(owner):  # noqa: F811
+    """Only the transferred word depends on hiding its standalone copy."""
+    ws, request = owner
+    skill = career_entry(ws.career, "Go", kind="skill")
+    group = career_entry(ws.career, "Tools", kind="skill", skills=["SQL"])
+    propose(
+        ws,
+        skills=[{"to": "E1", "text": "Go"}, {"to": "E1", "text": "Rust"}],
+        hide=["S1"],
+    )
+    plan = decide(ws, request, "a")
+    choices = {r["key"]: r.get("group") for r in plan["rows"]}
+    assert choices[skill] == choices[group] and choices[group]
+    assert set(choices) == {skill, group, "skill:1"}
+    decide(ws, request, "a", plan["digest"], [choices[group]])
+    assert ws.career.get_entry(skill)["visibility"] == "visible"
+    assert ws.career.get_entry(group)["skills"] == ["SQL", "Rust"]
+
+
 @pytest.mark.parametrize("keep_move", [True, False])
 def test_additions_are_independent_of_a_move_on_the_same_job(owner, keep_move):  # noqa: F811
     """Either end of a move may receive unrelated additions without joining its choice."""

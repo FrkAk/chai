@@ -1,0 +1,21 @@
+Sort this person's skills into groups with short headings, so that somebody who hires sees at a glance what they can do.
+
+Read the whole profile first: it shows what the skills mean in their work and which belong together. Make only as many groups as help that reader. Name each one the way the person would say it, in the language of the profile. They may have chosen the groups that are there, so keep those that still make sense. If their message says how they want it, do it that way.
+
+Each skill keeps its own words and goes into one group, once. If it stands in several places, also in another spelling, move one and leave the others. A job, a project or a study keeps its skills when you sort them, because that shows where the person used them. Sort only what has an S label: that a fact names something does not say that they count it among their skills. If you do not know what a skill is or where it belongs, leave it where it is and ask about it in `question`.
+
+Use `organization` for everything, give only what changes, and leave `changes` and `quotes` empty:
+- A group is an entry of the kind `skill`. A new one needs a label that begins with `new:`, and its heading as `title`.
+- "Skill on E1" stands on the entry E1, which can be a job or a group. Put its S label into `source` and the group into `to`.
+- A line that says only "Skill" after its S label stands alone and cannot move. Add its words to the group as `text` without a `source`, and its label to `hide`. If the line says more than the name of the skill, or a fact stands on it, leave it as it is, or the rest would be lost.
+- Put a group into `hide` when nothing is left in it, or only skills that now stand in another group, and name those in the reply. Do not empty a group that holds facts or a description.
+
+Chai shows the groups beside what stands there now, so do not list them in the reply. Say in one or two plain sentences how you sorted, in the language of their message. They do not see the labels.
+
+What follows stands behind lines that begin with the code {marker}.
+
+{marker} their profile, checked by them
+{profile}
+{marker} their message
+{message}
+{marker} end

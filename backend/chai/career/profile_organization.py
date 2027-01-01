@@ -100,6 +100,15 @@ def checked(raw, preview, private):
             entries.append(edit)
         raw = raw | {"entries": entries}
     proposal = Proposal.model_validate(raw)
+    if getattr(preview, "sources", {}).get("skills") and (
+        proposal.facts
+        or proposal.quotes
+        or any(
+            edit.kind not in (None, "skill") or edit.model_fields_set - {"ref", "kind", "title"}
+            for edit in proposal.entries
+        )
+    ):
+        raise ValueError("Only skill groups can change.")
     for quote in proposal.quotes:
         if not quote.text.strip() or quote.text not in preview.messages.get(quote.message, ""):
             raise ValueError("Unknown quotation.")
@@ -345,6 +354,12 @@ def _apply(career, conn, proposal, targets, before, ids, comparison):
                 source.id not in emptied and json.loads(row["skills"])
             ):
                 continue
+            if source.kind == "skill" and not any(
+                not edit.source
+                and one_line(edit.text).casefold() == one_line(row["title"]).casefold()
+                for edit in proposal.skills
+            ):
+                continue
         _review(
             career,
             conn,
@@ -399,6 +414,17 @@ def _selection(proposal, targets, before, omit):
                 continue
             changed.add(source)
             links.append((source, dest))
+    transfers = set()
+    for label in proposal.hide:
+        source = targets[label]
+        if source.kind == "skill" and source.index is None:
+            word = one_line(before[source.id]["title"]).casefold()
+            for i, skill in enumerate(proposal.skills):
+                if not skill.source and one_line(skill.text).casefold() == word:
+                    transfers.add(f"skill:{i}")
+                    dest = key(skill.to)
+                    changed.add(dest)
+                    links.append((source.id, dest))
     for edit in proposal.entries:
         project = key(edit.ref)
         previous = before.get(project, {}).get("job_id")
@@ -429,7 +455,7 @@ def _selection(proposal, targets, before, omit):
         for i, item in enumerate(edits):
             dest = key(item.to)
             choice = f"{kind}:{i}"
-            if item.source or dest not in before:
+            if item.source or dest not in before or choice in transfers:
                 continue
             # A fact on a former skill group depends on changing its kind first.
             if kind == "fact" and before[dest]["kind"] in ("skill", "language"):
