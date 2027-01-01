@@ -14,6 +14,7 @@ from .proposal import (
     ToSend,
     WrittenEntry,
     WrittenLine,
+    entry_order,
     words_in,
 )
 from .snapshot import Facts
@@ -201,5 +202,6 @@ def from_answer(facts: Facts, job: dict[str, str], answer: dict) -> FreshProposa
     return FreshProposal(
         form="fresh-v1",
         page=page,
+        entry_order=entry_order(facts),
         to_send=[item for item in given.to_send if find(item.quote)],
     )

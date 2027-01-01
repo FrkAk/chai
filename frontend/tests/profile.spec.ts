@@ -230,6 +230,7 @@ test("a line is moved by dragging its handle", async ({ page }) => {
 
 test("an entry is added where its dates put it", async ({ page }) => {
   await go(page, "profile");
+  const before = await entryByTitle(page, SENIOR);
   await page.getByRole("button", { name: "Add work" }).click();
   const add = sheet(page, "Add work");
   await add.getByLabel("Employer").fill("Example Fusion");
@@ -252,6 +253,7 @@ test("an entry is added where its dates put it", async ({ page }) => {
       })
       .first(),
   ).toHaveText("Staff engineer");
+  expect(await entryByTitle(page, SENIOR)).toEqual(before);
   expect(await entryByTitle(page, "Staff engineer")).toMatchObject({
     kind: "experience",
     organization: "Example Fusion",

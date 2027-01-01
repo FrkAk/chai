@@ -8,7 +8,7 @@ from ..common import check_page, check_version, encode, get_row, new_id, now
 from ..errors import missing
 from ..store import events
 from ..store.idempotency import fingerprint, remember, replay
-from .models import CareerDates, EntryCreate, EntryUpdate, HighlightCreate, ImportEntry
+from .models import CareerDates, EntryCreate, EntryUpdate, HighlightCreate, ImportEntry, recency
 from .outgoing import LINE_NEEDS_CHECK, NEEDS_CHECK
 from .records import _entry, _fact, _highlight, _write_setting, values
 
@@ -115,13 +115,22 @@ class EntryOperations:
         )
         if not summary:
             columns += _checks()
-        rows = self.db.all(
-            f"SELECT {columns} FROM knowledge k{clause} ORDER BY position,created_at,id LIMIT ? OFFSET ?",
-            (*params, limit, offset),
-        )
+        with self.db.connect() as conn:
+            conn.create_function(
+                "recency",
+                1,
+                lambda dates: recency(CareerDates.model_validate_json(dates) if dates else None),
+                deterministic=True,
+            )
+            rows = conn.execute(
+                f"SELECT {columns} FROM knowledge k{clause} "
+                "ORDER BY recency(dates) DESC,position,created_at,id LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
         total = self.db.one(f"SELECT COUNT(*) AS n FROM knowledge{clause}", params)["n"]
         items = [
-            _entry(row, ["dates", "skills"] + ([] if summary else ["metadata"])) for row in rows
+            _entry(dict(row), ["dates", "skills"] + ([] if summary else ["metadata"]))
+            for row in rows
         ]
         return {
             "items": items,

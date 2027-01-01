@@ -64,44 +64,6 @@ test("the form's dates become stored dates or say how to fix them", () => {
   );
 });
 
-test("a new entry goes before the first older one; a full list is spread out", () => {
-  const entries = [
-    {
-      id: "a",
-      position: 10,
-      dates: { kind: "period", start: "2022", current: true },
-    },
-    {
-      id: "b",
-      position: 20,
-      dates: { kind: "period", start: "2019", end: "2021" },
-    },
-    { id: "c", position: 30, dates: null },
-  ];
-  // Between the current job and the one that ended in 2021.
-  assert.deepEqual(
-    model.placeNew(entries, { kind: "period", start: "2021", end: "2023" }),
-    { position: 15, moves: [] },
-  );
-  // Newest of all: before the first.
-  assert.equal(
-    model.placeNew(entries, { kind: "single", start: "9999" }).position,
-    9,
-  );
-  // Without dates: last.
-  assert.deepEqual(model.placeNew(entries, null), { position: 31, moves: [] });
-  // No room between 1 and 2: the list is spread ten apart.
-  const tight = [
-    { id: "a", position: 1, dates: { kind: "single", start: "2024" } },
-    { id: "b", position: 2, dates: { kind: "single", start: "2020" } },
-  ];
-  const placed = model.placeNew(tight, { kind: "single", start: "2022" });
-  assert.deepEqual(placed, {
-    position: 11,
-    moves: [{ id: "b", position: 21, dates: tight[1].dates }],
-  });
-});
-
 test("skills of the record: once each, the most used first", () => {
   assert.deepEqual(
     model.allSkills([

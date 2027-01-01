@@ -35,13 +35,6 @@ export interface Dates {
   current?: boolean;
 }
 
-/** A key that sorts newer entries first: current, then the latest end. */
-export function recency(dates?: Partial<Dates> | null) {
-  if (!dates?.start) return "";
-  const last = dates.current ? "9999-99" : dates.end || dates.start;
-  return `${last.padEnd(7, "-99")}|${dates.start.padEnd(7, "-99")}`;
-}
-
 // --- The dates of the form: a start and an end, each a month and a year ---
 
 export interface DateDraft {
@@ -112,8 +105,6 @@ export function datesOf(
   return { dates: { kind: "period", start, end, current: false } };
 }
 
-// --- Order: the stored position, chosen from the dates for a new entry ---
-
 /** Group by a key, keeping the order. */
 export function groups<Item, Key>(items: Item[], key: (item: Item) => Key) {
   const map = new Map<Key, Item[]>();
@@ -127,48 +118,6 @@ export function groups<Item, Key>(items: Item[], key: (item: Item) => Key) {
 export const byPosition = <Item extends { position: number }>(
   items: Item[] = [],
 ) => [...items].sort((a, b) => a.position - b.position);
-
-interface Placed {
-  id: string;
-  position: number;
-  dates?: Partial<Dates> | null;
-}
-
-/**
- * The position of a new entry among the entries of its section (in their
- * shown order): before the first one it is newer than, otherwise last. When
- * there is no gap, the section is spread out first (`moves`).
- */
-export function placeNew(section: Placed[], dates: Partial<Dates> | null) {
-  const key = recency(dates);
-  let index = section.length;
-  if (key) index = section.findIndex((entry) => recency(entry.dates) < key);
-  if (index < 0) index = section.length;
-  return placeAt(section, index);
-}
-
-/** The position that puts an item at `index` of `list`, and any moves. */
-function placeAt(list: Placed[], index: number) {
-  const before = list[index - 1]?.position;
-  const after = list[index]?.position;
-  if (after === undefined)
-    return { position: (before ?? -1) + 1, moves: [] as Placed[] };
-  if (before === undefined && after > 0)
-    return { position: after - 1, moves: [] as Placed[] };
-  if (before !== undefined && after - before > 1)
-    return {
-      position: before + Math.floor((after - before) / 2),
-      moves: [] as Placed[],
-    };
-  // No room: spread the list ten apart, leaving a gap at `index`.
-  const base = list[0]?.position ?? 0;
-  const moves: Placed[] = [];
-  list.forEach((entry, at) => {
-    const position = base + (at < index ? at : at + 1) * 10;
-    if (position !== entry.position) moves.push({ ...entry, position });
-  });
-  return { position: base + index * 10, moves };
-}
 
 // --- Skills of the whole record ---
 

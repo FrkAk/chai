@@ -3,6 +3,8 @@
 **Profile** holds your work, projects, education, skills and languages. Only checked facts go into a CV.
 If an unchecked fact is changed, job checks leave it out until you confirm it.
 
+Profile and new CVs list ongoing entries first, then the most recently finished.
+
 ## Bring in an old CV
 
 Paste the text, or drop a PDF, Word (.docx) or text file up to 20 MB. Chai reads the file on

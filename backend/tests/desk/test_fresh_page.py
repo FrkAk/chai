@@ -1069,3 +1069,104 @@ def test_the_pdf_keeps_the_job_after_its_last_line_is_taken_out(tmp_path):
     text = pdf_text(render.make_pdf(frozen, proposal, tmp_path).pdf)
     assert frozen.entries[1].title in text and "Planned a night route." not in text
     assert "I built a timetable." in text
+
+
+@pytest.mark.parametrize(
+    ("section", "kind", "part", "field"),
+    [
+        ("jobs", "experience", "experience", "role"),
+        ("projects", "project", "projects", "name"),
+        ("education", "education", "education", "title"),
+        ("education", "course", "certifications", "title"),
+        ("education", "award", "awards", "title"),
+    ],
+)
+def test_review_and_print_order_chosen_entries_by_dates_then_snapshot(section, kind, part, field):
+    """A running entry leads even when it started earlier and the writer reversed ties."""
+    frozen = facts("en")
+    page = draft(frozen, "Worked on shipments.", ["2.1"]).page
+    for entry, dates in zip(
+        frozen.entries[:3],
+        [
+            CareerDates(kind="period", start="2010", current=True),
+            CareerDates(kind="single", start="2024"),
+            CareerDates(kind="single", start="2024"),
+        ],
+        strict=True,
+    ):
+        entry.kind = kind
+        entry.dates = dates
+        entry.employment = None
+    page.sources.update({str(i): [entry.id] for i, entry in enumerate(frozen.entries[:3], 1)})
+    place = page.jobs[0]
+    page.jobs = []
+    page.projects = []
+    page.education = []
+    numbers = ["3", "2", "1"]
+    if section == "education":
+        page.education = numbers
+    else:
+        setattr(
+            page, section, [place.model_copy(update={"entry": n, "lines": []}) for n in numbers]
+        )
+    saved = page.model_dump_json()
+    copy = page.model_dump()
+    details = review(frozen, copy, {})
+    assert details["sections"][0]["entries"] == ["1", "2", "3"]
+    printed = compile_payload(frozen, page)
+    assert [row[field] for row in printed[part]] == [entry.title for entry in frozen.entries[:3]]
+    assert page.model_dump_json() == saved
+
+
+@pytest.mark.parametrize("print_pdf", [False, pytest.param(True, marks=pytest.mark.renderer)])
+def test_an_upgraded_cv_copies_the_entry_order_of_its_saved_pdf(monkeypatch, tmp_path, print_pdf):
+    """A proposal from before date ordering keeps newest start and writer project order."""
+    frozen = facts("en")
+    older, newer, project = frozen.entries[:3]
+    older.dates = CareerDates(kind="period", start="2010", current=True)
+    newer.dates = CareerDates(kind="period", start="2019", end="2021")
+    project.dates = CareerDates(kind="single", start="2024")
+    old_project = project.model_copy(
+        update={
+            "id": "early-project",
+            "title": "Signal Box",
+            "highlight_ids": [],
+            "dates": CareerDates(kind="single", start="2018"),
+        }
+    )
+    frozen.entries.append(old_project)
+    choice = draft(frozen, "Worked on shipments.", ["2.1"], education=())
+    page = choice.page
+    page.sources["1"] = [older.id]
+    page.jobs.append(page.jobs[0].model_copy(update={"entry": "1", "lines": []}))
+    number = str(len(frozen.entries))
+    page.sources[number] = [old_project.id]
+    page.projects.insert(0, page.projects[0].model_copy(update={"entry": number, "lines": []}))
+    snapshot = encode({"facts": frozen.model_dump()})
+    legacy = choice.model_dump_json(exclude={"entry_order"})
+    copied = copy_from(snapshot, legacy)
+    assert copied.index(f"\n{newer.title},") < copied.index(f"\n{older.title},")
+    assert copied.index(f"\n{old_project.title},") < copied.index(f"\n{project.title},")
+
+    reopened = writing._proposal({"proposal": legacy, "snapshot": snapshot, "revision_id": "pdf"})
+    assert copy_from(snapshot, reopened.model_dump_json()) == copied
+    details = review(frozen, reopened.page.model_dump(), {}, reopened.entry_order)
+    assert [section["entries"] for section in details["sections"]] == [["2", "1"], [number, "3"]]
+    if print_pdf:
+        pdf = render.make_pdf(frozen, reopened, tmp_path).pdf
+        text = pdf_text(pdf)
+        assert text.index(f"\n{newer.title},") < text.index(f"\n{older.title},")
+        assert text.index(f"\n{old_project.title},") < text.index(f"\n{project.title},")
+
+    monkeypatch.setattr(
+        "chai.desk.proposal.recency",
+        lambda dates: dates and dates.start in {"2018", "2019"} or False,
+    )
+    copied = copy_from(snapshot, choice.model_dump_json())
+    assert copied.index(f"\n{older.title},") < copied.index(f"\n{newer.title},")
+    assert copied.index(f"\n{project.title},") < copied.index(f"\n{old_project.title},")
+    if print_pdf:
+        pdf = render.make_pdf(frozen, choice, tmp_path).pdf
+        text = pdf_text(pdf)
+        assert text.index(f"\n{older.title},") < text.index(f"\n{newer.title},")
+        assert text.index(f"\n{project.title},") < text.index(f"\n{old_project.title},")

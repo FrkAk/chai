@@ -124,6 +124,15 @@ class CareerDates(Input):
         return self
 
 
+def recency(dates: CareerDates | None) -> str:
+    """Sort descending by current status, end and start, with undated entries last."""
+    if dates is None:
+        return ""
+    # A space sorts before the hyphen of a known month in the same year.
+    last = dates.end or dates.start
+    return f"{int(dates.current)}{last} {dates.start}"
+
+
 class EntryFields(Input):
     @field_validator("title", "organization", check_fields=False)
     @classmethod

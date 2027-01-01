@@ -61,7 +61,7 @@ export interface EntryDraft {
   /** The key under which a new entry is created only once. */
   key: string;
   /** What was sent under this key. Only the same again gets its answer. */
-  sent: { about: About; position: number } | null;
+  sent: { about: About; position?: number } | null;
   /** The versions `was` was read with: the entry's and its lines'. */
   versions: Record<string, number>;
   was: EntryForm;

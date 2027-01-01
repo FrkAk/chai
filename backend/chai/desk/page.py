@@ -5,7 +5,7 @@ from uuid import NAMESPACE_OID, uuid5
 
 from .choosing import fact_numbers
 from .headings import OTHER_HEADING, degree_year, format_dates, sections_for
-from .proposal import FreshPage, WrittenEntry, WrittenLine
+from .proposal import FreshPage, WrittenEntry, WrittenLine, entry_order
 from .snapshot import Facts
 
 
@@ -84,7 +84,7 @@ def selection(facts: Facts, page: FreshPage) -> Selection:
     return result
 
 
-def review(facts: Facts, page, evidence):
+def review(facts: Facts, page, evidence, order: list[str] | None = None):
     """Show the printed headings and the original facts behind each draft line."""
     numbers = fact_numbers(facts)
     words = {h.id: h.text for h in facts.highlights}
@@ -110,9 +110,10 @@ def review(facts: Facts, page, evidence):
             text = entry.in_short if number.endswith(".0") else words.get(ids[0])
             result[number] = " · ".join(filter(None, (result[index], text)))
     # Match the order of the printed sections in this view only.
-    starts = {n: e.dates.start if e.dates else "" for n, e in entries.items()}
-    rank = {n: i for i, n in enumerate(sorted(starts, key=starts.get, reverse=True))}
-    page["jobs"].sort(key=lambda job: rank[job["entry"]])
+    by_id = {key: i for i, key in enumerate(entry_order(facts) if order is None else order)}
+    rank = {n: by_id[entry.id] for n, entry in entries.items()}
+    for section_name in ("jobs", "projects"):
+        page[section_name].sort(key=lambda item: rank[item["entry"]])
     # An “In short” number can name the same entry. Keep it for citations and show the heading.
     headings = {entry.id: n for n, entry in entries.items()}
     study = [headings[page["sources"][n][0]] for n in page["education"]]

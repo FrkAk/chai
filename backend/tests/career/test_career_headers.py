@@ -10,6 +10,7 @@ from chai.career import (
     CareerImport,
     CareerService,
     EntryCreate,
+    EntryUpdate,
     HighlightCreate,
     HighlightUpdate,
     ImportPreview,
@@ -281,3 +282,49 @@ def test_an_import_preview_reads_text_entries_or_a_profile_and_changes_nothing(w
         CareerImport(profile=profile["profile"], expected_profile_version=version, entries=[entry])
     )
     assert applied["profile"]["headline"] == "Synthetic engineer" and len(applied["items"]) == 1
+
+
+def test_profile_orders_dates_before_paging_and_preserves_positions(workspace):
+    """Date changes move an entry without moving its facts or rewriting its neighbors."""
+    career = CareerService(workspace)
+    entries = [
+        career.create_entry(
+            EntryCreate(kind="project", title=title, position=position, dates=dates)
+        )
+        for title, position, dates in [
+            ("Undated", 0, None),
+            ("Year", 1, {"kind": "single", "start": "2025"}),
+            ("Second", 3, {"kind": "single", "start": "2025-01"}),
+            ("First", 2, {"kind": "single", "start": "2025-01"}),
+            ("Long", 4, {"kind": "period", "start": "2010", "end": "2025-02"}),
+            ("Short", 5, {"kind": "period", "start": "2020", "end": "2025-02"}),
+            ("Ongoing", 6, {"kind": "period", "start": "2009", "current": True}),
+        ]
+    ]
+    assert [row["title"] for row in career.list_entries()["items"]] == [
+        "Ongoing",
+        "Short",
+        "Long",
+        "First",
+        "Second",
+        "Year",
+        "Undated",
+    ]
+    key = entries[0]["id"]
+    for text, position in [("Second line", 2), ("First line", 1)]:
+        career.create_highlight(HighlightCreate(career_id=key, text=text, position=position))
+    career.update_entry(
+        key,
+        EntryUpdate(
+            expected_version=entries[0]["version"],
+            dates=CareerDates(kind="period", start="2024", current=True),
+        ),
+    )
+    assert [row["position"] for row in career.list_entries(summary=False, limit=2)["items"]] == [
+        0,
+        6,
+    ]
+    assert [row["text_preview"] for row in career.list_highlights(career_id=key)["items"]] == [
+        "First line",
+        "Second line",
+    ]

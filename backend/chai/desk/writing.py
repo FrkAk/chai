@@ -20,7 +20,7 @@ from ..store.readiness import NEWER_CV_SQL, waiting_cvs
 from . import inputs
 from .documents.pdf import pdf_text
 from .page import other_lines, review
-from .proposal import FreshProposal, WrittenLine, stored
+from .proposal import FreshProposal, WrittenLine, entry_order, stored
 from .snapshot import Facts, one_line
 
 
@@ -42,11 +42,15 @@ def preview(ws, application_id, query, request, wish="", in_short=None):
 
 
 def _proposal(row):
-    """Give the Profile lines in Other their editable ids."""
+    """Keep the saved PDF's order and give Profile lines in Other editable ids."""
     draft = stored(row["proposal"])
-    if draft.page.education and not draft.page.other:
+    implicit_other = draft.page.education and not draft.page.other
+    if draft.entry_order is None or implicit_other:
         facts = Facts.model_validate(json.loads(row["snapshot"])["facts"])
-        other_lines(facts, draft.page)
+        if draft.entry_order is None:
+            draft.entry_order = entry_order(facts, draft.page if row["revision_id"] else None)
+        if implicit_other:
+            other_lines(facts, draft.page)
     return draft
 
 
@@ -59,7 +63,11 @@ def _view(owned, conn, row):
     evidence = json.loads(row["evidence"])
     fresh = {"page": draft.page.model_dump()} if draft else {}
     if fresh and (row["state"] == "review" or row["code"] == "too_long"):
-        fresh.update(review(Facts.model_validate(record["facts"]), fresh["page"], evidence))
+        fresh.update(
+            review(
+                Facts.model_validate(record["facts"]), fresh["page"], evidence, draft.entry_order
+            )
+        )
     if row["state"] == "running" and row["id"] not in owned:
         data.update(state="stopped", step=None, code="restarted")
     waiting = waiting_cvs(conn, [row["application_id"]]).get(row["application_id"])
