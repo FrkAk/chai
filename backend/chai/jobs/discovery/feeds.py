@@ -162,6 +162,9 @@ def inline_url(kind, config):
 
 def fetch_postings(source: dict) -> list[dict]:
     config, kind = source["config"], source["kind"]
+    # Scheduled feeds already have all the text. Keep matches up to the archive batch limit.
+    if source.get("scheduled") and kind in ("rss", "hnhiring"):
+        config = {**config, "max_results": 2000}
     name = source.get("name") or config.get("board") or "RSS source"
     board = config.get("board", "")
     kept = source.get("preview_responses", {})
@@ -370,7 +373,7 @@ def fetch_postings(source: dict) -> list[dict]:
         if kind not in COMPANY_ADAPTERS:
             source["listed"] = len(matching)
     if kind in ("lever", "ashby") and not source.get("preview"):
-        if by_city:
+        if by_city and not source.get("scheduled"):
             maximum = min(maximum, config["max_results"])
         keys = {item["source_key"] for item in items}
         source["listed_keys"] = keys if identified and len(keys) == len(items) else None

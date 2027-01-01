@@ -112,7 +112,7 @@ def reader(config, cache, save):
 def candidates(urls, config):
     """A city in a slug sets reading order only. Other offices may be on the page."""
     cities = config["filters"]["only_cities"]
-    near, other = [], []
+    rows = []
     seen = set()
     for url in urls:
         route = url.removeprefix(f"https://{config['board']}/job/")
@@ -121,6 +121,6 @@ def candidates(urls, config):
             continue
         seen.add(number)
         label = unquote(slug).replace("_", " ")
-        group = near if any(names_city(label, city) for city in cities) else other
-        group.append({"url": url, "id": number})
-    return near + other
+        city = next((name for name in cities if names_city(label, name)), "")
+        rows.append({"url": url, "id": number, "city": city})
+    return rows

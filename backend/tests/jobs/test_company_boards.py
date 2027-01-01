@@ -8,6 +8,7 @@ import json
 import time
 import tracemalloc
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import httpx
 import pytest
@@ -1119,6 +1120,37 @@ def test_a_greenhouse_board_too_large_for_one_listing_reads_details():
     assert "application_deadline" not in feeds.normalize_posting(third[0])["metadata"]
 
 
+def test_scheduled_fallback_keeps_the_small_list_and_counts_a_missing_page():
+    """A missing ad in the first turn cannot hide later ads or disappear from the counts."""
+    checkpoint, calls = {}, []
+    source = {
+        "name": "Example",
+        "kind": "greenhouse",
+        "config": {"board": "example", "max_results": 1},
+        "scheduled": True,
+        "checkpoint": checkpoint,
+    }
+
+    def request(url, **kwargs):
+        """Only the plain list fits. Its first ad has gone."""
+        path = url.rsplit("/", 1)[-1]
+        calls.append(path)
+        if path == "jobs?content=true":
+            raise DomainError(422, "source_too_large", "Too large.")
+        if path == "jobs":
+            return json.dumps(greenhouse_jobs(2, content=False)).encode()
+        if path == "9000":
+            raise DomainError(422, "source_http", "Gone.", {"http_status": 410})
+        return json.dumps({"content": TEXT} if path == "9001" else {}).encode()
+
+    company.collect(source, request, feeds.html_text)
+    assert not checkpoint["complete"] and checkpoint["postponed_descriptions"] == 1
+    [item] = company.collect(source, request, feeds.html_text)
+    assert item["posting"] and checkpoint["complete"]
+    assert checkpoint["unavailable_descriptions"] == 1
+    assert calls == ["jobs?content=true", "jobs", "offices", "9000", "9001"]
+
+
 def test_greenhouse_labels_drop_placeholder_and_repeated_offices():
     def office(id, name, location, job, parent=None):
         return {
@@ -2065,6 +2097,284 @@ def test_a_resumed_check_continues_with_the_other_end(collection, monkeypatch):
     numbers.insert(0, 21)
     assert finish(service, source)["attempts"] > 1
     assert opened == [1, 2, 3, 21]
+
+
+@pytest.mark.parametrize(
+    "schedule", [{"kind": "interval", "minutes": 1440}, {"kind": "daily", "times": ["07:00"]}]
+)
+def test_scheduled_board_replaces_an_old_list_after_restart(
+    collection, monkeypatch, discovery_clock, schedule
+):
+    """Keep the saved job, drop the stale queue and read the new list only once."""
+    from chai.jobs.discovery import DiscoveryService
+    from jobs.test_collection_runs import run_next
+
+    workspace, service = collection
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    open_gate(service, "smartrecruiters")
+    numbers, calls = [4], []
+
+    def send(request):
+        """Only pages on the current list can be opened."""
+        label = request.url.path.rsplit("/", 1)[-1]
+        calls.append(label)
+        if label == "postings":
+            rows = [smartrecruiters_row(i) for i in numbers]
+            return httpx.Response(200, json={"totalFound": len(rows), "content": rows})
+        return httpx.Response(200, json={"jobAd": {"sections": {"jobDescription": {"text": TEXT}}}})
+
+    mock_http(monkeypatch, send)
+    source = service.create_source(
+        SourceCreate(
+            name="Example",
+            kind="smartrecruiters",
+            config={"board": "example", "max_results": 1},
+            schedule=schedule,
+        )
+    )
+    # Only the obsolete list is missing job 4, saved before this check started.
+    assert run(service, source)["result"]["created"] == 1
+    calls.clear()
+    numbers[:] = [0, 1, 2]
+    discovery_clock.advance(1)
+    service.update_source(
+        source["id"], SourcePatch(expected_version=source["version"], enabled=True)
+    )
+    old = run_next(service)
+    assert old["state"] == "queued"
+    assert calls == ["postings", "0"]
+    discovery_clock.advance(8 * 86400)
+    numbers[:] = [0, 1, 3, 4]
+    service = DiscoveryService(workspace)
+    if schedule["kind"] == "daily":
+        # The collection loop can win the race at startup.
+        assert service.claim_task("owner") is None
+    service.schedule_due()
+    ended = service.get_run(old["run_id"])
+    assert ended["state"] == "succeeded" and ended["partial"]
+    assert ended["counts"]["postponed_descriptions"] == 2
+    assert not workspace.list_jobs(signal="no_longer_listed")["total"]
+    assert run_next(service)["state"] == "queued"
+    discovery_clock.advance(1)
+    done = run_next(service)
+    assert done["state"] == "succeeded"
+    assert calls[:3] == ["postings", "0", "postings"]
+    assert sorted(calls[3:]) == ["1", "3"]
+    assert done["run_id"] != old["run_id"]
+    assert done["result"]["created"] == 2
+    assert {row["title"] for row in workspace.list_jobs()["items"]} == {
+        "Engineer 0",
+        "Engineer 1",
+        "Engineer 3",
+        "Engineer 4",
+    }
+    assert not workspace.list_jobs(signal="no_longer_listed")["total"]
+    service.schedule_due()
+    assert service.claim_task("worker") is None
+
+
+@pytest.mark.parametrize("growing", [False, True])
+def test_each_day_gets_a_new_check_even_after_a_missing_ad(
+    collection, monkeypatch, discovery_clock, growing
+):
+    """Run one turn a day, either on a growing board or with two missing pages."""
+    from chai.jobs.discovery import DiscoveryService
+    from jobs.test_collection_runs import run_next
+
+    workspace, service = collection
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    open_gate(service, "smartrecruiters")
+    numbers, opened = ([] if growing else [1, 2, 3]), []
+
+    def send(request):
+        """Advertise each job even when its detail page is missing."""
+        label = request.url.path.rsplit("/", 1)[-1]
+        if label == "postings":
+            rows = [smartrecruiters_row(i) | {"releasedDate": None} for i in numbers]
+            return httpx.Response(200, json={"totalFound": len(rows), "content": rows})
+        opened.append(int(label))
+        if not growing and label != "3":
+            return httpx.Response(404)
+        return httpx.Response(200, json={"jobAd": {"sections": {"jobDescription": {"text": TEXT}}}})
+
+    mock_http(monkeypatch, send)
+    service.create_source(
+        SourceCreate(
+            name="Example",
+            kind="smartrecruiters",
+            config={"board": "example", "max_results": 1},
+            schedule={"kind": "interval", "minutes": 1440},
+            enabled=True,
+        )
+    )
+    previous = None
+    for day in range(10 if growing else 3):
+        if growing:
+            numbers.extend([2 * day, 2 * day + 1])
+        service = DiscoveryService(workspace)
+        service.schedule_due()
+        if previous:
+            old = service.get_task(previous["id"])
+            assert old["state"] == "succeeded" and not old["error"]
+        current = run_next(service)
+        assert not previous or current["run_id"] != previous["run_id"]
+        assert len(opened) == day + 1
+        previous = current
+        discovery_clock.advance(86400)
+    if growing:
+        assert workspace.list_jobs()["total"] == 10
+    else:
+        assert opened == [1, 2, 3] and workspace.list_jobs()["total"] == 1
+        assert workspace.list_jobs()["items"][0]["ad_age"]["kind"] == "first_look"
+
+
+@pytest.mark.parametrize("count, before_pause", [(150, 100), (400, 13)])
+def test_scheduled_board_finishes_in_three_short_days(
+    collection, monkeypatch, discovery_clock, count, before_pause
+):
+    """Refresh after a day's pause, keep finished work and let another source run."""
+    _, service = collection
+    clock = discovery_clock
+    monkeypatch.setattr(company, "now", clock.stamp)
+    opened, pages, visits = [], [], []
+    retry = None
+
+    def send(request):
+        """A request takes the full five seconds between visits."""
+        nonlocal retry
+        if request.url.host == "small.example.org":
+            return httpx.Response(200, text="<rss><channel/></rss>")
+        visits.append(clock.elapsed)
+        clock.advance(5)
+        if request.url.path.endswith("/postings"):
+            start = int(request.url.params["offset"])
+            pages.append(start)
+            rows = [smartrecruiters_row(i) for i in range(start, min(start + 100, count))]
+            return httpx.Response(200, json={"totalFound": count, "content": rows})
+        if len(opened) == before_pause and retry is None:
+            retry = clock.elapsed + 86400
+            return httpx.Response(429, headers={"Retry-After": "86400"})
+        opened.append(int(request.url.path.rsplit("/", 1)[-1]))
+        return httpx.Response(200, json={"jobAd": {"sections": {"jobDescription": {"text": TEXT}}}})
+
+    mock_http(monkeypatch, send)
+    board = service.create_source(
+        SourceCreate(
+            name="Example",
+            kind="smartrecruiters",
+            config={"board": "example", "max_results": 12},
+            enabled=True,
+            schedule={"kind": "interval", "minutes": 1440},
+        )
+    )
+    first = service.claim_task("test")
+    small = service.create_source(
+        SourceCreate(
+            name="Small",
+            kind="rss",
+            url="https://small.example.org/jobs",
+            enabled=True,
+            schedule={"kind": "interval", "minutes": 4320},
+        )
+    )
+    service.run_task(first, "test")
+    assert 0 < len(opened) <= 12
+    other = service.claim_task("test")
+    assert other["source_id"] == small["id"]
+    service.run_task(other, "test")
+    assert service.get_task(other["id"])["state"] == "succeeded"
+    # A click during the automatic run coalesces with it and must not strand the rest.
+    assert service.queue_collection(board["id"])["id"] == first["id"]
+    current = first
+    for _ in range(count):
+        task = service.get_task(current["id"])
+        if task["state"] != "queued":
+            break
+        due = datetime.fromisoformat(task["next_run_at"])
+        clock.advance((due - clock.moment).total_seconds())
+        if clock.elapsed % 86400 >= 7200:
+            clock.advance(86400 - clock.elapsed % 86400)
+        assert clock.elapsed < 3 * 86400
+        service.schedule_due()
+        current = service.claim_task("test")
+        service.run_task(current, "test")
+    assert task["state"] == "succeeded" and task["source_id"] == board["id"]
+    ended = service.get_run(first["run_id"])
+    assert ended["partial"] and ended["state"] == "succeeded"
+    assert ended["counts"]["listed"] == count
+    assert ended["counts"]["postponed_descriptions"] == count - before_pause
+    assert ended["counts"]["pending_descriptions"] == 0
+    assert task["result"]["created"] + ended["counts"]["created"] == count
+    assert not service.get_run(current["run_id"])["partial"]
+    offsets = list(range(0, count, 100))
+    assert pages == offsets * 2
+    assert opened == list(range(count))
+    assert visits[len(offsets) + before_pause + 1] >= retry
+    assert all(visit % 86400 < 7200 for visit in visits)
+    assert all(b - a >= 5 for a, b in pairwise(visits))
+    assert service.claim_task("test") is None
+
+
+def test_unread_ads_near_the_age_limit_come_first():
+    """Dates outside the window do not take a turn from an ad that can still be checked."""
+    today = datetime.now(UTC).date()
+    rows = [
+        smartrecruiters_row(i) | {"releasedDate": (today - timedelta(days=age)).isoformat()}
+        for i, age in enumerate([19, 2, 14, 11])
+    ]
+    items, _, _ = collect(
+        "smartrecruiters",
+        [
+            ("limit=", {"totalFound": len(rows), "content": rows}),
+            ("postings/", {"jobAd": {"sections": {"jobDescription": {"text": TEXT}}}}),
+        ],
+    )
+    assert [row["title"] for row in items] == [
+        "Engineer 2",
+        "Engineer 3",
+        "Engineer 1",
+        "Engineer 0",
+    ]
+
+
+@pytest.mark.parametrize("days, first", [(1, "new"), (6, "waiting")])
+def test_a_chosen_city_comes_before_an_unclear_place_until_the_seventh_day(days, first):
+    """A new office match goes first across visits, without starving unclear locations."""
+    earlier = datetime.now(UTC) - timedelta(days=days)
+    source = {
+        "kind": "workday",
+        "name": "Example",
+        "config": {
+            "board": "example.wd5.myworkdayjobs.com/Careers",
+            "max_results": 1,
+            "filters": {"only_cities": ["Bonn"]},
+        },
+        "waiting_details": {
+            "workday:example.wd5.myworkdayjobs.com/Careers:/job/waiting": earlier.isoformat()
+        },
+    }
+    opened = []
+
+    def request(url, *, body=None, **kwargs):
+        """Only the second listing names the chosen city."""
+        if body:
+            return json.dumps(
+                {
+                    "jobPostings": [
+                        {
+                            "externalPath": "/job/waiting",
+                            "title": "Engineer",
+                            "locationsText": "2 Locations",
+                        },
+                        {"externalPath": "/job/new", "title": "Engineer", "locationsText": "Bonn"},
+                    ]
+                }
+            ).encode()
+        opened.append(url.rsplit("/", 1)[-1])
+        return json.dumps({"jobPostingInfo": {"location": "Bonn", "jobDescription": TEXT}}).encode()
+
+    company.collect(source, request, feeds.html_text)
+    assert opened == [first]
 
 
 def test_the_checks_of_a_large_board_open_every_post_in_turn(collection, monkeypatch):

@@ -1973,6 +1973,11 @@ def test_reviewed_feed_limit_follows_city_filter_and_preserves_every_id(
     assert [row["location"] for row in kept] == ["Bonn, US · Berlin, DE"]
     assert source["listed"] == 2 and source["result_capped"]
     assert len(source["listed_keys"]) == 3
+    scheduled = entry.resolve({"DE": ["Bonn"]}) | {"name": "Care", "scheduled": True}
+    with HTTP_BUDGET.set(service.http_budget(kind)):
+        kept = feeds.fetch_postings(scheduled)
+    assert [row["location"] for row in kept] == ["Bonn, US · Berlin, DE", "Bonn"]
+    assert not scheduled.get("result_capped")
 
 
 def reviewed_workday(service, monkeypatch, host):
@@ -2470,8 +2475,10 @@ def test_shared_board_collects_the_union_until_narrowed(offline, monkeypatch, ci
 @pytest.mark.parametrize("kind", ["lever", "ashby"])
 @pytest.mark.parametrize("mixed", [False, True])
 @pytest.mark.parametrize("limit", [10, 1])
-def test_inline_board_keeps_the_country_and_limit(collection, monkeypatch, kind, mixed, limit):
-    """Adding a second country preserves separate country fields and the cap after filtering."""
+def test_scheduled_inline_board_keeps_all_selected_countries(
+    collection, monkeypatch, kind, mixed, limit
+):
+    """Keep all matching ads from the download even with a small page limit."""
     from jobs.test_remote_countries import ashby, lever
     from provider_fixtures import TEXT
 
@@ -2512,8 +2519,8 @@ def test_inline_board_keeps_the_country_and_limit(collection, monkeypatch, kind,
     service.run_task(task, "owner")
     result = service.get_task(task["id"])["result"]
     expected = ["Ilmenau", "Munich"] + (["Amsterdam"] if mixed else [])
-    assert {job["location"] for job in workspace.list_jobs()["items"]} == set(expected[:limit])
-    assert result.get("result_capped", False) == (len(expected) > limit)
+    assert {job["location"] for job in workspace.list_jobs()["items"]} == set(expected)
+    assert not result.get("result_capped")
 
 
 def test_reviewed_distances_bind_the_radius_even_with_the_same_offices(offline, monkeypatch):
@@ -2816,8 +2823,12 @@ def phenom_job(number, title, *offices):
     }
 
 
-def test_phenom_alternates_arrivals_and_waiting_ads(offline, monkeypatch, discovery_clock):
-    """A watched city can yield several ads across checks, while all stated offices survive."""
+def test_phenom_finishes_unread_ads_before_the_next_daily_check(
+    offline, monkeypatch, discovery_clock
+):
+    """Resume the city list between turns, then catch a new arrival the next day."""
+    discovery_clock.moment = discovery_clock.moment.replace(month=12, day=13)
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
     board = phenom_release(offline, monkeypatch)
     current = phenom_job(3, "Workshop manager", ("Bonn", "Germany"), ("Paris", "France"))
     older = phenom_job(1, "Design manager", ("Bonn", "Germany"))
@@ -2862,8 +2873,10 @@ def test_phenom_alternates_arrivals_and_waiting_ads(offline, monkeypatch, discov
         return httpx.Response(200, text=fixtures[url])
 
     mock_http(monkeypatch, serve)
-    for expected in [current, arriving, older]:
+    for expected in [older, current, arriving]:
         if expected is arriving:
+            discovery_clock.advance(24 * 3600 + 1)
+            offline.schedule_due()
             fixtures[first] = phenom_page(
                 "eagerLoadRefineSearch",
                 {
@@ -2872,17 +2885,17 @@ def test_phenom_alternates_arrivals_and_waiting_ads(offline, monkeypatch, discov
                 },
                 totalHits=11,
             )
+        calls.clear()
         task = offline.claim_task("board-reader")
         offline.run_task(task, "board-reader")
         assert calls, offline.get_task(task["id"])
-        assert calls[-4:] == [
-            "https://careers.example.org/robots.txt",
-            first,
-            second,
-            f"https://{board}/job/{expected['jobId']}",
-        ]
-        discovery_clock.advance(24 * 3600 + 1)
-        offline.schedule_due()
+        listing = (
+            [] if expected is current else ["https://careers.example.org/robots.txt", first, second]
+        )
+        assert calls == [*listing, f"https://{board}/job/{expected['jobId']}"]
+        discovery_clock.advance(1)
+        if expected is current:
+            assert offline.claim_task("board-reader") is None
     jobs = {job["title"]: job for job in offline.workspace.list_jobs()["items"]}
     assert set(jobs) == {"Workshop manager", "Design manager", "New manager"}
     assert jobs["Workshop manager"]["location"] == "Bonn, Germany · Paris, France"
@@ -2991,6 +3004,112 @@ def test_new_reviewed_phenom_board_waits_for_existing_owners(offline, monkeypatc
     offline.schedule_due()
     assert offline.source_selection()["waiting"] == 1
     assert {item["kind"] for item in offline.list_sources()["items"]} == {"greenhouse"}
+
+
+@pytest.mark.parametrize("ad_read_first", [False, True])
+def test_sitemap_redirects_finish_one_visit_and_leave_unread_links_first(
+    collection, monkeypatch, discovery_clock, ad_read_first
+):
+    """Stop only a moved board, and remember moved ads when the next visit starts."""
+    from chai.jobs.collectors import policy
+    from chai.jobs.discovery.directory import read_boards
+
+    workspace, service = collection
+    open_gate(service, "suxess", "manual")
+    monkeypatch.setattr(policy, "REQUEST_BATCH_SIZE", 10)
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    [entry] = read_boards(
+        json.dumps(
+            [
+                {
+                    "kind": "suxess",
+                    "board": "careers.example.org/de",
+                    "name": "Example Group",
+                    "cities": ["Bonn"],
+                    "industries": ["engineering"],
+                    "provenance": "https://careers.example.org/de",
+                    "reviewed_on": "2027-01-01",
+                    "limitations": "The sitemap can omit jobs.",
+                    "max_results": 150,
+                }
+            ]
+        )
+    )
+    release(monkeypatch, 2, entry)
+    confirm(service, proposal(service, kinds=["suxess"], cities=["Bonn"]))
+    # The first 294 in the long case have the observed live totals but an invented order.
+    statuses = (
+        [200] + [308] * 96 + [200] * 93 + [308] * 96 + [404] * 8 + [200] * 105
+        if ad_read_first
+        else [308] * 20 + [200, 308, 200]
+    )
+    opened = []
+
+    def serve(request):
+        """Return the sitemap and an invented status for each ad."""
+        assert request.url.host == "careers.example.org"
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /apply\n")
+        if request.url.path == "/sitemap.xml":
+            links = "".join(
+                f"<url><loc>https://careers.example.org/de/job/Workshop/{n}</loc></url>"
+                for n in range(1, len(statuses) + 1)
+            )
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/xml"},
+                text=f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{links}</urlset>',
+            )
+        number = int(request.url.path.rsplit("/", 1)[1])
+        opened.append(number)
+        status = statuses[number - 1]
+        if status == 308:
+            return httpx.Response(
+                status, headers={"Location": "https://other.example.org/de/job/1"}
+            )
+        if status == 404:
+            return httpx.Response(status)
+        return httpx.Response(
+            200,
+            text=f"""
+            <script type="application/ld+json">
+            {{"@type":"JobPosting","title":"Workshop lead {number}","description":"Run the workshop.",
+             "hiringOrganization":{{"name":"Example Group"}},
+             "jobLocation":{{"address":{{"addressLocality":"Bonn","addressCountry":"DE"}}}}}}
+            </script>
+        """,
+        )
+
+    def visit():
+        """Advance only enough for queued batches of the same scheduled visit."""
+        first, *_ = service.list_tasks()["items"]
+        for _ in range(70):
+            task = service.claim_task("board-reader")
+            assert task and task["id"] == first["id"]
+            service.run_task(task, "board-reader")
+            result = service.get_task(task["id"])
+            if result["state"] != "queued":
+                return service.get_run(task["run_id"])
+            discovery_clock.advance(3)
+        pytest.fail("The scheduled visit did not finish.")
+
+    mock_http(monkeypatch, serve)
+    run = visit()
+    first_count = 399 if ad_read_first else 20
+    assert run["state"] == "succeeded", run["tasks"]
+    assert run["partial"]
+    assert run["counts"]["skipped_ads"] == (200 if ad_read_first else 20)
+    assert opened == list(range(1, first_count + 1))
+    assert workspace.list_jobs()["total"] == (199 if ad_read_first else 0)
+
+    if ad_read_first:
+        statuses.append(200)
+    opened.clear()
+    discovery_clock.advance(24 * 3600 + 1)
+    service.schedule_due()
+    run = visit()
+    assert run["state"] == "succeeded", run["tasks"]
+    assert opened[0] == first_count + 1
 
 
 @pytest.mark.parametrize(

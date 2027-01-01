@@ -611,7 +611,7 @@ class SourceOperations:
                 return sites_collector.request_estimate(config, preview=preview)
             adapter = COMPANY_ADAPTERS.get(source["kind"])
             count = source["config"].get("max_results", 100)
-            count = min(count, 3) if preview else count
+            count = min(count, 3) if preview else config.get("max_candidates", 2000)
             if source["kind"] == "avature":
                 from ..collectors.avature import PAGE_LIMIT, cities_to_search
 
@@ -633,7 +633,7 @@ class SourceOperations:
             return {
                 "total": requests,
                 "providers": [{"id": providers[0], "min": listing, "max": requests}],
-                "note": "Listing pagination, redirects and retries may add requests; cached text can reduce detail fetches.",
+                "note": "Extra list pages, redirects and retries can add requests. Scheduled checks continue with unread ads. Chai reuses recent ad text.",
             }
 
         items, diagnostics, listed = [], [], None
