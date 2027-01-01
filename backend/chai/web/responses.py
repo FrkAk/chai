@@ -707,6 +707,8 @@ class ApplicationRow(Record):
     on_street: bool
     concluded_on: str | None = None
     asked_again_on: str | None = None
+    news_on: str | None = None
+    news_due: bool
     snoozed_until: str | None = None
     quiet_since: str | None = Field(
         default=None, description="Latest sent, follow-up or reply day while Applied."

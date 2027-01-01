@@ -111,6 +111,89 @@ async function message(page: Page, days: number) {
   return app;
 }
 
+/** The first question on Street, and the record it names. */
+async function newsFrom(page: Page) {
+  await go(page, "today");
+  const { items } = await call(
+    page,
+    "/applications?sort=activity&stage=applied",
+  );
+  const app = items.find(
+    (item: { news_due: boolean; reminder: string | null }) =>
+      item.news_due && !item.reminder,
+  );
+  await expect(note(page)).toContainText(`Any news from ${app.job.company}?`);
+  return app;
+}
+
+test("Nothing yet leaves the quiet days alone and hides the question for a week", async ({
+  page,
+}) => {
+  const app = await newsFrom(page);
+  await note(page).getByRole("button", { name: "Nothing yet" }).click();
+  await expect(note(page)).not.toContainText(
+    `Any news from ${app.job.company}?`,
+  );
+  await page.reload();
+  await expect(note(page)).toContainText("Any news from");
+  expect(await call(page, `/applications/${app.id}`)).toMatchObject({
+    news_on: localDay(7),
+    news_due: false,
+    quiet_days: app.quiet_days,
+    replies: [],
+  });
+});
+
+for (const answer of ["They want to talk", "They said no"])
+  test(`Street records “${answer}” with the Desk questions and Undo`, async ({
+    page,
+  }) => {
+    const app = await newsFrom(page);
+    await note(page).getByRole("button", { name: answer }).click();
+    const ask = page.getByRole("dialog");
+    const invited = answer === "They want to talk";
+    if (invited) {
+      await ask
+        .getByRole("textbox", { name: "Day of the interview" })
+        .fill("7 January 2031");
+      await ask.getByLabel("Time").fill("9.30");
+    }
+    await ask.getByRole("button", { name: /^(Stamp it|Close it)$/ }).click();
+    await expect(ask).toHaveCount(0);
+    const read = () => call(page, `/applications/${app.id}`);
+    const after = await read();
+    expect(after.stage).toBe(invited ? "interview" : "closed");
+    if (invited)
+      expect(after.replies[0].interview).toMatchObject({
+        day: "2031-01-07",
+        time: "09:30",
+      });
+    else expect(after.outcome).toBe("rejected");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(note(page)).toContainText(`Any news from ${app.job.company}?`);
+    expect(await read()).toMatchObject({ stage: "applied", replies: [] });
+  });
+
+test("Street cannot replace a decision made in another window", async ({
+  page,
+}) => {
+  const app = await newsFrom(page);
+  await note(page).getByRole("button", { name: "They said no" }).click();
+  await call(page, `/applications/${app.id}`, "PATCH", {
+    expected_version: app.version,
+    stage: "closed",
+    outcome: "not_pursued",
+  });
+  const ask = page.getByRole("dialog");
+  await ask.getByRole("button", { name: "Close it" }).click();
+  await expect(ask).toContainText("This application changed somewhere else");
+  expect(await call(page, `/applications/${app.id}`)).toMatchObject({
+    stage: "closed",
+    outcome: "not_pursued",
+    replies: [],
+  });
+});
+
 test("Street shows a dated way to Notes even when the reply has no text", async ({
   page,
 }) => {
@@ -507,12 +590,12 @@ test("a building someone goes to says what stands there, and the way to its desk
 
   // Back to today, with the button and with the tea house.
   await note(page).getByRole("button", { name: "Back to today" }).click();
-  await expect(sign).toHaveText(/things today$/);
+  await expect(sign).toHaveText("Left to do");
   await expect(lots(page).first()).toBeFocused();
   await expect(page).toHaveURL(/#today$/);
   await lots(page).nth(1).click();
   await lots(page).first().click();
-  await expect(sign).toHaveText(/things today$/);
+  await expect(sign).toHaveText("Left to do");
   await standsAt(page, 0);
   // The last one: the street brings all of the person into the window.
   await lots(page).nth(shown.length).click();
@@ -559,7 +642,7 @@ test("a building that is gone from the street leaves today on the note", async (
   page,
 }) => {
   await go(page, "today?building=gone");
-  await expect(note(page).getByRole("heading")).toHaveText(/things today$/);
+  await expect(note(page).getByRole("heading")).toHaveText("Left to do");
   await expect(lots(page).first()).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -1075,7 +1158,9 @@ test("an unfinished application due this week names what it still needs", async 
   const { id } = await make(page, "Example Labs", { deadline: localDay(0) });
   await page.reload();
   await settled(page);
-  const row = note(page).locator(".ch-row", { hasText: "Example Labs" });
+  const row = note(page).locator(".ch-row", {
+    has: page.locator(`a[href="#applications/${id}"]`),
+  });
   await expect(row).toContainText(
     "Finish the CV and letter for Example LabsDue today",
   );
@@ -1430,5 +1515,39 @@ test("an older CV never hides that the new one is in progress or was not made", 
     "href",
     /look=writing$/,
   );
+  await fitsViewport(page);
+});
+
+test("a joined quiet reminder identifies the job before each decision", async ({
+  page,
+}) => {
+  await page.goto("/health");
+  const company = "Maple Studio";
+  for (const title of ["Illustrator", "Designer"]) {
+    const ad = await job(page, title, { company });
+    const {
+      items: [{ result }],
+    } = await call(page, "/applications/batch", "POST", {
+      items: [{ job_id: ad.id }],
+    });
+    await call(page, `/applications/${result.id}`, "PATCH", {
+      expected_version: result.version,
+      stage: "applied",
+      applied_at: localDay(-15),
+    });
+  }
+  await page.route(/\/applications\?sort=activity/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("company", company);
+    return route.continue({ url: url.href });
+  });
+  await go(page, "today");
+  const row = note(page).locator(".ch-row", {
+    hasText: "Any news from Maple Studio?",
+  });
+  await expect(row).toContainText("Designer");
+  await row.getByRole("button", { name: "Nothing yet" }).click();
+  await expect(row).toContainText("Illustrator");
+  await expect(row).not.toContainText("Designer");
   await fitsViewport(page);
 });

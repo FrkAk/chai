@@ -96,6 +96,7 @@ CREATE TABLE applications (
   'twintowers','townhall','bakery','citygate','stonetower','bayhouse','lighthouse',
   'windworks','kiln','clocktower','gable','office','observatory')),
  asked_again_on TEXT CHECK(asked_again_on IS NULL OR (length(asked_again_on)=10 AND date(asked_again_on) IS asked_again_on)),
+ news_on TEXT CHECK(news_on IS NULL OR (length(news_on)=10 AND date(news_on) IS news_on)),
  snoozed_until TEXT CHECK(snoozed_until IS NULL OR (length(snoozed_until)=10 AND date(snoozed_until) IS snoozed_until))
 );
 CREATE TRIGGER applications_keep_building BEFORE UPDATE OF building ON applications
@@ -349,4 +350,4 @@ CREATE TABLE chat_messages (
 );
 CREATE INDEX chat_by_application ON chat_messages(application_id,number);
 CREATE UNIQUE INDEX chat_writing ON chat_messages(chat_key) WHERE state='writing' OR checking IS NOT NULL;
-PRAGMA user_version=2;
+PRAGMA user_version=3;

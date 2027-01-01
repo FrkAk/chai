@@ -20,8 +20,10 @@ async function caughtUp(page: Page) {
     const response = await route.fetch({ url: url.href });
     const body = await response.json();
     const items = body.items.filter(
-      (app: { stage: string; reminder: string | null }) =>
-        ["applied", "interview"].includes(app.stage) && !app.reminder,
+      (app: { stage: string; reminder: string | null; news_due: boolean }) =>
+        ["applied", "interview"].includes(app.stage) &&
+        !app.reminder &&
+        !app.news_due,
     );
     // The header counts what waits at the desk from the same answer.
     for (const stage of Object.keys(body.stage_counts))
@@ -61,6 +63,15 @@ export const screens: Screen[] = [
   judgedScreen("street-relevant", "today"),
   judgedScreen("street-none-fits", "today", { prepare: leaveOnlyHidden }),
   { name: "street", route: "today", wide: true },
+  {
+    name: "street-invitation",
+    route: "today",
+    sheet: true,
+    open: async (page) => {
+      await page.getByRole("button", { name: "They want to talk" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+    },
+  },
   ...updateScreens("street"),
   {
     name: "street-update-plan",

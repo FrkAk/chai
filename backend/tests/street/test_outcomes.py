@@ -983,3 +983,31 @@ def test_sending_time_before_2000_is_refused_before_conversion(app, client, when
     )
     assert response.status_code == 422
     assert "Use a day from 2000 on." in response.text
+
+
+def test_weekly_news_does_not_pause_quiet_reminders(workspace, monkeypatch):
+    """A week across January ends on the same weekday in February."""
+    day = "2026-01-30"
+    monkeypatch.setattr("chai.street.outcomes.today", lambda: day)
+    sent = attempt(workspace, status="applied", applied_at="2026-01-24")
+    assert not sent["news_due"]
+    day = "2026-01-31"
+    assert workspace.list_applications()["items"][0]["news_due"]
+    item = {"application_id": sent["id"], "news_on": "2026-02-07"}
+    with pytest.raises(ValidationError):
+        ApplicationsUpdate(items=[item])
+    with acting_as(token_actor("a", "Example", "agent")), pytest.raises(DomainError, match="owner"):
+        move(workspace, sent, news_on=item["news_on"])
+    paused = move(workspace, sent, news_on=item["news_on"])
+    assert not paused["news_due"] and paused["quiet_days"] == 7
+    day = "2026-02-06"
+    assert not workspace.get_application(sent["id"])["news_due"]
+    day = "2026-02-07"
+    due = workspace.get_application(sent["id"])
+    assert due["news_due"] and due["reminder"] == "ask_again" and due["quiet_days"] == 14
+    again = move(workspace, sent, news_on="2026-02-14")
+    assert not again["news_due"] and again["reminder"] == "ask_again"
+    day = "2026-02-23"
+    close = workspace.get_application(sent["id"])
+    assert close["news_due"] and close["reminder"] == "close" and close["quiet_days"] == 30
+    assert not move(workspace, sent, stage="shortlisted")["news_on"]
