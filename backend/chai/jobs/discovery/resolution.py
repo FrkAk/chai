@@ -93,12 +93,17 @@ class _CareersPage(HTMLParser):
 
     def handle_data(self, data):
         """Recognize a refusal that arrived with HTTP 200."""
-        if self.in_title and re.search(
-            r"\b(captcha|access denied|sign in|log in|login|verify you are human|just a moment)\b",
-            data[:512],
-            re.IGNORECASE,
-        ):
+        if self.in_title and access_message(data[:512]):
             self.login_title = True
+
+
+def access_message(text):
+    """Recognize the same access checks in a page title and a redirect address."""
+    return re.search(
+        r"\b(captcha|access denied|sign ?in|log in|login|verify you are human|just a moment)\b",
+        text,
+        re.IGNORECASE,
+    )
 
 
 def automatic_collection_supported(kind):
@@ -238,6 +243,10 @@ def validate_board(board: str, kind=None):
         pattern = r"[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com/[A-Za-z0-9_-]{1,120}"
     elif kind == "oracle":
         pattern = ORACLE_HOST + r"/[A-Za-z0-9_-]{1,120}"
+    elif kind in ("suxess", "typo3"):
+        from ..collectors.career_sitemap import SUXESS_BOARD, TYPO3_BOARD
+
+        pattern = TYPO3_BOARD if kind == "typo3" else SUXESS_BOARD
     elif kind == "phenom":
         from ..collectors.phenom import BOARD
 
@@ -347,7 +356,7 @@ def resolve_source(value: dict, unopened=False) -> dict:
         dict(value.get("config") or {}),
         clean_address(value.get("url") or ""),
     )
-    if kind == "phenom":
+    if kind in ("phenom", "suxess", "typo3"):
         raise DomainError(422, "managed_source", "Choose this board under Reviewed sources.")
     filters = value.get("filters") or {}
     if source_circles(filters):

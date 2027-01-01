@@ -314,7 +314,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     left = set()
     looked_at = (
         page_limit
-        if kind not in ("workday", "phenom") and "only_cities" in (config.get("filters") or {})
+        if kind not in ("workday", "phenom", "suxess", "typo3")
+        and "only_cities" in (config.get("filters") or {})
         else config.get("max_candidates", 2000)
     )
     max_candidates = min(looked_at, 3 if preview else 10000)
@@ -448,7 +449,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         matching = []
         listed = 0
         for index, row in enumerate(rows):
-            matches_row = matches(title(row), place(row) if filter_place else "", flags(row))
+            matches_row = kind in ("suxess", "typo3") or matches(
+                title(row), place(row) if filter_place else "", flags(row)
+            )
             listed += matches_row
             # A Test shows the first that fit, wherever they stand on the list.
             if index >= max_candidates and not preview:
@@ -486,7 +489,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             return (
                 last_opened(key) if seen else "",
                 not seen and bool(circles) and filter_place and unclear(pair),
-                kind != "phenom" and not close_title(str(title(row) or "")[:400]),
+                kind not in ("phenom", "suxess", "typo3")
+                and not close_title(str(title(row) or "")[:400]),
             )
 
         if preview or COMPANY_ADAPTERS[kind].description_mode != "separate":
@@ -571,11 +575,18 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if kind in {"softgarden", "avature", "phenom"} and error.code in {
+            if kind in {"softgarden", "avature", "phenom", "suxess", "typo3"} and error.code in {
                 "provider_access",
                 "robots_denied",
             }:
                 raise
+            if kind in ("suxess", "typo3") and error.code == "provider_redirect":
+                # Persist the turn before the task reports the refusal.
+                opened_detail(key)
+                opened[key] = now()
+                source["collection_error"] = error
+                save()
+                return {}
             if kind == "softgarden" and error.status == 422 and status not in (401, 403, 404, 410):
                 error = unreadable()
             if isinstance(error, ProviderDeferred):
@@ -979,6 +990,37 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 company=full.get("company"),
                 **full.get("metadata", {}),
             )
+    elif kind in ("suxess", "typo3"):
+        from . import career_sitemap
+
+        sitemap_policy = checkpoint.setdefault(f"{kind}_policy", {})
+        request = career_sitemap.reader(config, sitemap_policy, save)
+        urls = get(career_sitemap.listing_url(config))
+        rows = career_sitemap.candidates(urls, config)
+        selected = select(rows, lambda r: "", lambda r: "", filter_place=False)
+        # Sitemaps can omit live jobs. Absence here cannot establish a closure.
+        source["listed_keys"] = None
+        earlier_unavailable = checkpoint.get("earlier_unavailable", 0)
+        source["skipped_ads"] = earlier_unavailable
+        for row, identity in selected:
+            key = prefix + identity
+            # Keep counting earlier failures after the cutoff, without opening new links.
+            stopped = sitemap_policy.get("redirects") == 20
+            full = {} if stopped else detail(key, row["url"])
+            if not full and key not in known and key in attempts and key not in pending:
+                unavailable.add(key)
+                source["skipped_ads"] = earlier_unavailable + len(unavailable)
+            if full:
+                add(
+                    row,
+                    identity,
+                    full["title"],
+                    row["url"],
+                    full["location"],
+                    full["posting"],
+                    company=full["company"],
+                    **full["metadata"],
+                )
     elif kind == "phenom":
         from . import phenom
 

@@ -10,7 +10,7 @@ import zlib
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote_plus, urljoin, urlsplit
 
 import httpcore
 import httpx
@@ -372,6 +372,26 @@ def _public_request(url, budget, maximum, consume, call=None):
                 and status in (401, 403, 407, 451)
             ):
                 budget.stop_access("Workday refused access. Chai stopped.")
+            if budget.provider in ("suxess", "typo3") and response.is_redirect:
+                from .resolution import access_message
+
+                # HTTPX prepares the next hop even though the client never sends it.
+                target = response.next_request.url if response.next_request else None
+                ad_page = "/job/" in response.url.path
+                if (
+                    not target
+                    or target.userinfo
+                    or access_message(re.sub(r"[-_]", " ", unquote_plus(str(target))))
+                    or (
+                        not ad_page
+                        and (target.scheme != "https" or target.netloc != response.url.netloc)
+                    )
+                ):
+                    raise DomainError(
+                        422,
+                        "provider_redirect",
+                        "This link leads to another site or a sign-in page. Chai stopped this check.",
+                    )
             if body is not None and status != 429:
                 if 300 <= status < 400 or status in (401, 403):
                     raise career_map.MapPaused
@@ -386,7 +406,7 @@ def _public_request(url, budget, maximum, consume, call=None):
                     raise DomainError(502, "map_format", "Chai could not read the Map reply.")
             # A compressed error page must not hide an access refusal.
             if (
-                budget.provider in ("personio", "eleman", "kariyer")
+                budget.provider in ("personio", "eleman", "kariyer", "suxess", "typo3")
                 and status in (401, 403, 407, 451)
             ) or (budget.provider in ("eleman", "kariyer") and response.is_redirect):
                 content = b""

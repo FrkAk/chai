@@ -1,9 +1,11 @@
 """Conservative URL imports: public ATS APIs or structured JobPosting data."""
 
 import asyncio
+import html
 import json
 import re
 from collections import deque
+from copy import copy
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
@@ -156,7 +158,7 @@ def _job_metadata(node):
     return metadata
 
 
-def structured_posting(body, *, employer_link=False, card=None):
+def structured_posting(body, *, employer_link=False, card=None, sections=None):
     """Return one usable JobPosting, leaving ambiguous pages for manual entry."""
     soup = BeautifulSoup(body, "html.parser")
     candidates = deque()
@@ -204,6 +206,24 @@ def structured_posting(body, *, employer_link=False, card=None):
             card, identifier, node.get("url"), *(link["href"] for link in canonical)
         ):
             return {}
+    if sections:
+        # Some boards publish only an introduction in JSON-LD. Never keep it alone.
+        parts = []
+        heading = re.compile(r"^h[1-6]$")
+        for name in sections:
+            blocks = soup.find_all(class_=name, limit=2)
+            if len(blocks) != 1 or heading.fullmatch(blocks[0].name):
+                return {}
+            section_body = copy(blocks[0])
+            for title in section_body.find_all(heading):
+                title.decompose()
+            if not posting_complete(html_text(str(section_body)), {}, {}):
+                return {}
+            parts.append(html_text(str(blocks[0])))
+        node = found[0]
+        if isinstance(node.get("title"), str):
+            node["title"] = html.unescape(node["title"])
+        found = node, "\n\n".join(parts)
     return job_posting(*found, employer_link=employer_link)
 
 
