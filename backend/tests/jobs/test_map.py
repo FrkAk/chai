@@ -165,9 +165,9 @@ def test_review_shows_the_exact_searches_and_refuses_a_stale_or_partial_confirma
 def test_a_new_source_and_later_edits_wait_for_confirmation(collection, monkeypatch):
     """A later release, saving a choice and changing wishes cannot start a new search."""
     workspace, gate = collection
-    with monkeypatch.context() as old:
-        release(old, 12, DIRECTORY.items[0])
-        accept(gate, selection(gate, kinds=["arbeitnow"]))
+    release(monkeypatch, 12, DIRECTORY.items[0])
+    accept(gate, selection(gate, kinds=["arbeitnow"]))
+    release(monkeypatch, 13, *DIRECTORY.items[:2])
     assert gate.source_selection()["waiting"] == 1
     gate.schedule_due()
     assert gate.source_selection()["waiting"] == 1

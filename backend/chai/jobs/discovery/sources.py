@@ -29,6 +29,7 @@ from ...store.idempotency import fingerprint, remember, replay
 from ...store.operations import withdrawal
 from ..collectors import (
     arbeitnow as arbeitnow_collector,
+    avature,
     company as company_collectors,
     hnhiring as hnhiring_collector,
     sites as sites_collector,
@@ -268,6 +269,9 @@ class SourceOperations:
             "preview": True,
             "preview_responses": self._answers(source),
         }
+        if source["kind"] == "avature":
+            # Prove the portal from the same filtered list the owner asked to read.
+            attempt.update(config=source["config"], details=False)
         token = HTTP_BUDGET.set(self._patient_budget(source["kind"]))
         try:
             postings = fetch_postings(attempt)
@@ -602,12 +606,18 @@ class SourceOperations:
         providers = source["config"]["providers"] if source["kind"] == "sites" else [source["kind"]]
 
         def estimate(preview):
+            """Estimate the listing and detail calls shown for this check."""
             if source["kind"] == "sites":
                 return sites_collector.request_estimate(config, preview=preview)
             adapter = COMPANY_ADAPTERS.get(source["kind"])
             count = source["config"].get("max_results", 100)
             count = min(count, 3) if preview else count
-            if source["kind"] in ("dvinci", "successfactors", "softgarden", "google_careers"):
+            if source["kind"] == "avature":
+                from ..collectors.avature import PAGE_LIMIT, cities_to_search
+
+                cities = cities_to_search(source["config"]["filters"])
+                listing = 1 + max(1, len(cities)) * (1 if preview else PAGE_LIMIT)
+            elif source["kind"] in ("dvinci", "successfactors", "softgarden", "google_careers"):
                 listing = 2  # robots.txt and the listing.
             elif source["kind"] == "arbeitnow":
                 listing = 1 if preview else config["max_pages"]  # one request a page
@@ -660,7 +670,7 @@ class SourceOperations:
                             **{key: attempt[key] for key in ("on_list", "read", "whole_list")},
                             "places": _places_of(attempt["place_counts"], lines, city),
                         }
-                if source["kind"] in ("personio", "softgarden") and (
+                if source["kind"] in ("avature", "personio", "softgarden") and (
                     error := attempt.get("collection_error")
                 ):
                     raise error
@@ -806,6 +816,13 @@ class SourceOperations:
         )
         if moved:
             self._refuse_named_host(resolved)
+        if (
+            merged["enabled"]
+            and resolved["kind"] == "avature"
+            and avature.cities_to_search(resolved["config"].get("filters") or {})
+            != avature.cities_to_search(old["config"].get("filters") or {})
+        ):
+            require_owner("change the cities sent to Avature")
         if (
             enabling
             or moved

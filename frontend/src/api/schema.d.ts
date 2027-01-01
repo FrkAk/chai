@@ -3854,6 +3854,7 @@ export interface components {
      * The remaining grant, narrowed by later saves. Manual overlaps hold a board separately.
      */
     ConfirmedScope: {
+      avature_added?: boolean;
       circles?: Array<components["schemas"]["Circle"]>;
       /**
        * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
@@ -3871,6 +3872,7 @@ export interface components {
         | "lever"
         | "ashby"
         | "softgarden"
+        | "avature"
         | "workable"
         | "workday"
       >;
@@ -3881,6 +3883,7 @@ export interface components {
       place_revision?: string | null;
       revision: number;
       selection_version: number;
+      workday_added?: boolean;
     };
     /**
      * The saved choice and the scope the owner has confirmed for scheduled checks.
@@ -4025,10 +4028,12 @@ export interface components {
         | "lever"
         | "ashby"
         | "softgarden"
+        | "avature"
         | "workable"
         | "workday";
       limitations: string;
       name: string;
+      office_ids?: Record<string, number>;
       other_countries?: Record<string, Array<string>>;
       provenance: string;
       reviewed_on: string;
@@ -6453,6 +6458,7 @@ export interface components {
      * One directory option, its possible manual overlaps and what confirming would do.
      */
     ReviewedSource: {
+      city_searches?: Array<string>;
       /**
        * What confirming does to the watch: start turns it on, change updates its settings, stop turns it off. A start or change queues a check.
        */
@@ -6982,6 +6988,7 @@ export interface components {
         | "successfactors"
         | "google_careers"
         | "softgarden"
+        | "avature"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7096,6 +7103,7 @@ export interface components {
         | "successfactors"
         | "google_careers"
         | "softgarden"
+        | "avature"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7175,6 +7183,7 @@ export interface components {
         | "successfactors"
         | "google_careers"
         | "softgarden"
+        | "avature"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7255,6 +7264,7 @@ export interface components {
         | "successfactors"
         | "google_careers"
         | "softgarden"
+        | "avature"
         | "personio"
         | "teamtailor"
         | "workable"
@@ -7330,6 +7340,7 @@ export interface components {
         | "successfactors"
         | "google_careers"
         | "softgarden"
+        | "avature"
         | "personio"
         | "teamtailor"
         | "workable"

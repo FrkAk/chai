@@ -59,6 +59,12 @@ export const ENTRIES = [
   ),
 ];
 
+/** The next release includes a new provider with one employer in Munich. */
+export const WITH_AVATURE = [
+  ...ENTRIES,
+  entry("example-grid", "Example Grid", "avature", ["Munich"], ["Energy"]),
+];
+
 /** One board hires in both Munich and Amsterdam. */
 export const ABROAD = [
   ENTRIES[0],
@@ -217,6 +223,7 @@ export async function fakeDirectory(
     waiting = 0,
     plan = undefined as Schema<"MapSearch"> | undefined,
     mapAdded = false,
+    avatureAdded = false,
   } = {},
 ) {
   const confirmed: Schema<"SelectionConfirm">[] = [];
@@ -231,13 +238,14 @@ export async function fakeDirectory(
     waiting,
   };
   const running = new Set<string>();
-  if (mapAdded && saved) {
+  if ((mapAdded || avatureAdded) && saved) {
     state.confirmed = {
       ...saved,
       revision: 6,
       selection_version: 1,
       kinds: saved.kinds as Entry["kind"][],
-      map_added: true,
+      map_added: mapAdded,
+      avature_added: avatureAdded,
     };
     state.version = state.confirmation_version = state.waiting = 1;
     for (const item of entries)
@@ -303,13 +311,23 @@ export async function fakeDirectory(
         const on = running.has(item.key);
         const wanted =
           !excluded && (item.kind !== "career_ops" || !!plan?.searches.length);
+        const citySearches = (choice?: Selection | null) =>
+          item.cities.filter((city) => choice?.cities?.includes(city) ?? true);
         const changed =
-          item.kind === "career_ops" &&
-          JSON.stringify(state.confirmed?.map_search) !== JSON.stringify(plan);
+          (item.kind === "career_ops" &&
+            JSON.stringify(state.confirmed?.map_search) !==
+              JSON.stringify(plan)) ||
+          (item.kind === "avature" &&
+            citySearches(state.confirmed).join() !==
+              citySearches(selection).join());
         return {
           key: item.key,
           status: excluded ? "excluded" : "proposed",
           manual_sources: [],
+          city_searches:
+            item.kind === "avature" && wanted && (!on || changed)
+              ? citySearches(selection)
+              : undefined,
           effect:
             wanted !== on
               ? on

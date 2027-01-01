@@ -115,6 +115,14 @@ TERMS = [
         None,
     ),
     (
+        "avature",
+        "Avature",
+        "risk",
+        "Some Avature sites, including Siemens, restrict automated reading.",
+        "https://www.siemens.com/en-us/terms-of-use/",
+        None,
+    ),
+    (
         "linkedin",
         "LinkedIn",
         "risk",
@@ -269,6 +277,7 @@ def provider_for_url(value: str) -> str:
         return site[1]
     suffixes = {
         "softgarden.io": "softgarden",
+        "avature.net": "avature",
         "career.softgarden.de": "softgarden",
         "greenhouse.io": "greenhouse",
         "lever.co": "lever",
@@ -673,7 +682,7 @@ class ProviderBudget:
         # A company board can be on the company's own domain, where chai also reads pages by
         # their address: both keep the same pause and the same limits of the site.
         own_domain = (
-            self.provider in ("dvinci", "recruitee", "successfactors")
+            self.provider in ("avature", "dvinci", "recruitee", "successfactors")
             and target_provider == "manual"
         )
         self.charged = ("manual", self.provider) if own_domain else (self.provider,)

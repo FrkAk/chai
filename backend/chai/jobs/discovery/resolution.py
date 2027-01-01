@@ -18,7 +18,7 @@ from ..collectors import (
     hnhiring as hnhiring_collector,
     sites as sites_collector,
 )
-from ..collectors.catalog import COMPANY_ADAPTERS
+from ..collectors.catalog import AVATURE_BOARD, COMPANY_ADAPTERS
 from ..collectors.policy import address_kind, require_known_address, waits_for_owner
 from .models import RSSConfig
 from .network import feed_url, fetch_bytes, public_url
@@ -146,6 +146,9 @@ def detect_source(url: str) -> dict:
             "config": {"board": "google"},
             "url": google_careers.search_url(url),
         }
+    match = re.fullmatch(rf"({AVATURE_BOARD})SearchJobs(?:/[^/]+)?/?", host + parsed.path)
+    if match and parsed.scheme == "https" and parsed.netloc == host and not parsed.fragment:
+        return {"kind": "avature", "config": {"board": match[1]}, "url": url}
     if host in ("boards.greenhouse.io", "job-boards.greenhouse.io"):
         kind = "greenhouse"
         board = query.get("for", [None])[0] if "embed" in parts else (parts[0] if parts else None)
@@ -239,6 +242,8 @@ def validate_board(board: str, kind=None):
         pattern = r"(?=.{1,250}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+/(?:portal/[a-zA-Z0-9_-]{1,120}/)?"
     elif kind == "successfactors":
         pattern = r"(?=.{1,250}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+/"
+    elif kind == "avature":
+        pattern = rf"(?=.{{1,250}}$){AVATURE_BOARD}"
     elif kind == "recruitee":
         # A board's name, or the host of the company's own domain with a slash.
         pattern = r"[A-Za-z0-9_-]{1,120}|(?=.{1,250}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+/"

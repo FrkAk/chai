@@ -66,6 +66,7 @@ type Entry = NonNullable<
 
 /** These boards keep only ads that name one of the reviewed cities. */
 const needsCity = (entry: Entry) =>
+  entry.kind === "avature" ||
   entry.kind === "successfactors" ||
   entry.kind === "dvinci" ||
   entry.kind === "workday";
@@ -220,15 +221,17 @@ function Row({
               needsCity(entry) && (
                 <>
                   <br />
-                  Only jobs that name a listed city, or a town around a large
-                  one. Those clearly outside your distance are left out.
+                  {entry.kind === "avature"
+                    ? "Only jobs within your chosen distance."
+                    : "Only jobs that name a listed city, or a town around a large one. Those clearly outside your distance are left out."}
                 </>
               )
             ) : needsCity(entry) ? (
               <>
                 <br />
-                Only jobs that name a city you chose from this list, or a town
-                around a large one.
+                {entry.kind === "avature"
+                  ? `Only jobs in ${named(locations.flatMap(([code, names]) => names.filter((name) => chosen[code]?.includes(name) ?? true)))}.`
+                  : "Only jobs that name a city you chose from this list, or a town around a large one."}
               </>
             ) : (
               (entry.abroad || (cities && entry.cities.length > 1)) && (
@@ -657,6 +660,7 @@ function Confirm({
   const starts = !!review?.items.some(begins);
   const confirmed = read?.state.confirmed;
   const notices = new Map<string, Entry["terms"]>();
+  const citySearches: string[] = [];
   if (action === "confirm") {
     const starting = new Set(
       review!.items
@@ -666,6 +670,13 @@ function Confirm({
     for (const { key, terms } of offer?.sources ?? []) {
       if (terms.site && starting.has(key) && terms.status !== "ok") {
         notices.set(terms.site, terms);
+      }
+    }
+    for (const { key, city_searches: cities } of review!.items) {
+      if (cities?.length) {
+        citySearches.push(
+          `${cities.length === 1 ? "the city name" : "the city names"} ${named(cities, cities.length)} to ${form.name(key)}`,
+        );
       }
     }
   }
@@ -719,6 +730,9 @@ function Confirm({
               {lines.slice(1).map((line) => (
                 <p key={line}>{line}</p>
               ))}
+              {citySearches.length > 0 && (
+                <p>Chai sends {named(citySearches, citySearches.length)}.</p>
+              )}
               {confirmed && !confirmed.map_added && (
                 <p>
                   Until then your earlier choice counts: {scope(confirmed)}.

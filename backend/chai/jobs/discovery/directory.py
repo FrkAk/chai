@@ -12,6 +12,7 @@ from pydantic import Field, model_validator
 
 from ...errors import DomainError
 from ..collectors.arbeitnow import ArbeitnowConfig
+from ..collectors.catalog import AVATURE_BOARD
 from ..collectors.map import MapSearch
 from ..collectors.policy import MAP_URL, PROVIDERS, TERMS, refuse_blocked_site
 from ..places import country_code
@@ -34,6 +35,7 @@ DirectoryKind = Literal[
     "lever",
     "ashby",
     "softgarden",
+    "avature",
     "workable",
     "workday",
 ]
@@ -43,7 +45,7 @@ BoardName = Annotated[
     str,
     Field(
         max_length=250,
-        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/|[A-Za-z0-9_-]{{1,120}})?)$",
+        pattern=rf"^((eu:)?{_SLUG}|({_LABEL}\.)+[a-z]+/(portal/[a-zA-Z0-9_-]{{1,120}}/|[A-Za-z0-9_-]{{1,120}})?|{AVATURE_BOARD})$",
     ),
 ]
 # What a board calls a job that is open to all of Germany.
@@ -72,6 +74,8 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
     elif kind == "softgarden":
         if not re.fullmatch(_LABEL, board.removesuffix(".career.softgarden.de")):
             raise ValueError("Invalid tenant.")
+    elif kind == "avature" and not re.fullmatch(AVATURE_BOARD, board):
+        raise ValueError("Invalid Avature portal.")
     elif kind in ("personio", "greenhouse", "workable") and not re.fullmatch(_LABEL, board):
         raise ValueError("Invalid tenant.")
     if kind == "workday":
@@ -80,8 +84,8 @@ def board_identity(kind: DirectoryKind, board: str | None) -> tuple[str, str | N
         except DomainError as error:
             raise ValueError("Invalid Workday board.") from error
     elif board and (
-        (kind in LISTINGS) != board.endswith("/")
-        or (kind not in LISTINGS and "/" in board)
+        (kind in LISTINGS or kind == "avature") != board.endswith("/")
+        or (kind not in LISTINGS and kind != "avature" and "/" in board)
         or ".xn--" in board
         or (kind != "dvinci" and "/portal/" in board)
     ):
@@ -137,6 +141,7 @@ class DirectoryEntry(Input):
         default=[],
         description="Where it hires. Empty for all over the country, also when chai does not know.",
     )
+    office_ids: dict[str, int] = Field(default_factory=dict, exclude_if=not_)
     abroad: bool = Field(default=False, description="It also lists jobs outside the country.")
     also: list[str] = Field(default=[], description="Other words for a place that chai keeps.")
     industries: list[str]
@@ -159,8 +164,19 @@ class DirectoryEntry(Input):
             raise ValueError("The directory cannot supply search words.")
         if self.other_countries:
             self.abroad = True
-        if self.kind in LISTINGS and not all(self.coverage.values()):
+        if (self.kind in LISTINGS or self.kind == "avature") and not all(self.coverage.values()):
             raise ValueError("Choose the cities to keep from the full feed.")
+        if self.kind == "avature" and (
+            set(self.office_ids) != {city for cities in self.coverage.values() for city in cities}
+            or any(
+                country_code(self.office_ids[city]) != code
+                for code, cities in self.coverage.items()
+                for city in cities
+            )
+        ):
+            raise ValueError(
+                "Avature needs a place ID in the right country for each reviewed city."
+            )
         if (self.kind == "lever") != isinstance(self.config, LeverBoard):
             raise ValueError("Only Lever needs a region.")
         if (self.kind == "workday") != isinstance(self.config, WorkdayBoard) or (
@@ -230,7 +246,19 @@ class DirectoryEntry(Input):
                     self.config.facet: sorted({self.config.offices[city] for city in cities})
                 }
             return resolve_source({"kind": self.kind, "config": config, "filters": filters})
-        if self.kind in LISTINGS:
+        if self.kind == "avature":
+            locations = [
+                city
+                for code, wanted in selected.items()
+                for city in self.coverage[code]
+                if wanted is None or city in wanted
+            ]
+            filters = {
+                "countries": list(selected),
+                "locations": locations,
+                "office_ids": [self.office_ids[city] for city in locations],
+            }
+        elif self.kind in LISTINGS:
             offices = self.coverage
             filters = {
                 "only_cities": [
@@ -244,7 +272,7 @@ class DirectoryEntry(Input):
             choices = [self._filters(code, cities) for code, cities in selected.items()]
             filters = choices[0] if len(choices) == 1 else {"any_of": choices}
         if circles:
-            if self.kind not in LISTINGS:
+            if self.kind not in LISTINGS and self.kind != "avature":
                 filters = {}
             filters["circles"] = [c.model_dump() for c in circles if country_code(c.id) in selected]
         if self.kind == "career_ops":
@@ -284,18 +312,17 @@ def checked_directory(
     """Check release identities and terms before using the explicit, offline adapter paths."""
     directory = SourceDirectory(revision=revision, items=items, uncovered=uncovered or {})
     keys, identities = set(), set()
+    statuses = {
+        "workday": "risk",
+        "avature": "risk",
+        "softgarden": "unverified",
+        "workable": "unverified",
+    }
     for item in directory.items:
         terms = item.terms
-        expected_status = (
-            "risk"
-            if item.kind == "workday"
-            else "unverified"
-            if item.kind in ("softgarden", "workable")
-            else "ok"
-        )
         if (
             terms.site != item.kind
-            or terms.status != expected_status
+            or terms.status != statuses.get(item.kind, "ok")
             or terms.model_extra
             or not re.fullmatch(
                 r"https://(?:[a-z0-9-]+\.)+[a-z]+/[a-zA-Z0-9./_-]+", terms.url or ""
@@ -317,6 +344,20 @@ def checked_directory(
 
 # What all boards of a provider share. The boards themselves are in directory.json.
 _PROVIDERS = {
+    "workday": {
+        "schedule": {"minutes": 1440},
+        "terms": {
+            "site": "workday",
+            "name": "Workday",
+            "status": "risk",
+            "note": "Workday’s terms restrict automated reading. The site may block Chai.",
+            "url": "https://www.workday.com/en-us/legal/site-terms.html",
+        },
+    },
+    "avature": {
+        "schedule": {"minutes": 60},
+        "terms": next(row for row in site_terms() if row["site"] == "avature"),
+    },
     "workable": {
         "schedule": {"minutes": 60},
         "terms": next(row for row in site_terms() if row["site"] == "workable"),
@@ -362,21 +403,11 @@ def _board(*, kind, board, reviewed_on, max_results=None, **shown):
     else:
         config = DirectoryBoard(board=board, **options)
     key = f"{kind}-{board}"
-    if kind == "softgarden" and board.endswith(".career.softgarden.de"):
-        key = f"softgarden-{hashlib.sha256(board.encode()).hexdigest()}"
-    if kind == "workday":
+    if kind in ("avature", "workday") or (
+        kind == "softgarden" and board.endswith(".career.softgarden.de")
+    ):
         key = f"{kind}-{hashlib.sha256(board.encode()).hexdigest()}"
-        provider = {
-            "schedule": {"minutes": 1440},
-            "terms": {
-                "site": kind,
-                "name": "Workday",
-                "status": "risk",
-                "note": "Workday’s terms restrict automated reading. The site may block Chai.",
-                "url": "https://www.workday.com/en-us/legal/site-terms.html",
-            },
-        }
-    elif kind in ("lever", "ashby"):
+    if kind in ("lever", "ashby"):
         destination = destination_board(kind, board, getattr(config, "region", None))
         key = f"{kind}-{hashlib.sha256(destination.encode()).hexdigest()}"
         provider = {
@@ -433,7 +464,7 @@ _boards = read_boards(Path(__file__).with_name("directory.json").read_text(encod
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=17,
+    revision=18,
     items=[
         {
             "key": "arbeitnow-de",

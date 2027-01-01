@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_mod
 from ...common import now
 from ...errors import DomainError
 from ..duplicate_signals import COUNTRY_CODES, location_parts, place_name
+from ..places import judge
 from ..posting import circle_match, count_places, matches_filters, names_city
 from .catalog import COMPANY_ADAPTERS
 from .policy import ProviderDeferred, epoch
@@ -416,7 +417,14 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         return value
 
     def select(
-        rows, title, place, flags=lambda row: {}, *, identity=lambda row: row.get("id"), total=None
+        rows,
+        title,
+        place,
+        flags=lambda row: {},
+        *,
+        identity=lambda row: row.get("id"),
+        total=None,
+        filter_place=True,
     ):
         """Keep posting identities before either the listing or the detail filters run."""
         if preview:
@@ -437,7 +445,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         matching = []
         listed = 0
         for index, row in enumerate(rows):
-            matches_row = matches(title(row), place(row), flags(row))
+            matches_row = matches(title(row), place(row) if filter_place else "", flags(row))
             listed += matches_row
             # A Test shows the first that fit, wherever they stand on the list.
             if index >= max_candidates and not preview:
@@ -446,7 +454,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             if not valid_identity(post):
                 continue
             keys.add(f"{prefix}{post}")
-            if matches_row:
+            if matches_row and (filter_place or only is None or post in only):
                 matching.append((row, post))
         # A missing identity, repeated page or short read leaves absence uncertain.
         if not preview:
@@ -471,7 +479,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         separate = COMPANY_ADAPTERS[kind].description_mode == "separate"
         if not preview and separate:
             matching.sort(key=turn)
-        if circles:
+        if circles and filter_place:
             # An unseen uncertain office still goes before a second look at a known one.
             def priority(pair):
                 """Open fresh near jobs first, then rotate the remaining detail budget."""
@@ -538,11 +546,13 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if kind == "softgarden":
-                if error.code in {"provider_access", "robots_denied"}:
-                    raise
-                if error.status == 422 and status not in (401, 403, 404, 410):
-                    error = unreadable()
+            if kind in {"softgarden", "avature"} and error.code in {
+                "provider_access",
+                "robots_denied",
+            }:
+                raise
+            if kind == "softgarden" and error.status == 422 and status not in (401, 403, 404, 410):
+                error = unreadable()
             if isinstance(error, ProviderDeferred):
                 source["collection_error"] = error
                 pending.add(key)
@@ -836,6 +846,76 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 company=row["company"],
                 **row["metadata"],
             )
+    elif kind == "avature":
+        from . import avature
+
+        cities = avature.cities_to_search(filters)
+        if not cities and not preview:
+            raise DomainError(422, "source_config", "Choose a city for this Avature board.")
+        filters = avature.office_filters(filters)
+        circles = filters.get("circles") or []
+        request = avature.reader(board, cache, save)
+        rows = {}
+        total = None
+        for city in cities or [""]:
+            url = avature.search_url(board, city)
+            offset = 0
+            seen = set()
+            reported = None
+            for _ in range(1 if preview else avature.PAGE_LIMIT):
+                try:
+                    listed, count, next_url = avature.listing(board, response(url), url, city)
+                    keys = {row["id"] for row in listed}
+                    if seen & keys or (reported is not None and count != reported):
+                        raise avature.partial()
+                    if next_url:
+                        following = avature.page_offset(board, city, next_url)
+                        if not listed or following != offset + len(listed):
+                            raise avature.partial()
+                except DomainError:
+                    cache.pop(answer_key(url), None)
+                    save()
+                    raise
+                rows.update((row["id"], row) for row in listed)
+                seen.update(keys)
+                reported = count
+                total = count[0] if len(cities) <= 1 and not count[1] else None
+                if preview and next_url:
+                    source["candidate_capped"] = True
+                if not next_url:
+                    break
+                url, offset = next_url, following
+            else:
+                source["candidate_capped"] = True
+        for row, identity in select(
+            list(rows.values()),
+            lambda row: row["title"],
+            lambda row: row["location"],
+            total=total,
+            filter_place=listing_only,
+        ):
+
+            def read_posting(url, identity=identity):
+                """Decode the exact job advertised by the search card."""
+                return avature.posting(response(url), identity)
+
+            key = prefix + identity
+            full = detail(key, row["url"], decode=read_posting)
+            if not full and not listing_only:
+                continue
+            offices = full.pop("location", "") or row["location"]
+            if not offices and not listing_only:
+                source["skipped_ads"] = source.get("skipped_ads", 0) + 1
+                # The next check still needs to see whether the missing office was added.
+                opened[key] = cutoff
+                continue
+            if cities and not any(
+                judge(offices, circle["id"], circle["km"]) == "near" for circle in circles
+            ):
+                continue
+            add(row, identity, row["title"], row["url"], offices, full.pop("posting", ""), **full)
+        # A city search can never prove that an earlier posting is gone.
+        source["listed_keys"] = None
     elif kind == "softgarden":
         from ..fetching import structured_posting
         from . import softgarden
