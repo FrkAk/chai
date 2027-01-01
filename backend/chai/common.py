@@ -251,3 +251,8 @@ __all__ = [
     "new_id",
     "now",
 ]
+
+
+def search_fold(text):
+    """Treat dotted and dotless i alike, including the combining dot left by lower."""
+    return text.lower().replace("i\u0307", "i").replace("ı", "i")

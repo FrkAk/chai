@@ -683,3 +683,13 @@ def test_a_public_fetch_without_a_provider_budget_fails_closed(monkeypatch):
     assert network.HTTP_BUDGET.get() is None
     with pytest.raises(RuntimeError, match="no provider budget"):
         network.fetch_bytes("https://example.org/jobs")
+
+
+def test_several_addresses_at_one_place():
+    """A Place may list several postal addresses."""
+    addresses = [
+        {"addressLocality": "İzmir,Bornova", "addressRegion": "İzmir"},
+        {"addressLocality": "Ankara"},
+    ]
+    item = structured_posting(page(job(jobLocation={"address": addresses})))
+    assert item["location"] == "İzmir, Bornova; Ankara"

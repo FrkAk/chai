@@ -909,3 +909,10 @@ def test_glassdoor_asks_for_the_window_it_keeps():
         glassdoor = scraper(hours)
         assert {"filterKey": "fromAge", "values": from_age} in glassdoor._filters()
         assert [age for age in (1, 2, 3, 4) if glassdoor._process_job(view(age))] == kept
+
+
+def test_title_filters_ignore_the_dot_on_i():
+    """Both the wanted and the excluded titles accept the same spellings."""
+    item = {"title": "Yazılım İşleri"}
+    assert matches_filters(item, {"titles": ["YAZILIM İŞLERI"]})
+    assert not matches_filters(item, {"exclude_titles": ["Yazilim"]})

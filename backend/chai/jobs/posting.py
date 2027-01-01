@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from functools import cache, lru_cache
 
-from ..common import visible_text
+from ..common import search_fold, visible_text
 from . import places
 from .duplicate_signals import (
     _DOTTED,
@@ -336,9 +336,10 @@ def _named(text, *, towns=True):
 
 def excluded_title(title, terms):
     """Match whole words so "SAP" does not exclude "Sapling" (titles and company names)."""
-    title = str(title or "").casefold()
+    title = search_fold(str(title or "").casefold())
     return any(
-        re.search(r"(?<!\w)" + re.escape(term.casefold()) + r"(?!\w)", title) for term in terms
+        re.search(r"(?<!\w)" + re.escape(search_fold(term.casefold())) + r"(?!\w)", title)
+        for term in terms
     )
 
 
@@ -586,7 +587,8 @@ def matches_filters(item, filters, *, require_near=False):
         return False
     titles = filters.get("titles") or []
     if titles and not any(
-        term.casefold() in str(item.get("title") or "").casefold() for term in titles
+        search_fold(term.casefold()) in search_fold(str(item.get("title") or "").casefold())
+        for term in titles
     ):
         return False
     if "any_of" in filters:

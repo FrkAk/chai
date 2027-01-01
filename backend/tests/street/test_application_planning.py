@@ -346,3 +346,28 @@ def test_jobs_and_applications_are_searched_by_the_same_rule(app, client):
         {"application_id": application["id"], "body": "Referral from Dana", "pinned": True},
     )
     assert workspace.list_applications(q="referr")["total"] == 1
+
+
+def test_search_ignores_the_dot_on_i(app, client):
+    """Match prefixes across spellings without matching inside a word."""
+    workspace = app.state.workspace
+    job = workspace.ingest_job(
+        {"title": "Yazılım", "location": "İzmir", "company": "İnci", "posting": "Bakım"}
+    )
+    workspace.create_application({"job_id": job["id"]})
+    for search in (workspace.list_jobs, workspace.list_applications):
+        assert search(q="YAZILIM izmir ıncı bakim")["total"] == 1
+        assert search(q="azilim")["total"] == 0
+
+
+def test_indexed_dotless_words_keep_accents_and_boundaries(app, client):
+    """Both searches use index tokenization, including for the original spelling."""
+    ws = app.state.workspace
+    for i, word in enumerate(("Teknik_Bakım", "Teknik_Bakim", "Sağlık", "Sağlik", "ıiiııi")):
+        job = ws.ingest_job({"title": f"Role {i}", "posting": word})
+        ws.create_application({"job_id": job["id"]})
+    for search in (ws.list_jobs, ws.list_applications):
+        assert search(q="bakım")["total"] == search(q="bakim")["total"] == 2
+        assert search(q="saglık")["total"] == search(q="saglik")["total"] == 2
+        assert search(q="ıiiııi")["total"] == 1
+        assert search(q="akım")["total"] == 0
