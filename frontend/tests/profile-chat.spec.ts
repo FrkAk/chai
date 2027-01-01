@@ -80,6 +80,18 @@ async function open(page: Page) {
   await expect(input(page)).toBeFocused();
 }
 
+test("the contact edit is absent from both views of the Profile chat", async ({
+  page,
+}) => {
+  await setup(page);
+  await open(page);
+  const edit = button(page, "Edit my name and contact details");
+  await expect.soft(edit).toHaveCount(0);
+  await button(page, "See what goes").press("Enter");
+  await expect(messages(page)).toContainText("Saved name and contact details");
+  await expect(edit).toHaveCount(0);
+});
+
 test("one permission covers later messages, and a refused change stays out", async ({
   page,
 }) => {
@@ -89,6 +101,7 @@ test("one permission covers later messages, and a refused change stays out", asy
   await button(page, "Send").click();
   await expect(messages(page)).toBeFocused();
   await expect(messages(page)).toContainText("May chai send this to OpenAI?");
+  await expect(messages(page)).toContainText("Saved name and contact details");
   await expect(messages(page)).toContainText("Saved pay, notes, files");
   await expect(messages(page)).toContainText("if the harness, account");
   await page.getByText("Show the exact text").click();
@@ -97,6 +110,7 @@ test("one permission covers later messages, and a refused change stays out", asy
   expect(sent).toHaveLength(0);
   await button(page, "Allow and send").click();
   await expect(messages(page)).toContainText("left out a change");
+  await expect(input(page)).toBeFocused();
   expect(sent[0]).toMatchObject({
     allow: true,
     digest: seen.digest,
@@ -109,7 +123,7 @@ test("one permission covers later messages, and a refused change stays out", asy
   await fitsViewport(page);
 });
 
-test("a busy preview sends nothing, Escape keeps the draft and Edit opens the personal form", async ({
+test("a busy preview sends nothing and Escape keeps the draft", async ({
   page,
 }) => {
   const { seen, sent } = await setup(page);
@@ -119,11 +133,6 @@ test("a busy preview sends nothing, Escape keeps the draft and Edit opens the pe
   await button(page, "Send").click();
   await expect(messages(page)).toContainText("busy");
   await button(page, "Back").click();
-  await button(page, "Edit my name and contact details").click();
-  await expect(
-    page.getByRole("dialog", { name: "Edit about me" }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
   await input(page).focus();
   await page.keyboard.press("Escape");
   await expect(button(page, "Chat with chai")).toBeFocused();
