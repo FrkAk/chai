@@ -4,6 +4,7 @@ import { useApiMutation, isConflict } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
 import { Field, Input, Select } from "../../ui/Field";
 import { Over } from "../../ui/Over";
+import { CopyButton } from "../../ui/Paper";
 import { Sheet } from "../../ui/Sheet";
 import { TOUCHES, type Application } from "../applications/data";
 import { undoOf } from "../applications/list";
@@ -11,8 +12,7 @@ import { refusal } from "../applications/words";
 import { Checks } from "../jobs/Checks";
 import { PROGRAMS } from "../ai/programNames";
 import { SavedVersion, useChange } from "./data";
-import { CopyAnswer } from "./Marked";
-import { MarkedText } from "./MarkedText";
+import { MarkedText, Warnings, type Check } from "./MarkedText";
 import { chat } from "../ai/talk";
 
 /** Choose the destination first. A replacement applies only to the version shown. */
@@ -120,6 +120,26 @@ function Keep({
   );
 }
 
+/** Remind the person what to check, without adding the warning to the form text. */
+function CopyAnswer({ text, draft }: { text: string; draft: Check }) {
+  const [open, setOpen] = useState(false);
+  if (!draft.marks?.length && draft.looked !== false)
+    return <CopyButton text={text}>Copy</CopyButton>;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Copy</Button>
+      {open && (
+        <Over title="Check before copying" onClose={() => setOpen(false)}>
+          <Warnings {...draft} />
+          <div className="foot">
+            <CopyButton text={text}>Copy anyway</CopyButton>
+          </div>
+        </Over>
+      )}
+    </>
+  );
+}
+
 /** One draft stays in the talk until the person puts it with their answers. */
 export default function Draft({
   app,
@@ -143,6 +163,7 @@ export default function Draft({
   const draft = message.parts[part];
   const [before, open] = useState<Application>();
   const [undo, setUndo] = useState<() => Promise<unknown>>();
+  const [lookedAgain, setLookedAgain] = useState(false);
   const { send, refuse, busy } = useChange(app);
   const saved = useContext(SavedVersion);
   const limit = app.questions.find(
@@ -157,32 +178,43 @@ export default function Draft({
     message.state === "complete" &&
     draft.complete &&
     !draft.checking && (
-      <TextButton disabled={checkingDisabled} onClick={check}>
+      <TextButton
+        disabled={checkingDisabled}
+        onClick={() => {
+          setLookedAgain(kept);
+          check();
+        }}
+      >
         Look again
       </TextButton>
     );
   if (kept && !sent)
     return (
-      <div className="ch-sheet ch-row chat-kept">
-        <strong>
-          Kept with your answers
-          {draft.checking
-            ? ". Being checked."
-            : !draft.looked
-              ? ". Not checked."
-              : ""}
-        </strong>
-        {again}
-        {undo && (
-          <TextButton
-            autoFocus
-            disabled={busy}
-            onClick={() => void undo().catch(refuse)}
-          >
-            Undo
-          </TextButton>
+      <>
+        <div className="ch-sheet ch-row chat-kept">
+          <strong>
+            Kept with your answers
+            {draft.checking
+              ? ". Being checked."
+              : !draft.looked
+                ? ". Not checked."
+                : ""}
+          </strong>
+          {again}
+          {undo && (
+            <TextButton
+              autoFocus
+              disabled={busy}
+              onClick={() => void undo().catch(refuse)}
+            >
+              Undo
+            </TextButton>
+          )}
+        </div>
+        {lookedAgain && draft.looked && (
+          <Warnings marks={draft.marks?.filter((m) => m.reason === "unsaid")} />
         )}
-      </div>
+      </>
     );
   return (
     <Sheet
@@ -192,7 +224,7 @@ export default function Draft({
     >
       <MarkedText
         text={draft.text}
-        draft={writing ? { marks: draft.marks } : draft}
+        draft={kept ? {} : writing ? { marks: draft.marks } : draft}
       />
       {message.state === "complete" &&
         draft.complete &&
@@ -201,7 +233,7 @@ export default function Draft({
         draft.checked_by && (
           <Checks by={PROGRAMS[draft.checked_by].name} mixed={false} />
         )}
-      {reason && !draft.looked && !writing && <p>{reason}</p>}
+      {reason && !kept && !draft.looked && !writing && <p>{reason}</p>}
       {limit && length > limit && <p>{length - limit} characters too long.</p>}
       {writing ? (
         <p className="ch-soft">
@@ -229,6 +261,7 @@ export default function Draft({
           done={(changed) => {
             saved?.(changed.version);
             onKept();
+            setLookedAgain(false);
             setUndo(() => () => send(undoOf(before, changed), changed.version));
             open(undefined);
           }}

@@ -1,17 +1,11 @@
 import type { Schema } from "../../api/client";
-import { Fold } from "../../ui/Fold";
 import { inert } from "../../ui/format";
 
 export type Check = { marks?: Schema<"ChatMark">[] | null; looked?: boolean };
 
-/** A mark names its words as well as underlining them. */
-export function Warnings({ marks, looked, fold }: Check & { fold?: boolean }) {
-  const reasons = marks?.map(({ text, why, start }) => (
-    <p key={start}>
-      <strong>Check “{inert(text).replace(/[.!?]$/, "")}”.</strong>{" "}
-      {why ? inert(why) : "Your facts and messages do not say this."}
-    </p>
-  ));
+/** Ask about each doubtful sentence in a note of its own, apart from the draft. */
+export function Warnings({ marks, looked }: Check) {
+  const doubts = marks?.filter((m) => m.reason === "unsaid") ?? [];
   return (
     <>
       {looked === false && (
@@ -19,15 +13,30 @@ export function Warnings({ marks, looked, fold }: Check & { fold?: boolean }) {
           <strong>Not checked.</strong> Read it before using it.
         </p>
       )}
-      {fold && reasons && reasons.length > 1 ? (
-        <>
-          <p>
-            <strong>Check {reasons.length} places.</strong> They are underlined.
-          </p>
-          <Fold title="Show why">{reasons}</Fold>
-        </>
-      ) : (
-        reasons
+      {!!marks?.length && (
+        <div className="ch-note stack s">
+          {doubts.length > 0 && (
+            <strong>
+              {doubts.length > 1
+                ? "Are these sentences true?"
+                : "Is this sentence true?"}
+            </strong>
+          )}
+          {doubts.map(({ text, why, start }) => (
+            <p key={start}>
+              “{inert(text)}”
+              <br />
+              {why ? inert(why) : "Your facts and messages do not say this."}
+            </p>
+          ))}
+          {marks
+            .filter((m) => m.reason === "nowhere")
+            .map(({ text, why, start }) => (
+              <p key={start}>
+                <strong>Check “{inert(text)}”.</strong> {inert(why)}
+              </p>
+            ))}
+        </div>
       )}
     </>
   );
@@ -56,7 +65,7 @@ export function MarkedText({ text, draft }: { text: string; draft: Check }) {
           {letters.slice(at).join("")}
         </span>
       </p>
-      <Warnings fold {...draft} />
+      <Warnings {...draft} />
     </>
   );
 }

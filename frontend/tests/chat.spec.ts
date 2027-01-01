@@ -6,6 +6,7 @@ import {
   fitsViewport,
   go,
   isPhone,
+  settled,
   useTheme,
 } from "./session";
 import { first } from "./areas/screen";
@@ -103,6 +104,7 @@ async function setup(page: Page, sent = false) {
     }
     if (r.request().method() === "DELETE") {
       talk.messages = [];
+      talk.kept = {};
       talk.version++;
       return r.fulfill({ json: { deleted: true } });
     }
@@ -480,14 +482,7 @@ async function withForm(page: Page) {
       },
     });
     expect(changed.ok()).toBe(true);
-    talk.kept = {
-      [id]: {
-        message_id: body.message_id,
-        part: body.part,
-        marks: part.marks ?? [],
-        looked: part.looked,
-      },
-    };
+    talk.kept = { [id]: { message_id: body.message_id, part: body.part } };
     await route.fulfill({ response: changed });
   });
   await page.route("**" + path, async (route) => {
@@ -547,6 +542,7 @@ test("Ask chai sends a form question by itself, keeps only after a yes and undoe
   await dialog.getByRole("button", { name: "Replace it" }).click();
   await expect(messages).toContainText("Kept with your answers");
   await expect(messages.getByRole("button", { name: "Undo" })).toBeFocused();
+  await expect(messages.locator(".ch-note")).toHaveCount(0);
   await expect(page.locator(".chat-write").getByText("Up to 600")).toHaveCount(
     0,
   );
@@ -556,19 +552,19 @@ test("Ask chai sends a form question by itself, keeps only after a yes and undoe
   await expect(messages.getByRole("button", { name: "Undo" })).toBeVisible();
   if (!isPhone(page)) {
     const list = page.getByRole("region", { name: "Questions on their form" });
-    await expect(list.locator(".q.no")).toHaveText("Redis");
+    await expect(list).toContainText(example);
+    await expect(list.locator(".q.no")).toHaveCount(0);
+    await expect(list).not.toContainText("You did not mention a cache.");
     await list.getByRole("button", { name: /^Copy the answer/ }).click();
-    await expect(page.getByRole("dialog")).toContainText(
-      "You did not mention a cache.",
-    );
-    await page.keyboard.press("Escape");
+    await expect(list.getByRole("button", { name: "Copied" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await messages.getByRole("button", { name: "Undo" }).click();
   await expect(messages.getByRole("button", { name: "Keep it" })).toBeVisible();
   expect((await call(page, path)).answers.problem).toBe("My earlier answer.");
 });
 
-test("an unchecked draft can be copied or kept with a new question and its warning survives deleting the talk", async ({
+test("an unchecked draft warns in the chat, and the kept answer is only its words", async ({
   page,
 }) => {
   const { open, talk, messages, button, commits } = await withForm(page);
@@ -603,13 +599,68 @@ test("an unchecked draft can be copied or kept with a new question and its warni
   await expect(messages).toContainText("Ask about this job");
   if (isPhone(page)) await page.keyboard.press("Escape");
   const list = page.getByRole("region", { name: "Questions on their form" });
-  await expect(list).toContainText("Not checked.");
+  await expect(list).toContainText("I checked each lookup.");
+  await expect(list).not.toContainText("Not checked.");
   await list
     .getByRole("button", { name: "Copy the answer to What did you do?" })
     .click();
-  await expect(
-    page.getByRole("dialog", { name: "Check before copying" }),
-  ).toContainText("Not checked.");
+  await expect(list.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a doubt found by Look again after Keep stands below the kept line until the next Keep", async ({
+  page,
+}) => {
+  const { open, talk, messages, button, path } = await withForm(page);
+  const text = "I checked each lookup.";
+  const reply = draft(text);
+  const part = reply.parts[0];
+  part.looked = false;
+  talk.messages = [message(1, question), reply];
+  await page.route("**" + path + "/chat/recheck", (route) => {
+    part.checking = true;
+    return route.fulfill({
+      status: 202,
+      json: { message_id: reply.id, version: ++talk.version },
+    });
+  });
+  await page.route("**" + path + "/chat/message-2", (route) => {
+    const why = "You said you checked two.";
+    Object.assign(part, {
+      checking: false,
+      looked: true,
+      checked_by: "claude",
+      marks: [{ start: 0, end: text.length, text, reason: "unsaid", why }],
+    });
+    return route.fulfill({ body: JSON.stringify(reply) + "\n" });
+  });
+  await open();
+  const keep = page.getByRole("dialog", { name: "Keep this answer" });
+  const note = messages.locator(".ch-note");
+  await button("Keep it").click();
+  await keep.getByRole("button", { name: "Keep it" }).click();
+  await keep.getByRole("button", { name: "Replace it" }).click();
+  await expect(messages).toContainText("Kept with your answers. Not checked.");
+  await button("Look again").click();
+  await expect(note).toHaveText(
+    "Is this sentence true?“I checked each lookup.”You said you checked two.",
+  );
+  await expect(messages.locator(".chat-kept")).toContainText(
+    "Kept with your answers",
+  );
+  if (!isPhone(page)) {
+    const list = page.getByRole("region", { name: "Questions on their form" });
+    await expect(list).toContainText(text);
+    await expect(list.locator(".q.no, .ch-note")).toHaveCount(0);
+  }
+  await messages.getByRole("button", { name: "Undo" }).click();
+  await expect(messages.locator(".chat-draft .ch-note")).toBeVisible();
+  await settled(page);
+  await button("Keep it").click();
+  await keep.getByRole("button", { name: "Keep it" }).click();
+  await keep.getByRole("button", { name: "Replace it" }).click();
+  await expect(messages.locator(".chat-kept")).toBeVisible();
+  await expect(note).toHaveCount(0);
 });
 
 test("the checker appears under only the draft with a recorded second read", async ({
@@ -920,42 +971,99 @@ test("the question, message and Send fit above the keyboard and the dock", async
   }
 });
 
-test("several marks fold together but all reasons stand beside Copy anyway", async ({
+test("several doubts are one question with every sentence and reason, also beside Copy anyway", async ({
   page,
 }) => {
   const { talk, open, messages, button } = await setup(page);
   const reply = draft("Seven routes. Five people.");
   reply.parts[0].marks = [
-    { start: 0, end: 5, text: "Seven", reason: "unsaid", why: "Check seven." },
-    { start: 14, end: 18, text: "Five", reason: "unsaid", why: "Check five." },
+    {
+      start: 0,
+      end: 13,
+      text: "Seven routes.",
+      reason: "unsaid",
+      why: "You said six.",
+    },
+    {
+      start: 14,
+      end: 26,
+      text: "Five people.",
+      reason: "unsaid",
+      why: "You named no team.",
+    },
   ];
   talk.messages = [message(1, question), reply];
   await open();
-  await expect(messages).toContainText("Check 2 places.");
-  await expect(messages.locator(".q.no")).toHaveText(["Seven", "Five"]);
-  await expect(messages).not.toContainText("Check seven.");
-  await messages.getByText("Show why").click();
-  await expect(messages).toContainText("Check seven.");
-  await messages.getByText("Show why").click();
+  await expect(messages.locator(".q.no")).toHaveText([
+    "Seven routes.",
+    "Five people.",
+  ]);
+  const doubts =
+    "Are these sentences true?“Seven routes.”You said six.“Five people.”You named no team.";
+  await expect(messages.locator(".ch-note")).toHaveText(doubts);
   await button("Copy").click();
   const check = page.getByRole("dialog", { name: "Check before copying" });
-  await expect(check).toContainText("Check seven.");
-  await expect(check).toContainText("Check five.");
+  await expect(check.locator(".ch-note")).toHaveText(doubts);
 });
 
-test("a draft with a mark but no explanation still gives a warning", async ({
+test("a doubt without an explanation still asks and says what is missing", async ({
   page,
 }) => {
   const { talk, open, messages } = await setup(page);
-  const reply = draft("Seven routes.");
+  const text = "Seven routes.";
+  const reply = draft(text);
   reply.parts[0].marks = [
-    { start: 0, end: 5, text: "Seven", reason: "unsaid", why: "" },
+    { start: 0, end: text.length, text, reason: "unsaid", why: "" },
   ];
   talk.messages = [message(1, question), reply];
   await open();
-  await expect(messages).toContainText(
-    "Check “Seven”. Your facts and messages do not say this.",
+  await expect(messages.locator(".ch-note")).toHaveText(
+    "Is this sentence true?“Seven routes.”Your facts and messages do not say this.",
   );
+});
+
+test("an address chai took out is no question about the person", async ({
+  page,
+}) => {
+  const { talk, open, messages } = await setup(page);
+  const reply = draft("See [address removed]");
+  reply.parts[0].marks = [
+    {
+      start: 4,
+      end: 21,
+      text: "[address removed]",
+      reason: "nowhere",
+      why: "chai does not know this address.",
+    },
+  ];
+  talk.messages = [message(1, question), reply];
+  await open();
+  await expect(messages.locator(".ch-note")).toHaveText(
+    "Check “[address removed]”. chai does not know this address.",
+  );
+});
+
+test("a kept answer asks nothing more in the talk of a sent application", async ({
+  page,
+}) => {
+  const { talk, open, messages, path } = await setup(page, true);
+  const app = await call(page, path);
+  const [id, text] = Object.entries<string>(app.answers)[0];
+  const reply = draft(text);
+  Object.assign(reply.parts[0], {
+    marks: [{ start: 0, end: 3, text, reason: "unsaid", why: "You said six." }],
+    looked: false,
+    look_reason: "The check stopped.",
+  });
+  talk.messages = [message(1, question), reply, message(3, "And?"), draft()];
+  talk.messages[3].id = "message-4";
+  talk.kept = { [id]: { message_id: reply.id, part: 0 } };
+  await open();
+  const drafts = messages.locator(".chat-draft");
+  await expect(drafts.first()).toContainText(text);
+  await expect(drafts.first().locator(".q.no, .ch-note")).toHaveCount(0);
+  await expect(drafts.first()).not.toContainText(/Not checked|check stopped/);
+  await expect(drafts.last().locator(".ch-note")).toHaveCount(1);
 });
 
 test("the message field grows, scrolls and shrinks without hiding Send", async ({
@@ -984,21 +1092,6 @@ test("the message field grows, scrolls and shrinks without hiding Send", async (
   await expect(button("Send")).toBeInViewport({ ratio: 1 });
   await input.fill("");
   expect(await height()).toBe(start);
-});
-
-test("a check quotes a whole sentence with only its own full stop", async ({
-  page,
-}) => {
-  const { talk, open, messages } = await setup(page);
-  const text = "I planned seven routes.";
-  const reply = draft(text);
-  reply.parts[0].marks = [
-    { start: 0, end: text.length, reason: "unsaid", text, why: "Check seven." },
-  ];
-  talk.messages = [message(1, question), reply];
-  await open();
-  await expect(messages).toContainText("Check seven.");
-  await expect(messages).not.toContainText("routes.”.");
 });
 
 test("Enter sends from the field, except for composition, a line break and the question for the harness", async ({

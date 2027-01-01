@@ -249,7 +249,6 @@ def _reserve(ws, key, body, request, message_id):
                 "UPDATE chat_messages SET checking=?,parts=? WHERE id=?",
                 (body.part, encode(parts), message_id),
             )
-            _refresh_kept(conn, key, message_id, body.part, draft)
             chats.record(conn, key, "chat_check_started", message_id)
         else:
             if not shown["as_sent"] and not body.question_id:
@@ -307,25 +306,8 @@ def _drafts(talk, text, marker):
     return parts, last if prompt else None, prompt
 
 
-def _refresh_kept(conn, key, message_id, index, item):
-    """Leave other drafts and answers edited since Keep alone."""
-    kept = json.loads(chats.current(conn, key)["kept"])
-    answers = conn.execute("SELECT answers FROM applications WHERE id=?", (key,)).fetchone()[0]
-    for question, text in json.loads(answers).items():
-        digest = fingerprint({"question": question, "answer": text})
-        saved = kept.get(digest)
-        if (
-            saved
-            and saved["message_id"] == message_id
-            and saved["part"] == index
-            and text == item["text"]
-        ):
-            kept[digest] = conversation.warning(message_id, index, item)
-    conn.execute("UPDATE chats SET kept=? WHERE application_id=?", (encode(kept), key))
-
-
 def _finish_look(conn, key, row, reply, reason, provider):
-    """Save the check with the draft and only with still-matching kept answers."""
+    """Save the check with the draft."""
     parts = json.loads(row["parts"])
     index = row["checking"]
     item = parts[index]
@@ -342,8 +324,6 @@ def _finish_look(conn, key, row, reply, reason, provider):
     conn.execute(
         "UPDATE chat_messages SET parts=?,checking=NULL WHERE id=?", (encode(parts), row["id"])
     )
-    if result.looked:
-        _refresh_kept(conn, key, row["id"], index, item)
     chats.record(conn, key, "chat_checked" if result.looked else "chat_unchecked", row["id"])
 
 
