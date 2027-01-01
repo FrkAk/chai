@@ -381,7 +381,9 @@ def _public_request(url, budget, maximum, consume, call=None):
                 if (
                     not target
                     or target.userinfo
-                    or access_message(re.sub(r"[-_]", " ", unquote_plus(str(target))))
+                    or access_message(
+                        re.sub(r"[-_]", " ", unquote_plus(str(target))), redirect=True
+                    )
                     or (
                         not ad_page
                         and (target.scheme != "https" or target.netloc != response.url.netloc)

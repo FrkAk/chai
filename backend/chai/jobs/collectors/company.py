@@ -1007,7 +1007,11 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # Keep counting earlier failures after the cutoff, without opening new links.
             stopped = sitemap_policy.get("redirects") == 20
             full = {} if stopped else detail(key, row["url"])
-            if not full and key not in known and key in attempts and key not in pending:
+            if not full and key in attempts and key not in pending:
+                # A resumed batch skips saved ads. Only a usable reply from this visit counts.
+                cached = cache.get(detail_requests[key])
+                if cached and json.loads(cached):
+                    continue
                 unavailable.add(key)
                 source["skipped_ads"] = earlier_unavailable + len(unavailable)
             if full:

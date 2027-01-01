@@ -97,13 +97,12 @@ class _CareersPage(HTMLParser):
             self.login_title = True
 
 
-def access_message(text):
-    """Recognize the same access checks in a page title and a redirect address."""
-    return re.search(
-        r"\b(captcha|access denied|sign ?in|log in|login|verify you are human|just a moment)\b",
-        text,
-        re.IGNORECASE,
-    )
+def access_message(text, *, redirect=False):
+    """Recognize access checks, including sign-in endpoints only in redirects."""
+    pattern = r"captcha|access denied|sign ?in|log in|login|verify you are human|just a moment"
+    if redirect:
+        pattern += r"|sso|oauth2?|openid|saml|auth"
+    return re.search(rf"\b({pattern})\b", text, re.IGNORECASE)
 
 
 def automatic_collection_supported(kind):

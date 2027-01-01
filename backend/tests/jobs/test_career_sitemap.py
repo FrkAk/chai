@@ -108,7 +108,20 @@ def test_sitemap_hints_never_replace_the_offices(collection, monkeypatch, stop):
     assert source["checkpoint"]["postponed_descriptions"] == 1
 
 
-@pytest.mark.parametrize("redirect", [None, "/login", "https://other.example.org/login"])
+@pytest.mark.parametrize(
+    "redirect",
+    [
+        None,
+        "/login",
+        "https://other.example.org/login",
+        "https://sso.example.org/",
+        "/access/OAuth/",
+        "https://other.example.org/?screen=oauth2",
+        "/openid",
+        "/start?SAML=true",
+        "/%61uth",
+    ],
+)
 def test_reviewed_sections_replace_the_teaser_across_batches(collection, monkeypatch, redirect):
     """Resume at the next ad, keeping only pages with every required section."""
     from chai.jobs.collectors import policy
@@ -197,9 +210,9 @@ def test_reviewed_sections_replace_the_teaser_across_batches(collection, monkeyp
 
 
 @pytest.mark.parametrize("kind", ["suxess", "typo3"])
-@pytest.mark.parametrize("first_redirect", [False, True])
+@pytest.mark.parametrize("first_redirect, saved", [(False, False), (True, False), (True, True)])
 def test_sitemap_resume_keeps_good_ads_without_counting_them_as_missing(
-    collection, monkeypatch, kind, first_redirect
+    collection, monkeypatch, kind, first_redirect, saved
 ):
     """Both readers resume across batches and never fetch another host."""
     from chai.jobs.collectors import policy
@@ -230,12 +243,14 @@ def test_sitemap_resume_keeps_good_ads_without_counting_them_as_missing(
                 text=f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{links}</urlset>',
             )
         if first_redirect and request.url.path == paths[0]:
-            return httpx.Response(308, headers={"Location": "https://other.example.org/de/job/1"})
+            return httpx.Response(
+                308, headers={"Location": "https://other.example.org/de/job/accounts-author/1"}
+            )
         assert request.url.path in paths
         return httpx.Response(
             200,
             text="""
-            <script type="application/ld+json">
+            <title>Accounts manager</title><script type="application/ld+json">
             {"@type":"JobPosting","title":"Workshop lead","description":"Run the workshop.",
              "hiringOrganization":{"name":"Example Group"},
              "jobLocation":{"address":{"addressLocality":"Bonn","addressCountry":"DE"}}}
@@ -245,12 +260,15 @@ def test_sitemap_resume_keeps_good_ads_without_counting_them_as_missing(
 
     mock_http(monkeypatch, serve)
     source = {"kind": kind, "name": "Example", "config": config, "checkpoint": {}, "opened": {}}
+    known = {f"{kind}:{board}:{n}": {} for n in (1, 2)} if saved else {}
     with HTTP_BUDGET.set(service.http_budget(kind)):
-        first = company.collect(source, None, str)
+        first = company.collect(source, None, str, known=known)
     assert source["collection_error"].code == "collection_batch"
     assert len(first) == int(not first_redirect)
+    assert source["skipped_ads"] == int(first_redirect)
+    known.update({ad["source_key"]: {} for ad in first})
     with HTTP_BUDGET.set(service.http_budget(kind)):
-        [second] = company.collect(source, None, str, known={ad["source_key"]: {} for ad in first})
+        [second] = company.collect(source, None, str, known=known)
     assert second["url"] == ORIGIN + paths[1]
     assert source["checkpoint"]["complete"]
     assert source["checkpoint"]["unavailable_descriptions"] == int(first_redirect)
