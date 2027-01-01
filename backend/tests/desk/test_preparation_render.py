@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -104,7 +105,9 @@ def test_each_look_keeps_the_text_contacts_and_one_optional_photo(state, look, p
     expected = plain_text(payload)
     for phrase in payload["competencies"]:
         expected = expected.replace("• " + phrase, phrase)
-    assert "".join(reading.text.split()) == "".join(expected.split())
+    # The copy has a comma before the dates, which stand apart in the PDF.
+    printed, expected = (re.sub(r"[\s,]", "", text) for text in (reading.text, expected))
+    assert printed == expected
     printed = PdfReader(io.BytesIO(result.pdf)).pages
     assert len(printed[0].images) == int(photo)
     assert all(not page.images for page in printed[1:])
@@ -156,14 +159,188 @@ def test_the_cv_reads_in_plain_lines(state):
         "Python Go",
         "PostgreSQL Kafka",
         "FastAPI Kubernetes",
-        "Senior Backend Engineer, Rheinfracht Logistik GmbH, Cologne, 2021-2026",
-        "Backend Engineer, Zahlwerk Süd AG, 2019-2021",
+        "Senior Backend Engineer, Rheinfracht Logistik GmbH, Cologne 2021-2026",
+        "Backend Engineer, Zahlwerk Süd AG 2019-2021",
         "Timetable Checker",
         "M.Sc. Computer Science, Rheinaue University, 2019",
         "B.Sc. Business Informatics, Düsselaue University of Applied Sciences",
         "Spoken: German (native), English (fluent)",
     ]
     assert [line for line in lines if line in expected] == expected
+
+
+def left_edges(pdf):
+    """Each piece of text with its distance from the left edge of the page."""
+    found = []
+
+    def visit(text, outer, inner, font, size):
+        """Combine both matrices, since Chromium scales the page."""
+        found.append((text.strip(), outer[0] * inner[4] + outer[4]))
+
+    for page in PdfReader(io.BytesIO(pdf)).pages:
+        page.extract_text(visitor_text=visit)
+    return found
+
+
+LONG_TITLE = (
+    "Deputy head of production planning, maintenance and continuous improvement in the south"
+)
+
+
+def employers(language, words):
+    """Titles at one employer, jobs with projects and without lines. Two pages in every look."""
+    sections = {"de": {"experience": "Berufserfahrung", "projects": "Projekte"}}.get(language, {})
+    role, long, place, project, line = words
+
+    def title(number, name, **more):
+        """One numbered title or project with its own dates."""
+        dates = f"{2000 + number}" + f"-{2001 + number}" * (number % 2)
+        return {"role": f"{name} {number}", "dates": dates, "bullets": [line] * 3} | more
+
+    def projects(*numbers):
+        """Projects of one job."""
+        rows = [title(number, project) for number in numbers]
+        return [row | {"name": row["role"], "badge": row["dates"]} for row in rows]
+
+    jobs = []
+    for start in range(10, 70, 10):
+        jobs += [
+            title(start, role, employer=[f"Elm Works {start}", place], context=""),
+            title(start + 1, long, employer=[], context="", projects=projects(start + 2)),
+            title(start + 3, role, context="Birch Packaging", location=place, bullets=[]),
+            title(start + 4, long, context="Alder Dairy", projects=projects(start + 5, start + 6)),
+        ]
+    return {
+        "lang": language,
+        "candidate": {"name": "Lea Grünwald"},
+        "sections": {"other": "Other"} | sections,
+        "experience": jobs,
+        "other": [{"title": place, "org": role, "dates": "1999", "lines": [line]}],
+        "skills": [{"items": [place]}],
+    }
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("look", Look)
+@pytest.mark.parametrize(
+    ("language", "words"),
+    [
+        ("en", ("Engineer", LONG_TITLE, "Munich", "Packing line", "Trained 20 operators.")),
+        ("de", ("Köchin", LONG_TITLE, "Köln", "Großküche", "Übergab die Küche.")),
+        ("el", ("Μηχανικός", LONG_TITLE, "Αθήνα", "Γραμμή", "Εκπαίδευσε ομάδα.")),
+    ],
+)
+def test_dates_are_read_beside_their_title_in_every_look(state, look, language, words):
+    """The company comes first, then each title with its dates, then its lines, on every page."""
+    payload = employers(language, words)
+    result = render(Sources(payload, 9, look), state)
+    assert result.pages > 1
+    text = " ".join(pdf_text(result.pdf).split())
+    heading = payload["sections"].get("projects", "Projects")
+    start = 0
+    for job in payload["experience"]:
+        fields = [job["context"], job.get("location")]
+        line = ", ".join(filter(None, [job["role"], *fields]))
+        expected = [f"{', '.join(job.get('employer', []))} {line} {job['dates']}".strip()]
+        if projects := job.get("projects"):
+            expected.append(f"{heading} {projects[0]['name']} {projects[0]['badge']}")
+            expected += [f"{item['name']} {item['badge']}" for item in projects[1:]]
+        for part in expected:
+            assert part in text[start:]
+            start = text.index(part, start) + len(part)
+    assert "1999" in text[start:]
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("look", Look)
+def test_dates_end_at_the_right_edge(state, look):
+    """Dates of one length start alike, on every page and below titles of any length."""
+    words = ("Engineer", LONG_TITLE, "Munich", "Packing line", "Trained 20 operators.")
+    found = left_edges(render(Sources(employers("en", words), 9, look), state).pdf)
+    dates = [item for item in found if re.fullmatch(r"\d{4}(-\d{4})?", item[0])]
+    assert len(dates) == 43
+    years, periods = ([x for text, x in dates if len(text) == length] for length in (4, 9))
+    assert max(years) - min(years) < 1 and max(periods) - min(periods) < 1
+    assert 595 * 0.8 < periods[0] < years[0] < 595 * 0.9
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("look", Look)
+def test_long_dates_stay_whole_and_on_the_page(state, look):
+    """A title and a company that wrap leave the dates on one line."""
+    dates = "September 2019 to September 2022"
+    job = {"role": LONG_TITLE, "context": "Birchpackaging" * 9, "location": "Munich"}
+    payload = {
+        "candidate": {"name": "Lea Grünwald"},
+        "experience": [job | {"dates": dates, "bullets": ["Trained 20 operators."] * 2}],
+    }
+    pdf = render(Sources(payload, 1, look), state).pdf
+    assert dates in pdf_text(pdf)
+    [left] = [x for text, x in left_edges(pdf) if text == dates]
+    assert 595 * 0.6 < left < 595 * 0.7
+
+
+@pytest.mark.renderer
+def test_no_heading_stands_alone_at_the_foot_of_a_page(state):
+    """A company, a title and the word above projects go to the next page with their lines."""
+    jobs = []
+    for number in range(150):
+        lines = ["Trained 20 operators."] * (number % 4 + 1)
+        project = {"name": "Packing line", "badge": "2022", "bullets": lines}
+        lead = {"employer": ["Elm Works"], "role": "Team lead", "dates": "2023", "bullets": lines}
+        cook = {"employer": [], "role": "Cook", "dates": "2021", "projects": [project]}
+        jobs += [lead, cook]
+    payload = {"candidate": {"name": "Lea Grünwald"}, "experience": jobs}
+    pdf = render(Sources(payload, 99), state).pdf
+    feet = [page.extract_text().splitlines()[-1] for page in PdfReader(io.BytesIO(pdf)).pages]
+    assert len(feet) > 30
+    assert [foot for foot in feet if not foot.startswith("•")] == []
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("section", ["experience", "projects", "other"])
+def test_entries_without_lines_fill_the_page(state, section):
+    """They may part at the foot of a page instead of moving to the next one together."""
+    payload = {
+        "candidate": {"name": "Lea Grünwald"},
+        "sections": {"other": "Other"},
+        "experience": [{"role": "Team lead", "bullets": ["Trained 20 operators."] * 30}],
+    }
+    key = {"experience": "role", "projects": "name", "other": "title"}[section]
+    payload[section] = payload.get(section, []) + [{key: f"Cook {n}"} for n in range(20)]
+    pages = PdfReader(io.BytesIO(render(Sources(payload, 2), state).pdf)).pages
+    assert ["Cook 0\n" in page.extract_text() for page in pages] == [True, False]
+    assert "Cook 19" in pages[1].extract_text()
+
+
+@pytest.mark.parametrize(
+    "lost", ["Elm Works", "Munich", "Team lead", "2021", "Projects", "Packing line", "2022", "1999"]
+)
+def test_each_part_of_a_grouped_entry_is_missed(lost):
+    """The name above the titles and the word above the projects count as much as the titles."""
+    payload = {
+        "candidate": {"name": "Lea"},
+        "sections": {"other": "Other"},
+        "experience": [
+            {
+                "employer": ["Elm Works", "Munich"],
+                "role": "Team lead",
+                "context": "",
+                "dates": "2021",
+                "bullets": ["Led ten people"],
+                "projects": [
+                    {"name": "Packing line", "badge": "2022", "bullets": ["Projects done"]}
+                ],
+            }
+        ],
+        "other": [{"title": "Jury", "dates": "1999"}],
+    }
+    lines = ["Lea", "Work Experience", "Elm Works", "Munich", "Team lead", "2021"]
+    lines += ["Led ten people", "Projects", "Packing line", "2022", "Projects done"]
+    lines += ["Other", "Jury", "1999"]
+    assert missing_text(text_pdf(*lines), payload) == []
+    lines.remove(lost)
+    assert missing_text(text_pdf(*lines), payload)
 
 
 @pytest.mark.renderer
@@ -207,7 +384,7 @@ def test_copied_lines_match_the_printer(state):
         "skills": [],
     }
     pdf = render(Sources(payload, 1), state).pdf
-    copied = plain_text(payload)
+    copied = plain_text(payload).replace("Bern, 2025", "Bern 2025")
     assert copied.split() == pdf_text(pdf).split()
     assert missing_text(pdf, {"candidate": {"name": "Gal | la Mir"}}) == ["Gal | la Mir"]
 
@@ -582,7 +759,7 @@ def test_a_word_can_wrap_in_every_section():
         "projects": [{"name": word}],
         "volunteering": [{"role": "B", "context": "C", "dates": "2025", "bullets": [word]}],
         "sections": {"other": "Other", "awards": "Awards"},
-        "other": [[word]],
+        "other": [{"title": word}],
         "education": [{"title": word}],
         "certifications": [{"title": word}],
         "interests": [word],
@@ -626,7 +803,7 @@ def test_a_break_cannot_hide_a_missing_or_reordered_claim(lines):
     payload = {
         "candidate": {"name": "Lea"},
         "sections": {"other": "Other"},
-        "other": [["real-time", "north", "south"]],
+        "other": [{"title": "real-time", "lines": ["north", "south"]}],
     }
     assert missing_text(text_pdf("Lea", "Other", *lines), payload)
 
@@ -666,7 +843,7 @@ def test_wrapped_headings_still_occupy_whole_lines():
             "awards": "Local honors",
             "skills": "Tech\ufe0fnical skills",
         },
-        "other": [["Repair"]],
+        "other": [{"title": "Repair"}],
         "awards": [{"title": "Medal"}],
         "skills": [{"items": ["Python"]}],
     }

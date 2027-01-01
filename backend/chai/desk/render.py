@@ -174,6 +174,23 @@ def _body(sources: Sources) -> str:
                 f'<div class="{style}"><div class="section-title">{text(heading)}</div>{"".join(rows)}</div>'
             )
 
+    def entry(style, names, place, dates, lines=""):
+        """Keep the dates in a place of their own, after everything they belong to."""
+        words = f"<b>{', '.join(text(name) for name in names if name)}{',' if place else ''}</b>"
+        if place:
+            words += f" {text(place)}"
+        period = f'<div class="period">{text(dates)}</div>' if dates else ""
+        return (
+            f'<div class="{style}"><div class="entry-line"><div>{words}</div> {period}</div>'
+            f"{lines}</div>"
+        )
+
+    def bullets(item):
+        """The lines of a job or a project."""
+        points = [item.get("description"), *item.get("bullets", [])]
+        points = "".join(f"<li>{text(point)}</li>" for point in points if point)
+        return points and f"<ul>{points}</ul>"
+
     if summary := payload.get("summary"):
         if heading := payload.get("summary_heading"):
             parts.append(f'<div class="section section-title">{text(heading)}</div>')
@@ -183,36 +200,28 @@ def _body(sources: Sources) -> str:
         section("competencies", [f'<div class="phrases">{tags}</div>'])
     for key in ("experience", "projects", "volunteering"):
         rows = []
-        for parent in payload.get(key, []):
-            for item in (parent, *parent.get("projects", [])):
-                if "name" in item:
-                    style, fields, dates = "project", [item["name"]], item.get("badge")
-                else:
-                    style, fields, dates = (
-                        "job",
-                        [item["role"], item.get("context"), item.get("location")],
-                        item.get("dates"),
-                    )
-                if item is not parent or "employer" in item:
-                    style += " grouped"
-                if employer := item.get("employer"):
-                    rows.append(f'<div class="entry-line employer">{text(employer)}</div>')
-                line = [text(field) for field in fields if field]
-                if dates:
-                    line.append(f'<span class="period">{text(dates)}</span>')
-                points = [item.get("description"), *item.get("bullets", [])]
-                bullets = "".join(f"<li>{text(point)}</li>" for point in points if point)
-                rows.append(
-                    f'<div class="{style}"><div class="entry-line">{", ".join(line)}</div><ul>{bullets}</ul></div>'
+        for item in payload.get(key, []):
+            if "name" in item:
+                rows.append(entry("project", [item["name"]], "", item.get("badge"), bullets(item)))
+                continue
+            if employer := item.get("employer"):
+                rows.append(entry("employer", employer[:1], "".join(employer[1:]), ""))
+            style = "job title" if "employer" in item else "job"
+            names = [item["role"], item.get("context")]
+            rows.append(entry(style, names, item.get("location"), item.get("dates"), bullets(item)))
+            if projects := item.get("projects"):
+                rows.append(entry("group", [headings["projects"]], "", ""))
+                rows.extend(
+                    entry("project nested", [p["name"]], "", p.get("badge"), bullets(p))
+                    for p in projects
                 )
         section(key, rows)
-    section(
-        "other",
-        [
-            f'<div class="row">{"<br>".join(map(text, row))}</div>'
-            for row in payload.get("other", [])
-        ],
-    )
+    rows = []
+    for item in payload.get("other", []):
+        lines = "".join(f"<div>{text(line)}</div>" for line in item.get("lines", []))
+        names = [item["title"], item.get("org")]
+        rows.append(entry("other", names, "", item.get("dates"), lines and f"<div>{lines}</div>"))
+    section("other", rows)
     for key in ("education", "certifications", "interests", "awards"):
         rows = []
         for item in payload.get(key, []):
@@ -273,6 +282,9 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         words = re.sub(r"[\ufe0e\ufe0f]", "", value).split()
         return r"[ \n]".join(r"\n?".join(map(re.escape, word)) for word in words)
 
+    sections = DEFAULT_HEADINGS | payload.get("sections", {})
+    if payload.get("summary_heading"):
+        sections["summary"] = payload["summary_heading"]
     candidate = payload["candidate"]
     fields = {
         "candidate": [candidate["name"], candidate.get("title", "")],
@@ -281,7 +293,7 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         "experience": [],
         "projects": [],
         "volunteering": [],
-        "other": [line for row in payload.get("other", []) for line in row],
+        "other": [],
         "education": [],
         "certifications": [],
         "interests": payload.get("interests", []),
@@ -302,26 +314,32 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
             if employer == job["role"] and "context" not in job:
                 employer = ""
             fields[key] += [
-                job.get("employer"),
+                *(job.get("employer") or []),
                 job["role"],
                 employer,
                 job.get("location"),
                 job.get("dates"),
                 *job.get("bullets", []),
             ]
+            if job.get("projects"):
+                fields[key].append(sections["projects"])
             for project in job.get("projects", []):
                 fields[key] += project_fields(project)
     for project in payload.get("projects", []):
         fields["projects"] += project_fields(project)
+    for item in payload.get("other", []):
+        fields["other"] += [
+            item["title"],
+            item.get("org"),
+            item.get("dates"),
+            *item.get("lines", []),
+        ]
     for section in ("education", "certifications"):
         for item in payload.get(section, []):
             fields[section] += [item["title"], item.get("org", "")]
     text = re.sub(r"[\ufe0e\ufe0f]", "", unicodedata.normalize("NFC", text))
     rows = (" ".join(line.split()) for line in text.splitlines())
     lines = "\n" + "\n".join(filter(None, rows)) + "\n"
-    sections = DEFAULT_HEADINGS | payload.get("sections", {})
-    if payload.get("summary_heading"):
-        sections["summary"] = payload["summary_heading"]
 
     def heading(key: str) -> re.Pattern[str]:
         """A wrapped title still starts and ends on lines of its own."""

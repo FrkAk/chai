@@ -252,12 +252,12 @@ export default function Fresh({
             heading,
             entries.map((n) => {
               const lines = places.get(n);
-              const employer = run.employer_headings?.[n];
+              const above = run.group_headings?.[n];
               const content = (
                 <>
-                  {employer && (
+                  {above && (
                     <h3 className="ch-lead" lang={lang}>
-                      {inert(employer)}
+                      {inert(above)}
                     </h3>
                   )}
                   {lines && !page.titles?.[n] ? (

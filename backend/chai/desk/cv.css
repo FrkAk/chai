@@ -31,13 +31,23 @@ h1 { font-size: 17pt; line-height: 1.2; text-wrap: balance; }
   break-after: avoid;
 }
 
-.job + .job, .project + .project { margin-top: 8pt; }
-.employer { margin-bottom: 3pt; }
-.job + .employer, .project.grouped + .employer, .project.grouped + .job { margin-top: 8pt; }
-.grouped { margin-left: 10pt; }
-.project.grouped { margin: 4pt 0 0 20pt; }
-.entry-line { font-weight: 700; break-after: avoid; }
-.period { white-space: nowrap; }
+/* A flex line, since Chromium breaks a grid wrongly between pages. The next line stands a little
+   lower, so that more text readers take the dates with their title. */
+.entry-line { display: flex; align-items: last baseline; column-gap: 12pt; }
+.entry-line > :first-child { flex: 1; min-width: 0; }
+.entry-line + * > :first-child { margin-top: calc(1.53em - 1lh); }
+/* A heading stays with what follows it. Entries without lines may part, or they would all move to
+   the next page together. */
+.entry-line:not(:last-child), .employer, .group, :has(+ .group) > .entry-line { break-after: avoid; }
+
+.job, .project, .employer, .other { margin-top: 8pt; }
+.title { margin-top: 6pt; }
+.section-title + * { margin-top: 0; }
+.employer + .title, .group + .nested { margin-top: 3pt; }
+.employer b, .job b, .project b, .group b { font-weight: 700; }
+.title b, .group b { font-style: italic; }
+.group { margin-top: 5pt; }
+.nested { margin: 4pt 0 0 6pt; }
 
 ul { padding-left: 13pt; }
 li { margin-top: 1.5pt; break-inside: avoid; }

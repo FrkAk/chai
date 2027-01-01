@@ -1934,7 +1934,7 @@ class CVRun(BaseModel):
     draft_version: int | None = None
     cited: dict[str, str] | None = None
     entry_headings: dict[str, str] | None = None
-    employer_headings: dict[str, str] | None = None
+    group_headings: dict[str, str] | None = None
     under_jobs: list[str] | None = None
     sections: list[CVSection] | None = None
     competencies_heading: str | None = None
