@@ -6,8 +6,9 @@ import { Fold } from "../../ui/Fold";
 import { peekDraft } from "../../ui/drafts";
 import { Fact as State } from "../../ui/Marks";
 import { Trouble, Waiting } from "../../ui/Trouble";
+import { Over } from "../../ui/Over";
 import { fileSize } from "../../ui/files";
-import { plural } from "../../ui/format";
+import { named, plural } from "../../ui/format";
 import { languageLabel } from "../../ui/languages";
 import { placeOf, type Entry, type Profile } from "./data";
 import {
@@ -192,7 +193,7 @@ function Career({
   }
   const [jumping, setJumping] = useState(false);
   const partsId = useId();
-  const skills = allSkills(records.map(({ entry }) => entry));
+  const skills = profileSkills(records.map(({ entry }) => entry));
   const byPart = groups(records, ({ entry }) => partOf(entry.kind));
   const toCheck = records.flatMap(({ checks }) => checks).length;
   const toAsk = useQuestions().data?.length ?? 0;
@@ -202,7 +203,7 @@ function Career({
     ...PARTS.map(({ id, title }) => ({
       id,
       title,
-      count: (id === "skills" ? skills : (byPart.get(id) ?? [])).length,
+      count: id === "skills" ? skills.count : (byPart.get(id)?.length ?? 0),
     })),
   ];
   const jumps = (
@@ -433,6 +434,47 @@ function PartOfCv({
   );
 }
 
+type Uses = Map<string, Entry[]>;
+
+/** Keep skills with their named groups, even when a group is below “Show all”. */
+function profileSkills(entries: Entry[]) {
+  const all = allSkills(entries);
+  const uses: Uses = new Map();
+  const grouped = new Set<string>();
+  for (const entry of entries) {
+    for (const word of entry.skills) {
+      const key = word.toLowerCase();
+      if (entry.kind === "skill") grouped.add(key);
+      else {
+        const list = uses.get(key) ?? [];
+        list.push(entry);
+        uses.set(key, list);
+      }
+    }
+  }
+  const other = all.filter((word) => !grouped.has(word.toLowerCase()));
+  const parts = new Set(
+    entries
+      .filter((entry) =>
+        entry.skills.some((word) => !grouped.has(word.toLowerCase())),
+      )
+      .map((entry) => partOf(entry.kind)),
+  );
+  const sources = [
+    parts.has("work") && "jobs",
+    parts.has("projects") && "projects",
+    parts.has("education") && "studies",
+    parts.has("languages") && "languages",
+    parts.has("other") && "other activities",
+  ].filter((part): part is string => !!part);
+  return {
+    count: all.length,
+    uses,
+    other,
+    sources: named(sources, sources.length),
+  };
+}
+
 /** A part made of entries: the first ones when there are many. */
 function Entries({
   part,
@@ -442,18 +484,12 @@ function Entries({
   part: Part;
   records: CvRecord[];
   /** In the part "Skills", every skill of the profile. */
-  skills?: string[];
+  skills?: ReturnType<typeof profileSkills>;
 }) {
   const edit = useEdit();
   const [all, setAll] = useState(false);
   const shown = records.slice(0, all ? undefined : FIRST);
-  const grouped =
-    skills &&
-    new Set(
-      shown.flatMap(({ entry }) =>
-        entry.skills.map((word) => word.toLowerCase()),
-      ),
-    );
+  const { uses, other, sources } = skills ?? {};
   return (
     <PartOfCv
       id={part.id}
@@ -468,22 +504,26 @@ function Entries({
         )
       }
     >
-      {grouped && (
-        <Skills
-          items={skills.filter((word) => !grouped.has(word.toLowerCase()))}
-        />
+      {!!uses?.size && (
+        <p>Choose an underlined skill to see where you used it.</p>
       )}
       {shown.map((record) =>
         ["languages", "skills"].includes(part.id) && isShort(record) ? (
-          <Short key={record.entry.id} record={record} />
+          <Short key={record.entry.id} record={record} uses={uses} />
         ) : (
-          <Item key={record.entry.id} record={record} />
+          <Item key={record.entry.id} record={record} uses={uses} />
         ),
       )}
       {!all && records.length > FIRST && (
         <TextButton onClick={() => setAll(true)}>
           Show all {records.length}
         </TextButton>
+      )}
+      {!!other?.length && (
+        <div className="cv-short">
+          <h3>From my {sources}</h3> {plural(other.length, "skill")}
+          <Skills items={other} uses={uses} />
+        </div>
       )}
     </PartOfCv>
   );
@@ -502,17 +542,63 @@ const isShort = ({ entry, lines, files }: CvRecord) =>
 const countOf = ({ kind, skills }: Entry) =>
   kind === "skill" && skills.length > 0 && plural(skills.length, "skill");
 
-/** Skills as short words. */
-function Skills({ items }: { items: string[] }) {
+/** Only the Skills part opens the entries behind a word. */
+function Skills({ items, uses }: { items: string[]; uses?: Uses }) {
+  const [all, setAll] = useState(false);
+  const [picked, pick] = useState("");
   if (!items.length) return null;
+  const shown = uses && !all ? items.slice(0, 12) : items;
+  const places = uses?.get(picked.toLowerCase());
   return (
-    <div className="ch-words">
-      {items.map((skill) => (
-        <span className="ch-word plain" key={skill}>
-          {skill}
-        </span>
-      ))}
-    </div>
+    <>
+      <div className="ch-words">
+        {shown.map((skill) =>
+          uses?.has(skill.toLowerCase()) ? (
+            <TextButton
+              key={skill}
+              className="ch-word plain"
+              aria-label={`Where you used ${skill}`}
+              onClick={() => pick(skill)}
+            >
+              {skill}
+            </TextButton>
+          ) : (
+            <span className="ch-word plain" key={skill}>
+              {skill}
+            </span>
+          ),
+        )}
+      </div>
+      {shown.length < items.length && (
+        <TextButton onClick={() => setAll(true)}>
+          Show all {items.length} skills
+        </TextButton>
+      )}
+      {places && (
+        <Over
+          title={`Where you used ${picked}`}
+          size="slim"
+          onClose={() => pick("")}
+        >
+          <div className="ch-rows">
+            {places.map((entry) => (
+              <div key={entry.id} className="any">
+                <strong>{entryLabel(entry)}</strong>
+                <div>
+                  {[
+                    KIND_WORDS[entry.kind as Kind].is,
+                    entry.organization,
+                    periodOf(entry.dates as Partial<Dates> | null),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Over>
+      )}
+    </>
   );
 }
 
@@ -525,6 +611,12 @@ function StateOf({ fact }: { fact: Fact }) {
 /** A language stands on its own here and on the Desk. */
 const entryLabel = ({ kind, title }: Entry) =>
   kind === "language" ? languageLabel(title) : title;
+
+/** The default list already has the name of the whole part. */
+const headingOf = (entry: Entry) =>
+  entry.kind === "skill" && entry.title.trim().toLowerCase() === "skills"
+    ? "General"
+    : entryLabel(entry);
 
 /** The way to what is left to check of an entry. */
 function ToCheck({ record: { entry, checks } }: { record: CvRecord }) {
@@ -546,7 +638,7 @@ const nameInButton = (entry: Entry) =>
   entry.kind === "skill" ? `the list ${entry.title}` : entryLabel(entry);
 
 /** A language and how well it is spoken, or a list of skills, in one row. */
-function Short({ record }: { record: CvRecord }) {
+function Short({ record, uses }: { record: CvRecord; uses?: Uses }) {
   const edit = useEdit();
   const { entry } = record;
   const toEdit = editWords(entryDraft(entry), draftOf(entry, []));
@@ -554,9 +646,9 @@ function Short({ record }: { record: CvRecord }) {
     <article className="ch-row cv-short">
       <div className="grow">
         <div>
-          <h3>{entryLabel(entry)}</h3> {countOf(entry) || entry.narrative}
+          <h3>{headingOf(entry)}</h3> {countOf(entry) || entry.narrative}
         </div>
-        <Skills items={entry.skills} />
+        <Skills items={entry.skills} uses={uses} />
       </div>
       <span className="ch-acts">
         <StateOf fact={entry} />
@@ -574,7 +666,7 @@ function Short({ record }: { record: CvRecord }) {
 }
 
 /** One entry: what it was, when, its lines, skills and files. */
-function Item({ record }: { record: CvRecord }) {
+function Item({ record, uses }: { record: CvRecord; uses?: Uses }) {
   const edit = useEdit();
   const { entry, lines, files, checks } = record;
   const questions = useQuestions().data ?? [];
@@ -619,7 +711,7 @@ function Item({ record }: { record: CvRecord }) {
     <article className="stack s cv-entry" aria-labelledby={id}>
       <div className="ch-row wrap cv-top">
         <div className="grow">
-          <h3 id={id}>{entryLabel(entry)}</h3>
+          <h3 id={id}>{headingOf(entry)}</h3>
           {where}
         </div>
         <span>{periodOf(entry.dates as Partial<Dates> | null)}</span>
@@ -650,7 +742,7 @@ function Item({ record }: { record: CvRecord }) {
           ))}
         </Fold>
       )}
-      <Skills items={entry.skills} />
+      <Skills items={entry.skills} uses={uses} />
       <StaysOut entry={entry} lines={lines} />
       {files.map((file) => (
         <p className="any" key={file.id}>

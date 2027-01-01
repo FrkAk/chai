@@ -31,6 +31,17 @@ export const pages: Address[] = [
 export const screens: Screen[] = [
   { name: "profile", route: "profile", wide: true },
   {
+    name: "profile-skill",
+    route: "profile",
+    sheet: true,
+    open: async (page) => {
+      await press(page, "Where you used Python");
+      await expect(
+        page.getByRole("dialog", { name: "Where you used Python" }),
+      ).toBeVisible();
+    },
+  },
+  {
     name: "profile-chat",
     route: "profile",
     sheet: true,
