@@ -389,7 +389,7 @@ function Me({ profile }: { profile: Profile }) {
   const name = profile.name.trim();
   return (
     <>
-      <div className="ch-row wrap cv-top">
+      <div className="cv-me">
         <div className="grow">
           <h1 className="ch-sign-page" id="cv-me" tabIndex={-1}>
             {name || "Profile"}
@@ -412,7 +412,6 @@ function Me({ profile }: { profile: Profile }) {
               ))}
             </p>
           )}
-          <Photo />
           {!name && (
             <TextButton onClick={() => edit({ what: "me" })}>
               Add my name
@@ -425,6 +424,7 @@ function Me({ profile }: { profile: Profile }) {
         >
           {toEdit}
         </Button>
+        <Photo />
       </div>
       <div className="cv-summary">
         {profile.summary.trim() ? (
