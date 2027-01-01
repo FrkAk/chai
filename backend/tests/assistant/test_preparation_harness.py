@@ -267,6 +267,22 @@ def test_direct_claude_run(cli, places, model, effort, monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param({}, id="cv_or_job_check"),
+        pytest.param({"on_text": print}, id="second_look"),
+        pytest.param({"schema_path": None, "on_text": print}, id="chat"),
+        pytest.param({"web": True}, id="search"),
+    ],
+)
+def test_every_claude_run_takes_mentions_as_plain_text(cli, places, kind):
+    """An ad or an old CV can hold an @."""
+    fake = cli("claude", stdout=stream(result()))
+    harness.run("claude", prompt="Answer directly.", **places | kind)
+    assert recorded(fake)["env"]["CLAUDE_CODE_DISABLE_ATTACHMENTS"] == "1"
+
+
 def codex_config(argv):
     """Extract the invocation-only TOML entries, leaving ordinary flags in place."""
     entries = []
