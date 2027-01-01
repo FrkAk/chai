@@ -871,6 +871,7 @@ def test_an_agent_cannot_read_or_clear_an_earlier_list(client, mcp):
     [
         {"query": "Baker", "location": "Munich", "providers": ["arbeitsagentur"]},
         {"query": "Baker", "location": "İzmir", "country": "türkiye", "providers": ["eleman"]},
+        {"query": "Baker", "location": "İzmir", "country": "türkiye", "providers": ["kariyer"]},
     ],
 )
 def test_an_agent_can_suggest_a_search_but_cannot_start_it(client, mcp, looked_up, config):

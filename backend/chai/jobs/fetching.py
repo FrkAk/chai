@@ -16,7 +16,7 @@ from ..dates import deadline_day, publication
 from ..errors import DomainError
 from ..web_lines import source_url
 from .collectors import company, softgarden
-from .collectors.policy import refuse_blocked_site
+from .collectors.policy import provider_for_url, refuse_blocked_site
 from .discovery.feeds import _board_places, ashby_places, remote_countries
 from .discovery.network import MAX_LISTING_BYTES, fetch_public_get
 from .discovery.resolution import _CareersPage
@@ -485,11 +485,14 @@ async def read_posting(url, discovery):
             body = await asyncio.to_thread(
                 discovery.fetch_bytes, target, provider_id=provider, maximum=2_000_000
             )
-            result = (
-                _bounded_posting(ats_posting(endpoint[0], body, endpoint[2]))
-                if provider != "manual"
-                else structured_posting(body)
-            )
+            if provider != "manual":
+                result = _bounded_posting(ats_posting(endpoint[0], body, endpoint[2]))
+            elif provider_for_url(target) == "kariyer":
+                from .collectors.kariyer import detail
+
+                result = detail(body, target)
+            else:
+                result = structured_posting(body)
             if result.get("posting", "").strip():
                 return result
         except DomainError as error:

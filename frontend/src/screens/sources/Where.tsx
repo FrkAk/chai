@@ -560,7 +560,8 @@ export default function Where() {
           {complete && !own.some((source) => kindOf(source) === "search") && (
             <p>
               Create a search for each job title. Chai can check LinkedIn,
-              Indeed, Glassdoor, Arbeitsagentur or Eleman.net regularly.
+              Indeed, Glassdoor, Arbeitsagentur, Eleman.net or Kariyer.net
+              regularly.
             </p>
           )}
           <Recovery on="sources" />

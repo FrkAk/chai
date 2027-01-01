@@ -829,7 +829,7 @@ class SourceOperations:
             or (
                 merged["enabled"]
                 and "config" in updates
-                and address_kind(resolved) in ("arbeitsagentur", "eleman")
+                and address_kind(resolved) in ("arbeitsagentur", "eleman", "kariyer")
             )
         ):
             for source in (old, resolved):

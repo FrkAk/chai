@@ -51,6 +51,7 @@ PROVIDERS = {
         for kind in COMPANY_KINDS
     },
     "eleman": ("Eleman.net", "search", "Public search and job pages in Türkiye."),
+    "kariyer": ("Kariyer.net", "search", "Public search and job pages in Türkiye."),
     "arbeitsagentur": (
         "Arbeitsagentur",
         "search",
@@ -166,6 +167,14 @@ TERMS = [
         None,
     ),
     (
+        "kariyer",
+        "Kariyer.net",
+        "risk",
+        "Chai reads public ads without signing in. The site may limit or block these checks.",
+        "https://www.kariyer.net/veri-politikamiz/hizmet-sozlesmesi",
+        None,
+    ),
+    (
         "arbeitsagentur",
         "Arbeitsagentur",
         "risk",
@@ -215,7 +224,7 @@ def address_kind(source) -> str:
     no sign of it: such a name can be saved from a time when it was read at recruitee.com.
     """
     if source["kind"] == "sites":
-        for site in ("arbeitsagentur", "eleman"):
+        for site in ("arbeitsagentur", "eleman", "kariyer"):
             if site in source["config"].get("providers", []):
                 return site
     typed = source["kind"] in COMPANY_KINDS and source["config"].get("board", "").endswith("/")
@@ -229,7 +238,7 @@ def waits_for_owner(kind: str) -> bool:
     person into an address.
     """
     return (
-        kind in TYPED_ADDRESS or kind in ("arbeitsagentur", "eleman")
+        kind in TYPED_ADDRESS or kind in ("arbeitsagentur", "eleman", "kariyer")
     ) and current_actor().is_agent
 
 
@@ -237,6 +246,8 @@ def require_known_address(kind: str) -> None:
     """Require the owner for a typed address or a search with an access warning."""
     if kind == "eleman":
         require_owner("start an Eleman.net search")
+    if kind == "kariyer":
+        require_owner("start a Kariyer.net search")
     if kind == "arbeitsagentur":
         require_owner("start an Arbeitsagentur search")
     if waits_for_owner(kind):
@@ -293,6 +304,7 @@ def provider_for_url(value: str) -> str:
         "breezy.hr": "breezy",
         "bamboohr.com": "bamboohr",
         "eleman.net": "eleman",
+        "kariyer.net": "kariyer",
         "arbeitsagentur.de": "arbeitsagentur",
         "smartrecruiters.com": "smartrecruiters",
         "rippling.com": "rippling",
@@ -568,7 +580,7 @@ class ProviderStore:
                 runtime.pop("access_stop", None)
             if clear_cooldown:
                 if (
-                    provider in ("arbeitsagentur", "eleman")
+                    provider in ("arbeitsagentur", "eleman", "kariyer")
                     and epoch(runtime.get("cooldown_until")) > time.time()
                 ):
                     raise ProviderDeferred(provider, "provider_cooldown", runtime["cooldown_until"])

@@ -148,7 +148,7 @@ function Search({ draft, errors, onChange, edit, submitted }: FormProps) {
         <strong>Sites</strong>
         {SITES.filter(
           ([id]) =>
-            id !== "eleman" ||
+            !["eleman", "kariyer"].includes(id) ||
             (draft.country === "türkiye" &&
               terms.some((site) => site.site === id)) ||
             draft.sites.includes(id),

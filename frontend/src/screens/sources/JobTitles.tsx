@@ -641,7 +641,7 @@ function Choose({
   );
   const choices = SITES.filter(
     ([id]) =>
-      id !== "eleman" ||
+      !["eleman", "kariyer"].includes(id) ||
       (terms.some((site) => site.site === id) &&
         taken.length > 0 &&
         taken.every(
