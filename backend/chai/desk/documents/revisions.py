@@ -25,6 +25,7 @@ from ...store.readiness import CURRENT_SQL, waiting_cvs
 from ..cv_text import copy_from
 from ..inputs import recheck
 from ..proposal import stored
+from ..snapshot import Look
 from . import text as document_text
 from .checks import check
 from .files import drop_grants
@@ -37,6 +38,8 @@ SUMMARY_COLUMNS = "id,application_id,kind,title,previous_id,text_from,version,cr
 TEX = "application/x-tex"
 # Characters of a PDF's own text that a read returns beside its source's.
 MAX_PDF_TEXT = 20_000
+NO_PAGE = "Chai cannot change the look of a file you added. Choose a CV that chai wrote."
+WAITING_CV = "Use or discard the CV waiting for review first."
 
 
 def readable_lines(row) -> list[str]:
@@ -308,7 +311,10 @@ class RevisionOperations:
         runs = {
             r["revision_id"]: r
             for r in self.db.all(
-                f"SELECT revision_id,provider,state FROM preparation_runs WHERE revision_id IN ({placeholders})",
+                f"""SELECT revision_id,provider,state,proposal IS NOT NULL AS has_page,
+                    json_extract(snapshot,'$.look') AS look,
+                    json_extract(snapshot,'$.photo_version') IS NOT NULL AS with_photo
+                FROM preparation_runs WHERE revision_id IN ({placeholders})""",
                 ids,
             )
         }
@@ -319,6 +325,16 @@ class RevisionOperations:
             result["proposed"] = bool(run and run["state"] == "review")
             result["written_by"] = run["provider"] if run else None
             result["editable_cv"] = bool(run and run["state"] == "used")
+            result["can_change_look"] = False
+            if result["kind"] == "cv":
+                result["look"] = (run["look"] or Look.CLASSIC) if run else None
+                result["with_photo"] = bool(run["with_photo"]) if run else None
+                if not run or not run["has_page"]:
+                    result["look_blocked"] = NO_PAGE
+                elif result["proposed"]:
+                    result["look_blocked"] = WAITING_CV
+                else:
+                    result["can_change_look"] = True
             result["revision_number"] = revisions[result["id"]]
             # A CV or letter is complete once its PDF is stored; other kinds always are.
             result["complete"] = result["kind"] not in SOURCE_KINDS or result["id"] in complete
@@ -385,7 +401,7 @@ class RevisionOperations:
         (``pdf_text``), and the page count. All are None for another kind or without its PDF.
         """
         row = self.db.one(
-            "SELECT d.kind,d.text_from,b.content,b.size,r.snapshot,r.proposal FROM documents d "
+            "SELECT d.kind,d.text_from,b.content,b.size,r.application_id,r.snapshot,r.proposal FROM documents d "
             "LEFT JOIN preparation_runs r ON r.revision_id=d.id AND r.state='used' "
             "LEFT JOIN files f ON f.document_id=d.id AND f.media_type=? "
             "LEFT JOIN blobs b ON b.sha256=f.sha256 WHERE d.id=? ORDER BY f.created_at LIMIT 1",
@@ -401,12 +417,35 @@ class RevisionOperations:
         if row["text_from"] == "tex" and reading.text:
             cut = reading.cut or len(reading.text) > MAX_PDF_TEXT
             shown = {"text": reading.text[:MAX_PDF_TEXT], "cut": cut}
-        return {
+        result = {
             "copy_text": copy_from(row["snapshot"], row["proposal"]),
             "checks": check(reading, row["size"], row["kind"], profile),
             "pdf_text": shown,
             "pdf_pages": reading.pages or None,
         }
+        if row["proposal"]:
+            try:
+                with self.db.connect() as conn:
+                    conn.execute("BEGIN")
+                    if waiting_cvs(conn, [row["application_id"]]):
+                        result.update(can_change_look=False, look_blocked=WAITING_CV)
+                        return result
+                    recheck(
+                        conn,
+                        row["application_id"],
+                        json.loads(row["snapshot"]),
+                        stored(row["proposal"]),
+                        change_look=True,
+                    )
+            except DomainError as error:
+                result.update(can_change_look=False, look_blocked=error.message)
+            except ValueError, KeyError, TypeError, IndexError:
+                # A partial snapshot must not prevent opening the original PDF.
+                result.update(
+                    can_change_look=False,
+                    look_blocked="Chai cannot read the saved page. Choose another CV.",
+                )
+        return result
 
     def list_documents(
         self,
@@ -604,7 +643,13 @@ class RevisionOperations:
                         "applied",
                         "You already stamped Applied. The CV you sent stays as it is.",
                     )
-                recheck(conn, app, json.loads(run["snapshot"]), stored(run["proposal"]))
+                recheck(
+                    conn,
+                    app,
+                    json.loads(run["snapshot"]),
+                    stored(run["proposal"]),
+                    change_look=json.loads(run["evidence"]).get("change_look", False),
+                )
                 conn.execute(
                     "UPDATE documents SET previous_id=?,version=version+1 WHERE id=?",
                     (parent, document_id),

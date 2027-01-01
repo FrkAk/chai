@@ -83,6 +83,7 @@ SCOPES = {
             "sources_run_one",
             "tasks_retry",
             "documents_create",
+            "documents_change_look",
             "files_upload",
             "preferences_update",
             "settings_update",

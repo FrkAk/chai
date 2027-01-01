@@ -30,6 +30,7 @@ Talks go under **Additional information**. Facts with just titles can go under *
 
 Press **Use this CV**. Reopen it for **Copy as text**.
 Until you stamp **Applied**, **Edit this CV** makes a separate draft.
+Print a saved CV in another look without asking the harness again.
 
 ## Use your own papers
 

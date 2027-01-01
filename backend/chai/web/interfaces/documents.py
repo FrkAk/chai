@@ -5,9 +5,12 @@ career entry and a template come with career_get and templates_get.
 """
 
 from fastapi import Request
+from pydantic import Field
 
+from ...desk import writing
 from ...desk.documents import DocumentCreate, UploadReservation
 from ...desk.documents.models import DocumentQuery, FileQuery
+from ...desk.snapshot import Look
 from ...models import Versioned
 from ..responses import (
     Comparison,
@@ -118,6 +121,18 @@ def files_delete(ws: WS, file_id: str, expected_version: Version) -> Deleted:
     A revision's files go with the revision (documents_delete).
     """
     return ws.documents.delete_file(file_id, expected_version)
+
+
+class CVLook(Versioned):
+    look: Look
+    with_photo: bool
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+
+@operation("POST /documents/{document_id}/look", access=WRITE, status=201, tags=["documents"])
+async def documents_change_look(ws: WS, document_id: str, body: CVLook) -> Document:
+    """Print a saved Chai CV locally for review with the same words. Only the owner can include a photo."""
+    return await writing.change_look(ws, document_id, body)
 
 
 @operation("POST /documents/{document_id}/use", access=OWNER, tags=["documents"], mcp=False)

@@ -5,23 +5,27 @@ import fcntl
 import json
 import logging
 import sqlite3
+from contextlib import contextmanager
 
 from .. import ai_runs
-from ..access import GENERATION, check_owner
+from ..access import GENERATION, SESSIONS, check_owner, grant_actor
+from ..actors import current_actor, require_owner
 from ..assistant import browser
 from ..assistant.cv_run import require_local
 from ..assistant.helper import owned_runs, reserving, run_child
 from ..career.photo import photo_bytes
+from ..career.records import _setting
 from ..common import check_version, encode, new_id, now, same_words, visible_text
 from ..errors import DomainError
 from ..home import chai_home, run_folder
 from ..store import events
 from ..store.db import collect_photos, stop_interrupted_cvs
-from ..store.idempotency import fingerprint
+from ..store.idempotency import fingerprint, remember, replay
 from ..store.operations import SET_SETTING
 from ..store.readiness import NEWER_CV_SQL, waiting_cvs
 from . import inputs
 from .documents.pdf import pdf_text
+from .documents.revisions import NO_PAGE, WAITING_CV
 from .page import other_lines, review
 from .proposal import FreshProposal, WrittenLine, entry_order, stored
 from .snapshot import Facts, Look, one_line
@@ -179,22 +183,48 @@ def reopen(ws, application_id, body, request):
             raise DomainError(409, "changed", "Open the current CV under Your papers.")
         check_version(source, body.expected_version)
         draft = _proposal(source)
-        entries, lines = inputs.recheck(conn, application_id, json.loads(source["snapshot"]), draft)
-        doc = ws.documents.propose_cv(
-            conn, source, source["content"], source["sha256"], source["text"], entries, lines
+        row = _copy(
+            ws,
+            conn,
+            source,
+            json.loads(source["snapshot"]),
+            draft,
+            source["content"],
+            source["sha256"],
+            source["text"],
         )
-        # Undo belongs to the previous draft. Start with just the lines on the stored CV.
-        for group in draft.page.groups().values():
-            group[:] = [line for line in group if not line.out]
-        stamp = now()
-        row = conn.execute(
-            """INSERT INTO preparation_runs(id,application_id,provider,uses_ai,state,inputs_digest,snapshot,
-                proposal,evidence,revision_id,started_at,ended_at)
-            SELECT ?,application_id,provider,0,'review',?,snapshot,?,json_remove(evidence,'$.version'),?,?,?
-            FROM preparation_runs WHERE id=? RETURNING *""",
-            (new_id(), doc, draft.model_dump_json(), doc, stamp, stamp, source["id"]),
-        ).fetchone()
         return _view(owned, conn, row)
+
+
+def _copy(ws, conn, source, record, draft, data, digest, text, *, change_look=False):
+    """Keep the saved page and its new review copy together with the checked PDF."""
+    entries, lines = inputs.recheck(
+        conn, source["application_id"], record, draft, change_look=change_look
+    )
+    doc = ws.documents.propose_cv(conn, source, data, digest, text, entries, lines)
+    # Undo belongs to the previous draft. Start with just the lines on the stored CV.
+    for group in draft.page.groups().values():
+        group[:] = [line for line in group if not line.out]
+    stamp = now()
+    return conn.execute(
+        """INSERT INTO preparation_runs(id,application_id,provider,uses_ai,state,inputs_digest,snapshot,
+            proposal,evidence,revision_id,started_at,ended_at)
+        SELECT ?,application_id,provider,0,'review',?,?,?,
+               json_set(json_remove(evidence,'$.version'),'$.sha256',?,'$.change_look',?),?,?,?
+        FROM preparation_runs WHERE id=? RETURNING *""",
+        (
+            new_id(),
+            doc,
+            encode(record),
+            draft.model_dump_json(),
+            digest,
+            change_look,
+            doc,
+            stamp,
+            stamp,
+            source["id"],
+        ),
+    ).fetchone()
 
 
 def _draft(ws, conn, application_id, body, request):
@@ -260,16 +290,59 @@ def _reply(raw):
     return reply
 
 
-async def edit_line(ws, application_id, body, request):
-    """Render without holding a transaction. Keep the previous PDF if anything changes."""
-    require_local(request)
+@contextmanager
+def _printer(busy="Wait for it to finish."):
+    """Only one local print can use the private write folder at a time."""
     with (chai_home() / "write.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise DomainError(
-                409, "busy", "Chai is putting another CV together. Save this line when it is done."
-            ) from None
+            raise DomainError(409, "busy", f"Chai is putting another CV together. {busy}") from None
+        yield
+
+
+async def _print(ws, row, record, draft, photo, overflow):
+    """Print an existing page locally. Only an unfinished draft may still need more cuts."""
+    kept = "Your previous PDF is kept." if row["revision_id"] else "Your draft is kept."
+    payload = {
+        "with_photo": bool(photo),
+        "look": record.get("look", Look.CLASSIC),
+        "facts": record["facts"],
+        "proposal": draft.model_dump(mode="json"),
+    }
+    with run_folder("write") as folder:
+        try:
+            if photo:
+                _put_photo(folder, photo)
+            async with run_child(row["provider"], encode(payload).encode(), "write") as child:
+                reply = _reply(await asyncio.wait_for(child.stdout.readline(), 300))
+            if reply.get("code") == "pdf_text_mismatch":
+                raise DomainError(
+                    409,
+                    "pdf_text_mismatch",
+                    f"The PDF does not match the text of your CV. {kept}",
+                )
+            if reply.get("code") == "missing_glyph":
+                raise DomainError(
+                    409,
+                    "missing_glyph",
+                    f"The PDF fonts cannot print these characters. {kept}",
+                )
+            if reply.get("code") == "too_long":
+                if row["revision_id"]:
+                    raise DomainError(409, "too_long", overflow)
+                return None
+            digest = reply["sha256"]
+            data, text = await asyncio.to_thread(_read_pdf, ws, folder)
+            return data, digest, text
+        except TimeoutError, OSError, ValueError, KeyError:
+            raise DomainError(409, "pdf_failed", f"Could not print this change. {kept}") from None
+
+
+async def edit_line(ws, application_id, body, request):
+    """Render without holding a transaction. Keep the previous PDF if anything changes."""
+    require_local(request)
+    with _printer("Save this line when it is done."):
         with ws.db.connect() as conn:
             conn.execute("BEGIN")
             row, draft, _ = _draft(ws, conn, application_id, body, request)
@@ -277,56 +350,20 @@ async def edit_line(ws, application_id, body, request):
             record = json.loads(row["snapshot"])
             inputs.recheck(conn, application_id, record, draft)
             photo = photo_bytes(conn, record.get("photo_version"))
-        kept = "Your previous PDF is kept." if row["revision_id"] else "Your draft is kept."
-        payload = {
-            "with_photo": bool(photo),
-            "look": record.get("look", Look.CLASSIC),
-            "facts": record["facts"],
-            "proposal": draft.model_dump(mode="json"),
-        }
-        with run_folder("write") as folder:
-            try:
-                if photo:
-                    _put_photo(folder, photo)
-                async with run_child(row["provider"], encode(payload).encode(), "write") as child:
-                    reply = _reply(await asyncio.wait_for(child.stdout.readline(), 300))
-                if reply.get("code") == "pdf_text_mismatch":
-                    raise DomainError(
-                        409,
-                        "pdf_text_mismatch",
-                        f"The PDF does not match the text of your CV. {kept}",
-                    )
-                if reply.get("code") == "missing_glyph":
-                    raise DomainError(
-                        409,
-                        "missing_glyph",
-                        f"The PDF fonts cannot print these characters. {kept}",
-                    )
-                # Several cuts can be needed before there is a first PDF.
-                if reply.get("code") == "too_long" and row["revision_id"]:
-                    raise DomainError(
-                        409, "too_long", "The CV ran over two pages. Shorten this line."
-                    )
-                return await asyncio.to_thread(
-                    _replace, ws, application_id, body, request, draft, folder, reply
-                )
-            except TimeoutError, OSError, ValueError, KeyError:
-                raise DomainError(
-                    409, "pdf_failed", f"Could not print this change. {kept}"
-                ) from None
+        printed = await _print(
+            ws, row, record, draft, photo, "The CV ran over two pages. Shorten this line."
+        )
+        return await asyncio.to_thread(_replace, ws, application_id, body, request, draft, printed)
 
 
-def _replace(ws, application_id, body, request, draft, folder, reply):
+def _replace(ws, application_id, body, request, draft, printed):
     """Replace the pending PDF and its draft in one transaction."""
-    printed = reply.get("code") != "too_long"
-    if printed:
-        digest = reply["sha256"]
-        data, text = _read_pdf(ws, folder)
     with ws.db.transaction() as conn:
         row, _, evidence = _draft(ws, conn, application_id, body, request)
         entries, lines = inputs.recheck(conn, application_id, json.loads(row["snapshot"]), draft)
         doc = None
         if printed:
+            data, digest, text = printed
             doc = ws.documents.propose_cv(conn, row, data, digest, text, entries, lines)
             evidence["sha256"] = digest
         else:
@@ -338,6 +375,7 @@ def _replace(ws, application_id, body, request, draft, folder, reply):
                 payload={"run_id": body.run_id, "code": "too_long", "version": evidence["version"]},
             )
         evidence["changed"] = True
+        evidence.pop("change_look", None)
         row = conn.execute(
             "UPDATE preparation_runs SET state=?,code=?,proposal=?,evidence=?,revision_id=? WHERE id=? RETURNING *",
             (
@@ -352,6 +390,83 @@ def _replace(ws, application_id, body, request, draft, folder, reply):
         result = _view(owned_runs(ws.helper), conn, row)
     ws.db.collect_blobs()
     return result
+
+
+def _look_source(conn, document_id, version):
+    """Check before and after printing so a new proposal cannot displace another draft."""
+    row = conn.execute(
+        """SELECT r.*,d.version FROM documents d
+            LEFT JOIN preparation_runs r ON r.revision_id=d.id
+            WHERE d.id=? AND d.kind='cv'""",
+        (document_id,),
+    ).fetchone()
+    check_version(row, version)
+    if not row["proposal"]:
+        raise DomainError(409, "look_blocked", NO_PAGE)
+    if waiting_cvs(conn, [row["application_id"]]):
+        raise DomainError(409, "look_blocked", WAITING_CV)
+    if _unfinished(_latest(conn, row["application_id"])):
+        raise DomainError(409, "busy", "Finish the CV that still needs a cut first.")
+    return row
+
+
+async def change_look(ws, document_id, body):
+    """Print a frozen CV in a new look. Publish only a complete, checked review copy."""
+    key = body.idempotency_key
+    digest = fingerprint(dict(body.model_dump(), document_id=document_id))
+    actor = current_actor()
+    if body.with_photo:
+        require_owner("include a CV photo")
+    with _printer():
+        with ws.db.connect() as conn:
+            conn.execute("BEGIN")
+            if old := replay(conn, "documents", key, digest):
+                return ws.documents.get_document(old)
+            source = _look_source(conn, document_id, body.expected_version)
+            record, draft = json.loads(source["snapshot"]), _proposal(source)
+            inputs.recheck(conn, source["application_id"], record, draft, change_look=True)
+            grant = dict(
+                conn.execute(f"SELECT {GENERATION} AS generation,{SESSIONS} AS session").fetchone()
+            )
+            grant["issuer"] = actor.id
+            current = None
+            version = record.get("photo_version") if body.with_photo else None
+            if body.with_photo and version is None:
+                current = _setting(conn, "cv_photo", False)
+                if not current["data"]:
+                    raise DomainError(409, "photo", "Add a photo in Profile first.")
+                version = current["version"]
+            photo = photo_bytes(conn, version) if body.with_photo else None
+            record.update(look=body.look, photo_version=version, sent="")
+        pdf = await _print(
+            ws,
+            source,
+            record,
+            draft,
+            photo,
+            "The CV ran over two pages. Try another look or print without a photo.",
+        )
+        with ws.db.transaction() as conn:
+            if not grant_actor(conn, grant):
+                raise DomainError(401, "unauthorized", "Sign in or use a current key.")
+            source = _look_source(conn, document_id, body.expected_version)
+            if current and _setting(conn, "cv_photo", False) != current:
+                raise DomainError(409, "changed", "Your photo changed. Choose it again.")
+            if old := replay(conn, "documents", key, digest):
+                return ws.documents.get_document(old)
+            copy = _copy(ws, conn, source, record, draft, *pdf, change_look=True)
+            doc = copy["revision_id"]
+            remember(conn, "documents", key, digest, doc)
+            if not actor.is_agent:
+                _remember_look(conn, body, _setting(conn, "cv_photo", False)["data"])
+        return ws.documents.get_document(doc)
+
+
+def _remember_look(conn, body, has_photo):
+    """Remember the owner's choice for the next CV."""
+    conn.execute(SET_SETTING, ("cv_look", encode(body.look), now()))
+    if has_photo:
+        conn.execute(SET_SETTING, ("cv_with_photo", encode(body.with_photo), now()))
 
 
 def _error(code, details=None):
@@ -436,9 +551,7 @@ def _reserve(ws, request, application_id, body, lock, run_id):
             chosen = ai_runs.allowed(conn, "make_cv", body)
             ws.ai.check_login(body)
             inputs.remember(conn, shown["in_short"])
-            conn.execute(SET_SETTING, ("cv_look", encode(body.look), now()))
-            if shown["has_photo"]:
-                conn.execute(SET_SETTING, ("cv_with_photo", encode(body.with_photo), now()))
+            _remember_look(conn, body, shown["has_photo"])
             record["request"] = request_digest
         stamp = now()
         stop_interrupted_cvs(conn)

@@ -47,8 +47,9 @@ every page, and read its text with `pdftotext` as hiring software does. Would a 
 there agree with every line? Without a TeX engine, leave the CV to the owner: "Let chai put it
 together" on the Desk.
 
-`documents_create` with the TeX and all career_ids and highlight_ids you used, then upload the PDF
-with the `curl` line it returns, or your folder's own command. `documents_get` shows what a
+`documents_change_look` reprints a CV.
+`documents_create` takes TeX and all cited career_ids and highlight_ids. Upload the PDF with its
+`curl` or your folder's command. `documents_get` shows what a
 machine reads, `applications_get` whether it is ready. A change is a new revision with
 previous_id. The same fix in many papers: `documents_list` with q finds them; correct the
 template, record or rule first if it began there.

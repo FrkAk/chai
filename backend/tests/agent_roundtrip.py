@@ -99,7 +99,7 @@ async def exercise(base, agent_token, owner_token, folder, tectonic):
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             instructions = client.instructions or ""
             checks["every_tool_and_instructions"] = (
-                len(tools) == 37
+                len(tools) == 38
                 and "workspace_context" in instructions
                 and "Never submit an application" in instructions
             )
