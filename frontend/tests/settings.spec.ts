@@ -1876,11 +1876,32 @@ test("AI checks: read again after a version conflict and a lost reply", async ({
     expected_version: 0,
     daily_limit: 25,
   });
-  await allow.click();
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/v1/matching", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    held.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await allow.focus();
+  await page.keyboard.press("Enter");
   await expect(slip(page)).toContainText("This changed in another window");
-  const again = whatGoes(page).getByRole("button", { name: "Read it again" });
-  await again.click();
-  await expect(whatGoes(page)).toContainText("25 checks a day");
+  const sheet = whatGoes(page);
+  const reading = sheet.getByRole("button", { name: "Reading settings" });
+  await held.promise;
+  await page.keyboard.press("Tab");
+  await expect(reading).toBeVisible();
+  await expect(reading).toBeFocused();
+  await expect(reading).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(reading).toBeFocused();
+  release.resolve();
+  const again = sheet.getByRole("button", { name: "Read it again" });
+  await expect(again).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toContainText("25 checks a day");
   await page.route("**/api/v1/matching", async (route) => {
     if (route.request().method() !== "PATCH") return route.continue();
     await route.fetch();
