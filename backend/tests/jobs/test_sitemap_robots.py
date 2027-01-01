@@ -74,6 +74,27 @@ def test_media_type(media_type):
 
 
 @pytest.mark.parametrize(
+    "media_type", ["text/plain;charset=ISO-8859-1", 'TEXT/PLAIN; Charset="iso-8859-1"']
+)
+def test_ascii_policy_labeled_latin_1(media_type):
+    """ASCII paths mean the same thing in UTF-8 and Latin-1."""
+    rules = policy(
+        "User-agent: *\nDisallow: /\nAllow: /openings/",
+        media_type,
+    )
+    assert rules.allows("/openings/engineering")
+    assert not rules.allows("/applications/")
+
+
+@pytest.mark.parametrize("body", [b"User-agent: *\nDisallow: /caf\xe9", b"<html>Sign in</html>"])
+def test_latin_1_label_does_not_authorize_unreadable_policy(body):
+    """Reject ambiguous bytes and malformed policies under the alternate label."""
+    with pytest.raises(DomainError) as error:
+        parse_robots(PublicResponse(200, "text/plain;charset=iso-8859-1", body))
+    assert error.value.code == "robots_invalid"
+
+
+@pytest.mark.parametrize(
     "body",
     [
         b"Access denied",
