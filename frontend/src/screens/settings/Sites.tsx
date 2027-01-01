@@ -42,7 +42,8 @@ function Site({
   const { id, name, policy, runtime, capability } = provider;
   const { say } = useSlip();
   const update = useUpdateProvider();
-  const paused = id === "arbeitsagentur" && !policy.enabled;
+  const paused =
+    (id === "arbeitsagentur" || id === "eleman") && !policy.enabled;
   const stored = Number(policy.min_interval_seconds ?? 0);
   const [typed, setTyped] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
@@ -191,7 +192,7 @@ function Visits() {
     ({ id, capability, policy }) =>
       capability.kind === "preview" ||
       used.has(id) ||
-      (id === "arbeitsagentur" && !policy.enabled),
+      ((id === "arbeitsagentur" || id === "eleman") && !policy.enabled),
   );
   return (
     <>

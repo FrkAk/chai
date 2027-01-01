@@ -232,12 +232,16 @@ export interface Standing {
 export const isTyped = ({ kind }: SourceView) =>
   kind === "auto" || kind === "rss";
 
-/**
- * Whether a program saved this address and the person has not started it: chai
- * never opened it.
- */
+/** A paused search can have different sites now from the ones checked last time. */
+export const pausedSearch = (source: SourceView) =>
+  !source.enabled && source.kind === "sites";
+
+/** A first visit needs the person to see the address or the search sites’ terms. */
 export const notStarted = (source: SourceView) =>
-  !source.enabled && !source.last_run_at && !source.last_run && isTyped(source);
+  !source.enabled &&
+  !source.last_run_at &&
+  !source.last_run &&
+  (isTyped(source) || source.kind === "sites");
 
 /** Who paused a source. */
 function pausedBy(source: SourceView, gate: Gate) {

@@ -215,8 +215,8 @@ function Where({ list, checks, automation, collection }: Seen) {
       {list.some((site) => site.managed) &&
         !list.some((site) => kindOf(site) === "search") && (
           <p>
-            Chai can also check LinkedIn, Indeed, Glassdoor or Arbeitsagentur
-            regularly.{" "}
+            Chai can also check LinkedIn, Indeed, Glassdoor, Arbeitsagentur or
+            Eleman.net regularly.{" "}
             <a className="ch-link" href={href("names", {}, { from: "setup" })}>
               Search job sites
             </a>

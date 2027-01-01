@@ -22,7 +22,7 @@ After **Start**, chai follows the schedules under **Where jobs come from**.
 |---|---|
 | A company you like | Paste its careers address and choose **Test it**. Pick a city and distance, then test again. Jobs with unclear places stay. |
 | Reviewed sources | Employers, Arbeitnow and the career-ops Map, whose rules we have read. The Map receives the search words you confirm and the numbers of the ads, which chai opens at the employers. Choose your cities and distances or a whole country, then confirm. Later additions wait for you |
-| Search on a job site | Words and a place, on LinkedIn, Indeed, Glassdoor or Arbeitsagentur. [Read this first](#sites-that-do-not-want-this) |
+| Search on a job site | Words and a place, on LinkedIn, Indeed, Glassdoor, Arbeitsagentur or Eleman.net. [Read this first](#sites-that-do-not-want-this) |
 | A feed | An RSS or Atom address |
 | Hacker News | Its monthly thread "Who is hiring?", mostly for software |
 

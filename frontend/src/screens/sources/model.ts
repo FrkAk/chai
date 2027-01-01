@@ -28,6 +28,7 @@ export const SITES: [string, string][] = [
   ["indeed", "Indeed"],
   ["glassdoor", "Glassdoor"],
   ["arbeitsagentur", "Arbeitsagentur"],
+  ["eleman", "Eleman.net"],
 ];
 
 /** The terms notes of the given job sites whose terms are a risk, in the schemas' order. */

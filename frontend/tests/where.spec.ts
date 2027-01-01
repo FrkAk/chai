@@ -1200,3 +1200,79 @@ test("the page has no serious accessibility finding", async ({ page }) => {
     await check();
   }
 });
+
+test("a suggested search shows its terms before either keyboard shortcut can start it", async ({
+  page,
+}) => {
+  await go(page, "today");
+  const program = await connected(page);
+  const name = unique("Suggested");
+  await program("/sources", "POST", {
+    name,
+    kind: "sites",
+    enabled: true,
+    config: {
+      providers: ["eleman", "indeed"],
+      country: "türkiye",
+      location: "İzmir",
+      query: "Teknisyen",
+    },
+  });
+  await go(page, "sources");
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/v1/sources/") &&
+      ["PATCH", "POST"].includes(request.method())
+    )
+      sent.push(request.method());
+  });
+  const button = row(page, name).getByRole("button", {
+    name: "More about " + name,
+  });
+  for (const key of ["c", "p"]) {
+    await button.press(key);
+    const sheet = beside(page, name);
+    await expect(
+      sheet.getByRole("link", { name: "Their terms: Eleman.net" }),
+    ).toBeVisible();
+    await expect(
+      sheet.getByText(/Indeed.s terms do not allow programs/),
+    ).toBeVisible();
+    await expect(
+      sheet.getByRole("button", { name: "Check it once" }),
+    ).toBeEnabled();
+    await expect(sheet.getByRole("button", { name: "Start it" })).toBeEnabled();
+    expect(sent).toEqual([]);
+  }
+  await beside(page, name)
+    .getByRole("button", { name: "Check it once" })
+    .click();
+  await expect(slip(page)).toContainText("Checking");
+  expect(sent).toEqual(["POST"]);
+});
+
+test("a suggested search with an earlier run shows the new sites before Go on", async ({
+  page,
+  baseURL,
+}) => {
+  const source = feed(1, {
+    name: "Teknisyen",
+    kind: "sites",
+    config: {
+      providers: ["eleman"],
+      country: "türkiye",
+      location: "İzmir",
+      query: "Teknisyen",
+    },
+    last_run_at: "2026-01-01T00:00:00Z",
+  });
+  await serve(page, baseURL, [source]);
+  await go(page, "sources");
+  await row(page, source.name)
+    .getByRole("button", { name: "More about Teknisyen" })
+    .press("p");
+  const sheet = beside(page, source.name);
+  await expect(sheet.getByText(/The site may limit or block/)).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Go on" })).toBeEnabled();
+});

@@ -64,7 +64,7 @@ const KINDS: { value: SourceKind; label: string; hint: string }[] = [
   {
     value: "search",
     label: "Search job sites",
-    hint: "Words and a place, on LinkedIn, Indeed, Glassdoor or Arbeitsagentur",
+    hint: "Words and a place, on LinkedIn, Indeed, Glassdoor, Arbeitsagentur or Eleman.net",
   },
   { value: "feed", label: "A feed", hint: "An RSS or Atom address" },
   { value: "arbeitnow", label: "Arbeitnow", hint: "Jobs in Germany" },
