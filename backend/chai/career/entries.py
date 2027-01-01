@@ -55,8 +55,15 @@ def edit_entry(conn, row, value: EntryUpdate):
         previous["dates"] = CareerDates.model_construct(**previous["dates"]).model_dump()
     merged = {**previous, **data}
     locked = ("kind", "title", "organization", "dates", "skills", "narrative")
-    if previous["verified"] and any(previous[key] != merged[key] for key in locked):
-        require_owner("change the kind or wording of a verified career entry")
+    if previous["verified"]:
+        if any(previous[key] != merged[key] for key in locked):
+            require_owner("change the kind or wording of a verified career entry")
+        place = previous["metadata"].get("location")
+        if place is not None and current_actor().is_agent:
+            # A program that writes other metadata leaves the place as the owner checked it.
+            merged["metadata"] = {"location": place} | merged["metadata"]
+        if merged["metadata"].get("location") != place:
+            require_owner("change the place of a verified career entry")
     old, new = previous["metadata"].copy(), merged["metadata"].copy()
     changed = [key for key in (*locked, "position") if previous[key] != merged[key]]
     for key, action in _SAID.items():

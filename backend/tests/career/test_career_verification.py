@@ -10,7 +10,7 @@ The upgrade's side is in test_upgrade.py, the routes' in test_access.py.
 
 import pytest
 
-from chai.career.models import CareerReview, EntryCreate, HighlightCreate
+from chai.career.models import CareerReview, EntryCreate, EntryUpdate, HighlightCreate
 from chai.desk.documents import UploadReservation
 from document_fixtures import text_pdf
 from web.test_owner_fields import forbidden, ok, rest
@@ -62,6 +62,7 @@ LOCKED = {
     "dates": {"kind": "single", "start": "2020"},
     "skills": ["Go"],
     "narrative": "Led the platform team.",
+    "metadata": {"location": "Graz"},
 }
 
 
@@ -90,8 +91,13 @@ def test_only_the_owner_changes_the_kind_or_wording_of_a_verified_entry(app, mcp
 
 
 def test_an_agent_reorders_a_verified_entry(app, mcp):
-    """Position and metadata of a verified entry stay open to an agent token."""
-    verified = entry(app.state.career, verified=True)
+    """Position and metadata of a verified entry stay open to an agent token, and its place stays."""
+    career = app.state.career
+    verified = entry(career, verified=True)
+    verified = career.update_entry(
+        verified["id"],
+        EntryUpdate(expected_version=verified["version"], metadata={"location": "Linz"}),
+    )
     item = {
         "career_id": verified["id"],
         "expected_version": verified["version"],
@@ -99,8 +105,16 @@ def test_an_agent_reorders_a_verified_entry(app, mcp):
         "metadata": {"source": "CV 2026"},
     }
     assert ok(mcp.call("career_save", {"items": [item]}))["items"][0]["ok"]
-    stored = app.state.career.get_entry(verified["id"])
+    stored = career.get_entry(verified["id"])
     assert (stored["position"], stored["verified"]) == (7, True)
+    assert stored["metadata"] == {"location": "Linz", "source": "CV 2026"}
+    item = {"career_id": verified["id"], "expected_version": stored["version"]}
+    for place in ("Graz", None):
+        change = item | {"metadata": {"location": place}}
+        (refused,) = ok(mcp.call("career_save", {"items": [change]}))["items"]
+        forbidden(refused["error"])
+        assert "change the place" in refused["error"]["message"]
+    assert career.get_entry(verified["id"]) == stored
 
 
 @pytest.mark.parametrize(
