@@ -17,7 +17,6 @@ import { nameOf, refusal } from "../applications/words";
 import { PROGRAMS } from "../ai/programs";
 import { useUseVersion, useWhatChanged } from "./data";
 import { Download } from "./Download";
-import { CopyButton } from "../../ui/Paper";
 import { Shown } from "./Paper";
 import { KIND_LABEL, later, pdfOf, wordOf, type Kind } from "./papers";
 
@@ -115,9 +114,6 @@ function One({
       )}
       <div className="foot">
         {children}
-        {paper?.copy_text && (
-          <CopyButton text={paper.copy_text}>Copy as text</CopyButton>
-        )}
         {pdf && (
           <Download file={pdf} of={`version ${version.revision_number}`} />
         )}

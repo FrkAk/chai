@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, TextButton } from "../../ui/Button";
 import { PickOne } from "../../ui/Choice";
+import { CopyButton } from "../../ui/Paper";
 import { Over } from "../../ui/Over";
 import { Trouble } from "../../ui/Trouble";
 import { cx } from "../../ui/cx";
@@ -186,13 +187,22 @@ export function Shown({
   const shown = options.find(({ value }) => value === picked) ?? options[0];
   return (
     <>
-      {options.length > 1 && (
-        <PickOne
-          label={`Show the ${name} as`}
-          options={options}
-          value={shown.value}
-          onChange={onView ?? setOwn}
-        />
+      {(options.length > 1 || paper.copy_text) && (
+        <div className="ch-row wrap">
+          {options.length > 1 && (
+            <PickOne
+              label={`Show the ${name} as`}
+              options={options}
+              value={shown.value}
+              onChange={onView ?? setOwn}
+            />
+          )}
+          {paper.copy_text && (
+            <CopyButton key={paper.id} text={paper.copy_text}>
+              Copy as text
+            </CopyButton>
+          )}
+        </div>
       )}
       {shown?.value === "pdf" ? (
         <SmallPage

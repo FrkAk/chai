@@ -13,7 +13,6 @@ import type { DeskSlip } from "./Slips";
 import { useAdding, useChange } from "./data";
 import { PDF_RULE } from "./files";
 import { leave, openHints } from "./hints";
-import { CopyButton } from "../../ui/Paper";
 import { Shown, type View } from "./Paper";
 import {
   KIND_LABEL,
@@ -254,49 +253,35 @@ export default function CheckDesk({
           }
         >
           <div className="stack">
-            {kind === "cv" && paper?.complete && (
+            {kind === "cv" && paper?.complete && paper.editable_cv && (
               <div className="stack s">
                 <div className="ch-acts">
-                  {paper.editable_cv && (
-                    <Button
-                      disabled={app.cv_writing === "running"}
-                      busy={reopen.isPending && "Opening"}
-                      onClick={() =>
-                        reopen.mutate(
-                          {
-                            document_id: paper.id,
-                            expected_version: paper.version,
-                          },
-                          {
-                            onSuccess: () =>
-                              navigate(lookAt(app.id, "writing")),
-                          },
-                        )
-                      }
-                    >
-                      {app.cv_writing === "review" ||
-                      (app.cv_writing === "failed" &&
-                        run?.code === "too_long" &&
-                        run.page &&
-                        run.sections)
-                        ? "Open the draft"
-                        : "Edit this CV"}
-                    </Button>
-                  )}
-                  {paper.copy_text && (
-                    <CopyButton key={paper.id} text={paper.copy_text}>
-                      Copy as text
-                    </CopyButton>
-                  )}
-                  {paper.editable_cv ? (
-                    <span>This version stays as it is.</span>
-                  ) : (
-                    <p className="ch-soft">
-                      A PDF you added has no lines to edit here.
-                    </p>
-                  )}
+                  <Button
+                    disabled={app.cv_writing === "running"}
+                    busy={reopen.isPending && "Opening"}
+                    onClick={() =>
+                      reopen.mutate(
+                        {
+                          document_id: paper.id,
+                          expected_version: paper.version,
+                        },
+                        {
+                          onSuccess: () => navigate(lookAt(app.id, "writing")),
+                        },
+                      )
+                    }
+                  >
+                    {app.cv_writing === "review" ||
+                    (app.cv_writing === "failed" &&
+                      run?.code === "too_long" &&
+                      run.page &&
+                      run.sections)
+                      ? "Open the draft"
+                      : "Edit this CV"}
+                  </Button>
+                  <span>This version stays as it is.</span>
                 </div>
-                {paper.editable_cv && reopen.error && (
+                {reopen.error && (
                   <Trouble short="Could not open a draft.">
                     {reopen.error.message}
                   </Trouble>

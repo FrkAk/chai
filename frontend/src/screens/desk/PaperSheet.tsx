@@ -3,7 +3,6 @@ import { Sheet } from "../../ui/Sheet";
 import { plural } from "../../ui/format";
 import type { Application } from "../applications/data";
 import { openHints } from "./hints";
-import { CopyButton } from "../../ui/Paper";
 import { Shown } from "./Paper";
 import {
   KIND_LABEL,
@@ -36,16 +35,7 @@ export default function PaperSheet({
   let inside;
   if (paper && (pdfOf(paper) || current.known[kind]))
     inside = (
-      <>
-        {paper.copy_text && (
-          <div className="ch-acts">
-            <CopyButton key={paper.id} text={paper.copy_text}>
-              Copy as text
-            </CopyButton>
-          </div>
-        )}
-        <Shown key={paper.id} paper={paper} kind={kind} sent={app.applied_at} />
-      </>
+      <Shown key={paper.id} paper={paper} kind={kind} sent={app.applied_at} />
     );
   else if (current.loading) inside = <p role="status">Opening the {word}</p>;
   else if (current.known[kind])
