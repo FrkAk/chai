@@ -426,7 +426,7 @@ def test_failed_cleanup_after_stop_in_claim_is_retried(local, tmp_path, monkeypa
     assert cleaned.read_text().splitlines() == [ID]
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
     (tmp_path / "scenario").write_text("{}")
-    talks.sweep(set)
+    talks.sweep(set, "chai.sqlite")
     assert cleaned.read_text().splitlines() == [ID, ID]
     assert not pending.exists()
     assert not detection.probe("antigravity", details=True)["cleanup_warning"]
@@ -438,7 +438,7 @@ def test_failed_retry_keeps_the_warning(local, tmp_path):
     talks.remember("antigravity", OTHER).close()
     run(INIT, RESULT)
     (tmp_path / "scenario").write_text('{"failure":1}')
-    talks.sweep(set)
+    talks.sweep(set, "chai.sqlite")
     assert (tmp_path / "cleaned").read_text().splitlines() == [ID, OTHER]
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
 
@@ -471,7 +471,7 @@ def test_failed_cleanup_is_retried_after_the_run(local, tmp_path):
     assert not (brain / ID).exists()
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
     (tmp_path / "scenario").write_text("{}")
-    talks.sweep(set)
+    talks.sweep(set, "chai.sqlite")
     assert (tmp_path / "cleaned").read_text().splitlines() == [ID, ID]
     assert not list(chai_home().glob("antigravity-*.pending"))
     assert not detection.probe("antigravity", details=True)["cleanup_warning"]
@@ -695,7 +695,7 @@ def test_a_pending_id_needs_its_own_record(local, tmp_path):
     (chai_home() / f"antigravity-{OTHER}.pending").write_text(ID)
     (chai_home() / "antigravity-unknown.pending").write_text(OTHER)
     run(INIT, RESULT)
-    talks.sweep(set)
+    talks.sweep(set, "chai.sqlite")
     assert (tmp_path / "cleaned").read_text().splitlines() == [ID]
     assert (brain / OTHER).exists()
 

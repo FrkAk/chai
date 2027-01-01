@@ -29,6 +29,7 @@ class Worker:
         self.stopping = threading.Event()
         self.thread = None
         self.threads = []
+        self.talks_error = None  # the last one in the log
         self.beat = None  # time.monotonic() of the scheduler's latest cycle
 
     def start(self):
@@ -150,10 +151,14 @@ class Worker:
         # Without a helper this server starts no harness, and the records belong to another one.
         if not getattr(ws, "helper", None) or ws.maintenance:
             return
+        problem = None
         try:
-            talks.sweep(lambda: chats.talks(ws.db))
-        except Exception:
-            LOG.exception("Could not delete saved talks that no chat uses.")
+            talks.sweep(lambda: chats.talks(ws.db), talks.database_name(ws.db))
+        except Exception as error:  # noqa: BLE001 - its text can hold the ID of a talk
+            problem = type(error).__name__
+            if problem != self.talks_error:
+                LOG.error("Could not delete saved talks that no chat uses (%s).", problem)
+        self.talks_error = problem
 
     def _update_loop(self, stopping):
         """A slow release check must not delay collection, retention or backups."""

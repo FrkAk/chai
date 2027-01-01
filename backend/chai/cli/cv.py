@@ -56,7 +56,8 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
     """Check the account and wait for permission to make one bounded request.
 
     ``limit`` is for a request that may take less time than the program otherwise has, in seconds.
-    With a ``talk`` in ``body`` the harness saves it. Only an existing one has an ``id``.
+    With a ``talk`` in ``body`` the harness saves it. It names its ``database``, and an
+    existing one also its ``id``.
     """
     name = body["provider"]
 

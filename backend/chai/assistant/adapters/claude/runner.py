@@ -83,8 +83,12 @@ def prepare(
         def begun(line):
             """A talk that is gone takes no message. Only the first event shows that this one did."""
             nonlocal on_sent
-            with contextlib.suppress(ValueError, AttributeError):
-                if on_sent and json.loads(line).get("subtype") == "init":
+            event = {}
+            with contextlib.suppress(ValueError):
+                event = json.loads(line)
+            if isinstance(event, dict) and event.get("subtype") == "init":
+                talk.claim("claude", event["session_id"])
+                if on_sent:
                     on_sent()
                     on_sent = None
 

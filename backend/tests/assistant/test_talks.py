@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import sys
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -20,6 +21,7 @@ from chai.jobs.judging import login_version
 from chai.store import chats
 from chai.worker import Worker
 
+DATABASE = "chai.sqlite"
 HARNESSES = ["claude", "codex", "antigravity"]
 STORES = {
     "claude": "claude/projects/-runs-answer/{}.jsonl",
@@ -92,7 +94,8 @@ else:
     number = len(path.read_text().splitlines())
     answer = {"number": number}
     if name == "claude":
-        say(type="system", subtype="init", session_id=identifier)
+        other = (home / "other").exists()
+        say(type="system", subtype="init", session_id=str(uuid.uuid4()) if other else identifier)
         say(type="result", subtype="success", is_error=False, permission_denials=[],
             structured_output=answer, usage={"input_tokens": 10, "output_tokens": 5})
     elif name == "codex":
@@ -159,6 +162,7 @@ def programs(places, tmp_path, monkeypatch):  # noqa: F811
         starts=lambda: [json.loads(line) for line in lines("starts")],
         deleted=lambda: lines("deleted"),
         broken=tmp_path / "broken",
+        other=tmp_path / "other",
     )
 
 
@@ -167,9 +171,9 @@ def record(name, identifier):
     return chai_home() / f"{name}-{identifier}.pending"
 
 
-def begin(programs, name):
+def begin(programs, name, database=DATABASE):
     """A saved talk with one message."""
-    talk = Talk()
+    talk = Talk(database)
     assert programs.run(name, talk).outcome == "success"
     return talk.id
 
@@ -178,12 +182,12 @@ def begin(programs, name):
 def test_a_talk_goes_on_by_its_id_and_counts_each_message_once(programs, name):
     """The harness remembers. Codex and Antigravity report a sum, Claude Code one message."""
     told, sent = [], []
-    first = Talk(tell=lambda talk: told.append((talk.id, talk.used)))
+    first = Talk(DATABASE, tell=lambda talk: told.append((talk.id, talk.used)))
     assert programs.run(name, first, lambda: sent.append(1)).proposal == {"number": 1}
-    assert told[0] == (first.id, None) and record(name, first.id).read_text() == first.id
+    assert told[0] == (first.id, None) and record(name, first.id).exists()
     assert record(name, first.id).stat().st_mode & 0o777 == 0o600
 
-    second = Talk(first.id, first.used)
+    second = Talk(DATABASE, first.id, first.used)
     result = programs.run(name, second, lambda: sent.append(1))
     assert result.proposal == {"number": 2} and sent == [1, 1]
     assert (result.usage["input_tokens"], result.usage["output_tokens"]) == (10, 5)
@@ -212,18 +216,18 @@ def test_a_talk_goes_on_by_its_id_and_counts_each_message_once(programs, name):
 def test_only_a_missing_talk_counts_as_gone(programs, name):
     """Another error must not start a second talk, and a refused message was not sent."""
     sent = []
-    gone = programs.run(name, Talk(str(uuid4())), lambda: sent.append(1))
+    gone = programs.run(name, Talk(DATABASE, str(uuid4())), lambda: sent.append(1))
     assert gone.outcome == "session_gone" and not sent
     identifier = begin(programs, name)
     programs.broken.touch()
-    assert programs.run(name, Talk(identifier)).outcome == "failed"
+    assert programs.run(name, Talk(DATABASE, identifier)).outcome == "failed"
 
 
 def test_a_talk_needs_a_complete_id():
     """A shortened ID could match more than one talk."""
     for identifier in ("", "0000", "last", f"{uuid4()}*"):
         with pytest.raises(ValueError):
-            Talk(identifier)
+            Talk(DATABASE, identifier)
 
 
 @pytest.mark.parametrize("name", HARNESSES)
@@ -235,11 +239,11 @@ def test_the_clean_up_deletes_only_what_no_chat_names_and_no_run_uses(programs, 
     stranger.touch()
     with record(name, used).open() as live:
         fcntl.flock(live, fcntl.LOCK_EX)
-        talks.sweep(lambda: {kept})
+        talks.sweep(lambda: {kept}, DATABASE)
     # A chat took this one over while the clean-up was looking.
     taken = begin(programs, name)
     looks = iter([{kept, used}, {kept, used, taken}, {kept, used, taken}])
-    talks.sweep(lambda: next(looks))
+    talks.sweep(lambda: next(looks), DATABASE)
     assert programs.saved(name, taken).exists()
     assert not programs.saved(name, old).exists() and not record(name, old).exists()
     for identifier in (kept, used):
@@ -247,6 +251,46 @@ def test_the_clean_up_deletes_only_what_no_chat_names_and_no_run_uses(programs, 
     assert stranger.exists()
     if name != "claude":
         assert programs.deleted() == [old]
+
+
+def test_a_talk_of_another_database_stays(programs):
+    """Two workspaces can share the Chai folder. A record without a name is from a run alone."""
+    theirs, ours = begin(programs, "codex", "other.sqlite"), begin(programs, "codex")
+    left = str(uuid4())
+    talks.remember("codex", left).close()
+    talks.sweep(set, DATABASE)
+    assert sorted(programs.deleted()) == sorted([ours, left])
+    assert programs.saved("codex", theirs).exists() and record("codex", theirs).exists()
+
+
+def test_one_bad_record_does_not_stop_the_others(programs):
+    """The one that the clean-up meets first is bad. Its error comes after the others are gone."""
+    record("claude", uuid4()).mkdir()
+    for _ in range(2):
+        begin(programs, "claude")
+    bad, good = (path for path in chai_home().glob("*.pending") if path.is_file())
+    bad.chmod(0)
+    with pytest.raises(PermissionError):
+        talks.sweep(set, DATABASE)
+    assert bad.exists() and not good.exists()
+
+
+def test_an_answer_from_another_talk_is_refused(programs):
+    """The ID that chai asked for is the only one it can continue or delete."""
+    identifier = begin(programs, "claude")
+    programs.other.touch()
+    sent = []
+    for talk in (Talk(DATABASE), Talk(DATABASE, identifier)):
+        assert programs.run("claude", talk, lambda: sent.append(1)).outcome == "failed"
+    assert not sent
+
+
+def test_a_talk_takes_no_other_id(programs):
+    """The runners leave this check to the talk."""
+    talk = Talk(DATABASE, str(uuid4()))
+    with pytest.raises(ValueError):
+        talk.claim("codex", str(uuid4()))
+    assert not list(chai_home().glob("*.pending"))
 
 
 def test_claude_code_loses_one_regular_file_and_its_own_folder(programs, tmp_path):
@@ -263,7 +307,7 @@ def test_claude_code_loses_one_regular_file_and_its_own_folder(programs, tmp_pat
     other = project.parent / "other"
     other.mkdir()
     (other / f"{identifier}.jsonl").symlink_to(outside / f"{identifier}.jsonl")
-    talks.sweep(set)
+    talks.sweep(set, DATABASE)
     assert [path.name for path in project.iterdir()] == [f"{identifier}.jsonl.bak"]
     assert (outside / f"{identifier}.jsonl").exists()
     assert (other / f"{identifier}.jsonl").is_symlink()
@@ -274,16 +318,16 @@ def test_a_failed_deletion_is_noticed_and_tried_again_later(programs, name):
     """The notice stays until the talk is gone. A busy program is not started again at once."""
     identifier = begin(programs, name)
     programs.broken.touch()
-    talks.sweep(set)
-    talks.sweep(set)
+    talks.sweep(set, DATABASE)
+    talks.sweep(set, DATABASE)
     assert programs.deleted() == [identifier] and record(name, identifier).exists()
     for other in HARNESSES:
         assert detection.probe(other, details=True)["cleanup_warning"] == (other == name)
     programs.broken.unlink()
     begin(programs, name)  # a good run does not hide the notice
     assert detection.probe(name, details=True)["cleanup_warning"]
-    os.utime(record(name, identifier))
-    talks.sweep(set)
+    os.utime(record(name, identifier))  # the hour is over
+    talks.sweep(set, DATABASE)
     assert not record(name, identifier).exists()
     assert not detection.probe(name, details=True)["cleanup_warning"]
 
@@ -293,7 +337,7 @@ def test_a_talk_that_the_harness_already_lost_counts_as_deleted(programs, name):
     """Otherwise its record and the notice would stay for good."""
     identifier = begin(programs, name)
     programs.saved(name, identifier).unlink()
-    talks.sweep(set)
+    talks.sweep(set, DATABASE)
     assert not record(name, identifier).exists()
     assert not detection.probe(name, details=True)["cleanup_warning"]
 
@@ -315,7 +359,7 @@ async def test_the_service_learns_the_id_before_the_answer(programs, workspace, 
         """The permission holds."""
 
     data = {"provider": name, "account": None, "model": None, "effort": None, "sent": "Hello"}
-    data |= {"profile_chat": True, "talk": {}}
+    data |= {"profile_chat": True, "talk": {"database": DATABASE}}
     (chai_home() / "runs/answer").mkdir(parents=True)
     helper = Helper(workspace)
     run = AiRun(purpose="chat", program=name, model="sample", effort=None)
@@ -331,7 +375,7 @@ async def test_the_service_learns_the_id_before_the_answer(programs, workspace, 
 
 def test_the_worker_deletes_a_talk_once_its_chat_forgets_it(programs, workspace):
     """Delete, restore and hiding need no deletion of their own. Another server does nothing."""
-    identifier = begin(programs, "claude")
+    identifier = begin(programs, "claude", talks.database_name(workspace.db))
     with workspace.db.transaction() as conn:
         chats.save_settings(conn, None, {"talk": {"id": identifier}})
     workspace.maintenance = False
@@ -347,3 +391,34 @@ def test_the_worker_deletes_a_talk_once_its_chat_forgets_it(programs, workspace)
     workspace.helper = Helper(workspace)
     worker._forget_talks()
     assert not programs.saved("claude", identifier).exists()
+
+
+def test_a_good_run_keeps_the_notice_of_a_failed_deletion(programs):
+    """Also when nothing tried again yet, or when the time to try again has come."""
+    left, old = str(uuid4()), begin(programs, "codex")
+    programs.broken.touch()
+    talks.finish("codex", left, talks.remember("codex", left), lambda: False)
+    programs.broken.unlink()
+    begin(programs, "codex")
+    assert detection.probe("codex", details=True)["cleanup_warning"]
+    record("codex", left).unlink()
+    programs.broken.touch()
+    talks.sweep(set, DATABASE)
+    programs.broken.unlink()
+    soon = time.time() + 0.05
+    os.utime(record("codex", old), (soon, soon))
+    begin(programs, "codex")
+    assert time.time() > soon and record("codex", old).exists()
+    assert detection.probe("codex", details=True)["cleanup_warning"]
+
+
+def test_the_log_names_a_lasting_error_once_and_no_id(programs, workspace, caplog):
+    """The path of a record holds the ID of a talk."""
+    identifier = begin(programs, "claude")
+    record("claude", identifier).chmod(0)
+    workspace.maintenance = False
+    workspace.helper = Helper(workspace)
+    worker = Worker(workspace, discovery=object())
+    for _ in range(3):
+        worker._forget_talks()
+    assert caplog.text.count("PermissionError") == 1 and identifier not in caplog.text
