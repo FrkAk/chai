@@ -39,6 +39,7 @@ class Preview(NamedTuple):
     sources: dict
     fact_parents: list[str]
     search_text: str = ""
+    periods: dict[str, dict] | None = None
 
 
 def _entry(row, private, jobs):
@@ -69,7 +70,7 @@ def _entry(row, private, jobs):
     return " | ".join(filter(None, words))
 
 
-def _records(conn, private):
+def _records(conn, private, *, periods=None):
     """Label checked material only. Count outstanding checks as on the Profile page."""
     require_owner("read the Profile conversation")
     targets, wishes, profile, fact_parents = {}, [], [], []
@@ -126,6 +127,8 @@ def _records(conn, private):
         if kind == "skill" and not skills:
             target = "skill"
         key = label(Target(target, entry, version))
+        if periods is not None and row["dates"]:
+            periods[key] = json.loads(row["dates"])
         if kind not in ("skill", "language"):
             fact_parents.append(key)
         if kind == "experience":
@@ -189,7 +192,8 @@ def preview(
 ):
     """Fill the marked template with this snapshot and the unmet points from profile_demands."""
     private = private_words(conn)
-    targets, wishes, profile, unchecked, fact_parents = _records(conn, private)
+    periods = {}
+    targets, wishes, profile, unchecked, fact_parents = _records(conn, private, periods=periods)
     sent = chat_line(text, private, links=True)
     if not sent:
         raise DomainError(422, "empty", "Write a message without contact details.")
@@ -242,4 +246,6 @@ def preview(
         wishes="\n".join(wishes),
         messages="\n".join(chat_line(line, private) for line in list(messages.values())[-3:]),
     )
-    return Preview(prompt, targets, messages, unchecked, sources, fact_parents, search_text)
+    return Preview(
+        prompt, targets, messages, unchecked, sources, fact_parents, search_text, periods
+    )

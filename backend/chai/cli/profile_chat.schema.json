@@ -1,72 +1,773 @@
-{"type": "object", "$defs": {
-    "CareerDates": {"type": "object", "properties": {
-      "kind": {"enum": ["single", "period"], "type": "string"},
-      "start": {"type": "string"},
-      "end": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-      "current": {"type": "boolean"}
-    }, "required": ["kind", "start"], "additionalProperties": false},
-    "EntryEdit": {"type": "object", "properties": {
-      "ref": {"maxLength": 64, "pattern": "^([ELS][1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "type": "string"},
-      "kind": {"anyOf": [{"enum": ["experience", "project", "course", "education", "award", "publication", "fact", "skill", "language", "other"], "type": "string"}, {"type": "null"}]},
-      "title": {"anyOf": [{"maxLength": 300, "minLength": 1, "type": "string"}, {"type": "null"}]},
-      "organization": {"anyOf": [{"maxLength": 300, "type": "string"}, {"type": "null"}]},
-      "place": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-      "dates": {"anyOf": [{"$ref": "#/$defs/CareerDates"}, {"type": "null"}]},
-      "narrative": {"anyOf": [{"maxLength": 100000, "type": "string"}, {"type": "null"}]},
-      "employment_kind": {"anyOf": [{"enum": ["work", "internship", "student_job", "volunteer"], "type": "string"}, {"type": "null"}]},
-      "job_level": {"anyOf": [{"enum": ["junior", "mid", "senior", "staff", "principal", "lead", "manager"], "type": "string"}, {"const": "none", "type": "string"}, {"type": "null"}]},
-      "separate": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
-      "job_id": {"anyOf": [{"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64}, {"type": "null"}]},
-      "verified": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
-      "visibility": {"anyOf": [{"enum": ["visible", "ask"], "type": "string"}, {"type": "null"}]}
-    }, "required": ["ref"], "additionalProperties": false},
-    "FactEdit": {"type": "object", "properties": {
-      "source": {"anyOf": [{"type": "string", "pattern": "^F[1-9][0-9]*$"}, {"type": "null"}]},
-      "to": {"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64},
-      "text": {"anyOf": [{"maxLength": 5000, "minLength": 1, "type": "string"}, {"type": "null"}]},
-      "position": {"anyOf": [{"maximum": 1000000, "minimum": 0, "type": "integer"}, {"type": "null"}]},
-      "always_include": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
-      "approved": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
-    }, "required": ["to"], "additionalProperties": false},
-    "Quote": {"type": "object", "properties": {
-      "message": {"type": "integer"},
-      "text": {"type": "string"}
-    }, "required": ["message", "text"], "additionalProperties": false},
-    "SkillEdit": {"type": "object", "properties": {
-      "source": {"anyOf": [{"type": "string", "pattern": "^S[1-9][0-9]*$"}, {"type": "null"}]},
-      "to": {"type": "string", "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$", "maxLength": 64},
-      "text": {"anyOf": [{"maxLength": 200, "minLength": 1, "type": "string"}, {"type": "null"}]},
-      "keep_source": {"type": "boolean"}
-    }, "required": ["to"], "additionalProperties": false}
-}, "properties": {
-  "changes": {"type": "array", "items": {"type": "object", "properties": {
-    "quotes": {"type": "array",
-      "items": {"type": "object", "properties": {"message": {"type": "integer"}, "text": {"type": "string"}}, "required": ["message", "text"], "additionalProperties": false},
-      "description": "Exact words of the person with their message number. Empty for wording or ordering existing items."},
-    "from": {"type": "array", "items": {"type": "string"}, "description": "Labels of the items replaced, or empty for a new item."},
-    "into": {"type": "array", "items": {"type": "object",
-      "description": "A corrected entry repeats the fields that stay the same.",
+{
+  "$defs": {
+    "CareerDates": {
+      "additionalProperties": false,
       "properties": {
-        "kind": {"type": "string", "enum": ["entry", "fact", "skill", "language", "wish"]},
-        "text": {"type": "string", "description": "Entry title or the words of one fact, skill, language or wish."},
-        "heading": {"type": ["string", "null"], "description": "Only for a skill that stands in the list of skills and not on a job or another entry: the short heading it stands under, in the language of the profile. Null otherwise."},
-        "organization": {"type": ["string", "null"], "description": "Entry organization. Null on other items."},
-        "place": {"type": ["string", "null"], "description": "Entry place. Null on other items."},
-        "start": {"type": ["string", "null"], "description": "Entry start as YYYY or YYYY-MM. Null if unknown or not an entry."},
-        "end": {"type": ["string", "null"], "description": "Entry end as YYYY or YYYY-MM. Null if unknown or not an entry."},
-        "ongoing": {"type": ["boolean", "null"], "description": "Whether the entry is still going. Null if unknown or not an entry."}
-      }, "required": ["kind", "text", "heading", "organization", "place", "start", "end", "ongoing"],
-      "additionalProperties": false},
-      "description": "What remains: zero items for removal, one or more for replacement, splitting or an entry with facts."},
-    "where": {"type": ["string", "null"], "description": "Existing entry label for a new fact. Null if the entry is proposed in the same change. Replacements keep their place and ignore this field."}
-  }, "required": ["quotes", "from", "into", "where"], "additionalProperties": false}, "maxItems": 8},
-  "organization": {"anyOf": [{"type": "object", "properties": {
-      "quotes": {"items": {"$ref": "#/$defs/Quote"}, "type": "array"},
-      "entries": {"items": {"$ref": "#/$defs/EntryEdit"}, "maxItems": 50, "type": "array"},
-      "facts": {"items": {"$ref": "#/$defs/FactEdit"}, "maxItems": 200, "type": "array"},
-      "skills": {"items": {"$ref": "#/$defs/SkillEdit"}, "maxItems": 200, "type": "array"},
-      "hide": {"items": {"type": "string", "pattern": "^[ELSF][1-9][0-9]*$"}, "maxItems": 200, "type": "array"}
-    }, "required": ["quotes", "entries", "facts", "skills", "hide"], "additionalProperties": false}, {"type": "null"}]},
-  "reply": {"type": "string", "description": "Short reply. Do not repeat changes or say anything is saved."},
-  "question": {"type": ["string", "null"], "description": "One question, or null."}
-}, "required": ["changes", "reply", "question"], "additionalProperties": false}
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "single",
+                "period"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "current": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end",
+        "current"
+      ],
+      "type": "object"
+    },
+    "EntryEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "maxLength": 64,
+          "pattern": "^([ELS][1-9][0-9]*|new:[a-zA-Z0-9_-]+)$",
+          "type": "string",
+          "description": "E for an entry or skill group, L for a language, S for a standalone skill. A unique new: label needs kind and title."
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": [
+                    "experience",
+                    "project",
+                    "course",
+                    "education",
+                    "award",
+                    "publication",
+                    "fact",
+                    "skill",
+                    "language",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "organization": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "place": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "dates": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CareerDates"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "narrative": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maxLength": 100000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "employment_kind": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": [
+                    "work",
+                    "internship",
+                    "student_job",
+                    "volunteer"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "job_level": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": [
+                    "junior",
+                    "mid",
+                    "senior",
+                    "staff",
+                    "principal",
+                    "lead",
+                    "manager"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "none"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "separate": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Show a job apart from other titles at this employer."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The job’s E or new: label for a project. Never a database id."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "verified": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "False withdraws the check. Saving a new entry checks it unless false."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": [
+                    "visible",
+                    "ask"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "kind",
+        "title",
+        "organization",
+        "place",
+        "dates",
+        "narrative",
+        "employment_kind",
+        "job_level",
+        "separate",
+        "job_id",
+        "verified",
+        "visibility"
+      ],
+      "type": "object",
+      "description": "Omit unchanged fields. Null clears dates, place, employment_kind, job_level or job_id. Other nulls leave the value alone. Empty strings clear organization or narrative."
+    },
+    "FactEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^F[1-9][0-9]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An existing fact F. Omit or set to null to add new text."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$",
+          "maxLength": 64,
+          "description": "An E or new: entry other than a language or skill."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maxLength": 5000,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required for a new item. Omit or set to null to keep the source words."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "position": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "always_include": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "approved": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "False withdraws the check. Saving a new fact checks it unless false."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quote"
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ],
+          "description": "For a new fact, quote exact words and their CV line or message number. Omit for a move, rewording or web page."
+        }
+      },
+      "required": [
+        "source",
+        "to",
+        "text",
+        "position",
+        "always_include",
+        "approved",
+        "proof"
+      ],
+      "type": "object"
+    },
+    "Quote": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "text"
+      ],
+      "type": "object"
+    },
+    "SkillEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^S[1-9][0-9]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An S tag shown as Skill on an entry. Never a standalone skill. Omit or set to null to add new text."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^(E[1-9][0-9]*|new:[a-zA-Z0-9_-]+)$",
+          "maxLength": 64,
+          "description": "An E or new: entry, including a skill group. Never a standalone skill."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required for a new item. Omit or set to null to keep the source words."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        },
+        "keep_source": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True copies the tag. A job, project or study always keeps its tag when adding it to a skill group, even if false or omitted. Otherwise false or omitted moves it."
+            },
+            {
+              "$ref": "#/$defs/Omit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "to",
+        "text",
+        "keep_source"
+      ],
+      "type": "object"
+    },
+    "Omit": {
+      "type": "object",
+      "description": "Leave this field absent. Null can clear a saved value.",
+      "properties": {
+        "omit": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "omit"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Exact words of the person with their message number. Empty for wording or ordering existing items."
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the items replaced, or empty for a new item."
+          },
+          "into": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A corrected entry repeats the fields that stay the same.",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "entry",
+                    "fact",
+                    "skill",
+                    "language",
+                    "wish"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Entry title or the words of one fact, skill, language or wish."
+                },
+                "heading": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Only for a skill that stands in the list of skills and not on a job or another entry: the short heading it stands under, in the language of the profile. Null otherwise."
+                },
+                "organization": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Entry organization. Null on other items."
+                },
+                "place": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Entry place. Null on other items."
+                },
+                "start": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Entry start as YYYY or YYYY-MM. Null if unknown or not an entry."
+                },
+                "end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Entry end as YYYY or YYYY-MM. Null if unknown or not an entry."
+                },
+                "ongoing": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether the entry is still going. Null if unknown or not an entry."
+                }
+              },
+              "required": [
+                "kind",
+                "text",
+                "heading",
+                "organization",
+                "place",
+                "start",
+                "end",
+                "ongoing"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What remains: zero items for removal, one or more for replacement, splitting or an entry with facts."
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Existing entry label for a new fact. Null if the entry is proposed in the same change. Replacements keep their place and ignore this field."
+          }
+        },
+        "required": [
+          "quotes",
+          "from",
+          "into",
+          "where"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 8
+    },
+    "organization": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "quotes": {
+              "items": {
+                "$ref": "#/$defs/Quote"
+              },
+              "type": "array"
+            },
+            "entries": {
+              "items": {
+                "$ref": "#/$defs/EntryEdit"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "facts": {
+              "items": {
+                "$ref": "#/$defs/FactEdit"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            "skills": {
+              "items": {
+                "$ref": "#/$defs/SkillEdit"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            "hide": {
+              "items": {
+                "type": "string",
+                "pattern": "^[ELSF][1-9][0-9]*$",
+                "description": "Existing entry E, language L, standalone skill S or fact F. Never a tag. Name a group explicitly to hide its remaining evidence."
+              },
+              "maxItems": 200,
+              "type": "array"
+            }
+          },
+          "required": [
+            "quotes",
+            "entries",
+            "facts",
+            "skills",
+            "hide"
+          ],
+          "type": "object",
+          "description": "One decision for a split, join or move. Keep simple changes and wishes in changes."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reply": {
+      "type": "string"
+    },
+    "question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "changes",
+    "organization",
+    "reply",
+    "question"
+  ],
+  "additionalProperties": false
+}

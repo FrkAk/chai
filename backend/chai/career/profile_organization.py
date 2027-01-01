@@ -63,6 +63,7 @@ class FactEdit(Input):
     to: str
     text: str | None = Field(default=None, min_length=1, max_length=5000)
     position: Position | None = None
+    proof: Quote | None = None
     always_include: StrictBool | None = None
     approved: StrictBool | None = None
 
@@ -88,6 +89,16 @@ class Proposal(Input):
 
 def checked(raw, preview, private):
     """Bind the proposed changes only to labels in this exact preview."""
+    periods = getattr(preview, "periods", None) or {}
+    if isinstance(raw, dict) and isinstance(raw.get("entries"), list):
+        entries = []
+        for edit in raw["entries"]:
+            if isinstance(edit, dict) and isinstance(edit.get("dates"), dict):
+                saved = periods.get(edit.get("ref")) if isinstance(edit.get("ref"), str) else None
+                if saved and saved["kind"] == edit["dates"].get("kind", saved["kind"]):
+                    edit = edit | {"dates": saved | edit["dates"]}
+            entries.append(edit)
+        raw = raw | {"entries": entries}
     proposal = Proposal.model_validate(raw)
     for quote in proposal.quotes:
         if not quote.text.strip() or quote.text not in preview.messages.get(quote.message, ""):
@@ -240,7 +251,7 @@ def _apply(career, conn, proposal, targets, before, ids):
         row = get_row(conn, "knowledge", parent, "Entry")
         if row["kind"] in ("language", "skill") or item.to in proposal.hide:
             _refuse("Choose a visible entry for the fact.")
-        fields = item.model_dump(exclude_none=True, exclude={"source", "to"})
+        fields = item.model_dump(exclude_none=True, exclude={"source", "to", "proof"})
         if item.source:
             source = targets[item.source]
             career._edit_highlight(
