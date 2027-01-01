@@ -3924,7 +3924,7 @@ export interface components {
        */
       goes_on_at: string | null;
       /**
-       * Waiting jobs that are only tried again after `ends_at`.
+       * Waiting jobs left at `ends_at`: they are tried again later, or the daily limit stops them.
        */
       later: number;
       /**

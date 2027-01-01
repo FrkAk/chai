@@ -867,7 +867,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
     if not goes_on or held:
         free, opens = places
         places = 0, max((held if goes_on else resume) or "", "" if free else opens)
-    started = history["started"] if history else []
+    started = [at for at, _ in history["started"]] if history else []
     work = None
     if data["enabled"] and starts and places[0] and (state == "judging" or checks):
         work = progress.Work(
@@ -875,7 +875,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
             reads=sum(job["id"] in sure for job, _, _ in starts),
             places=places[0],
             limit=limit,
-            taken=[at for at, _ in started] + [stamp] * len(first),
+            taken=started + [stamp] * len(first),
         )
     return (
         {

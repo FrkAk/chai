@@ -461,16 +461,76 @@ test("beside a CV the header and the sheet say that the checks go on", async ({
   );
   await expect(sheet).toContainText("The checks stop at 85%.");
 
-  // Where the checks stand still, nothing says that they go on.
-  checks.state = "pending_quota";
-  checks.progress.goes_on = false;
+  // Between two checks it is the same.
   checks.runs.pop();
+  checks.progress.reading = [];
   await page.reload();
-  await expect(aiNow(page)).toHaveAccessibleName(header);
   await aiNow(page).click();
-  const own = page.getByRole("dialog", { name: header });
-  await expect(own).toContainText("1,888 waiting");
-  await expect(own).not.toContainText("go on");
+  const between = page.getByRole("dialog", {
+    name: "Codex has 1,888 jobs to check",
+  });
+  await expect(between).toContainText("The checks go on.");
+  await expect(between).not.toContainText("No check runs now");
+});
+
+for (const [state, resume_at, name, line] of [
+  ["pending_quota", lateAt(10), "Codex limit reached", "Tries again at 23:40"],
+  ["failed", lateAt(5), "Codex did not answer", "Tries again at 23:35"],
+  ["pending_login", null, "Codex needs you", "It is signed out."],
+  ["settling", lateAt(5), "Codex is resting", "Checks jobs again at 23:35"],
+] as const)
+  test(`beside a CV the sheet says why no job is checked: ${state}`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: late });
+    await showChecks(page, state, {
+      ...busy({ goes_on: false, ends_at: null, reading: [] }),
+      runs: [{ ...CHECKING.runs![0], purpose: "make_cv", program: "claude" }],
+      resume_at,
+    });
+    await page.reload();
+    const header = "Claude is making a CV";
+    await expect(aiNow(page)).toHaveAccessibleName(header);
+    await aiNow(page).click();
+    const sheet = page.getByRole("dialog", { name });
+    await expect(sheet).toContainText(line);
+    await expect(sheet).toContainText(`Beside it${header}.`);
+    await expect(sheet).not.toContainText("The checks go on");
+  });
+
+test("the sheet reads and counts no more once it is closed, whatever closed it", async ({
+  page,
+}) => {
+  await page.clock.install({ time: late });
+  await showChecks(page, "judging", busy());
+  await go(page, "jobs");
+  await go(page, "today");
+  await page.reload();
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/matching")) reads += 1;
+  });
+  const sheet = page.locator(".ai-sheet");
+  const link = sheet.getByRole("link", { name: "AI settings" });
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
+    () => link.click(),
+  ]) {
+    await aiNow(page).click();
+    await expect(link).toBeVisible();
+    await close();
+    await expect(sheet).toBeHidden();
+    await expect(link).toHaveCount(0);
+    await settled(page);
+    const before = reads;
+    // The header reads once in this time at most, an open sheet each time.
+    for (let time = 0; time < 4; time++) {
+      await page.clock.runFor(6_000);
+      await settled(page);
+    }
+    expect(reads - before).toBeLessThan(2);
+  }
 });
 
 for (const [when, state, more, texts, not] of [
@@ -478,7 +538,7 @@ for (const [when, state, more, texts, not] of [
     "too few checks give a pace",
     "judging",
     busy({ ends_at: null }),
-    ["The time left shows after a few checks."],
+    ["The time left is not known yet."],
     "About",
   ],
   [
@@ -501,12 +561,17 @@ for (const [when, state, more, texts, not] of [
     "the daily limit is reached",
     "daily_limit",
     {
-      ...busy({ goes_on: false, ends_at: null, reading: [] }),
+      // After midnight nothing is checked today yet.
+      ...busy({ goes_on: false, ends_at: null, reading: [], checked_today: 0 }),
       runs: [],
       used_today: 150,
       resume_at: lateAt(10 * 60),
     },
-    ["Goes on tomorrow", "Your limit of 150 checks a day is reached."],
+    [
+      "0 checked today",
+      "The daily limit is reached: 150 checks in the last 24 hours.",
+      "Goes on tomorrow",
+    ],
     "left,",
   ],
   [
@@ -517,9 +582,7 @@ for (const [when, state, more, texts, not] of [
       used_today: 150,
       resume_at: lateAt(10 * 60),
     },
-    [
-      "Your limit of 150 checks a day is reached. The checks go on tomorrow at 09:30.",
-    ],
+    ["150 checks in the last 24 hours. The checks go on tomorrow at 09:30."],
     "left,",
   ],
   [

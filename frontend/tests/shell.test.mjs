@@ -317,6 +317,12 @@ test("what the AI does now is a sentence with its name and one more line", async
       "No check runs now",
       false,
     ]);
+  // Between two checks the sheet leaves that line out: the next one begins in a moment.
+  for (const goes_on of [true, false])
+    assert.equal(
+      aiNow(checks("judging", { progress: { goes_on } }), NOON).counts,
+      goes_on,
+    );
   assert.equal(says("judging", { waiting: 1 })[0], "Claude has 1 job to check");
   // The last job is still read when nothing more is handed out.
   for (const state of ["daily_limit", "quota_reserved", "retry_later"])

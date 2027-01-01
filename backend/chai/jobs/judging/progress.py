@@ -10,11 +10,10 @@ from typing import NamedTuple
 from pydantic import BaseModel, Field
 
 from ...dates import day_start, local_day
-from . import CHECK_SECONDS, DAY, after
+from . import DAY, after
 
-# So many of the last checks give the pace, and with fewer than these it says nothing yet.
-LAST, ENOUGH = 20, 5
-# A stop shorter than this many minutes is a part of the time left and not worth a word.
+# A stop of up to so many minutes is part of the work: a check that gives no answer, a rest after
+# an edit, one more try or a place that opens soon. After a longer one the work begins anew.
 SHORT_STOP = 10
 
 
@@ -40,7 +39,10 @@ class CheckProgress(BaseModel):
     goes_on_at: str | None = Field(
         description="When the checks go on, if the daily limit stops them at `ends_at`."
     )
-    later: int = Field(description="Waiting jobs that are only tried again after `ends_at`.")
+    later: int = Field(
+        description="Waiting jobs left at `ends_at`: they are tried again later, or the daily "
+        "limit stops them."
+    )
 
 
 class Work(NamedTuple):
@@ -55,12 +57,17 @@ class Work(NamedTuple):
 
 def view(conn, started, runs, work, stamp):
     """The ``CheckProgress`` of the ``started`` checks. ``work`` is None while they stand still."""
-    checks = _finished(conn, started)
     midnight = day_start(local_day(stamp))
-    seconds = _pace(checks, stamp) if work else None
+    # Not from job_verdicts: an answer of the person's own agent can have replaced it there.
+    answers = conn.execute(
+        "SELECT created_at,job_id FROM events WHERE created_at>=? AND kind='job_judged' "
+        "AND payload->>'automatic' ORDER BY created_at",
+        (min([midnight, *started[:1]]),),
+    ).fetchall()
+    seconds = _pace(started, [at for at, _ in answers], stamp) if work else None
     ends, goes_on, later = _time_left(work, seconds, stamp) if seconds else (None, None, 0)
     return {
-        "checked_today": sum(end >= midnight for _, end in checks),
+        "checked_today": len({job_id for at, job_id in answers if at >= midnight}),
         "reading": [
             {"job_id": run.subject, "since": run.since, "title": title, "company": company}
             for run in runs
@@ -75,54 +82,35 @@ def view(conn, started, runs, work, stamp):
     }
 
 
-def _finished(conn, started):
-    """The start and the end of each answered job among ``started``, in the order of their end."""
-    if not started:
-        return []
-    starts = {}
-    for at, job_id in started:
-        starts.setdefault(job_id, []).append(at)
-    answers = conn.execute(
-        "SELECT job_id,judged_at FROM job_verdicts WHERE judged_at>=? ORDER BY judged_at",
-        (started[0][0],),
-    )
-    return [
-        (max(before), end)
-        for job_id, end in answers
-        if (before := [at for at in starts.get(job_id, ()) if at <= end])
-    ]
+def _pace(started, answers, stamp):
+    """Seconds from one of the last 20 answers to the next, or None before there are 5.
 
-
-def _pace(checks, stamp):
-    """Seconds from one answer to the next, or None while too few ``checks`` say so.
-
-    Where nothing ended for longer than one check can last, the checks stood still. What was
-    before that is left out.
+    Only those since the last long stop count, as what was before it says nothing of now.
     """
-    begin, count = stamp, 0
-    for start, end in reversed(checks[-LAST:]):
-        if after(end, CHECK_SECONDS / 60 + 1) < begin:
+    begin = stamp
+    for start in reversed(started):
+        if after(start, SHORT_STOP) < begin:
             break
-        begin, count = min(begin, start), count + 1
-    return (_seconds(checks[-1][1]) - _seconds(begin)) / count if count >= ENOUGH else None
+        begin = start
+    marks = [begin, *(at for at in answers if at > begin)][-21:]
+    steps = len(marks) - 1
+    return (_seconds(marks[-1]) - _seconds(marks[0])) / steps if steps >= 5 else None
 
 
 def _time_left(work, pace, stamp):
-    """When the jobs are checked, when the checks go on if the daily limit stops them before that,
-    and how many jobs wait longer."""
+    """When the jobs are checked or a long stop comes, when the checks go on if that is the daily
+    limit, and how many jobs are left then."""
     at = _seconds(stamp)
     taken = [_seconds(start) for start in work.taken]
     for done, begin in enumerate(sorted(work.begins)):
-        if begin and _seconds(begin) > at:
-            return _stamp(at), None, len(work.begins) - done
+        full = done >= work.reads + work.places
+        opens = taken[-work.limit] + DAY * 60 if full else at
+        start = max(at, opens, _seconds(begin) if begin else at)
+        if start > at + SHORT_STOP * 60:
+            return _stamp(at), _stamp(opens) if start == opens else None, len(work.begins) - done
         if done >= work.reads:
-            if done - work.reads >= work.places:
-                opens = taken[-work.limit] + DAY * 60
-                if opens > at + SHORT_STOP * 60:
-                    return _stamp(at), _stamp(opens), 0
-                at = max(at, opens)
-            taken.append(at)
-        at += pace
+            taken.append(start)
+        at = start + pace
     return _stamp(at), None, 0
 
 

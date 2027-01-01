@@ -523,6 +523,8 @@ class Verdicts:
                     ),
                 )
                 payload = {"verdict": item.verdict}
+                if current_actor().scope == "matching":
+                    payload["automatic"] = True  # the label cannot say it: names can be the same
                 events.record(conn, "job_judged", payload=payload, job_id=item.job_id)
             return payload
 

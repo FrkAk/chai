@@ -6,19 +6,30 @@ from datetime import timedelta, timezone
 import pytest
 
 from chai import dates
+from chai.actors import token_actor
+from chai.jobs.groups import waiting_jobs
 from chai.jobs.judging import CHECK_SECONDS, DAY, after, settings
+from chai.store import events
+from jobs.test_asked_jobs import look_for_more, store
 from jobs.test_matching_queue import (  # noqa: F401 - three are fixtures
     add,
     change,
     clock,
     judge,
     report,
+    rest,
     runner,
     take,
     ws,
 )
 
 HOUR = 3600
+
+
+@pytest.fixture(autouse=True)
+def log(monkeypatch, clock):
+    """The change log has the time of the test too."""
+    monkeypatch.setattr(events, "now", clock.stamp)
 
 
 def progress(ws):
@@ -31,7 +42,7 @@ def check(ws, runner, clock, times=1, seconds=60):
     for _ in range(times):
         job = take(ws, runner)["job"]["id"]
         clock.advance(seconds)
-        judge(ws, job)
+        assert store(ws, runner, job, "maybe") is None
         report(ws, runner, "ready", job)
 
 
@@ -80,6 +91,47 @@ def test_a_stop_is_no_part_of_the_pace(ws, runner, clock):
     assert progress(ws)["ends_at"] is None
     check(ws, runner, clock)
     assert progress(ws)["ends_at"] == clock.stamp(15 * 60)
+
+
+def test_answers_of_the_persons_own_agent_are_no_automatic_checks(ws, runner, clock, token):
+    """It judges jobs again that chai checked hours ago. Neither the pace nor the count changes."""
+    fill(ws, 30)
+    check(ws, runner, clock, 30)
+    clock.advance(3 * HOUR)
+    look_for_more(ws)
+    rest(ws, clock)
+    check(ws, runner, clock, 10)
+    assert progress(ws)["ends_at"] == clock.stamp(20 * 60)
+    data = token(scope="interactive")
+    # Its name can be the one of chai's own token.
+    mine = token_actor(data["id"], "chai", "agent", "interactive")
+    with ws.db.connect() as conn:
+        old = [job["id"] for job in waiting_jobs(conn, clock.stamp()[:10])]
+    for job in old[:5]:
+        assert store(ws, mine, job) is None
+    now = progress(ws)
+    assert (now["ends_at"], now["checked_today"]) == (clock.stamp(15 * 60), 30)
+
+
+def test_an_answer_that_comes_after_a_sleep_is_not_in_the_pace(ws, runner, clock):
+    """The computer slept during a check, and the night is not the time of one job."""
+    fill(ws, 20)
+    check(ws, runner, clock, 5)
+    check(ws, runner, clock, 1, 8 * HOUR)
+    assert progress(ws)["ends_at"] is None
+    check(ws, runner, clock, 5)
+    assert progress(ws)["ends_at"] == clock.stamp(9 * 60)
+
+
+def test_jobs_that_rest_after_an_edit_are_in_the_time_left(ws, runner, clock):
+    """They follow 5 minutes after it and did not fail, so nothing says that they wait longer."""
+    fill(ws, 12)
+    check(ws, runner, clock, 10)
+    progress(ws)
+    look_for_more(ws)
+    now = progress(ws)
+    # 2 jobs, the rest until 5 minutes after the edit, and the 10 jobs again.
+    assert (now["ends_at"], now["later"]) == (clock.stamp((5 + 10) * 60), 0)
 
 
 def test_a_check_without_an_answer_makes_the_rest_take_longer(ws, runner, clock):

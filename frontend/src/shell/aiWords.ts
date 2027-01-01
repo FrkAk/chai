@@ -29,7 +29,7 @@ export interface Now {
   does: string;
   /** What else is true: how many wait, when it goes on, what helps. */
   more?: string;
-  /** `more` only counts the jobs that wait. */
+  /** `more` says nothing that the sheet does not show by itself. */
   counts?: boolean;
   works?: boolean;
   /** The person has to do something: why, and where. */
@@ -104,7 +104,10 @@ export function aiNow(checks: Checks, now = new Date()): Now | null {
     return says("is resting", "Another chai is using it");
   // Jobs that wait are no work yet: nothing says that somebody reads them.
   return waiting
-    ? says(`has ${plural(waiting, "job")} to check`, "No check runs now")
+    ? {
+        ...says(`has ${plural(waiting, "job")} to check`, "No check runs now"),
+        counts: checks.progress.goes_on, // the next one begins in a moment
+      }
     : says("is resting", "No new jobs to check");
 }
 

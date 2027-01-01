@@ -6,7 +6,7 @@ import { useMatching, usePlan } from "../query/shell";
 import { capital, formatNumber, inert, plural } from "../ui/format";
 import Answers from "./Answers";
 import { runSays, type Now } from "./aiWords";
-import { dailyStop, hasLeft, onceMore, openLimits, question } from "./limit";
+import { hasLeft, onceMore, openLimits, question } from "./limit";
 import type { Checks } from "./needs";
 import { planPots } from "./plan";
 import { around, roughly } from "./progress";
@@ -34,14 +34,16 @@ function Ends({
   if (checks.state === "daily_limit")
     return (
       <p>
-        {dailyStop(checks)}.
+        {/* Not "a day": after midnight nothing is checked today yet. */}
+        The daily limit is reached: {plural(checks.used_today, "check")} in the
+        last 24 hours.
         {works &&
           checks.resume_at &&
           ` The checks go on ${onceMore(checks.resume_at, now, true)}.`}
       </p>
     );
   if (!goes_on) return null;
-  if (!ends_at) return <p>The time left shows after a few checks.</p>;
+  if (!ends_at) return <p>The time left is not known yet.</p>;
   if (goes_on_at)
     return (
       <p>

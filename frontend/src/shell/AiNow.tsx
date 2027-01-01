@@ -1,9 +1,10 @@
 // The AI in the header: a teapot that boils while it works, what it does now,
 // and a small sheet with more.
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ComponentProps } from "react";
 import { useChecks, usePlan } from "../query/shell";
 import { cx } from "../ui/cx";
 import { capital } from "../ui/format";
+import type AiSheet from "./AiSheet";
 import { aiLine, aiNow, news, noNews } from "./aiWords";
 import { inShort } from "./limit";
 import { part } from "./part";
@@ -12,7 +13,7 @@ import { useRoute } from "./router";
 import { anotherWord } from "./teaWords";
 
 // The header stays whole without this code.
-const Sheet = part(
+const Inside = part(
   () =>
     import("./AiSheet").catch(() => ({
       default: () => <p>Load the page again to see more.</p>,
@@ -93,6 +94,41 @@ function Works({
   );
 }
 
+/** The sheet below the pot. Whatever closes it or takes it away ends what is inside. */
+function Sheet({
+  id,
+  ...about
+}: { id: string } & Omit<ComponentProps<typeof AiSheet>, "box">) {
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const { does } = about.now;
+  return (
+    <div
+      ref={box}
+      id={id}
+      className="ch-menu ai-sheet"
+      popover="auto"
+      role="dialog"
+      aria-label={does}
+      tabIndex={-1}
+      onBeforeToggle={({ currentTarget: box, newState }) => {
+        if (newState !== "open") return;
+        const { bottom, right } =
+          box.previousElementSibling!.getBoundingClientRect();
+        box.style.setProperty("--top", `${bottom + scrollY}px`);
+        box.style.setProperty("--right", `${right}px`);
+      }}
+      onToggle={({ currentTarget, newState }) => {
+        setOpen(newState === "open");
+        if (newState === "open") currentTarget.focus();
+      }}
+    >
+      <strong>{does}</strong>
+      {open && <Inside {...about} box={box} />}
+    </div>
+  );
+}
+
 /** The pot beside Search. A press opens the sheet below it. */
 export default function AiNow() {
   const { checks, now } = useAiNow();
@@ -107,19 +143,17 @@ export default function AiNow() {
       : null;
   const used = usePlan(program, checks?.account);
   const sheet = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
   const { id } = useRoute();
   if (!now) return null;
   const { does, more, needs, works } = now;
-  // The sheet is about the checks as long as they go on, whatever runs beside them.
-  const beside = !!once?.length && checks!.progress.goes_on;
-  const shown = beside
-    ? aiNow({
-        ...checks!,
-        runs: checks!.runs.filter((run) => !once.includes(run)),
-      })!
-    : now;
+  // The sheet is about the checks, whatever runs beside them.
+  const own =
+    !!once?.length &&
+    aiNow({
+      ...checks!,
+      runs: checks!.runs.filter((run) => !once.includes(run)),
+    });
+  const beside = !!once?.length && !!more;
   // After a read that failed, the last answer is not about now.
   const plan = pots(
     used.isSuccess ? used.data : undefined,
@@ -164,39 +198,17 @@ export default function AiNow() {
           )}
         </span>
       </button>
-      <div
+      <Sheet
         // Another page closes it.
         key={id}
-        ref={box}
         id={sheet}
-        className="ch-menu ai-sheet"
-        popover="auto"
-        role="dialog"
-        aria-label={shown.does}
-        tabIndex={-1}
-        onBeforeToggle={({ currentTarget: box, newState }) => {
-          if (newState !== "open") return;
-          const { bottom, right } =
-            box.previousElementSibling!.getBoundingClientRect();
-          box.style.setProperty("--top", `${bottom + scrollY}px`);
-          box.style.setProperty("--right", `${right}px`);
-        }}
-        onToggle={({ currentTarget, newState }) => {
-          setOpen(newState === "open");
-          if (newState === "open") currentTarget.focus();
-        }}
-      >
-        <strong>{shown.does}</strong>
-        {open && (
-          <Sheet
-            checks={checks}
-            now={shown}
-            program={beside ? checks!.harness : program}
-            others={once?.slice(beside ? 0 : 1)}
-            box={box}
-          />
-        )}
-      </div>
+        checks={checks}
+        now={own || now}
+        program={
+          own && checks!.state !== "account_changed" ? checks!.harness : program
+        }
+        others={once?.slice(own ? 0 : 1)}
+      />
       <span className="unseen" role="status">
         {next?.text}
       </span>
