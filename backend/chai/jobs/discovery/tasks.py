@@ -699,6 +699,7 @@ class TaskOperations:
                         job_key=job_key,
                         metadata_origin="provider",
                         collector_lease=lease,
+                        from_map=provider == "career_ops",
                         board_location=location
                         if board_prefix(source) or filters.get("circles")
                         else None,

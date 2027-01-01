@@ -276,6 +276,7 @@ class JobChanges:
         metadata_origin,
         digest=None,
         collector_lease=None,
+        from_map=False,
         board_location=None,
         keep_place_flags=False,
         first_look=None,
@@ -466,6 +467,13 @@ class JobChanges:
         if observation and not collected:
             added_by = observation["added_by"]
         payload = observation_payload(data, board_location=board_location, added_by=added_by)
+        # A paste may change the job without replacing its managed observation.
+        if from_map and collector_lease:
+            payload["map_board"] = c.execute(
+                "SELECT CASE WHEN company=? AND title=? AND url=? THEN content_version END "
+                "FROM jobs WHERE id=?",
+                (company, title, url, job_id),
+            ).fetchone()[0]
         if keep_place_flags:
             # Merged jobs share a description, but each posting has its own remote scope.
             payload["place_flags"] = {

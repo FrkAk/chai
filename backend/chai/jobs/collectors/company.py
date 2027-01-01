@@ -465,6 +465,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             if not valid_identity(post):
                 continue
             key = f"{prefix}{post}"
+            if source.get("member") and key != source["member"]:
+                continue
             keys.add(key)
             if remaining and key not in remaining:
                 continue

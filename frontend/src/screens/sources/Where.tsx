@@ -21,6 +21,7 @@ import { Table } from "../../ui/Table";
 import { Trouble } from "../../ui/Trouble";
 import { Recovery } from "../settings/Recovery";
 import { AllChecks } from "./Checks";
+import CompanyOffer from "./CompanyOffer";
 import { ARBEITNOW_URL } from "./labels";
 import {
   INTERVALS,
@@ -592,6 +593,11 @@ export default function Where() {
             )}
           </div>
           <SearchOffer />
+          {sources.data &&
+            (!whole ||
+              list.some((s) => s.kind === "career_ops" && s.enabled)) && (
+              <CompanyOffer />
+            )}
           <Recovery on="sources" />
           <NamesOffer />
           <NewSources />

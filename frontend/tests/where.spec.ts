@@ -1355,3 +1355,203 @@ test("a paused search also keeps the offer off Jobs and Sources", async ({
     ).toHaveCount(0);
   }
 });
+
+/** One saved job on a company board that the Map found. */
+async function suggestCompany(page: Page, area = "near Berlin") {
+  await go(page, "today");
+  const ad = await call(page, "/jobs", "POST", {
+    title: "Baker",
+    company: "Example Mill",
+    location: "Berlin",
+    posting: "Bake rye bread.",
+  });
+  const items = [
+    feed(1, {
+      kind: "sites",
+      config: { query: "Baker", providers: ["indeed"] },
+    }),
+    feed(2, { kind: "career_ops", enabled: true, managed: true }),
+  ];
+  await page.route(/\/api\/v1\/sources\?/, (route) =>
+    route.fulfill({ json: { items, total: items.length } }),
+  );
+  await page.route("**/jobs/" + ad.id + "*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (data.postings) data.postings[0].source_kind = "career_ops";
+    return route.fulfill({ json: data });
+  });
+  const offer = {
+    company: ad.company,
+    title: ad.title,
+    job_id: ad.id,
+    digest: "a".repeat(64),
+    area,
+    url: "https://mill.softgarden.io/en/vacancies",
+    terms: {
+      site: "softgarden",
+      name: "Softgarden",
+      url: "https://example.org/terms",
+      status: "unverified",
+      note: "Check the terms before following.",
+    },
+  };
+  const reads: string[] = [];
+  const posts: unknown[] = [];
+  const check = hold();
+  await page.route("**/sources/company-offer*", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      reads.push(new URL(req.url()).searchParams.get("job_id") ?? "");
+      return route.fulfill({ json: posts.length ? null : offer });
+    }
+    posts.push(req.postDataJSON());
+    await check.held;
+    return route.fulfill({
+      json: req.postDataJSON().follow ? feed(3, { name: offer.company }) : null,
+    });
+  });
+  return { offer, posts, reads, check };
+}
+
+test("the company suggestion appears on Sources and the ad, never in the Jobs list", async ({
+  page,
+}) => {
+  const { offer, posts, reads, check } = await suggestCompany(page);
+  const link = page.getByRole("link", { name: "Example Mill · Baker" });
+  await go(page, "jobs");
+  await settled(page);
+  expect(reads).toEqual([]);
+  await expect(link).toHaveCount(0);
+  await go(page, "sources");
+  await expect(link).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Their terms: Softgarden" }),
+  ).toBeVisible();
+  await fitsViewport(page);
+  await link.press("Enter");
+  const follow = page.getByRole("button", { name: "Follow this company" });
+  await expect(page).toHaveURL(new RegExp("job=" + offer.job_id));
+  await expect(follow).toBeVisible();
+  expect(reads.at(-1)).toBe(offer.job_id);
+  await expect(
+    page.getByRole("button", { name: "Hide company suggestions" }),
+  ).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  await follow.press("Enter");
+  await expect(page.getByText("This can take a minute.")).toBeVisible();
+  check.release();
+  await expect(slip(page)).toContainText("Added Example Mill.");
+  expect(posts).toEqual([
+    { job_id: offer.job_id, digest: offer.digest, follow: true },
+  ]);
+  await go(page, "sources");
+  await settled(page);
+  await expect(follow).toHaveCount(0);
+});
+
+for (const action of ["Hide company suggestions", "Not this company"])
+  test(action + " survives reloading Sources", async ({ page }) => {
+    const { posts, reads, check } = await suggestCompany(page);
+    await go(page, "sources");
+    check.release();
+    const button = page.getByRole("button", { name: action });
+    await button.press("Enter");
+    await expect(button).toHaveCount(0);
+    const n = reads.length;
+    await page.reload();
+    await settled(page);
+    await expect(button).toHaveCount(0);
+    expect(reads).toHaveLength(n);
+    expect(posts).toHaveLength(action.startsWith("Hide") ? 0 : 1);
+  });
+
+for (const area of ["near Berlin", "within 25 km of Berlin"])
+  test(
+    "the company offer describes where chai looks " + area,
+    async ({ page }) => {
+      await suggestCompany(page, area);
+      await go(page, "sources");
+      const link = page.getByRole("link", { name: "Example Mill · Baker" });
+      await expect(link).toBeVisible();
+      await expect(link.locator("..")).toContainText(
+        "Chai looks for jobs " + area + " at mill.softgarden.io.",
+      );
+    },
+  );
+
+for (const fromOffer of [false, true])
+  test(
+    "a country-wide offer keeps a different company draft started " +
+      (fromOffer ? "on the offer" : "by hand"),
+    async ({ page }) => {
+      const { offer, posts } = await suggestCompany(page, "");
+      const open = page.getByRole("link", { name: "Follow one company" });
+      const dialog = page.getByRole("dialog", { name: "Add a source" });
+      const address = dialog.getByLabel("Their careers page");
+      const name = dialog.getByLabel("Name of this source");
+      if (fromOffer) {
+        await go(page, "sources");
+        await open.press("Enter");
+        await expect(address).toHaveValue(offer.url);
+        await expect(name).toHaveValue(offer.company);
+      } else {
+        await go(page, "sources/add?kind=company");
+        await dialog.getByText("Narrow it down").click();
+      }
+      const other = "https://boards.greenhouse.io/other";
+      await address.fill(other);
+      await name.fill("Other company");
+      const close = dialog.getByRole("button", { name: "Close" });
+      await close.click();
+      await open.press("Enter");
+      await expect(address).toHaveValue(offer.url);
+      await expect(name).toHaveValue(offer.company);
+      await close.click();
+      await go(page, "sources/add?kind=company");
+      await expect(address).toHaveValue(other);
+      await expect(name).toHaveValue("Other company");
+      expect(posts).toHaveLength(0);
+    },
+  );
+
+test("reopening the same board keeps its edited name and title filter", async ({
+  page,
+}) => {
+  await suggestCompany(page, "");
+  await go(page, "sources");
+  const open = page.getByRole("link", { name: "Follow one company" });
+  const dialog = page.getByRole("dialog", { name: "Add a source" });
+  const name = dialog.getByLabel("Name of this source");
+  const words = dialog.getByLabel("The title must have one of these words");
+  await open.click();
+  await name.fill("My bakery search");
+  await words.fill("Baker");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await open.click();
+  await expect.soft(name).toHaveValue("My bakery search");
+  await expect.soft(words).toHaveValue("Baker");
+});
+
+test("clearing an earlier draft leaves the offered board's filters in place", async ({
+  page,
+}) => {
+  await suggestCompany(page, "");
+  await go(page, "sources/add?kind=company");
+  const dialog = page.getByRole("dialog", { name: "Add a source" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const open = page.getByRole("link", { name: "Follow one company" });
+  const words = dialog.getByLabel("The title must have one of these words");
+  await dialog
+    .getByLabel("Their careers page")
+    .fill("https://boards.greenhouse.io/other");
+  await close.click();
+  await open.click();
+  await words.fill("Baker");
+  await close.click();
+  await go(page, "sources/add?kind=company");
+  await dialog.getByRole("button", { name: "Begin again" }).click();
+  await close.click();
+  await open.click();
+  await expect(words).toHaveValue("Baker");
+});

@@ -17,7 +17,7 @@ type ErrorBody = Schema<"ErrorBody">;
 type Grant = Schema<"FileGrant"> | Schema<"OperationGrant">;
 
 let csrfToken = "";
-let signedIn: string | null = null;
+export let signedIn: string | null = null;
 /** Remember the session's CSRF token and whose workspace it opens (GET /api/v1/auth/session). */
 export function setCsrf(value: string, workspace: string | null = null) {
   csrfToken = value;

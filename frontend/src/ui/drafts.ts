@@ -168,13 +168,24 @@ export function dropSent<T>(key: string, sent: T): T | null {
   return null;
 }
 
+/** Include drafts still held on the page when the browser ran out of room. */
+export function draftKeys(prefix = "") {
+  const keys = new Set(unkept.keys());
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(PREFIX)) keys.add(key.slice(PREFIX.length));
+  } catch {
+    // Without storage only the page holds drafts.
+  }
+  return [...keys].filter((key) => key.startsWith(prefix));
+}
+
 /** Forget all drafts of this browser. */
 function forgetAll() {
   for (const key of unkept.keys()) holdHere(key);
   own.clear();
   try {
-    for (const key of Object.keys(localStorage))
-      if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+    for (const key of draftKeys()) localStorage.removeItem(PREFIX + key);
   } catch {
     // Without storage nothing was kept.
   }
