@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..common import encode, now, posting_complete
+from ..common import encode, now, posting_complete, search_fold
 from ..dates import day_start, interview_ahead, local_day, publication_day
 from ..errors import DomainError
 from ..home import home_missing
@@ -225,6 +225,7 @@ class Database:
         conn = sqlite3.connect(self.path, timeout=10)
         conn.row_factory = sqlite3.Row
         conn.create_function("posting_complete", 3, posting_complete, deterministic=True)
+        conn.create_function("search_fold", 1, search_fold, deterministic=True)
         conn.create_function("publication_day", 1, publication_day, deterministic=True)
         conn.create_function("local_day", 1, local_day)
         conn.create_function("day_start", 1, day_start)

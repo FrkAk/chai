@@ -91,16 +91,23 @@ def _job_location(locations):
         locations = [locations]
     for location in locations:
         address = location.get("address") if isinstance(location, dict) else location
-        if isinstance(address, dict):
-            country = address.get("addressCountry")
-            if isinstance(country, dict):
-                country = country.get("name")
-            parts = (address.get("addressLocality"), address.get("addressRegion"), country)
-            address = ", ".join(
-                part.strip() for part in parts if isinstance(part, str) and part.strip()
-            )
-        if isinstance(address, str) and address.strip():
-            labels.append(address.strip())
+        for entry in address if isinstance(address, list) else [address]:
+            if isinstance(entry, dict):
+                country = entry.get("addressCountry")
+                if isinstance(country, dict):
+                    country = country.get("name")
+                parts = (entry.get("addressLocality"), entry.get("addressRegion"), country)
+                entry = ", ".join(
+                    dict.fromkeys(
+                        part.strip()
+                        for field in parts
+                        if isinstance(field, str)
+                        for part in field.split(",")
+                        if part.strip()
+                    )
+                )
+            if isinstance(entry, str) and entry.strip():
+                labels.append(entry.strip())
     return "; ".join(labels)
 
 

@@ -10,6 +10,9 @@ then the rest (words found only in the posting or a note).
 """
 
 import re
+from itertools import product
+
+from ..common import search_fold
 
 MAX_TERMS = 15
 
@@ -17,12 +20,12 @@ MAX_TERMS = 15
 _FTS = "j.rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)"
 # The location's words: separators become spaces, so each word follows one.
 _LOCATION = (
-    "(' '||lower(replace(replace(replace(replace(coalesce(j.location,''),"
+    "(' '||search_fold(replace(replace(replace(replace(coalesce(j.location,''),"
     "',',' '),'/',' '),'(',' '),'-',' '))) LIKE ? ESCAPE '\\'"
 )
 _NOTE = (
     "EXISTS(SELECT 1 FROM notes n WHERE n.application_id=app.id AND n.pinned_at IS NOT NULL "
-    "AND (' '||lower(n.body)) LIKE ? ESCAPE '\\')"
+    "AND (' '||search_fold(n.body)) LIKE ? ESCAPE '\\')"
 )
 
 JOB_STATES = {
@@ -34,7 +37,21 @@ JOB_STATES = {
 
 def search_terms(q):
     """The words of ``q``, lowercased, at most ``MAX_TERMS``."""
-    return [word.lower() for word in re.findall(r"\w+", q or "")][:MAX_TERMS]
+    return re.findall(r"\w+", (q or "").lower().replace("i\u0307", "i"))[:MAX_TERMS]
+
+
+def _prefix(word):
+    """FTS5 folds İ and I to i, but indexes ı separately. Keep its token and accent rules."""
+    count = word.count("i") + word.count("ı")
+    if not count:
+        return f'"{word}"*'
+    # Bound expansion to 16 prefixes and always keep the spelling that was typed.
+    if count > 4:
+        variants = dict.fromkeys((word, word.replace("ı", "i"), word.replace("i", "ı")))
+    else:
+        pattern = re.sub("[iı]", "{}", word)
+        variants = (pattern.format(*letters) for letters in product("iı", repeat=count))
+    return "(" + " OR ".join(f'"{variant}"*' for variant in variants) + ")"
 
 
 def _like(word):
@@ -61,20 +78,22 @@ def search_sql(q, states, notes=False):
     if not words:
         return None
     where, where_args, strong, strong_args = [], [], [], []
-    for word in words:
-        prefix = '"' + word + '"*'
+    for original in words:
+        prefix = _prefix(original)
+        word = search_fold(original)
         named = _states(word, states)
         heading = [_FTS, _LOCATION, *named]
         heading_args = ["{title company} : " + prefix, _like(word)]
+        anywhere = [_FTS, _LOCATION, *named] + ([_NOTE] if notes else [])
+        args = [prefix, _like(word)] + ([_like(word)] if notes else [])
         strong.append("(" + " OR ".join(heading) + ")")
         strong_args.extend(heading_args)
-        anywhere = [_FTS, _LOCATION, *named] + ([_NOTE] if notes else [])
         where.append("(" + " OR ".join(anywhere) + ")")
-        where_args.extend([prefix, _like(word)] + ([_like(word)] if notes else []))
-    phrase = " ".join(words)
+        where_args.extend(args)
+    phrase = search_fold(" ".join(words))
     rank = (
-        "CASE WHEN lower(trim(j.title))=? THEN 0 "
-        "WHEN (' '||lower(j.title)) LIKE ? ESCAPE '\\' THEN 1 "
+        "CASE WHEN search_fold(trim(j.title))=? THEN 0 "
+        "WHEN (' '||search_fold(j.title)) LIKE ? ESCAPE '\\' THEN 1 "
         "WHEN " + " AND ".join(strong) + " THEN 2 ELSE 3 END"
     )
     return " AND ".join(where), where_args, rank, [phrase, _like(phrase), *strong_args]
