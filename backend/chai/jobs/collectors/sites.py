@@ -112,7 +112,7 @@ def request_estimate(config, preview=False):
     return {
         "total": sum(value["max"] for value in providers),
         "providers": providers,
-        "note": "Estimate excludes redirects and transport errors; shared request spacing and server cooldowns apply.",
+        "note": "One turn, excluding redirects and errors. Site limits and pauses apply.",
     }
 
 

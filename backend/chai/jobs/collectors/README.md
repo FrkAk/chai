@@ -20,9 +20,12 @@ this before you change one or add another.
   "Who is hiring" on Hacker News return all jobs at the end, so a failed request there
   means reading again from the start.
 - **Details:** When the site lists jobs with their full text, read that list. Otherwise
-  read each job's page, and use the text chai already has while it is recent. Of a company
-  one check opens up to `max_results` pages: those never opened first, then those opened
-  longest ago, each at most once in 24 hours. One whose page failed is due again at once,
+  read each job's page, and use the text chai already has while it is recent. A company
+  board gets up to `max_results` ad pages per turn. Scheduled checks take another turn for
+  unread ads. When the next visit is due, refresh the list and keep finished work.
+  Read unread ads first, giving priority to ads waiting six days,
+  then chosen places and ads about to pass 14 days. Revisit the oldest reads first, each
+  at most once in 24 hours. One whose page failed is due again at once,
   behind the others that are due. chai remembers when it opened a job that it did not
   keep. `postponed_descriptions` counts the jobs that still wait for their first look.
   Stop when the site asks for a login or a captcha.

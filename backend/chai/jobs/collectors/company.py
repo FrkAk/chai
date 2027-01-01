@@ -21,8 +21,10 @@ from xml.parsers import expat
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
 
 from ...common import now
+from ...dates import publication_day
 from ...errors import DomainError
 from ..duplicate_signals import COUNTRY_CODES, location_parts, place_name
+from ..judging import MAX_AD_AGE_DAYS
 from ..places import judge
 from ..posting import circle_match, count_places, matches_filters, names_city
 from .catalog import COMPANY_ADAPTERS
@@ -37,7 +39,7 @@ class BoardConfig(BaseModel):
         default=100,
         ge=1,
         le=2000,
-        description="Pages of single ads opened in one check.",
+        description="Ad pages per turn.",
     )
     max_candidates: int = Field(default=2000, ge=20, le=10000)
     # Workday search facets, such as {"locationHierarchy1": ["<id>"]}: one region of a
@@ -287,9 +289,8 @@ def workable_url(board):
 def collect(source, request, text, *, known=None, preview=False, on_item=None):
     """Read a company board and return every matching posting whose text is known.
 
-    On reviewed full feeds, ``max_results`` limits jobs kept after filtering. Elsewhere
-    it limits pages opened for their text. ``source["opened"]`` remembers when a posting
-    that was not kept was last opened.
+    Scheduled checks give other boards a turn after ``max_results`` detail pages.
+    ``source["opened"]`` remembers when a posting that was not kept was last opened.
     """
     from ..job_signals import board_prefix
 
@@ -312,9 +313,12 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     pending = set()
     unavailable = set()
     left = set()
+    remaining = set(checkpoint.get("remaining_details", []))
+    scheduled = source.get("scheduled", False)
     looked_at = (
         page_limit
-        if kind not in ("workday", "phenom", "radancy", "suxess", "typo3")
+        if not scheduled
+        and kind in ("dvinci", "successfactors")
         and "only_cities" in (config.get("filters") or {})
         else config.get("max_candidates", 2000)
     )
@@ -376,9 +380,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     source["new_first"] = checkpoint.get("new_first", source.get("new_first", False))
     for key in [key for key, at in opened.items() if at > started]:
         del opened[key]
-    cutoff = (datetime.fromisoformat(started) - timedelta(hours=24)).isoformat(
-        timespec="microseconds"
-    )
+    start = datetime.fromisoformat(started)
+    cutoff = (start - timedelta(hours=24)).isoformat(timespec="microseconds")
     source.pop("collection_error", None)
     source.pop("candidate_capped", None)
     source.pop("result_capped", None)
@@ -427,6 +430,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         flags=lambda row: {},
         *,
         identity=lambda row: row.get("id"),
+        date_field=None,
+        unknown_place="",
         total=None,
         filter_place=True,
     ):
@@ -450,7 +455,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         listed = 0
         for index, row in enumerate(rows):
             matches_row = kind in ("suxess", "typo3") or matches(
-                title(row), place(row) if filter_place else "", flags(row)
+                title(row), (place(row) or unknown_place) if filter_place else "", flags(row)
             )
             listed += matches_row
             # A Test shows the first that fit, wherever they stand on the list.
@@ -459,7 +464,10 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             post = identity(row)
             if not valid_identity(post):
                 continue
-            keys.add(f"{prefix}{post}")
+            key = f"{prefix}{post}"
+            keys.add(key)
+            if remaining and key not in remaining:
+                continue
             if matches_row and (filter_place or only is None or post in only):
                 matching.append((row, post))
         # A missing identity, repeated page or short read leaves absence uncertain.
@@ -476,19 +484,18 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 del waiting[key]
 
         def unclear(pair):
-            """Prefer a known nearby office when two unread jobs have waited as long."""
+            """Prefer a known nearby office in a preview or a full feed."""
             row, _ = pair
             item = listed_item(title(row), place(row), flags(row))
             return circle_match(item, circles) == "unclear"
 
         def turn(pair):
-            """Keep office and title priority within each visit, then revisit oldest reads."""
+            """Keep title priority within each visit, then revisit oldest reads."""
             row, post = pair
             key = f"{prefix}{post}"
             seen = key in known or key in opened
             return (
                 last_opened(key) if seen else "",
-                not seen and bool(circles) and filter_place and unclear(pair),
                 kind not in ("phenom", "suxess", "typo3")
                 and not close_title(str(title(row) or "")[:400]),
             )
@@ -514,6 +521,46 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 if not groups[end]:
                     del groups[end]
                 newest = not newest
+            last_day = (start - timedelta(days=6)).isoformat(timespec="microseconds")
+            oldest = (start.date() - timedelta(days=MAX_AD_AGE_DAYS)).isoformat()
+            cities = {
+                city
+                for choice in filters.get("any_of", [filters])
+                for city in choice.get("only_cities")
+                or choice.get("cities")
+                or choice.get("locations")
+                or []
+            }
+
+            def priority(pair):
+                """Across visits, protect the seventh day, then chosen places and expiring ads."""
+                row, post = pair
+                since = waiting[f"{prefix}{post}"]
+                if since <= last_day:
+                    return (0, since)
+                location = place(row)
+                if circles:
+                    nearby = (
+                        circle_match(listed_item(title(row), location, flags(row)), circles)
+                        == "near"
+                    )
+                else:
+                    nearby = not cities or any(
+                        names_city(str(location or ""), city) for city in cities
+                    )
+                day = publication_day(row.get(date_field)) if date_field else None
+                if not day or day > started[:10]:
+                    day = started[:10]
+                return (1 if nearby else 2, day < oldest, day)
+
+            if kind == "greenhouse":
+                # The first full post of a job supplies its fields. Only reorder missing texts.
+                missing = [i for i, (row, _) in enumerate(matching) if not row.get("content")]
+                ordered = sorted((matching[i] for i in missing), key=priority)
+                for i, pair in zip(missing, ordered, strict=True):
+                    matching[i] = pair
+            else:
+                matching.sort(key=priority)
             matching.extend(repeats)
             for _, post in matching[kept_at_most:]:
                 leave(f"{prefix}{post}")
@@ -698,7 +745,8 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         # One listing carries every description. A board too large for it falls back to
         # the plain listing and one detail request a job.
         try:
-            listing = get(base + "?content=true", conditional=True)
+            compact = remaining and answer_key(base) in cache
+            listing = get(base if compact else base + "?content=true", conditional=True)
         except DomainError as error:
             if error.code != "source_too_large":
                 raise
@@ -734,7 +782,9 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
 
         meta = listing.get("meta") if isinstance(listing, dict) else None
         total = read_count(meta, "total") if isinstance(meta, dict) else None
-        for row, identity in select(rows, lambda row: row.get("title"), place, total=total):
+        for row, identity in select(
+            rows, lambda row: row.get("title"), place, total=total, date_field="first_published"
+        ):
             # Posts of one job (a city or a language each) share its internal id;
             # a prospect post has none.
             internal = row.get("internal_job_id")
@@ -1004,7 +1054,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         request = career_sitemap.reader(config, sitemap_policy, save)
         urls = get(career_sitemap.listing_url(config))
         rows = career_sitemap.candidates(urls, config)
-        selected = select(rows, lambda r: "", lambda r: "", filter_place=False)
+        selected = select(rows, lambda r: "", lambda r: r["city"], filter_place=False)
         # Sitemaps can omit live jobs. Absence here cannot establish a closure.
         source["listed_keys"] = None
         earlier_unavailable = checkpoint.get("earlier_unavailable", 0)
@@ -1070,7 +1120,11 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             return places(*(office.get("location") for office in phenom.offices(row)))
 
         for row, identity in select(
-            rows, lambda r: r.get("title"), office_labels, identity=lambda r: r["jobId"]
+            rows,
+            lambda r: r.get("title"),
+            office_labels,
+            identity=lambda r: r["jobId"],
+            date_field="postedDate",
         ):
             url = f"https://{board}/job/{identity}"
             full = detail(prefix + identity, url)
@@ -1299,6 +1353,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A city can guide a circle even before the country arrives with the detail.
             lambda row: location(address(row)) if circles or address(row).get("country") else "",
             flags,
+            date_field="datePosted",
         ):
             key = f"{prefix}{identity}"
             full = (detail(key, f"{base}/careers/{identity}/detail").get("result") or {}).get(
@@ -1333,6 +1388,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             lambda row: row.get("name"),
             lambda row: places(*row["workLocations"]),
             identity=lambda row: row.get("uuid"),
+            date_field="createdOn",
         ):
             full = detail(f"{prefix}{identity}", base + "/" + quote(str(identity), safe=""))
             description = full.get("description") or ""
@@ -1375,7 +1431,14 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             """Read the work flags from the listing's location."""
             return _work_flags(row.get("location") or {})
 
-        for row, identity in select(listed, lambda row: row.get("name"), place, flags, total=total):
+        for row, identity in select(
+            listed,
+            lambda row: row.get("name"),
+            place,
+            flags,
+            total=total,
+            date_field="releasedDate",
+        ):
             # Construct the vendor endpoint rather than following arbitrary ref URLs.
             full = detail(f"{prefix}{identity}", base + "/" + quote(str(identity), safe=""))
             sections = (full.get("jobAd") or {}).get("sections") or {}
@@ -1487,8 +1550,10 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
         for row, path in select(
             listed,
             lambda row: row.get("title"),
-            lambda row: listed_place(row) or confirmed_places,
+            listed_place,
+            unknown_place=confirmed_places,
             identity=listed_path,
+            date_field="postedOn",
             total=total,
         ):
             key = f"{prefix}{path}"
@@ -1578,6 +1643,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             lambda row: row.get("Title"),
             place,
             identity=lambda row: row.get("Id"),
+            date_field="PostedDate",
             total=total,
         ):
             full = detail(
@@ -1661,6 +1727,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 if circles
                 else {}
             ),
+            date_field="createdAt",
             total=total,
         ):
             path = row.get("idParam")
@@ -1689,12 +1756,27 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     else:
         raise DomainError(422, "unsupported_source", "This company source type is unsupported.")
     checkpoint["pending_details"] = len(pending)
-    checkpoint["unavailable_descriptions"] = len(unavailable)
-    checkpoint["postponed_descriptions"] = len(left - opened.keys())
-    if checkpoint["postponed_descriptions"]:
-        source["result_capped"] = True
+    checkpoint["unavailable_descriptions"] = checkpoint.get("earlier_unavailable", 0) + len(
+        unavailable
+    )
+    unread = left - opened.keys()
+    checkpoint["postponed_descriptions"] = len(unread)
     checkpoint["complete"] = not pending and not source.get("collection_error")
+    if scheduled and unread and checkpoint["complete"] and attempts:
+        # Reuse the listing but release finished pages. The next turn can only open
+        # unread ads, even when a night passes and earlier reads become due again.
+        checkpoint["remaining_details"] = sorted(unread)
+        checkpoint["earlier_unavailable"] = checkpoint["unavailable_descriptions"]
+        for request_key in detail_requests.values():
+            cache.pop(request_key, None)
+        attempts.clear()
+        detail_requests.clear()
+        checkpoint["complete"] = False
+    elif unread and not scheduled:
+        source["result_capped"] = True
     if checkpoint["complete"]:
+        checkpoint.pop("remaining_details", None)
+        checkpoint.pop("earlier_unavailable", None)
         checkpoint.pop("responses", None)
         checkpoint.pop("detail_attempts", None)
         checkpoint.pop("detail_requests", None)

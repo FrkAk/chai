@@ -28,7 +28,7 @@ After **Start**, chai follows the schedules under **Where jobs come from**.
 
 Try one title and place, like "backend engineer" in your city. **Choose by distance** keeps nearby jobs and
 jobs with unclear places. Arbeitsagentur gets the distance with a new search. Indeed searches keep up
-to 100 ads, others 20.
+to 100 ads, others 20 at a time.
 
 ### Names of your work
 

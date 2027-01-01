@@ -375,7 +375,10 @@ class TaskOperations:
                         (stamp, row["id"]),
                     )
                     continue
-                if watch:
+                if row["attempts"] and self._expire_listing(connection, row["id"], stamp):
+                    # The worker may see a missed visit before the scheduler does.
+                    continue
+                if watch and not row["attempts"]:
                     # If the claim wins the startup race, this check also covers any missed slots.
                     connection.execute(
                         "UPDATE sources SET last_scheduled_at=? WHERE id=?",
@@ -493,11 +496,14 @@ class TaskOperations:
             conn.execute("BEGIN")
             watch = managed.verify_task(self, conn, task, lease)
             run = conn.execute(
-                "SELECT source_snapshot FROM collection_runs WHERE id=?", (task["run_id"],)
+                "SELECT source_snapshot,planned_at FROM collection_runs WHERE id=?",
+                (task["run_id"],),
             ).fetchone()
             if run is None:
                 raise DomainError(409, "collection_run", "The collection invocation is missing.")
             source = json.loads(run["source_snapshot"])
+            # Checking now can mark an active scheduled task manual without changing its run.
+            source["scheduled"] = bool(run["planned_at"]) or not task["payload"]["manual"]
         provider = task["payload"]["provider"]
         source["provider"] = provider
         source["task_id"] = task["id"]
@@ -633,6 +639,12 @@ class TaskOperations:
 
         def checkpoint(value):
             """Persist the adapter's progress while this attempt owns the task."""
+            if (
+                source["scheduled"]
+                and value.get("complete") is False
+                and "pending_details" in value
+            ):
+                value.setdefault("listed_at", now())
             progress = dict(result)
             for key, target in (
                 ("pending_details", "pending_descriptions"),

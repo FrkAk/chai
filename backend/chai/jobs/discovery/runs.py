@@ -12,7 +12,9 @@ from ...common import check_version, decode_record, encode, missing, new_id, now
 from ...errors import DomainError, conflict
 from ...store import events
 from ...store.operations import CONFIRMATION, withdrawal
+from ...store.retention import clear_observations
 from ..collectors import sites as sites_collector
+from ..collectors.catalog import COMPANY_ADAPTERS
 from ..collectors.google_careers import PAGE_SIZE as GOOGLE_PAGE_SIZE
 from ..collectors.policy import ProviderPatch
 from ..judging import cancel_handouts
@@ -459,6 +461,51 @@ class RunOperations:
                 )
         return self.get_run(run_id)
 
+    @staticmethod
+    def _expire_listing(connection, task_id, stamp):
+        """Close an unfinished scheduled list without using it to infer missing jobs."""
+        row = connection.execute(
+            "SELECT t.source_id,r.source_version,json_extract(r.source_snapshot,'$.schedule'),"
+            "coalesce(json_extract(t.payload,'$.checkpoint.listed_at'),json_extract(t.result,'$.started_at')),"
+            "json_extract(t.payload,'$.provider'),t.result "
+            "FROM tasks t JOIN collection_runs r ON r.id=t.run_id "
+            "WHERE t.id=? AND t.state='queued' AND r.planned_at IS NOT NULL "
+            "AND json_extract(t.payload,'$.checkpoint.complete')=0",
+            (task_id,),
+        ).fetchone()
+        if not row:
+            return False
+        source_id, version, schedule, started, provider, saved = row
+        board = COMPANY_ADAPTERS.get(provider)
+        if not (board and board.description_mode == "separate") and provider not in (
+            "arbeitsagentur",
+            "eleman",
+            "kariyer",
+        ):
+            return False
+        moment = datetime.fromisoformat(stamp)
+        if not started or next_due(json.loads(schedule), started, moment) > moment:
+            return False
+        # A partial check cannot establish absence or end a board's first look.
+        result = json.loads(saved)
+        result["result_capped"] = True
+        pending = result.get("pending_descriptions", 0)
+        if pending and result.get("listed"):
+            result["postponed_descriptions"] = result.get("postponed_descriptions", 0) + pending
+            result["pending_descriptions"] = 0
+        connection.execute(
+            "UPDATE tasks SET state='succeeded',error=NULL,updated_at=?,"
+            "payload=json_remove(payload,'$.checkpoint'),result=? WHERE id=?",
+            (stamp, encode(result), task_id),
+        )
+        clear_observations(connection, task_id)
+        # A previous tick may have counted a missed visit while the task was running.
+        connection.execute(
+            "UPDATE sources SET last_scheduled_at=? WHERE id=? AND version=? AND last_scheduled_at>?",
+            (started, source_id, version, started),
+        )
+        return True
+
     def queue_collection(
         self,
         source_id,
@@ -525,6 +572,13 @@ class RunOperations:
                 "SELECT * FROM tasks WHERE source_id=? AND kind='collect' AND state IN ('queued','running') ORDER BY created_at,id",
                 (source_id,),
             ).fetchall()
+            if _scheduled_from is not None and active:
+                stamp = now()
+                active = [
+                    task
+                    for task in active
+                    if not self._expire_listing(connection, task["id"], stamp)
+                ]
             try:
                 source["config"] = _collection_config(source, options, active=bool(active))
             except DomainError as error:

@@ -19,7 +19,7 @@ JOB = ORIGIN + "/en/job/bonn/au%c3%9fendienst/45/15"
 
 
 def source():
-    """Choose one of two reviewed locations and one detail per day."""
+    """Choose one of two reviewed locations and one detail per turn."""
     return {
         "name": "Example",
         "kind": "radancy",
@@ -84,7 +84,7 @@ def board(collection, monkeypatch):
 
 
 def test_one_turn_opens_one_job_and_counts_the_rest(board):
-    """Keep the text and date but leave the second job for a later day."""
+    """Keep the text and date but leave the second job for another turn."""
     _, calls = board
     state = source()
     [ad] = company.collect(state, None, None)
@@ -170,13 +170,15 @@ def test_only_selected_city_and_board_paths_are_accepted():
     assert error.value.code == "managed_source"
 
 
-def test_scheduled_check_reads_only_the_confirmed_city(board, collection, monkeypatch):
+def test_scheduled_check_reads_only_the_confirmed_city(
+    board, collection, monkeypatch, discovery_clock
+):
     """Use the same gate, city route and identity for confirmation and collection."""
     from chai.jobs.discovery.directory import read_boards
     from chai.jobs.discovery.managed import require_destination
     from jobs.test_managed_sources import confirm, proposal, release
 
-    _, calls = board
+    pages, calls = board
     workspace, service = collection
     [entry] = read_boards(
         json.dumps(
@@ -206,5 +208,14 @@ def test_scheduled_check_reads_only_the_confirmed_city(board, collection, monkey
     assert calls == [ORIGIN + "/robots.txt", FIRST, NEXT, JOB], service.get_task(task["id"])
     [item] = workspace.list_jobs()["items"]
     assert workspace.get_job(item["id"])["metadata"]["copyright"] == "© Example"
+    second = JOB[:-1] + "6"
+    pages[second] = job().replace('data-job-id="15"', 'data-job-id="16"')
+    discovery_clock.advance(1)
+    resumed = service.claim_task("board-reader")
+    assert resumed["id"] == task["id"]
+    service.run_task(resumed, "board-reader")
+    assert calls == [ORIGIN + "/robots.txt", FIRST, NEXT, JOB, second]
+    assert service.get_task(task["id"])["state"] == "succeeded"
+    assert workspace.list_jobs()["total"] == 2
     with pytest.raises(DomainError, match="reviewed source"):
         require_destination(entry.resolve({"DE": ["Berlin"]}), "GET", FIRST)

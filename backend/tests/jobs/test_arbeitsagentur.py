@@ -5,6 +5,7 @@ import pytest
 
 from chai.actors import acting_as, token_actor
 from chai.errors import DomainError
+from chai.jobs.collectors import details
 from chai.jobs.collectors.policy import ProviderDeferred, ProviderPatch
 from chai.jobs.discovery import DiscoveryService, SourceCreate, SourcePatch, SourcePreview
 from chai.jobs.discovery.feeds import fetch_postings
@@ -24,6 +25,192 @@ LIST = """
  <a href="/jobsuche/jobdetail/A-2">Second</a>
 </jb-job-liste>
 """
+
+
+def test_scheduled_search_retries_a_missing_ad_beyond_the_first_turn(
+    collection, monkeypatch, discovery_clock
+):
+    """A missing last ad comes back behind new ads but before archived ones."""
+    workspace, service = collection
+    open_gate(service, SITE)
+    monkeypatch.setattr(details, "now", discovery_clock.stamp)
+    calls = []
+
+    def send(request):
+        """Return the same page, then add a job after the missing one."""
+        label = request.url.path.rsplit("/", 1)[-1]
+        if label == "suche":
+            size = 22 if calls else 21
+            links = "".join(f'<a href="/jobsuche/jobdetail/J-{i}">Ad</a>' for i in range(size))
+            return httpx.Response(200, text=links)
+        calls.append(label)
+        if label == "J-20" and calls.count(label) == 1:
+            return httpx.Response(404)
+        return httpx.Response(200, text=page(job()))
+
+    mock_http(monkeypatch, send)
+    service.create_source(SourceCreate(name="Bakers", kind="sites", config=SEARCH, enabled=True))
+    assert run_next(service)["state"] == "queued"
+    discovery_clock.advance(1)
+    assert run_next(service)["result"]["unavailable_descriptions"] == 1
+    discovery_clock.advance(86400)
+    service = DiscoveryService(workspace)
+    service.schedule_due()
+    assert run_next(service)["state"] == "succeeded"
+    assert calls[21:23] == ["J-21", "J-20"]
+    assert workspace.list_jobs()["total"] == 22
+
+
+@pytest.mark.parametrize("failure", ["broken", "refused", "timeout"])
+def test_scheduled_search_rotates_a_broken_page_but_never_a_refusal(
+    collection, monkeypatch, discovery_clock, failure
+):
+    """A bad first ad ends its run. A site refusal also prevents the next visit."""
+    workspace, service = collection
+    open_gate(service, SITE)
+    monkeypatch.setattr(details, "now", discovery_clock.stamp)
+    calls = []
+
+    def send(request):
+        """The second job is always readable."""
+        label = request.url.path.rsplit("/", 1)[-1]
+        calls.append(label)
+        if label == "suche":
+            return httpx.Response(200, text=LIST)
+        if label == "A-1":
+            if failure == "timeout":
+                raise httpx.ReadTimeout("Timed out.")
+            return httpx.Response(403 if failure == "refused" else 200, text="<html>Broken</html>")
+        return httpx.Response(200, text=page(job()))
+
+    def finish_check():
+        """Only transport failures get the two delayed retries."""
+        if failure == "timeout":
+            for delay in (15, 60):
+                assert run_next(service)["state"] == "queued"
+                discovery_clock.advance(delay)
+        assert run_next(service)["state"] == "failed"
+
+    mock_http(monkeypatch, send)
+    service.create_source(SourceCreate(name="Bakers", kind="sites", config=SEARCH, enabled=True))
+    finish_check()
+    attempts = ["A-1"] * (3 if failure == "timeout" else 1)
+    assert calls == ["suche", *attempts]
+    calls.clear()
+    discovery_clock.advance(86400)
+    service = DiscoveryService(workspace)
+    service.schedule_due()
+    finish_check()
+    assert calls == ([] if failure == "refused" else ["suche", "A-2", *attempts])
+    assert workspace.list_jobs()["total"] == (0 if failure == "refused" else 1)
+    assert service.claim_task("worker") is None
+
+
+@pytest.mark.parametrize("minutes, missing", [(180, False), (2880, False), (180, True)])
+def test_scheduled_search_finishes_the_page_within_the_daily_limit(
+    collection, monkeypatch, discovery_clock, minutes, missing
+):
+    """Keep the 24 visits even if the next slot needs a new list."""
+    workspace, service = collection
+    open_gate(service, SITE)
+    monkeypatch.setattr(details, "now", discovery_clock.stamp)
+    calls = []
+
+    def send(request):
+        """One list and 25 different job pages."""
+        calls.append(request.url.path.rsplit("/", 1)[-1])
+        if calls[-1] == "suche":
+            links = "".join(f'<a href="/jobsuche/jobdetail/J-{i}">Ad</a>' for i in range(25))
+            return httpx.Response(200, text=links)
+        return httpx.Response(404) if missing else httpx.Response(200, text=page(job()))
+
+    mock_http(monkeypatch, send)
+    service.create_source(
+        SourceCreate(
+            name="Bakers",
+            kind="sites",
+            config=SEARCH,
+            enabled=True,
+            schedule={"kind": "interval", "minutes": minutes},
+        )
+    )
+    first = run_next(service)
+    count = "unavailable_descriptions" if missing else "created"
+    assert first["state"] == "queued" and first["result"][count] == 20
+    discovery_clock.advance(1)
+    second = run_next(service)
+    assert second["result"][count] == 24
+    assert second["result"]["attempt_history"][-1]["reason"] == "daily_limit"
+    service = DiscoveryService(workspace)
+    discovery_clock.advance(86398)
+    assert service.claim_task("worker") is None
+    discovery_clock.advance(1)
+    service.schedule_due()
+    done = run_next(service)
+    assert calls[:25] == ["suche", *(f"J-{i}" for i in range(24))]
+    if minutes == 2880:
+        assert done["id"] == first["id"] and done["result"][count] == 25
+        assert calls[25:] == ["J-24"]
+    else:
+        assert done["id"] != first["id"]
+        expired = service.get_run(first["run_id"])
+        assert expired["state"] == "succeeded" and expired["partial"]
+        assert expired["counts"]["unavailable_descriptions"] == (24 if missing else 0)
+        assert expired["counts"]["postponed_descriptions"] == 1
+        assert calls[25:27] == ["suche", "J-24"]
+        if missing:
+            assert done["result"][count] == 20
+            assert done["state"] == "queued"
+            return
+        assert done["result"]["created"] == 1
+    assert done["state"] == "succeeded" and workspace.list_jobs()["total"] == 25
+
+
+def test_scheduled_search_cannot_refresh_forever_when_the_gate_is_slower(
+    collection, monkeypatch, discovery_clock
+):
+    """A thirty-minute pause cannot yield a detail before a fifteen-minute list expires."""
+    _, service = collection
+    service.update_provider(
+        SITE,
+        ProviderPatch(
+            expected_version=service.providers.get(SITE)["version"], min_interval_seconds=1800
+        ),
+    )
+    calls = []
+
+    def send(request):
+        """Return a fresh list whenever the gate permits a visit."""
+        calls.append(request.url.path)
+        return httpx.Response(200, text='<a href="/jobsuche/jobdetail/A-1">First</a>')
+
+    mock_http(monkeypatch, send)
+    service.create_source(
+        SourceCreate(
+            name="Bakers",
+            kind="sites",
+            config=SEARCH,
+            enabled=True,
+            schedule={"kind": "interval", "minutes": 15},
+        )
+    )
+    for visit in range(3):
+        task = run_next(service)
+        assert task["state"] == "queued"
+        assert calls == ["/jobsuche/suche"] * (visit + 1)
+        discovery_clock.advance(900)
+        service.schedule_due()
+        ended = service.get_task(task["id"])
+        assert ended["state"] == "succeeded" and ended["error"] is None
+        expired = service.get_run(task["run_id"])
+        assert expired["partial"] and expired["counts"]["listed"] == 1
+        assert expired["counts"]["postponed_descriptions"] == 1
+        assert expired["counts"]["pending_descriptions"] == 0
+        fresh = run_next(service)
+        assert fresh["id"] != task["id"] and fresh["result"]["http_requests"] == 0
+        service.schedule_due()
+        assert service.claim_task("worker") is None
+        discovery_clock.advance(900)
 
 
 def test_search_resumes_after_a_limit_without_repeating_the_list(

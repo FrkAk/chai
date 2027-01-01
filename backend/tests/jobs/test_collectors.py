@@ -336,6 +336,20 @@ def test_a_refused_request_is_explained_with_its_time(collection, monkeypatch):
     )
 
 
+def test_scheduled_feed_keeps_matches_beyond_a_single_checks_limit(monkeypatch):
+    """Keep the one-off limit without dropping the rest from the same feed each day."""
+    items = "".join(
+        f"<item><guid>{i}</guid><title>Role {i}</title><description>Build APIs</description></item>"
+        for i in range(150)
+    )
+    patch_discovery(
+        monkeypatch, "fetch_bytes", lambda *args, **kwargs: f"<rss>{items}</rss>".encode()
+    )
+    source = {"kind": "rss", "config": {"url": "https://example.org/feed", "max_results": 100}}
+    assert len(fetch_postings(source)) == 100
+    assert len(fetch_postings({**source, "scheduled": True})) == 150
+
+
 def test_feed_unknown_location_is_retained_when_location_filters_are_set(monkeypatch):
     patch_discovery(
         monkeypatch,

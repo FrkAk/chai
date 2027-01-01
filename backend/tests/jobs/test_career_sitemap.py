@@ -13,6 +13,82 @@ from discovery_fixtures import mock_http, open_gate
 ORIGIN = "https://careers.example.org"
 
 
+@pytest.mark.parametrize("kind", ["suxess", "typo3"])
+@pytest.mark.parametrize("days, first", [(1, [3, 4]), (6, [2, 3])])
+def test_city_hints_across_sitemap_visits(
+    collection, monkeypatch, discovery_clock, kind, days, first
+):
+    """A new local link beats a waiting one until its seventh day. Finish both in turns."""
+    from chai.jobs.discovery import DiscoveryService
+    from chai.jobs.discovery.directory import read_boards
+    from jobs.test_collection_runs import run_next
+    from jobs.test_managed_sources import confirm, proposal, release
+
+    workspace, service = collection
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    open_gate(service, kind, "manual")
+    board = {
+        "kind": kind,
+        "name": "Example",
+        "cities": ["Bonn"],
+        "industries": ["engineering"],
+        "board": "careers.example.org/de",
+        "provenance": ORIGIN + "/de",
+        "reviewed_on": "2027-01-01",
+        "limitations": "The sitemap can omit jobs.",
+        "max_results": 2,
+    }
+    if kind == "typo3":
+        board.update(sitemap="/sitemap.xml?sitemap=jobs&cHash=" + "a" * 32, sections=["duties"])
+    [entry] = read_boards(json.dumps([board]))
+    release(monkeypatch, 2, entry)
+    confirm(service, proposal(service, kinds=[kind], cities=["Bonn"]))
+    cities = ["Bonn", "Bonn", "Essen"]
+    separator = "-" if kind == "typo3" else "/"
+    opened, lists = [], []
+
+    def serve(request):
+        """Even the link naming Essen has a second office in Bonn."""
+        path = request.url.path
+        if path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /api/\n")
+        if path == "/sitemap.xml":
+            lists.append(path)
+            links = "".join(
+                f"<url><loc>{ORIGIN}/de/job/Lead-{city}{separator}{n}</loc></url>"
+                for n, city in enumerate(cities)
+            )
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/xml"},
+                text=f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{links}</urlset>',
+            )
+        opened.append(int(path.rsplit(separator, 1)[1]))
+        return httpx.Response(
+            200,
+            text="""<script type="application/ld+json">
+            {"@type":"JobPosting","title":"Team lead","hiringOrganization":{"name":"Example North"},
+             "jobLocation":{"address":{"addressLocality":"Bonn","addressCountry":"DE"}},
+             "description":"Lead the design team, plan its work and take responsibility for the workshop budget."}
+            </script><section class="duties"><p>Plan the work and lead the team.</p></section>""",
+        )
+
+    mock_http(monkeypatch, serve)
+    old = run_next(service)
+    assert opened == [0, 1]
+    discovery_clock.advance(days * 86400)
+    cities.extend(["Bonn", "Bonn"])
+    service = DiscoveryService(workspace)
+    service.schedule_due()
+    current = run_next(service)
+    assert current["run_id"] != old["run_id"] and opened[2:] == first
+    discovery_clock.advance(1)
+    done = run_next(service)
+    assert done["id"] == current["id"] and done["state"] == "succeeded"
+    assert sorted(opened) == list(range(5)) and len(lists) == 2
+    assert workspace.list_jobs()["total"] == 5
+
+
 @pytest.mark.parametrize(
     "route",
     [
