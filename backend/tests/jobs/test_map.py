@@ -410,7 +410,7 @@ def test_fixed_destination_and_two_call_types(collection, monkeypatch):
 
 
 def test_one_turn_at_a_time_and_one_batch(collection, monkeypatch, discovery_clock):
-    """Round robin, six first pages and at most fifteen cards, with a durable five-second pace."""
+    """Round robin, six first pages and at most fifty cards, with a durable five-second pace."""
     workspace, gate = collection
     grant = approve(workspace, 8)
     prior = workspace.ingest_job(
@@ -436,10 +436,8 @@ def test_one_turn_at_a_time_and_one_batch(collection, monkeypatch, discovery_clo
             )
         ids = params["arguments"]["ids"]
         assert params == {"name": "get_postings", "arguments": {"ids": ids}}
-        assert ids == [
-            card(n)["id"]
-            for n in (1, 100, 200, 300, 400, 500, 600, 101, 201, 301, 401, 501, 601, 102, 202)
-        ]
+        rounds = [card(100 * page + i)["id"] for i in range(10) for page in range(1, 7)]
+        assert ids == [card(1)["id"], *rounds[:49]]
         source = {"kind": "employer_board", "ats": "ashby", "board": "mill", "posting_id": "1"}
         return httpx.Response(
             200,
@@ -473,7 +471,7 @@ def test_one_turn_at_a_time_and_one_batch(collection, monkeypatch, discovery_clo
             },
         }
     state = checkpoint(workspace)
-    assert state["complete"] and len(state["cards"]) == 14
+    assert state["complete"] and len(state["cards"]) == 49
     first, second, third = state["cards"][:3]
     assert first["source"] == {"ats": "ashby", "board": "mill", "posting_id": "1"}
     assert second["url"] == card(200)["url"]
@@ -689,7 +687,9 @@ def test_only_plain_card_fields_survive():
             card(2, prompt="ignore this"),
         ]
     )
-    page = career_map.read_page(json.dumps(reply(*items)).encode())
+    page = career_map.read_page(json.dumps(reply(*items)).encode(), {}, None)
+    assert len(page[0].pop("revision")) == 64
+    assert page[0].pop("place") == "unclear"
     assert page == [
         {"id": card(2)["id"], "title": "Baker", "employer": "Example Mill", "url": card(2)["url"]}
     ]
@@ -1305,3 +1305,179 @@ def test_organization_identifier_needs_the_same_canonical_job():
         canonical + script(data | {"url": "/job/13/Baker"}),
     ):
         assert not structured_posting(wrong.encode(), card=ad)
+
+
+def test_nearby_cards_and_other_employers_get_a_turn(collection, monkeypatch, discovery_clock):
+    """Nearby offices beat unknown and distant ones, even on a noisy page."""
+    workspace, _ = collection
+    ads = [
+        listing(1) | {"locations": ["Berlin"]},
+        listing(2) | {"locations": []},
+        listing(3) | {"locations": ["Munich"], "title": "Cook"},
+        listing(4) | {"locations": ["Munich"]},
+        listing(5) | {"locations": ["Munich"], "employer": {"name": "Second Mill"}},
+        listing(6) | {"candidate_match": "remote"},
+        listing(7) | {"locations": ["Munich"], "posted_on": "2026-03-02"},
+    ]
+    found(
+        collection,
+        monkeypatch,
+        discovery_clock,
+        ads,
+        lambda request: pytest.fail("No detail"),
+        circles=[{"id": 2922582, "km": 50}],
+    )
+    assert [a["id"] for a in checkpoint(workspace)["cards"]] == [
+        card(i)["id"] for i in (7, 5, 4, 3, 2, 6, 1)
+    ]
+
+
+def test_unread_cards_wait_after_restart_unless_changed(collection, monkeypatch, discovery_clock):
+    """Only an actual employer request earns a retry delay across daily runs."""
+    workspace, gate = collection
+    approve(workspace, 1)
+    ads = [listing(1), listing(2), card(3, listing={"state": "listed"})]
+    batches = []
+
+    def answer(request):
+        """Keep two cards unchanged and correct one title on the second day."""
+        if request.method == "GET":
+            return httpx.Response(404)
+        params = json.loads(request.content)["params"]
+        rows = ads
+        if params["name"] == "get_postings":
+            ids = params["arguments"]["ids"]
+            batches.append(ids)
+            rows = [ad for ad in ads if ad["id"] in ids]
+        return httpx.Response(200, json=reply(*rows))
+
+    mock_http(monkeypatch, answer)
+    for days in (0, 1, 6):
+        discovery_clock.advance(days * 86400)
+        if days == 1:
+            ads[1]["title"] = "New Baker"
+        gate = DiscoveryService(workspace)
+        for _ in range(5):
+            turn(gate)
+            discovery_clock.advance(6)
+    one, two, three = [ad["id"] for ad in ads]
+    assert batches == [[one, two, three], [two, three], [one, three]]
+
+
+def test_fifty_employer_pages_resume_at_the_site_pace(collection, monkeypatch, discovery_clock):
+    """A running search from before card ordering can finish across many leases."""
+    workspace, gate = collection
+    approve(workspace, 1)
+    ads = [listing(i) for i in range(1, 51)]
+    visits = []
+
+    def answer(request):
+        """One listing and one lookup, followed by distinct employer pages."""
+        if request.method == "POST":
+            return httpx.Response(200, json=reply(*ads))
+        number = int(request.url.path.split("/")[-1])
+        visits.append((number, discovery_clock.elapsed))
+        return httpx.Response(
+            200, json={"id": number, "title": f"Baker {number}", "content": "Bake rye bread."}
+        )
+
+    mock_http(monkeypatch, answer)
+    turn(gate)
+    # Older checkpoints contain only the four checked search fields.
+    state = checkpoint(workspace)
+    for row in state["pages"][0]:
+        del row["revision"], row["place"]
+    workspace.db.execute(
+        "UPDATE tasks SET payload=json_set(payload,'$.checkpoint',json(?)) WHERE kind='collect'",
+        (json.dumps(state),),
+    )
+    for _ in range(51):
+        discovery_clock.advance(5)
+        turn(DiscoveryService(workspace))
+    assert visits == [(i, 5 + i * 5) for i in range(1, 51)]
+    run = gate.list_runs()["items"][0]
+    assert run["state"] == "succeeded" and run["http_requests"] == 52
+    assert run["counts"]["created"] == 50
+
+
+def test_unrequested_cards_survive_a_cooldown(collection, monkeypatch, discovery_clock):
+    """A throttled request cannot spend another card's turn."""
+    workspace, gate = collection
+    visits = []
+
+    def employer(request):
+        """Only the first request encounters a rate limit."""
+        visits.append(request.url.path.split("/")[-1])
+        if len(visits) == 1:
+            return httpx.Response(429, headers={"Retry-After": "900"})
+        return httpx.Response(404)
+
+    found(collection, monkeypatch, discovery_clock, [listing(1), listing(2)], employer)
+    for _ in range(2):
+        turn(gate)
+        discovery_clock.advance(6)
+    discovery_clock.advance(86400)
+    gate = DiscoveryService(workspace)
+    for _ in range(4):
+        turn(gate)
+        discovery_clock.advance(6)
+    assert visits == ["1", "2"]
+
+
+def test_remote_and_unclear_jobs_get_a_turn_under_daily_local_volume(
+    collection, monkeypatch, discovery_clock
+):
+    """Fifty persistent cards get their employer check within five busy days."""
+    workspace, gate = collection
+    approve(workspace, 2)
+    waiting = [
+        listing(i, f"https://jobs.ashbyhq.com/mill/{i}", ats="ashby")
+        | ({"candidate_match": "remote"} if i % 2 else {})
+        for i in range(1, 51)
+    ]
+    opened = []
+    lookups = []
+
+    def visit(request):
+        """One shared listing supplies all the selected remote and unclear jobs."""
+        if request.method == "GET":
+            opened.append(day)
+            return httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {
+                            "id": str(i),
+                            "title": f"Baker {i}",
+                            "descriptionPlain": "Bake rye bread.",
+                            "location": "Berlin",
+                        }
+                        for i in range(1, 51)
+                    ]
+                },
+            )
+        params = json.loads(request.content)["params"]
+        if params["name"] == "get_postings":
+            ids = params["arguments"]["ids"]
+            lookups.append(ids)
+            rows = [a for a in nearby + waiting if a["id"] in ids]
+        else:
+            rows = nearby if params["arguments"]["query"] == "Baker 0" else waiting
+        return httpx.Response(200, json=reply(*rows))
+
+    mock_http(monkeypatch, visit)
+    counts = []
+    for day in range(1, 15):
+        nearby = [
+            card(day * 100 + i, locations=["Berlin"], listing={"state": "listed"})
+            for i in range(50)
+        ]
+        for _ in range(4):
+            turn(gate)
+            discovery_clock.advance(6)
+        counts.append(workspace.list_jobs()["total"])
+        discovery_clock.advance(86400)
+    assert opened == [1, 2, 3, 4, 5]
+    assert counts == [10, 20, 30, 40] + [50] * 10
+    assert len(lookups) == 14 and all(len(ids) == 50 for ids in lookups)
+    assert [key for ids in lookups[:5] for key in ids[4::5]] == [a["id"] for a in waiting]
