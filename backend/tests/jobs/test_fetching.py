@@ -693,3 +693,54 @@ def test_several_addresses_at_one_place():
     ]
     item = structured_posting(page(job(jobLocation={"address": addresses})))
     assert item["location"] == "İzmir, Bornova; Ankara"
+
+
+MAP_PAGES = [
+    ("softgarden", "https://mill.softgarden.io/job/12/Baker"),
+    ("smartrecruiters", "https://jobs.smartrecruiters.com/mill/12-Baker"),
+    ("greenhouse", "https://job-boards.eu.greenhouse.io/mill/jobs/12"),
+]
+
+
+@pytest.mark.parametrize(("kind", "url"), MAP_PAGES)
+@pytest.mark.parametrize("identifier", ["12", "https://mill.example.org/#organization"])
+@pytest.mark.parametrize("label", ["https://example.org/#job", "urn:example:posting:12", 12, "job"])
+def test_job_labels_are_not_conflicting_addresses(kind, url, identifier, label):
+    """A graph label supplies no competing job address."""
+    card = {"url": url, "source": {"ats": kind, "board": "mill", "posting_id": "12"}}
+    canonical = f'<link rel="canonical" href="{url}">'
+    data = job(identifier={"value": identifier}, url=url) | {"@id": label}
+    assert structured_posting(page(data, canonical).encode(), card=card)
+
+
+@pytest.mark.parametrize(("kind", "url"), MAP_PAGES)
+def test_a_company_reference_cannot_hide_a_conflicting_job_link(kind, url):
+    """The job must agree with the canonical page in every address it supplies."""
+    card = {"url": url, "source": {"ats": kind, "board": "mill", "posting_id": "12"}}
+    canonical = f'<link rel="canonical" href="{url}">'
+    data = job(identifier={"value": "https://mill.example.org/#organization"}, url=url)
+    for field in ("@id", "url"):
+        wrong = data | {field: url.replace("/12", "/13")}
+        assert not structured_posting(page(wrong, canonical).encode(), card=card)
+    wrong = data | {"@id": "/jobs/13"}
+    assert not structured_posting(page(wrong, canonical).encode(), card=card)
+    assert structured_posting(page(wrong | {"identifier": "12"}, canonical).encode(), card=card)
+
+
+def test_softgarden_display_parameters_are_optional_on_each_job_link():
+    """Both forms may occur together, but a different job query is not a display option."""
+    bare = "https://mill.softgarden.io/job/12/Baker"
+    full = bare + "?jobDbPVId=7&l=en"
+    source = {"ats": "softgarden", "board": "mill", "posting_id": "12"}
+    for url, other in ((full, bare), (bare, full)):
+        card = {"url": url, "source": source}
+        canonical = f'<link rel="canonical" href="{other}">'
+        data = job(identifier={"value": "https://mill.example.org/#organization"}, url=url)
+        assert structured_posting(page(data, canonical).encode(), card=card)
+        reference = other + "#jobposting"
+        assert structured_posting(page(data | {"@id": reference}, canonical).encode(), card=card)
+        wrong = data | {"@id": reference.replace("/12/", "/13/")}
+        assert not structured_posting(page(wrong, canonical).encode(), card=card)
+        assert not structured_posting(
+            page(data | {"url": bare + "?job=13"}, canonical).encode(), card=card
+        )
