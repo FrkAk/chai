@@ -195,7 +195,8 @@ def revoke_confirmation(conn):
 def enter_recovery(conn, cause, *, backup=False):
     """Hold the workspace for its owner, inside the caller's transaction.
 
-    A new session secret signs every browser out and voids operation tickets, the next
+    A new session secret signs every browser out and voids operation tickets, the
+    devices signed in with a code go, the next
     workspace generation ends every API token, and pending transfer grants go. Unless
     the cause is in ``COLLECTING`` (an unproven stop), queued and running collect tasks
     are cancelled and enabled sources turned off. The ``recovery`` record (cause, time,
@@ -208,6 +209,7 @@ def enter_recovery(conn, cause, *, backup=False):
     auth = conn.execute("SELECT data FROM settings WHERE key='auth'").fetchone()
     if auth:
         data = {**json.loads(auth[0]), "secret": secrets.token_hex(32)}
+        data.pop("devices", None)
         conn.execute(SET_SETTING, ("auth", encode(data), stamp))
     generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0] + 1
     conn.execute(SET_SETTING, ("generation", encode({"value": generation}), stamp))

@@ -244,6 +244,8 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
     # The client address is the real one only when uvicorn trusts the proxy
     # (CHAI_TRUSTED_PROXIES); otherwise every proxied client shares one bucket.
     login_guard = app.state.login_guard = LoginGuard()
+    # Whoever guesses device codes does not slow down the owner's password.
+    device_guard = app.state.device_guard = LoginGuard()
     semaphore = asyncio.Semaphore(24)
     static = frontend_dir()
     dashboard_csp = dashboard_policy(static / "index.html")
@@ -269,6 +271,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
                 "/api/v1/auth/session",
                 "/api/v1/auth/setup",
                 "/api/v1/auth/login",
+                "/api/v1/auth/device",
                 "/api/v1/auth/demo",
                 "/api/v1/transfers",
             }
@@ -287,9 +290,12 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
             if path.startswith("/mcp"):
                 actor = auth.authorize(request, mcp=True)
             # A setup code is limited like a password: both are guessed by the same means.
-            sign_in = path in {"/api/v1/auth/login", "/api/v1/auth/setup"} and (
-                request.method == "POST"
-            )
+            sign_in = path in {
+                "/api/v1/auth/login",
+                "/api/v1/auth/setup",
+                "/api/v1/auth/device",
+            } and (request.method == "POST")
+            guard = device_guard if path == "/api/v1/auth/device" else login_guard
             # SameSite sends the cookie from any port of this host, so a sign-in or a
             # session write is refused from a page of another origin. A browser never
             # adds a token by itself, so token requests are not checked.
@@ -305,7 +311,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
                 if not request.headers.get("content-type", "").startswith("application/json"):
                     raise DomainError(415, "content_type", "Send JSON request data.")
                 ip = request.client.host if request.client else "unknown"
-                wait = login_guard.admit(ip, login=sign_in)
+                wait = guard.admit(ip, login=sign_in)
                 if wait:
                     await asyncio.sleep(wait)
             if int(
@@ -345,9 +351,9 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
                 request_origin.reset(origin)
             if sign_in:
                 if response.status_code in (401, 403):
-                    login_guard.failed()
+                    guard.failed()
                 elif response.status_code == 200:
-                    login_guard.succeeded()
+                    guard.succeeded()
             return protect(response, path, dashboard_csp)
         except DomainError as error:
             return protect(error_response(error), path, dashboard_csp)

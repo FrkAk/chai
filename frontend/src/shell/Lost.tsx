@@ -1,9 +1,16 @@
+import { useEffect } from "react";
 import { LostPage } from "../ui/Trouble";
 import { Main } from "./Main";
-import { href } from "./router";
+import { href, navigate } from "./router";
 
 /** The address names no page. */
 export default function NothingHere() {
+  // A code for a device (EnterCode.tsx), opened where somebody is signed in already.
+  const code = location.hash.startsWith("#code=");
+  useEffect(() => {
+    if (code) navigate(href("street"), { replace: true });
+  }, [code]);
+  if (code) return null;
   return (
     <Main>
       <LostPage

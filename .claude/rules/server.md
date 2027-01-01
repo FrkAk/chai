@@ -22,7 +22,8 @@ through the same function, so no way in can do what another one refuses.
 - Routes for bytes, sign-in and the like are written by hand in `transport.py` and listed in
   `TRANSPORT_ONLY` with the reason.
 - An operation that an agent may use is listed in `web/interfaces/scopes.py`. What is not
-  listed is refused.
+  listed is refused. `DEVICE` in the same file lists what a device signed in with a code may use
+  (`test_devices.py`).
 - Every agent session pays for the tool list before its first call, so its length is limited
   (`test_mcp_budget.py`). Extend a tool before you add one, and keep its description within
   250 characters.

@@ -1,9 +1,12 @@
-"""What an agent token's scope reaches: operation names and transport operation ids.
+"""What an agent token's scope and a device reach: operation names and transport operation ids.
 
 Anything a scope does not list is refused with 403 scope: REST and transport routes by
 ``route_scope``, an application dependency, and MCP tool calls by ``require_scope``.
 Destructive and owner-only operations are in no scope.
 Matching tokens work over REST only.
+
+A device signed in with a code is the owner away from the computer. What ``DEVICE`` and
+``DEVICE_ACTIONS`` do not list is refused to it with 403 at_computer, a new operation too.
 """
 
 import re
@@ -118,6 +121,129 @@ SCOPES = {
     "matching": frozenset({"jobs_judge", "matching_next", "matching_report"}),
 }
 
+# Left out: what nobody can take back, keys, backups, the password, updates, the start at
+# login, the devices themselves and all that allows, chooses or asks a harness. A harness
+# the owner allowed for job checks may go on.
+DEVICE = frozenset(
+    {
+        "workspace_context",
+        "workspace_info",
+        "stats_get",
+        "jobs_list",
+        "jobs_read",
+        "jobs_employer",
+        "jobs_resolve",
+        "jobs_duplicates",
+        "jobs_create",
+        "jobs_update",
+        "jobs_keep",
+        "jobs_distinct",
+        "timeline_get",
+        "notes_create",
+        "notes_update",
+        "applications_list",
+        "applications_read",
+        "applications_change",
+        "profile_get",
+        "profile_update",
+        "photo_get",
+        "photo_save",
+        "career_list",
+        "career_background",
+        "career_create",
+        "career_update",
+        "career_join",
+        "career_join_undo",
+        "career_review",
+        "career_prepare_import",
+        "career_import",
+        "career_import_file",
+        "highlights_list",
+        "highlights_save",
+        "highlights_create",
+        "highlights_update",
+        "highlights_delete",
+        "templates_list",
+        "templates_get",
+        "templates_create",
+        "templates_update",
+        "documents_list",
+        "documents_get",
+        "documents_compare",
+        "documents_create",
+        "documents_change_look",
+        "documents_use",
+        "files_list",
+        "files_upload",
+        "files_content",
+        "cv_latest",
+        "cv_reopen",
+        "cv_edit",
+        "cv_stop",
+        "chat_read",
+        "chat_answer",
+        "chat_stop",
+        "chat_keep",
+        "profile_chat_read",
+        "profile_chat_answer",
+        "profile_chat_stop",
+        "profile_chat_compare",
+        "profile_chat_save",
+        "profile_chat_skip",
+        "profile_chat_undo",
+        "profile_organization_compare",
+        "profile_organization_save",
+        "profile_organization_skip",
+        "profile_organization_undo",
+        "preferences_get",
+        "preferences_update",
+        "preferences_decide",
+        "settings_update",
+        "collection_get",
+        "collection_update",
+        "collection_runs_list",
+        "collection_runs_cancel",
+        "providers_list",
+        "providers_update",
+        "sources_schemas",
+        "sources_directory",
+        "sources_list",
+        "sources_get",
+        "sources_save",
+        "sources_create",
+        "sources_update",
+        "sources_preview",
+        "sources_sitemap_preview",
+        "sources_run_one",
+        "tasks_retry",
+        "source_selection_places",
+        "source_selection_get",
+        "source_selection_update",
+        "source_selection_review",
+        "source_selection_confirm",
+        "search_proposal_get",
+        "search_proposal_stop",
+        "search_proposal_close",
+        "company_offer",
+        "company_decide",
+        "matching_get",
+        "matching_daily_more",
+        "matching_retry",
+        "preparation_get",
+        "ai_get",
+        "ai_plan_get",
+        "ai_usage",
+        "automation_get",
+        "auth_logout",
+    }
+)
+# One address for several actions: those a device may send.
+DEVICE_ACTIONS = {
+    "jobs_bulk": ("shortlisted", "dismissed", "new"),
+    "applications_bulk": ("close", "reopen"),
+    "sources_bulk": ("enable", "pause", "run", "configure"),
+}
+
 
 def require_scope(name):
     """Refuse operation ``name`` to an agent token whose scope does not list it.
@@ -135,8 +261,26 @@ def require_scope(name):
         )
 
 
+async def require_device(name, request):
+    """Refuse operation ``name`` to a device unless it is listed, by its action if it has several."""
+    allowed = name in DEVICE
+    if name in DEVICE_ACTIONS:
+        # The body is kept by the request: the operation gets the same one.
+        try:
+            allowed = (await request.json())["action"] in DEVICE_ACTIONS[name]
+        except ValueError, TypeError, KeyError:
+            allowed = False
+    if not allowed:
+        raise DomainError(
+            403,
+            "at_computer",
+            "This works only on the computer chai runs on.",
+            {"operation": name},
+        )
+
+
 async def route_scope(request: Request):
-    """``require_scope`` for the API route of the request.
+    """``require_scope``, or ``require_device``, for the API route of the request.
 
     A route alias (``skills_get_1``) is its operation. Owner-only routes keep their own
     refusal (403 forbidden), and logout, which belongs to the browser session, decides
@@ -144,6 +288,10 @@ async def route_scope(request: Request):
     """
     route = request.scope["route"]
     access = (route.openapi_extra or {}).get("x-chai-access")
-    name = route.operation_id
-    if route.path.startswith(API_PREFIX) and access != OWNER and name != "auth_logout":
-        require_scope(re.sub(r"_\d+$", "", name))
+    if not route.path.startswith(API_PREFIX):
+        return
+    name = re.sub(r"_\d+$", "", route.operation_id)
+    if current_actor().device:
+        await require_device(name, request)
+    if access != OWNER and name != "auth_logout":
+        require_scope(name)

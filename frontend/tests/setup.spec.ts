@@ -1852,6 +1852,7 @@ test.describe("the way in", () => {
     await answerAt(page, origin);
     await page.route("**/api/v1/auth/login", (route) => route.abort());
     await page.goto(origin);
+    await page.getByRole("button", { name: "Use your password" }).click();
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: DOOR }).click();
     await expect(page.getByRole("alert")).toContainText(

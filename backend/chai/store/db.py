@@ -54,7 +54,7 @@ def _backup_space():
 
 @_backup_space()
 def write_backup(conn, temp):
-    """Keep the sign-in secret out of backups and mark them for recovery on startup."""
+    """Keep the sign-in secret and the devices out of backups and mark them for recovery on startup."""
     # VACUUM omits old free pages. Erase the current value without journaling it to disk.
     conn.execute("VACUUM INTO ?", (str(temp),))
     with closing(_connect(temp)) as copy, copy:
@@ -65,6 +65,7 @@ def write_backup(conn, temp):
         if auth:
             data = json.loads(auth[0])
             data.pop("secret", None)
+            data.pop("devices", None)
             copy.execute("UPDATE settings SET data=? WHERE key='auth'", (encode(data),))
         copy.execute(
             "INSERT OR REPLACE INTO settings(key,data,version,updated_at) VALUES('continuity',?,1,?)",

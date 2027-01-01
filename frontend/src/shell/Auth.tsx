@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, call } from "../api/client";
 import { AWAKE, isHere, thisComputer } from "../ui/computer";
+import { EnterCode } from "./EnterCode";
 import { Quiet } from "../screens/setup/Quiet";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
@@ -59,16 +60,24 @@ function refused(error: unknown, link: boolean): Wrong {
   }
 }
 
-/** The way in: the password, or on a new chai the choice of one. */
-export default function Auth({
-  configured,
-  setupCode = false,
-  onSuccess,
-}: {
+interface Props {
   configured: boolean;
   setupCode?: boolean;
   onSuccess: (session: Session) => void;
-}) {
+}
+
+/** The way in: the password, or on another device a code from Settings. */
+export default function Auth(props: Props) {
+  const [code, setCode] = useState(() => props.configured && !isHere());
+  return code ? (
+    <EnterCode onSuccess={props.onSuccess} onPassword={() => setCode(false)} />
+  ) : (
+    <WithPassword {...props} />
+  );
+}
+
+/** The password, or on a new chai the choice of one. */
+function WithPassword({ configured, setupCode = false, onSuccess }: Props) {
   const [linkCode, setLinkCode] = useState(
     () => location.hash.match(/^#setup\?code=([A-Z2-9]{4}-[A-Z2-9]{4})$/)?.[1],
   );
