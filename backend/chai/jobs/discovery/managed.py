@@ -303,7 +303,7 @@ def review(conn, directory, body):
     # Confirming releases proposed destinations from any hold and leaves all others off.
     held = {target for target, status in targets.items() if status != "proposed"}
     effects = _effects(directory, scope, held, watches)
-    wanted_kinds = {item.key: item.kind for item in directory.items}
+    entries = {item.key: item for item in directory.items}
     for row in items:
         watch = watches.get(row["key"])
         effect, fields = effects.get(row["key"], ("none", {}))
@@ -311,11 +311,11 @@ def review(conn, directory, body):
         row["watch"] = _watch(watch) if watch else None
         if effect not in ("start", "change"):
             continue
-        if wanted_kinds[row["key"]] == "phenom":
+        if entries[row["key"]].kind == "phenom":
             from ..collectors.phenom import cities
 
             row["city_searches"] = cities(json.loads(fields["config"]))
-        elif wanted_kinds[row["key"]] == "avature":
+        elif entries[row["key"]].kind == "avature":
             from ..collectors.avature import cities_to_search
 
             row["city_searches"] = cities_to_search(json.loads(fields["config"])["filters"])
@@ -327,7 +327,9 @@ def review(conn, directory, body):
     reviewed = current | {"selection": choice, "items": items, "stopping": stopping}
     if scope.circles and effects:
         filters = {
-            watches[key]["id"]: json.loads(fields["config"])["filters"]
+            watches[key]["id"]: entries[key].collection_filters(
+                json.loads(fields["config"])["filters"]
+            )
             if effect == "change"
             else None
             for key, (effect, fields) in effects.items()

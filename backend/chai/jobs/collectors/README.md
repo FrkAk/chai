@@ -3,6 +3,8 @@
 A collector reads jobs from one kind of site and hands them over as postings. Read
 this before you change one or add another.
 
+- **Reviewed boards:** Set `local_board` in `directory.json` only after checking that the
+  employer hires in the listed cities and jobs elsewhere are rare exceptions.
 - **Requests:** Send every request through `fetch_bytes` or the `ProviderBudget` you
   are given, previews, redirects and detail pages included. They space the requests,
   keep a server's cooldowns and connect only to public addresses that were checked. A

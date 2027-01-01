@@ -1887,6 +1887,53 @@ def test_feed_keys_keep_the_whole_case_sensitive_destination():
 
 
 @pytest.mark.parametrize("kind", ["dvinci", "successfactors"])
+@pytest.mark.parametrize(
+    "local_board,choice,keep_unclear",
+    [
+        (True, {"cities": ["Berlin", "Frankfurt"]}, True),
+        (True, {"circles": [{"id": 2950159, "km": 30}, {"id": 2925533, "km": 30}]}, True),
+        (True, {"cities": ["Frankfurt"]}, False),
+        (False, {"cities": ["Berlin", "Frankfurt"]}, False),
+    ],
+)
+def test_unclear_places_stay_only_when_all_offices_of_a_local_board_are_chosen(
+    collection, monkeypatch, kind, local_board, choice, keep_unclear
+):
+    """Keep the original label without admitting a known branch elsewhere."""
+    from jobs import test_dvinci_boards as dv, test_successfactors as sf
+
+    workspace, service = collection
+    home = dv.HOME if kind == "dvinci" else sf.HOME
+    row = LINE | {
+        "kind": kind,
+        "board": home[8:],
+        "cities": ["Berlin", "Frankfurt"],
+        "abroad": False,
+    }
+    if local_board:
+        row["local_board"] = True
+    [entry] = read_boards(json.dumps([row]))
+    release(monkeypatch, 2, entry)
+    open_gate(service, kind, "manual")
+    confirm(service, proposal(service, kinds=[kind], **choice))
+    unclear = ["Example Lane 12", "Example Gardens 1, 12345 Berli", "Remote"]
+    labels = ["Frankfurt", *unclear, "Bonn, DE", "London, UK", "Frankfurt (Oder)"]
+
+    def answer(request):
+        """Return the same offices in both formats."""
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if kind == "dvinci":
+            return httpx.Response(200, json=[dv.job(i, p) for i, p in enumerate(labels, 1)])
+        return sf.feed(*(sf.item(i, p) for i, p in enumerate(labels, 1)))
+
+    mock_http(monkeypatch, answer)
+    service.run_task(service.claim_task("owner"), "owner")
+    kept = {job["location"] for job in workspace.list_jobs()["items"]}
+    assert kept == ({"Frankfurt", *unclear} if keep_unclear else {"Frankfurt"})
+
+
+@pytest.mark.parametrize("kind", ["dvinci", "successfactors"])
 def test_reviewed_feed_limit_follows_city_filter_and_preserves_every_id(
     collection, monkeypatch, kind
 ):
@@ -2484,6 +2531,46 @@ def test_reviewed_distances_bind_the_radius_even_with_the_same_offices(offline, 
         proposal(offline, kinds=["greenhouse"], circles=[centre | {"km": 11}])
     )
     assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
+
+
+@pytest.mark.parametrize("local_board", [True, False])
+def test_a_wider_radius_keeps_the_same_places_in_review_and_collection(
+    collection, monkeypatch, local_board
+):
+    """Keep cut labels on local boards in both the collector and the change review."""
+    from jobs import test_successfactors as sf
+
+    workspace, service = collection
+    row = LINE | {
+        "kind": "successfactors",
+        "board": sf.HOME[8:],
+        "cities": ["Munich"],
+    }
+    if local_board:
+        row["local_board"] = True
+    [entry] = read_boards(json.dumps([row]))
+    release(monkeypatch, 2, entry)
+    open_gate(service, "successfactors", "manual")
+    centre = {"id": 2867714, "km": 30}
+    confirm(service, proposal(service, kinds=["successfactors"], circles=[centre]))
+    cut = "Example Way 40, 81671 Münche"
+
+    def answer(request):
+        """Return one clear city and one cut address."""
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        assert str(request.url) == sf.FEED
+        return sf.feed(sf.item(1, "Munich"), sf.item(2, cut))
+
+    mock_http(monkeypatch, answer)
+    service.run_task(service.claim_task("owner"), "owner")
+    kept = {job["location"] for job in workspace.list_jobs()["items"]}
+    assert kept == ({"Munich", cut} if local_board else {"Munich"})
+
+    body = proposal(service, kinds=["successfactors"], circles=[centre | {"km": 31}])
+    review = service.review_source_confirmation(body)
+    assert review["items"][0]["effect"] == "change"
+    assert review["lost"] == []
 
 
 def test_circle_review_shows_lost_jobs_and_rechecks_data(collection, monkeypatch):

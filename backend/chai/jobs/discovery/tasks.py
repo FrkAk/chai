@@ -501,10 +501,13 @@ class TaskOperations:
         provider = task["payload"]["provider"]
         source["provider"] = provider
         source["task_id"] = task["id"]
-        if watch and provider == "workday":
-            key = source["id"].removeprefix(managed.MANAGED_PREFIX).partition("_")[0]
-            source["workday_offices"] = self._directory[1][key].config.offices
         filters = source["config"].get("filters") or {}
+        if watch and "only_cities" in filters:
+            key = source["id"].removeprefix(managed.MANAGED_PREFIX).partition("_")[0]
+            entry = self._directory[1][key]
+            if provider == "workday":
+                source["workday_offices"] = entry.config.offices
+            filters = source["config"]["filters"] = entry.collection_filters(filters)
         if source["kind"] == "avature":
             from ..collectors.avature import office_filters
 

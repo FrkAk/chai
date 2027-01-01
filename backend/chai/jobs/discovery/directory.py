@@ -16,7 +16,7 @@ from ..collectors.catalog import AVATURE_BOARD
 from ..collectors.map import MapSearch
 from ..collectors.phenom import BOARD as PHENOM_BOARD
 from ..collectors.policy import MAP_URL, PROVIDERS, TERMS, refuse_blocked_site
-from ..places import country_code
+from ..places import country_code, named_points
 from ..posting import CITIES
 from ..scheduling import IntervalSchedule
 from .models import Input, SiteTerms
@@ -160,6 +160,7 @@ class DirectoryEntry(Input):
     )
     office_ids: dict[str, int] = Field(default_factory=dict, exclude_if=not_)
     abroad: bool = Field(default=False, description="It also lists jobs outside the country.")
+    local_board: bool = Field(default=False, exclude=True)
     also: list[str] = Field(default=[], description="Other words for a place that chai keeps.")
     industries: list[str]
     schedule: IntervalSchedule
@@ -312,6 +313,17 @@ class DirectoryEntry(Input):
         return resolve_source(
             self.model_dump(include={"kind", "config"}) | {"filters": filters or None}
         )
+
+    def collection_filters(self, filters: dict) -> dict:
+        """Allow uncertainty when the watch covers all offices of a local board."""
+        cities = filters.get("only_cities")
+        if self.local_board and cities is not None and set(cities) == set(self.cities):
+            return filters | {
+                "office_points": [
+                    point for city in self.cities for point in named_points(city, [self.country])
+                ]
+            }
+        return filters
 
     @property
     def identity(self) -> tuple[str, str | None]:
