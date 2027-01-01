@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, call, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
+import { href, navigate } from "../../shell/router";
+import { TextButton } from "../../ui/Button";
 import { dropDraft } from "../../ui/drafts";
 import { Fold } from "../../ui/Fold";
 import { inert, plural } from "../../ui/format";
@@ -19,6 +21,7 @@ import {
 } from "../ai/ChatSheet";
 import { PROGRAMS } from "../ai/programs";
 import { conversation, profileChat as chat } from "../ai/talk";
+import { bringMessage } from "./reading";
 import { Decision, draftKey } from "./Decision";
 
 type Preview = Schema<"ProfilePreview">;
@@ -31,6 +34,7 @@ export function ProfileTalk({
   onClose: () => void;
   unchecked: number;
 }) {
+  const [started, setStarted] = useState(false);
   const [phone, narrow] = useState(
     () => document.querySelector(".ch-app")!.clientWidth < 1100,
   );
@@ -199,6 +203,28 @@ export function ProfileTalk({
             <p>Write a message to see the exact text.</p>
           ) : null}
         </>
+      }
+      attached={
+        state.length > 2000 &&
+        !!text.trim() &&
+        (started ? (
+          <p>
+            You already started a CV.{" "}
+            <a className="ch-link" href={href("import")}>
+              Open it
+            </a>
+          </p>
+        ) : (
+          <TextButton
+            disabled={action.isPending}
+            onClick={() => {
+              if (bringMessage(text)) navigate(href("import"));
+              else setStarted(true);
+            }}
+          >
+            Bring this in as a CV
+          </TextButton>
+        ))
       }
       reminder={
         unchecked > 0 &&

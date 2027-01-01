@@ -55,6 +55,20 @@ export const screens: Screen[] = [
       ).toBeVisible();
     },
   },
+  {
+    name: "profile-long-message",
+    route: "profile",
+    sheet: true,
+    prepare: async (page) => {
+      await showAi(page, { codex: program() });
+    },
+    open: async (page) => {
+      await press(page, "Chat with chai");
+      await page
+        .getByRole("textbox", { name: "Write to chai" })
+        .fill("I built APIs and worked on the repair log.\n".repeat(450));
+    },
+  },
   { name: "profile-empty", route: "profile", workspace: "empty" },
   {
     name: "profile-edit-me",

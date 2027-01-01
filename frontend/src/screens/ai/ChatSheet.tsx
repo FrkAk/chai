@@ -7,7 +7,7 @@ import { Button, CloseButton, TextButton } from "../../ui/Button";
 import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { Field, Textarea } from "../../ui/Field";
 import { useOffline } from "../../ui/Frame";
-import { inert } from "../../ui/format";
+import { formatNumber, inert } from "../../ui/format";
 import { Over } from "../../ui/Over";
 import { Sheet } from "../../ui/Sheet";
 import { Trouble, Waiting } from "../../ui/Trouble";
@@ -146,7 +146,9 @@ export function useChat<M extends Message>(
     (typeof account === "string" ||
       !account.login_version ||
       account.login_version !== program?.login_version);
-  const tooLong = [...text].length > 2000;
+  const limit = id === undefined ? 20_000 : 2_000;
+  const length = [...text].length;
+  const tooLong = length > limit;
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const bottom = useRef(true);
@@ -178,6 +180,8 @@ export function useChat<M extends Message>(
     setText,
     text,
     tooLong,
+    length,
+    limit,
     input,
     box,
     bottom,
@@ -301,6 +305,8 @@ export function ChatSheet({
     more,
     text,
     tooLong,
+    length,
+    limit,
     input,
     box,
     bottom,
@@ -599,11 +605,16 @@ export function ChatSheet({
                   <Field
                     label={prompt}
                     hint={
-                      !phone &&
-                      !touch &&
-                      "Enter sends. Shift+Enter starts a new line."
+                      state.profile && length >= limit * 0.9
+                        ? `${formatNumber(length)} of ${formatNumber(limit)} characters`
+                        : !phone &&
+                          !touch &&
+                          "Enter sends. Shift+Enter starts a new line."
                     }
-                    error={tooLong && "Write at most 2,000 characters."}
+                    error={
+                      tooLong &&
+                      `Write at most ${formatNumber(limit)} characters.`
+                    }
                   >
                     <div className="chat-input">
                       <Textarea

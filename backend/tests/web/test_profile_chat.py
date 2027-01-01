@@ -164,3 +164,34 @@ def test_signing_out_closes_a_live_stream_before_the_next_snapshot(
     assert http.post(path + "/stop", params={"expected_version": 1}).json()["state"] == "stopped"
     assert http.delete(CHAT, params={"expected_version": 1}).status_code == 409
     until(lambda: not app.state.workspace.helper.answers)
+
+
+def test_profile_accepts_twenty_thousand_characters_without_cutting_the_talk(app, http, clis):  # noqa: F811
+    """A full Profile and a long previous turn do not trim the person's next message."""
+    clis("claude", claude(REPLY))
+    career_entry(app.state.career, "Developer", narrative="Worked on APIs. " * 1600)
+    message = "SQL work. " * 1999 + "Last line."
+    assert len(message) == 20_000
+    body = QUESTION | {"text": message}
+    for path in (CHAT, CHAT + "/preview"):
+        invalid = (
+            body | {"text": message + "x", "account": "test", "digest": "0" * 64}
+            if path == CHAT
+            else body | {"text": message + "x"}
+        )
+        assert http.post(path, json=invalid).status_code == 422
+    seen = http.post(CHAT + "/preview", json=body).raise_for_status().json()
+    assert message in seen["sent"]
+    sent = (
+        http.post(
+            CHAT, json=body | {"allow": True, "account": seen["account"], "digest": seen["digest"]}
+        )
+        .raise_for_status()
+        .json()
+    )
+    http.get(CHAT + "/" + sent["message_id"], headers=STREAM).raise_for_status()
+    again = (
+        http.post(CHAT + "/preview", json=body | {"expected_version": 2}).raise_for_status().json()
+    )
+    assert len(again["sent"]) > 60_000
+    assert again["sent"].count(message) == 2

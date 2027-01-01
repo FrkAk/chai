@@ -24,7 +24,7 @@ ANSWER = CHAT + "/{message_id}"
 class ProfileQuestion(Input):
     expected_version: int = Field(ge=0)
     provider: Harness
-    text: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=20_000)
 
 
 class ProfileSend(ProfileQuestion):

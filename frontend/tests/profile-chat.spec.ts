@@ -551,3 +551,32 @@ test("one heading edit moves all its skills, keeps job skills and saves the comp
   await expect(region.getByRole("button", { name: "Undo" })).toBeVisible();
   expect(saves).toBe(1);
 });
+
+test("a long Profile message fits in full or goes to CV import without sending", async ({
+  page,
+}) => {
+  const { sent } = await setup(page);
+  await open(page);
+  const text = "Made APIs.\n".repeat(1818) + "𐐀.";
+  expect([...text]).toHaveLength(20000);
+  await input(page).fill(text);
+  await expect(page.getByText("20,000 of 20,000 characters")).toBeVisible();
+  await expect(button(page, "Send")).toBeEnabled();
+  await input(page).fill(text + "x");
+  await expect(button(page, "Send")).toBeDisabled();
+  await expect(input(page)).toHaveValue(text + "x");
+  await expect(
+    page.getByText("Write at most 20,000 characters."),
+  ).toBeVisible();
+  await fitsViewport(page);
+  await button(page, "Bring this in as a CV").click();
+  const cv = page.getByLabel("The text of your CV");
+  await expect(cv).toHaveValue(text + "x");
+  await open(page);
+  await expect(input(page)).toHaveValue(text + "x");
+  await input(page).fill("Different. ".repeat(201));
+  await button(page, "Bring this in as a CV").click();
+  await page.getByRole("link", { name: "Open it", exact: true }).click();
+  await expect(cv).toHaveValue(text + "x");
+  expect(sent).toHaveLength(0);
+});
