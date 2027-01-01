@@ -36,6 +36,7 @@ COMPANY_ADAPTERS = {
     "softgarden": CompanyAdapter("separate"),
     "avature": CompanyAdapter("separate"),
     "phenom": CompanyAdapter("separate"),
+    "radancy": CompanyAdapter("separate"),
     "suxess": CompanyAdapter("separate"),
     "typo3": CompanyAdapter("separate"),
     "personio": CompanyAdapter("inline"),

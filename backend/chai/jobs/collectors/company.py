@@ -314,7 +314,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
     left = set()
     looked_at = (
         page_limit
-        if kind not in ("workday", "phenom", "suxess", "typo3")
+        if kind not in ("workday", "phenom", "radancy", "suxess", "typo3")
         and "only_cities" in (config.get("filters") or {})
         else config.get("max_candidates", 2000)
     )
@@ -575,7 +575,14 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # A page that cannot be read is loaded again at the next try.
             cache.pop(request_key, None)
             status = (error.details or {}).get("http_status")
-            if kind in {"softgarden", "avature", "phenom", "suxess", "typo3"} and error.code in {
+            if kind in {
+                "softgarden",
+                "avature",
+                "phenom",
+                "radancy",
+                "suxess",
+                "typo3",
+            } and error.code in {
                 "provider_access",
                 "robots_denied",
             }:
@@ -627,7 +634,7 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
             # These flags come from the listing, even when the detail read is skipped.
             for field in ("is_remote", "workplace_type", "hybrid", "remote_status"):
                 previous.pop(field, None)
-        if kind not in ("successfactors", "softgarden", "google_careers"):
+        if kind not in ("successfactors", "softgarden", "google_careers", "radancy"):
             posting = text(str(posting or ""))
         if not any(character.isalnum() for character in posting):
             posting = ""
@@ -1025,6 +1032,31 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                     company=full["company"],
                     **full["metadata"],
                 )
+    elif kind == "radancy":
+        from . import radancy
+
+        request = radancy.reader(config, checkpoint.setdefault("radancy_policy", {}), save)
+        rows = radancy.listing(config, get)
+        max_candidates = len(rows)
+        origin = "https://" + board.removesuffix("/en")
+        for row, identity in select(rows, lambda r: r["title"], lambda r: places(*r["cities"])):
+            url = origin + row["path"]
+            full = detail(prefix + identity, url)
+            if not full and prefix + identity in known:
+                # The location facet alone cannot replace the ad's offices or employer.
+                continue
+            add(
+                row,
+                identity,
+                full.get("title") or row["title"],
+                url,
+                full.get("location") or places(*row["cities"]),
+                full.get("posting", ""),
+                copyright=config.get("copyright"),
+                company=full.get("company"),
+                **full.get("metadata", {}),
+            )
+        source["listed_keys"] = None
     elif kind == "phenom":
         from . import phenom
 

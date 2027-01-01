@@ -524,7 +524,7 @@ class SourceOperations:
     def source_schemas(self):
         items = []
         for kind in SourceKind.__args__:
-            if kind in ("auto", "phenom", "suxess", "typo3"):
+            if kind in ("auto", "phenom", "radancy", "suxess", "typo3"):
                 continue
             cls, label = {
                 "sites": (sites_collector.SitesConfig, "Saved portal search"),
