@@ -189,8 +189,12 @@ export function Slips({ children }: { children: ReactNode }) {
     <Say value={value}>
       {children}
       {/* Both stay in the page: a new region is not read aloud. */}
-      <div role="status">{!refused && slip}</div>
-      <div role="alert">{refused && slip}</div>
+      <div role="status" data-slip-region>
+        {!refused && slip}
+      </div>
+      <div role="alert" data-slip-region>
+        {refused && slip}
+      </div>
     </Say>
   );
 }

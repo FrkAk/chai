@@ -352,7 +352,7 @@ test("a refused retry cannot settle whether a reason was saved", async ({
   await page.keyboard.press("x");
   await ad(page, made[1].title).getByRole("checkbox").check();
   await page
-    .locator(".tip")
+    .getByRole("group", { name: "With what is picked" })
     .getByRole("button", { name: "Put aside", exact: true })
     .click();
   await sayWhy(page);
@@ -381,7 +381,7 @@ test("a reason saved for one job is retried only for the other", async ({
   await page.keyboard.press("x");
   await ad(page, second.title).getByRole("checkbox").check();
   await page
-    .locator(".tip")
+    .getByRole("group", { name: "With what is picked" })
     .getByRole("button", { name: "Put aside", exact: true })
     .click();
   await sayWhy(page);
@@ -1439,14 +1439,171 @@ for (const [width, height] of [
     await fitsViewport(page);
   });
 
+test("the last tick stays reachable when the first pick scrolls out of sight", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "The bar wraps on a phone.");
+  await page.setViewportSize({ width: 320, height: 700 });
+  const tag =
+    "Bubblegum analyst of supply chains and customer service operations in an international company";
+  await jobs(page, tag, 9);
+  await job(
+    page,
+    tag + " helping teams build better services and products every day",
+  );
+  await go(page, search(tag));
+  await expect(ads(page)).toHaveCount(10);
+  const ticks = ads(page).getByRole("checkbox");
+  /** A locator click can scroll an obscured checkbox out from behind the bar. */
+  const reachable = (tick: Locator) =>
+    tick.evaluate((input) => {
+      const rect = input.getBoundingClientRect();
+      return (
+        document.elementFromPoint(
+          rect.x + rect.width / 2,
+          rect.y + rect.height / 2,
+        ) === input
+      );
+    });
+  await ticks
+    .first()
+    .evaluate((input) =>
+      window.scrollBy(0, input.getBoundingClientRect().top - 140),
+    );
+  await ticks.first().check();
+  await expect(page.getByText("1 picked")).toBeVisible();
+  expect(await reachable(ticks.first())).toBe(true);
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  await expect(ticks.last()).toBeInViewport();
+  expect(await reachable(ticks.last())).toBe(true);
+  await ticks.last().check();
+  await expect(page.getByText("2 picked")).toBeVisible();
+});
+
+test("the page leaves room for the bar when a narrower window moves it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 720 });
+  await go(page, "jobs");
+  await ads(page).first().getByRole("checkbox").check();
+  /** How far the reserved space reaches above the upper edge of the bar. */
+  const spare = () =>
+    page.evaluate(
+      () =>
+        parseFloat(
+          getComputedStyle(document.documentElement).scrollPaddingBottom,
+        ) -
+        (innerHeight -
+          document.querySelector(".held")!.getBoundingClientRect().top),
+    );
+  expect(await spare()).toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 790, height: 720 });
+  await expect.poll(spare).toBeGreaterThanOrEqual(0);
+});
+
+for (const input of ["mouse", "keyboard"] as const) {
+  test(`a slip leaves the picked job in sight when picked by ${input}`, async ({
+    page,
+  }) => {
+    await go(page, "today");
+    const tag = unique("Picked workshop");
+    await jobs(page, tag, 10);
+    await go(page, search(tag));
+    const bar = page.getByRole("group", { name: "With what is picked" });
+    await ads(page).first().getByRole("checkbox").check();
+    await bar.getByRole("button", { name: "Put aside", exact: true }).click();
+    const message = slip(page);
+    await expect(message).toContainText("Put aside");
+    const card = ads(page).nth(5);
+    const tick = card.getByRole("checkbox");
+    await tick.evaluate((control) => {
+      const slip = document.querySelector(".ch-slip.at")!;
+      window.scrollBy(
+        0,
+        control.getBoundingClientRect().bottom -
+          slip.getBoundingClientRect().top +
+          8,
+      );
+      (control as HTMLElement).focus({ preventScroll: true });
+    });
+    if (input === "mouse") await tick.click();
+    else await page.keyboard.press("Space");
+    await expect(tick).toBeChecked();
+    const clearance = () =>
+      card.evaluate((element) => {
+        const bottom = Math.max(
+          ...[...element.querySelectorAll(".tick, h2")].map(
+            (part) => part.getBoundingClientRect().bottom,
+          ),
+        );
+        return (
+          document.querySelector(".ch-slip.at")!.getBoundingClientRect().top -
+          bottom
+        );
+      });
+    await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+    if (input === "keyboard") {
+      await message.locator("> span").evaluate((text) => {
+        text.textContent =
+          "Put aside one job for the workshop. Bring it back to Jobs if you still want to look at it.";
+        (text as HTMLElement).style.fontSize = "30px";
+      });
+      await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+      await expect(tick).toBeFocused();
+    }
+    const before = await page.evaluate(() => scrollY);
+    await message.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(message).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+  });
+}
+
 test("several ads are picked, put aside at once and come back with Undo", async ({
   page,
 }) => {
-  const tag = unique("Several");
+  const tag = unique("Several jobs with a title that wraps onto another line");
   const made = await jobs(page, tag, 4);
   await go(page, search(tag));
   await expect(ads(page)).toHaveCount(4);
-  await titleOf(page, made[0].title).focus();
+  const card = ad(page, made[0].title);
+  const tick = card.getByRole("checkbox");
+  const title = titleOf(page, made[0].title);
+  await expect(tick).toBeVisible();
+  /** Picking keeps the title and both decisions in place within the card. */
+  const layout = () =>
+    card.evaluate((box) => {
+      return [...box.querySelectorAll("h2, button")].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height];
+      });
+    });
+  await tick.evaluate((input) => input.scrollIntoView({ block: "start" }));
+  const before = await layout();
+  await expect(card.getByText("Pick", { exact: true })).toBeVisible();
+  await tick.check();
+  await expect(tick).toBeChecked();
+  expect(await layout()).toEqual(before);
+  const bar = page.getByRole("group", { name: "With what is picked" });
+  const actions = (await bar.boundingBox())!;
+  const bounds = (await card.boundingBox())!;
+  expect(
+    actions.y + actions.height <= bounds.y ||
+      actions.y >= bounds.y + bounds.height,
+  ).toBe(true);
+  await tick.uncheck();
+  const last = ads(page).last();
+  await last.evaluate((card) => card.scrollIntoView({ block: "start" }));
+  const end = (await last.boundingBox())!;
+  await last.getByRole("checkbox").check();
+  expect(await last.boundingBox()).toEqual(end);
+  const atEnd = (await bar.boundingBox())!;
+  expect(atEnd.y + atEnd.height <= end.y || atEnd.y >= end.y + end.height).toBe(
+    true,
+  );
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await title.focus();
   await page.keyboard.press("x");
   await expect(page.getByText("1 picked")).toBeVisible();
   await ad(page, made[2].title).getByRole("checkbox").check();
@@ -1454,7 +1611,7 @@ test("several ads are picked, put aside at once and come back with Undo", async 
   // The place in the page did not move under the finger.
   await expect(ads(page)).toHaveCount(4);
   await page
-    .locator(".tip")
+    .getByRole("group", { name: "With what is picked" })
     .getByRole("button", { name: "Put aside", exact: true })
     .click();
   await expect(ads(page)).toHaveCount(2);

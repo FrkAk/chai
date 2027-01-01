@@ -50,10 +50,18 @@
     border: 0;
     margin: 0;
     position: fixed;
-    inset: auto auto 24px 50%;
+    inset: auto auto max(var(--slip-bottom, 24px), var(--picked-bar-edge, 0px))
+      50%;
     transform: translateX(-50%);
     width: min(720px, calc(100% - 48px));
     z-index: 3;
+  }
+  /* The picked bar reserves its wrapped height and the dock below it. */
+  html:has(.held) .ch-slip.at {
+    max-height: calc(
+      100dvh - max(var(--slip-bottom, 24px), var(--picked-bar-edge, 0px)) - 8px
+    );
+    overflow: auto;
   }
   /* menu */
   .ch-menu {
@@ -136,7 +144,45 @@
   .ch-over form {
     display: contents;
   }
+  /* Leave room for the tick before the first pick. */
+  .ch-table :is([data-id], [data-ad]) th,
+  .lines > [data-ad] {
+    position: relative;
+    padding-left: 36px;
+  }
+  :is([data-id], [data-ad]) th > .tick,
+  .lines > [data-ad] > .tick {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+  }
   /* several picked */
+  .held {
+    position: fixed;
+    inset: auto 12px 16px;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    max-height: 45dvh;
+    overflow: auto;
+    border: var(--line-panel);
+    z-index: 2;
+  }
+  @container app (max-width: 799px) {
+    .held {
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+  html:has(.held) {
+    scroll-padding-bottom: var(--picked-space);
+  }
+  @container app (max-width: 379px) {
+    .held .ch-bar {
+      gap: 6px 12px;
+      padding-inline: 8px;
+    }
+  }
   .ch-bar {
     display: flex;
     flex-wrap: wrap;

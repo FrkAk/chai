@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { selectRange, toggleSelected } from "./gestures";
 import { TextButton } from "./Button";
 
@@ -16,6 +23,76 @@ export interface Picked {
 export function usePicked(): Picked {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
   const last = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!ids.size || !last.current) return;
+    const bar = document.querySelector<HTMLElement>(".held");
+    if (!bar) return;
+    const id = CSS.escape(last.current);
+    const row = document.querySelector(
+      `[data-ad="${id}"], tr[data-id="${id}"]`,
+    );
+    const root = document.documentElement;
+    const dock = document.querySelector<HTMLElement>(".ch-dock");
+    let slip: HTMLElement | null = null;
+    let room = 0;
+    let previousSpace = 0;
+    /** Keep the controls of the row in sight above all the bottom layers. */
+    const reserve = () => {
+      const barTop = bar.getBoundingClientRect().top;
+      root.style.setProperty(
+        "--picked-bar-edge",
+        `${innerHeight - barTop + 8}px`,
+      );
+      const top = Math.min(
+        barTop,
+        slip?.getBoundingClientRect().top ?? innerHeight,
+        dock?.getClientRects().length
+          ? dock.getBoundingClientRect().top
+          : innerHeight,
+      );
+      const space = innerHeight - top + 8;
+      const shrank = space < previousSpace;
+      previousSpace = space;
+      root.style.setProperty("--picked-space", `${space}px`);
+      // Keep the extra page length while picking so closing a slip cannot move the last row.
+      room = Math.max(room, space);
+      root.style.setProperty("--picked-height", `${room}px`);
+      if (!row || shrank) return;
+      const focus = document.activeElement;
+      const controls = [...row.querySelectorAll(".tick, h2, th a")];
+      if (focus && row.contains(focus)) controls.push(focus);
+      const bounds = controls.map((control) => control.getBoundingClientRect());
+      const bottom = Math.max(...bounds.map((rect) => rect.bottom));
+      if (
+        bounds.some((rect) => rect.top < innerHeight && rect.bottom > 0) &&
+        bottom > top
+      )
+        window.scrollBy({ top: bottom - top + 8, behavior: "instant" });
+    };
+    const observer = new ResizeObserver(reserve);
+    observer.observe(bar);
+    if (dock) observer.observe(dock);
+    /** The live regions stay in place as their popover is replaced or removed. */
+    const followSlip = () => {
+      if (slip) observer.unobserve(slip);
+      slip = document.querySelector(".ch-slip.at:popover-open");
+      if (slip) observer.observe(slip);
+      reserve();
+    };
+    const messages = new MutationObserver(followSlip);
+    for (const region of document.querySelectorAll("[data-slip-region]"))
+      messages.observe(region, { childList: true });
+    window.addEventListener("resize", reserve);
+    followSlip();
+    return () => {
+      observer.disconnect();
+      messages.disconnect();
+      window.removeEventListener("resize", reserve);
+      root.style.removeProperty("--picked-bar-edge");
+      root.style.removeProperty("--picked-space");
+      root.style.removeProperty("--picked-height");
+    };
+  }, [ids]);
   const toggle = useCallback((id: string) => {
     last.current = id;
     setIds((now) => toggleSelected(now, id));

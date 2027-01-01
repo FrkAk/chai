@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { useOffline } from "../../ui/Frame";
 import { TextButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
@@ -55,18 +55,10 @@ export const once = (run: () => void) => (event: MouseEvent) => {
   if (event.detail < 2) run();
 };
 
-/** The tick of a job while some are picked, with `children` as its words. */
-export function PickRow({
-  job,
-  find: { picked, ids },
-  children,
-}: Props & { children?: ReactNode }) {
+/** The tick of a job while some are picked. */
+export function PickRow({ job, find: { picked, ids } }: Props) {
   if (!picked.ids.size) return null;
-  return (
-    <Tick id={job.id} name={titleOf(job)} order={ids} picked={picked}>
-      {children}
-    </Tick>
-  );
+  return <Tick id={job.id} name={titleOf(job)} order={ids} picked={picked} />;
 }
 
 /** Start to pick several: there while the pointer or the focus is on the ad. */
@@ -117,12 +109,19 @@ export function Ad({
       )}
       {...useAd(job, find)}
     >
-      <PickRow job={job} find={find}>
-        Pick
-      </PickRow>
-      <h2>
-        <Title job={job} find={find} />
-      </h2>
+      <div className="ad-title">
+        <h2>
+          <Title job={job} find={find} />
+        </h2>
+        <Tick
+          id={job.id}
+          name={titleOf(job)}
+          order={find.ids}
+          picked={find.picked}
+        >
+          {!find.picked.ids.size && "Pick"}
+        </Tick>
+      </div>
       <div className="any">{placeOf(job)}</div>
       {verdict && (
         <div>
@@ -157,7 +156,6 @@ export function Ad({
             {first === "shortlisted" && <PenIcon />}
             {DECIDE[first]}
           </button>
-          <PickFirst job={job} find={find} />
           <TextButton
             disabled={offline}
             onClick={once(() => void find.decide([job], "dismissed"))}

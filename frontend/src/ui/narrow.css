@@ -87,7 +87,7 @@
       display: none;
     }
     .ch-slip.at {
-      bottom: 84px;
+      --slip-bottom: 84px;
     }
     .ch-dock {
       display: grid;
@@ -184,7 +184,7 @@
     }
     .ch-main,
     .ch-main.desk {
-      padding: 20px 16px 88px;
+      padding: 20px 16px max(88px, var(--picked-height, 0px));
       background-size: 480px 64px;
     }
     .ch-main.desk {
@@ -445,7 +445,7 @@
     }
     /* What was done is said above the next decision, not over it. */
     .ch-app:has(.thumb) .ch-slip.at {
-      bottom: 152px;
+      --slip-bottom: 152px;
     }
     .ch-paper {
       padding: 18px 16px;
