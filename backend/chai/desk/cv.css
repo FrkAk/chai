@@ -59,8 +59,7 @@ li::marker { content: "•  "; }
 .phrases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3pt 16pt; }
 .phrases > .competency-tag { padding-left: 10pt; text-indent: -10pt; }
 .phrases > .competency-tag::before {
-  content: ""; display: inline-block; vertical-align: middle;
-  width: 3pt; height: 3pt; margin-right: 7pt; background: #444; print-color-adjust: exact;
+  content: "•"; display: inline-block; width: 10pt; text-indent: 0; color: #444;
 }
 .section:has(.phrases) ~ .section:has(.project) { break-after: avoid; }
 .section:has(.phrases) ~ .section .project:last-child { break-inside: avoid; }

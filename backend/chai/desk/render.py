@@ -359,7 +359,9 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         for value in values:
             if not value:
                 continue
-            match = re.compile(pattern(printed(value))).search(lines, end)
+            # Only the bullet keeps the competencies of one row apart.
+            bullet = "•[ \n]?" if key == "competencies" else ""
+            match = re.compile(bullet + pattern(printed(value))).search(lines, end)
             if match:
                 end = match.end()
             else:

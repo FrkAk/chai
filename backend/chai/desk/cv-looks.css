@@ -17,7 +17,7 @@ article .contact-row { margin-top: 3pt; }
   display: flex; align-items: center; gap: 10pt;
 }
 .modern .section-title::after { content: ""; flex: 1; border-top: 0.8pt solid #93bdb7; }
-.modern .competency-tag::before { background: #00816f; border-radius: 50%; }
+.modern .competency-tag::before { color: #00816f; }
 .modern li::marker { color: #00816f; }
 .modern .period { color: #42565d; }
 
@@ -25,6 +25,8 @@ article .contact-row { margin-top: 3pt; }
 .executive {
   font: 11pt/1.26 "Liberation Serif", "Times New Roman", Times, serif;
   font-variant-ligatures: none;
+  /* Kerning narrows some spaces so much that text readers join the words. */
+  font-kerning: none;
   color: #252326;
 }
 .executive header { text-align: center; border-bottom: 2.5pt double #65543e; padding-bottom: 9pt; }
@@ -47,7 +49,7 @@ article .contact-row { margin-top: 3pt; }
 .leadership .section-title { border: 0; font-size: 12pt; padding: 0 0 0 8pt; border-left: 3pt solid #267687; }
 .leadership .section:has(.phrases) { background: #edf4f6; padding: 10pt 14pt; }
 .leadership .section:has(.phrases) .section-title { padding: 0; border: 0; color: #205a6a; }
-.leadership .competency-tag::before { background: #267687; }
+.leadership .competency-tag::before { color: #267687; }
 
 /* Compact */
 @page compact { margin: 12mm 15mm; }

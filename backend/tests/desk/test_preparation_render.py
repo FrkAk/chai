@@ -101,12 +101,10 @@ def test_each_look_keeps_the_text_contacts_and_one_optional_photo(state, look, p
     reading = read_pdf(result.pdf)
     assert result.pages == pages
     assert not check(reading, len(result.pdf), "cv", person)
-    # The competency markers are drawn in CSS, while the plain copy uses bullets.
-    expected = plain_text(payload)
-    for phrase in payload["competencies"]:
-        expected = expected.replace("• " + phrase, phrase)
+    alone = {part.strip() for part in re.split(r"[•\n]", reading.text)}
+    assert alone.issuperset(payload["competencies"])
     # The copy has a comma before the dates, which stand apart in the PDF.
-    printed, expected = (re.sub(r"[\s,]", "", text) for text in (reading.text, expected))
+    printed, expected = (re.sub(r"[\s,]", "", text) for text in (reading.text, plain_text(payload)))
     assert printed == expected
     printed = PdfReader(io.BytesIO(result.pdf)).pages
     assert len(printed[0].images) == int(photo)
@@ -156,9 +154,9 @@ def test_the_cv_reads_in_plain_lines(state):
         "Mara Grünwald",
         "Senior Backend Engineer",
         "+41 00 000 00 00, mara.gruenwald@example.org, Cologne, Germany",
-        "Python Go",
-        "PostgreSQL Kafka",
-        "FastAPI Kubernetes",
+        "• Python • Go",
+        "• PostgreSQL • Kafka",
+        "• FastAPI • Kubernetes",
         "Senior Backend Engineer, Rheinfracht Logistik GmbH, Cologne 2021-2026",
         "Backend Engineer, Zahlwerk Süd AG 2019-2021",
         "Timetable Checker",
@@ -449,6 +447,17 @@ def test_the_text_layer_check_names_what_the_pdf_lacks(state):
     with pytest.raises(RenderFailed) as failed:
         missing_text(b"%PDF-1.7 broken", payload)
     assert failed.value.reason == "no_output"
+
+
+def test_competencies_that_run_together_are_reported():
+    """A reader of the text takes two without a bullet between them for one."""
+    payload = {"candidate": {"name": "Lea"}, "competencies": ["Python APIs", "On-call duty"]}
+    for row, missing in [
+        ("• Python APIs • On-call duty", []),
+        ("• Python APIs On-call duty", ["On-call duty"]),
+        ("Python APIs On-call duty", ["Python APIs", "On-call duty"]),
+    ]:
+        assert missing_text(text_pdf("Lea", "Core Competencies", row), payload) == missing
 
 
 def test_missing_award_fields_and_skill_lines_are_reported():
@@ -773,7 +782,8 @@ def test_a_word_can_wrap_in_every_section():
         *split,
         *split,
         "Core Competencies",
-        *split,
+        "• state-of-the-",
+        "art",
         "Work Experience",
         "A",
         *split,
