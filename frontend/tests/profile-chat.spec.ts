@@ -104,7 +104,7 @@ test("one permission covers later messages, and a refused change stays out", asy
   await expect(messages(page)).toContainText("Saved name and contact details");
   await expect(messages(page)).toContainText("Saved pay, notes, files");
   await expect(messages(page)).toContainText("if the harness, account");
-  await page.getByText("Show the exact text").click();
+  await page.getByText("Show the text before any web results").click();
   await expect(messages(page)).toContainText(seen.sent);
   await expect(messages(page)).not.toContainText("lea@example.org");
   expect(sent).toHaveLength(0);
@@ -702,9 +702,13 @@ test("joined entries keep their facts and hidden files visible for review", asyn
     always_include: true,
     visibility: "visible",
   };
+  const left = {
+    h: { ...fact, text: "Drew borders.", visibility: "hidden" },
+    u: { ...fact, text: "Led surveys.", approved: false },
+  };
   const old = compared("Cartographer", {
     files: { a: "Training.pdf" },
-    facts: { f: fact },
+    facts: { f: fact, ...left },
   });
   const job = compared("Surveyor");
   const { sheet } = await organize(page, [
@@ -713,7 +717,7 @@ test("joined entries keep their facts and hidden files visible for review", asyn
       linked: true,
       group: "group:join",
       before: old,
-      after: { ...old, visibility: "hidden", facts: {} },
+      after: { ...old, visibility: "hidden", facts: left },
     },
     {
       key: "b",
@@ -733,6 +737,9 @@ test("joined entries keep their facts and hidden files visible for review", asyn
   for (const text of [
     "Always in my CV",
     "Training.pdf",
+    "Drew borders.",
+    "Led surveys.",
+    "Not checked",
     "Hidden, you can bring it back",
     "Two job entries become one.",
   ])

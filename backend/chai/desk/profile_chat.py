@@ -9,12 +9,13 @@ from ..access import GENERATION, check_owner
 from ..assistant import answer
 from ..career import profile_chat
 from ..career.outgoing import chat_line, private_words
-from ..career.profile_changes import checked
+from ..career.profile_changes import proposals
 from ..common import check_version
 from ..errors import DomainError, conflict
 from ..jobs.verdicts import profile_demands
 from ..store import chats
 from ..store.idempotency import fingerprint
+from . import chat, profile_web
 from .chat_run import preview_for
 
 QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
@@ -23,7 +24,9 @@ SHARING = (
     "including descriptions, work types, levels, separate titles, stars and links between projects and jobs, "
     "your wishes, "
     "unmet job requirements and this conversation. Saved pay, notes and files stay here. "
-    "Pay you type in a message goes with it. Check for missed contact details."
+    "Pay and links you type go with it. Chai opens your links itself, so those sites see a visit from this computer. "
+    "For web searches the harness gets your wishes and last messages. "
+    "The search service gets the search words. Check for missed contact details."
 )
 
 
@@ -32,7 +35,7 @@ def _generation(conn):
     return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
 
 
-def _material(conn, body, account, answering=None):
+def _material(conn, body, account, answering=None, *, web="", searched=False):
     """Bind the standing grant to who receives which kinds of data, the preview to every word."""
     model, effort = ai_runs.choice(conn, "chat", body.provider)
     maker = {"claude": "Anthropic", "codex": "OpenAI"}.get(body.provider)
@@ -41,7 +44,13 @@ def _material(conn, body, account, answering=None):
             model.split("-")[0]
         )
     scope = {"account": account, "maker": maker, "sharing": SHARING}
-    grant = fingerprint(scope | {"provider": body.provider, "generation": _generation(conn)})
+    search_model, search_effort = ai_runs.choice(conn, "web_search", body.provider)
+    disclosure = {"question": profile_web.QUESTION}
+    if (model, effort) != (search_model, search_effort):
+        disclosure.update(model=search_model, effort=search_effort)
+    grant = fingerprint(
+        scope | disclosure | {"provider": body.provider, "generation": _generation(conn)}
+    )
     marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
     material = profile_chat.preview(
         conn,
@@ -50,11 +59,17 @@ def _material(conn, body, account, answering=None):
         demands=profile_demands(conn),
         marker=marker,
         answering=answering,
+        web=web,
+        searched=searched,
+        search_template=profile_web.QUESTION,
     )
     choice = {"model": model, "effort": effort}
     digest = fingerprint(choice | {"material": material, "grant": grant})
     shown = (
         scope | choice | {"digest": digest, "sent": material.sent, "unchecked": material.unchecked}
+    )
+    shown.update(
+        search_model=search_model, search_effort=search_effort, search_text=material.search_text
     )
     return shown, material, grant
 
@@ -119,10 +134,10 @@ def _reserve(ws, body, request, message_id):
             model=run.model,
             retry_id=retry,
         )
-        return material, run
+        return material, run, shown, private_words(conn)
 
 
-async def _write(ws, body, request, writer, material, run):
+async def _write(ws, body, request, writer, material, run, disclosure, private):
     """Retry a malformed proposal once. No unvalidated fragments reach the page."""
     key = writer.id
 
@@ -147,14 +162,14 @@ async def _write(ws, body, request, writer, material, run):
                     check_owner(ws, conn, request, "open this conversation")
                     private = private_words(conn)
                     try:
-                        parts.extend(checked(raw, material, private))
+                        parts.extend(proposals(raw, material, private))
                     except ValueError:
                         if not last:
                             return False
                         parts.append({"kind": "omitted"})
                     if isinstance(raw, dict):
                         text = "\n\n".join(
-                            chat_line(raw[k], private)
+                            chat_line(raw[k], private, links=True)
                             for k in ("reply", "question")
                             if isinstance(raw.get(k), str)
                         )
@@ -163,28 +178,88 @@ async def _write(ws, body, request, writer, material, run):
             except DomainError:
                 state, code = "stopped", "material_changed"
             shown = text
+            if (
+                state == "complete"
+                and outside
+                and any(
+                    (part["kind"] == "change" and not part["quotes"])
+                    or (part["kind"] == "organization" and not part["proposal"]["quotes"])
+                    for part in parts
+                )
+            ):
+                pages = dict.fromkeys(line.partition("\n")[0] for line in outside if "\n" in line)
+                if pages:
+                    shown += "\n\nPages to check\n" + "\n".join(pages)
             if parts[-1]["kind"] == "omitted":
-                shown = (text + "\n\nChai left out a change it could not check.").strip()
+                shown = (shown + "\n\nChai left out a change it could not check.").strip()
             chats.save(
                 conn, None, key, state=state, code=code, text=shown, as_sent=text, parts=parts
             )
             return True
 
-    for last in (False, True):
-        raw = await writer.run(
+    def rebuild():
+        """Keep the original permission bound to the local material, adding only outside text."""
+        with ws.db.connect() as conn:
+            conn.execute("BEGIN")
+            check(conn, True, sending=False)
+            return _material(
+                conn, body, body.account, key, web="\n".join(outside), searched=searched
+            )[1].sent
+
+    def active(conn, ready):
+        """Recheck the original snapshot without releasing a second message."""
+        check(conn, ready, sending=False)
+
+    searched = False
+    last = False
+    try:
+        outside = await asyncio.to_thread(
+            profile_web.pages,
             ws,
             request,
-            run,
-            account=body.account,
-            sent=material.sent,
-            profile=True,
-            check=check,
-            background=True,
-            on_sent=lambda: chats.delivered(ws.db, None, key),
+            active,
+            material.messages[max(material.messages)],
+            private,
         )
-        if await asyncio.to_thread(save, raw, *writer.outcome, last):
-            break
-        writer = answer.Answer()
+        while True:
+            sent = await asyncio.to_thread(rebuild) if outside else material.sent
+            raw = await writer.run(
+                ws,
+                request,
+                run,
+                account=body.account,
+                sent=sent,
+                profile=True,
+                check=check,
+                background=True,
+                on_sent=lambda: chats.delivered(ws.db, None, key),
+            )
+            if (
+                writer.outcome[0] == "complete"
+                and isinstance(raw, dict)
+                and raw.get("reply") == chat.SEARCH
+                and raw.get("changes") == []
+                and raw.get("organization") is None
+                and raw.get("question") is None
+            ):
+                if searched:
+                    await asyncio.to_thread(save, None, "failed", "unusable_answer", True)
+                    return
+                searched = True
+                try:
+                    disclosure["notice"] = await asyncio.to_thread(ws.ai.web_notice, run.program)
+                    outside.extend(
+                        await profile_web.search(ws, request, run, disclosure, active, private)
+                    )
+                except OSError:
+                    outside.append("The search did not finish.")
+            elif await asyncio.to_thread(save, raw, *writer.outcome, last):
+                return
+            else:
+                last = True
+            writer = answer.Answer()
+    except InterruptedError, DomainError:
+        await asyncio.to_thread(save, None, "stopped", "material_changed", True)
 
 
 async def send(ws, body, request):

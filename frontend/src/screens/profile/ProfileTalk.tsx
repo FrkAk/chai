@@ -277,7 +277,7 @@ export function ProfileTalk({
               "Checked, visible entries, employers, facts, skills and languages",
               "Descriptions, work types, levels, separate titles, stars and which jobs projects belong to",
               "Your job wishes and what job checks found missing or unclear",
-              "This talk and what you type, including pay",
+              "This talk and what you type, including pay and links",
             ]}
             stays={[
               "Saved name and contact details",
@@ -286,11 +286,20 @@ export function ProfileTalk({
             ]}
           />
           <p>
+            Chai opens links you type. Each site sees a visit from this
+            computer. For a web search, the harness gets your wishes and last
+            messages. The search service gets the search words. Pages and search
+            results go to the harness.
+          </p>
+          <p>
             Chai removes contacts it recognizes. Check the text for anything it
             missed.
           </p>
           {preview ? (
-            <Fold title="Show the exact text" key={preview.digest}>
+            <Fold
+              title="Show the text before any web results"
+              key={preview.digest}
+            >
               <div className="talk-copy">{inert(preview.sent)}</div>
             </Fold>
           ) : !text.trim() ? (

@@ -10,6 +10,7 @@ import json
 import re
 import unicodedata
 
+from ..addresses import is_web_address
 from ..common import CV_PUNCTUATION
 from .employers import _LEGAL, one_line, without_legal_form
 from .models import DEFAULT_PROFILE
@@ -426,17 +427,48 @@ def without(text, private, *, organization=False, wishes=False, paragraphs=False
     return " ".join(result.split())
 
 
-def chat_line(text, private):
-    """Catch wraps before putting each Profile chat item on one line."""
+def message_links(text):
+    """Read whole web addresses, never a hostname embedded in a path or another scheme."""
+    for token in re.finditer(r"""[^\s<>"“”]+""", text):
+        start, end = token.span()
+        word = text[start:end].lstrip("([{'‘")
+        start = end - len(word)
+        word = word.rstrip(".,;:!?'’")
+        for opening, closing in ("()", "[]", "{}"):
+            if word.endswith(closing) and word.count(closing) > word.count(opening):
+                word = word[:-1]
+        if not word:
+            continue
+        scheme = re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", word)
+        if not scheme and not re.match(_LINK, word, re.IGNORECASE):
+            continue
+        url = word if scheme else "https://" + word
+        if is_web_address(url):
+            yield start, start + len(word), url
+        elif scheme and ("://" in word or word.lower().startswith("file:")):
+            yield start, start + len(word), None
+
+
+def chat_line(text, private, *, links=False):
+    """Check contacts across spaces before interpreting any typed address."""
     text = "\n".join(map(one_line, text.strip().splitlines()))
     spans = []
-    for start, end, kind in contacts(text, private):
+    check = text.translate(str.maketrans(",;", "  ")) if links else text
+    for start, end, kind in contacts(check, private):
+        if links:
+            if start and text[start - 1] in ",;":
+                spans.append((start - 1, start, "separator"))
+            if kind == "link":
+                continue
         # The CV reader separates a possible postcode from a phone (_NEXT).
         # The chat needs neither the postcode nor the last digits of a wrapped number.
         if kind == "phone" and (tail := re.match(r"\s+\d{5}\b", text[end:])):
             end += tail.end()
         spans.append((start, end, kind))
-    return " ".join(_masked(text, spans).split())
+    text = _masked(text, spans)
+    if links:
+        text = _masked(text, ((a, b, "link") for a, b, url in message_links(text) if not url))
+    return " ".join(text.split())
 
 
 def ad_text(text, private):

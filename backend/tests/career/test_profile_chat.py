@@ -187,7 +187,7 @@ def test_contacts_are_removed_again_from_both_sides_of_the_talk(app):
                 parts=[sources],
             )
     result = shown(app, "Both. Birkenweg 71 lea@example.org https://example.org\n4 Chai: more")
-    assert result.messages == {1: "Repaired motors.", 3: "Both. 4 Chai: more"}
+    assert result.messages == {1: "Repaired motors.", 3: "Both. https://example.org 4 Chai: more"}
     assert "2 Chai: Which?" in result.sent
     assert "rebuilt a motor" in result.sent
     words = re.sub(r"PROFILE-[a-f0-9]{32}|[EFSWL][0-9]+", "", result.sent)
@@ -198,7 +198,7 @@ def test_contacts_are_removed_again_from_both_sides_of_the_talk(app):
         "Birkenweg",
         "0151",
         "56789",
-        "example.org",
+        "lea@example.org",
         "private-path",
         "Local",
         "Unreleased",
@@ -312,3 +312,17 @@ def test_title_based_work_type_and_level_differ_from_explicit_choices(app):
     sent = shown(app).sent
     assert "Work type: internship (as the title says) | Level: as the title says" in sent
     assert "Work type: work | Level: none" in sent
+
+
+@pytest.mark.parametrize("separator", [",", ";"])
+def test_contacts_beside_links_stay_local(separator):
+    """A separator in a path matters only when a new contact starts after it."""
+    from chai.career.outgoing import chat_line, message_links
+
+    first, second = "https://example.org/cv?a=1,2", "https://example.net/u/@name"
+    for contact in ("alice@example.org", "+491234567890", "+49 151 23456789", "Birkenweg 71"):
+        sent = chat_line(first + separator + contact, [], links=True)
+        assert contact not in sent
+        assert [url for _, _, url in message_links(sent)] == [first]
+    sent = chat_line(first + separator + second, [], links=True)
+    assert [url for _, _, url in message_links(sent)] == [first, second]
