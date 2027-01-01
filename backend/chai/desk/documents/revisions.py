@@ -19,6 +19,7 @@ from ...career.models import DEFAULT_PROFILE
 from ...common import check_page, check_version, encode, get_row, new_id, now
 from ...errors import DomainError, missing
 from ...store import events
+from ...store.db import collect_unused
 from ...store.idempotency import fingerprint, remember, replay
 from ...store.readiness import CURRENT_SQL, waiting_cvs
 from ..cv_text import copy_from
@@ -508,8 +509,11 @@ class RevisionOperations:
             if waits:
                 self._drop_later_tries(conn, waiting)
             self._delete_revision(conn, document)
-        self.db.collect_blobs()
-        return {"deleted": True, "id": document_id}
+            collect_unused(conn)
+        result = {"deleted": True, "id": document_id}
+        if conn.cleanup_pending:
+            result["cleanup_pending"] = True
+        return result
 
     def _drop_later_tries(self, conn, run):
         """A decision on the CV that waits also ends the later tries that gave no PDF."""

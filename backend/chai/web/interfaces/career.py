@@ -48,6 +48,7 @@ from ..responses import (
     ImportPreviewResult,
     ImportResult,
     Profile,
+    ProfilePhoto,
     ReviewResult,
     Template,
     TemplatePage,
@@ -70,6 +71,24 @@ def profile_update(ws: WS, body: ProfileUpdate) -> Profile:
     location are owner only: the owner changes them in the dashboard.
     """
     return ws.career.update_profile(body)
+
+
+@operation("GET /career/photo", access=OWNER, tags=["career"])
+def photo_get(ws: WS) -> ProfilePhoto:
+    """Read the current CV photo and its version."""
+    return ws.career.get_photo()
+
+
+@operation("PUT /career/photo", access=OWNER, tags=["career"])
+def photo_save(ws: WS, body: models.PhotoUpdate) -> ProfilePhoto:
+    """Save a cropped 512 by 512 PNG as base64 for local CV printing."""
+    return ws.career.change_photo(body.expected_version, body.png)
+
+
+@operation("DELETE /career/photo", access=DESTRUCTIVE, tags=["career"])
+def photo_delete(ws: WS, expected_version: Version) -> ProfilePhoto:
+    """Remove the Profile photo. Existing CVs and backups keep their copies."""
+    return ws.career.change_photo(expected_version, None)
 
 
 @operation("GET /career/batch", tags=["career"])

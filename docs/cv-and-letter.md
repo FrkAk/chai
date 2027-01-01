@@ -8,10 +8,14 @@ You need checked facts in [Profile](profile.md), [Claude Code, Codex or Antigrav
 Chrome, Edge, Brave or Chromium.
 
 1. Under **More**, choose **Let chai put a CV together**. Pick a language from Profile or type one.
-   Choose a look.
+   Choose a look. If you added a photo in Profile, choose **With photo** or **Without photo**.
 2. Read **Show the text chai sends**. Check the facts and Writing rules for missed names and
    addresses. Tick only the **In short** texts you want to share.
 3. Check who gets it, Anthropic, OpenAI or Google, then press **Allow and make it**.
+
+Use **Add a photo** in Profile to crop and save your photo. It stays on your computer and in
+your backups. If you choose **With photo**, chai adds it to the PDF without sending it to the harness.
+Removing it from Profile leaves saved CVs and earlier backups unchanged.
 
 The agent writes the whole CV for this job in one go, from your facts. Chai does not check its words:
 **read every line**. At most two pages and three links print. Profile links stay local.

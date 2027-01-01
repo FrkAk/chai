@@ -20,6 +20,7 @@ import {
   type Fact,
   type Kind,
 } from "./model";
+import { Photo } from "./Photo";
 import { StaysOut } from "./StaysOut";
 import { Editing, editor, useEdit } from "./Editing";
 import {
@@ -396,6 +397,7 @@ function Me({ profile }: { profile: Profile }) {
               ))}
             </p>
           )}
+          <Photo />
           {!name && (
             <TextButton onClick={() => edit({ what: "me" })}>
               Add my name

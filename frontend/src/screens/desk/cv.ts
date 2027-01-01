@@ -42,6 +42,7 @@ export function usePreview(
   wish: string,
   in_short: Answers,
   look: Schema<"Look"> | undefined,
+  with_photo: boolean | undefined,
 ) {
   return useQuery({
     queryKey: [
@@ -53,6 +54,7 @@ export function usePreview(
       wish,
       in_short,
       look,
+      with_photo,
     ],
     // What is allowed must be what is shown: never an older one.
     gcTime: 0,
@@ -63,7 +65,7 @@ export function usePreview(
           call(
             api.POST("/api/v1/applications/{application_id}/cv/preview", {
               params: { path: { application_id: id } },
-              body: { ask, language, wish, in_short, look },
+              body: { ask, language, wish, in_short, look, with_photo },
               signal,
             }),
           )

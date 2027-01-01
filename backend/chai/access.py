@@ -76,7 +76,9 @@ _HIDDEN_ENTRY = "IN (SELECT id FROM knowledge WHERE visibility='hidden')"
 _SHOWN = {
     "knowledge": "visibility<>'hidden'",
     "claims": f"visibility<>'hidden' AND {_SHOWN_ENTRIES}",
-    "files": f"(knowledge_id IS NULL OR {_SHOWN_ENTRIES})",
+    "files": f"(knowledge_id IS NULL OR {_SHOWN_ENTRIES}) AND NOT EXISTS "
+    "(SELECT 1 FROM preparation_runs r WHERE r.revision_id=document_id "
+    "AND json_extract(r.snapshot,'$.photo_version') IS NOT NULL)",
 }
 # A deleted highlight or file is matched by the entry its event names. coalesce: an event
 # without these subjects or payload keys is NULL here, and is shown.

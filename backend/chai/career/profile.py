@@ -2,16 +2,52 @@
 
 from __future__ import annotations
 
+import base64
+
 from ..actors import require_owner
+from ..common import check_version
 from ..errors import conflict
 from ..store import events
+from ..store.db import collect_photos
 from .models import DEFAULT_PROFILE, ProfileUpdate
 from .outgoing import name_words
+from .photo import checked_png, photo_bytes
 from .records import _setting, _write_setting, values
 
 
 class ProfileOperations:
     """Reading and updating the Profile."""
+
+    def get_photo(self) -> dict:
+        """Read only the current photo, separately from the shareable profile."""
+        require_owner("read a CV photo")
+        with self.db.connect() as conn:
+            conn.execute("BEGIN")
+            current = _setting(conn, "cv_photo", False)
+            version = current["version"]
+            png = photo_bytes(conn, version) if current["data"] else None
+            return {
+                "version": version,
+                "png": base64.b64encode(png).decode("ascii") if png else None,
+            }
+
+    def change_photo(self, expected: int, encoded: str | None) -> dict:
+        """Keep earlier portraits only while they are part of a CV or draft."""
+        require_owner("change a CV photo")
+        png = checked_png(encoded) if encoded is not None else None
+        with self.db.transaction() as conn:
+            current = _setting(conn, "cv_photo", False)
+            check_version(current, expected)
+            version = expected + 1
+            if png:
+                conn.execute("INSERT INTO cv_photos(version,png) VALUES(?,?)", (version, png))
+            _write_setting(conn, "cv_photo", bool(png), version)
+            collect_photos(conn)
+            events.record(conn, "cv_photo_changed", payload={"version": version})
+        result = {"version": version, "png": encoded}
+        if conn.cleanup_pending:
+            result["cleanup_pending"] = True
+        return result
 
     def get_profile(self) -> dict:
         """Read the current single-user profile and version."""

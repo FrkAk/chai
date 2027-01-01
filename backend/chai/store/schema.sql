@@ -353,4 +353,10 @@ CREATE TABLE chat_messages (
 );
 CREATE INDEX chat_by_application ON chat_messages(application_id,number);
 CREATE UNIQUE INDEX chat_writing ON chat_messages(chat_key) WHERE state='writing' OR checking IS NOT NULL;
-PRAGMA user_version=4;
+-- The current portrait and earlier ones still printed on a saved CV or draft.
+CREATE TABLE cv_photos (
+ version INTEGER PRIMARY KEY CHECK(version>0), png BLOB NOT NULL
+);
+CREATE INDEX preparation_runs_photo ON preparation_runs(json_extract(snapshot,'$.photo_version'))
+ WHERE json_extract(snapshot,'$.photo_version') IS NOT NULL;
+PRAGMA user_version=5;

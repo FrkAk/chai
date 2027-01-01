@@ -1677,10 +1677,19 @@ test("a CV's changes from the version before, then its newest version removed", 
   await expect(dialog(page)).toContainText("In use");
   await page.keyboard.press("Escape");
 
+  await page.route("**/api/v1/documents/*?*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), cleanup_pending: true },
+    });
+  });
   await actions("Remove version 2");
   await expect(dialog(page)).toContainText("Version 1 stays.");
   await dialog(page).getByRole("button", { name: "Remove version 2" }).click();
   await expect(slip(page)).toContainText("Removed version 2.");
+  await expect(slip(page)).toContainText("will clear the old files from disk");
   await expect(cv).toContainText("Version 1");
   const left = await call(page, `/documents?application_id=${app.id}`);
   expect(left.items.map((item: { id: string }) => item.id)).toEqual([first.id]);

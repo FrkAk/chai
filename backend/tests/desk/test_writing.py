@@ -1,5 +1,7 @@
 """One owner press, a native service and fake subscription programs."""
 
+import base64
+import io
 import json
 import os
 import signal
@@ -9,6 +11,8 @@ from pathlib import Path
 
 import httpx
 import pytest
+from PIL import Image
+from pypdf import PdfReader
 
 import measure_writing
 from assistant import test_cv_run
@@ -30,6 +34,7 @@ from chai.home import chai_home
 from chai.web.app import create_app
 from chai.workspace import Workspace
 from cli.test_match import UNREPORTED, USED, antigravity, claude, clis, codex, counted  # noqa: F401
+from conftest import McpClient
 from preparation_fixtures import CONTACT_MARKERS, PROFILE, career_entry, highlight
 
 LOGIN = test_cv_run.LOGIN | {"version": "2.1.0"}
@@ -696,6 +701,17 @@ def test_only_the_ai_counts_as_a_run(app, desk, clis, owner_token, monkeypatch):
     assert counted(ws, "make_cv") == {"claude": USED}
 
 
+def save_photo(http, version, color):
+    """Replace the portrait with a solid color."""
+    image = io.BytesIO()
+    Image.new("RGB", (512, 512), color).save(image, format="PNG")
+    png = base64.b64encode(image.getvalue()).decode()
+    http.put(
+        "/api/v1/career/photo", json={"expected_version": version, "png": png}
+    ).raise_for_status()
+    return png
+
+
 @pytest.mark.parametrize("end", ["stop", "kill", "maintenance"])
 def test_stop_stubborn_writer(app, desk, clis, owner_token, monkeypatch, end):  # noqa: F811
     """A second press cannot start a second child, and every stop ends the process tree."""
@@ -705,9 +721,14 @@ def test_stop_stubborn_writer(app, desk, clis, owner_token, monkeypatch, end):  
     with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
         chosen = {"provider": "claude", "model": "opus", "effort": "high"}
         http.patch("/api/v1/preparation", json=chosen).raise_for_status()
+        save_photo(http, 0, "teal")
         _, body = press(http, path)
-        run = http.post(path, json=body).json()
+        choice = {"language": "en", "wish": body["wish"], "with_photo": True}
+        shown = http.post(path + "/preview", json=choice).json()
+        run = http.post(path, json=body | choice | {"digest": shown["digest"]}).json()
         hanging(clis)
+        assert not (chai_home() / "runs/write/photo.png").exists()
+        http.delete("/api/v1/career/photo?expected_version=1").raise_for_status()
         helper = app.state.workspace.helper
         at_work = helper.running["make_cv"]
         assert at_work.subject == run["application_id"] and at_work.since > run["started_at"]
@@ -733,6 +754,7 @@ def test_stop_stubborn_writer(app, desk, clis, owner_token, monkeypatch, end):  
         app.state.workspace.maintenance = False
         assert finished(http, path)["state"] in ("failed", "stopped")
         until(lambda: helper.writing is None)
+        assert not app.state.workspace.db.all("SELECT version FROM cv_photos")
         assert not (chai_home() / "runs/write").exists() and not helper.running
         assert http.get("/api/v1/matching").json()["runs"] == []
     assert counted(app.state.workspace, "make_cv") == {"claude": UNREPORTED}
@@ -865,8 +887,11 @@ def test_service_kill_never_restarts_a_disclosure(app, desk, clis, owner_token):
                     return False
 
             until(listening)
+            png = save_photo(http, 0, "teal")
             _, body = press(http, path)
-            http.post(path, json=body).raise_for_status()
+            choice = {"language": "en", "wish": body["wish"], "with_photo": True}
+            shown = http.post(path + "/preview", json=choice).json()
+            http.post(path, json=body | choice | {"digest": shown["digest"]}).raise_for_status()
             hanging(clis)
             process.kill()
             stopped(clis)
@@ -879,6 +904,10 @@ def test_service_kill_never_restarts_a_disclosure(app, desk, clis, owner_token):
         http.headers["Authorization"] = "Bearer " + token["token"]
         assert http.get(path).json()["code"] == "restarted"
         assert len(clis.runs("claude")) == 1
+        http.delete("/api/v1/career/photo?expected_version=1").raise_for_status()
+        db = app.state.workspace.db
+        assert not db.one("SELECT 1 FROM cv_photos")
+        assert base64.b64decode(png) not in db.path.read_bytes()
 
 
 def test_restore_during_choice_discards_late_result(
@@ -1194,6 +1223,87 @@ def test_the_cv_language_and_a_changed_title_survive_a_local_edit(
         assert len(clis.runs("claude")) == 1
 
 
+@pytest.mark.renderer
+def test_the_photo_stays_with_the_pdf_and_out_of_agent_reads(
+    app,
+    desk,
+    clis,  # noqa: F811
+    owner_token,
+    agent_token,
+):
+    """Replacing or removing the portrait leaves the saved version available for edits."""
+    path, answer, _ = desk
+    clis("claude", claude(answer), login=LOGIN)
+    photo = "/api/v1/career/photo"
+    with (
+        native(app) as url,
+        httpx.Client(base_url=url, headers=owner_token["headers"], timeout=30) as http,
+    ):
+
+        def printed(run):
+            """The owner can read the original picture. An agent can read only text."""
+            doc = "/api/v1/documents/" + run["document_id"]
+            record = http.get(doc, headers=agent_token["headers"]).raise_for_status().json()
+            assert "Coordinator" in record["text"]
+            file = record["files"][0]["id"]
+            content = "/api/v1/files/" + file + "/content"
+            assert http.get(content, headers=agent_token["headers"]).status_code in (403, 404)
+            assert (
+                http.post(
+                    "/api/v1/files/" + file + "/download", headers=agent_token["headers"]
+                ).status_code
+                == 404
+            )
+            assert (
+                McpClient(http, agent_token).call("files_download", {"file_id": file})[1]["code"]
+                == "not_found"
+            )
+            pdf = http.get(content).raise_for_status().content
+            (image,) = PdfReader(io.BytesIO(pdf)).pages[0].images
+            assert image.image.convert("RGB").getpixel((100, 100)) == (0, 128, 128)
+            return pdf
+
+        save_photo(http, 0, "red")
+        original, body = press(http, path)
+        assert original["has_photo"] and not original["with_photo"]
+        choice = {"language": "en", "wish": body["wish"], "with_photo": True, "look": "modern"}
+        preview = http.post(path + "/preview", json=choice).json()
+        png = save_photo(http, 1, "teal")
+        assert (
+            http.post(path, json=body | choice | {"digest": preview["digest"]}).status_code == 409
+        )
+        preview = http.post(path + "/preview", json=choice).json()
+        assert preview["sent"] == original["sent"]
+        http.post(path, json=body | choice | {"digest": preview["digest"]}).raise_for_status()
+        run = finished(http, path)
+        assert run["state"] == "review"
+        assert press(http, path)[0]["with_photo"]
+        assert png not in str(clis.runs("claude"))
+        first = printed(run)
+        doc = "/api/v1/documents/" + run["document_id"]
+        saved = http.post(doc + "/use", json={"expected_version": 1}).raise_for_status().json()
+        save_photo(http, 2, "blue")
+        http.delete(photo + "?expected_version=3").raise_for_status()
+        reopened = (
+            http.post(
+                path + "/reopen",
+                json={"document_id": saved["id"], "expected_version": saved["version"]},
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert printed(reopened) == first
+        edit = {
+            "run_id": reopened["id"],
+            "expected_version": 1,
+            "line_id": reopened["page"]["headline"]["id"],
+            "words": "Coordinator for routes",
+        }
+        edited = http.post(path + "/line", json=edit).raise_for_status().json()
+        assert printed(edited) != first and printed(run) == first
+        assert len(clis.runs("claude")) == 1
+
+
 def test_pdf_failures_log_only_the_kind(caplog):
     """The service can tell a failed print from a mismatch without logging the CV."""
     for reason in ("browser_missing", "browser_failed", "no_output", "text_layer"):
@@ -1201,3 +1311,37 @@ def test_pdf_failures_log_only_the_kind(caplog):
         code = "pdf_text_mismatch" if reason == "text_layer" else "pdf_failed"
         assert writing._reply(json.dumps(reply))["code"] == code
     assert caplog.messages == ["CV PDF failed (browser)."] * 3 + ["CV PDF failed (text_layer)."]
+
+
+@pytest.mark.parametrize("draft", [False, True])
+def test_restart_releases_only_the_photo_without_a_draft(app, desk, draft, tmp_path):
+    """An interrupted writer no longer owns a photo when the next server starts."""
+    ws = app.state.workspace
+    save_portrait = io.BytesIO()
+    Image.new("RGB", (512, 512), "teal").save(save_portrait, format="PNG")
+    png = save_portrait.getvalue()
+    ws.career.change_photo(0, base64.b64encode(png).decode())
+    ws.db.execute(
+        """INSERT INTO preparation_runs(id,application_id,provider,uses_ai,state,step,
+           inputs_digest,snapshot,proposal,started_at)
+           SELECT 'run',id,'claude',1,'running',?,'request','{"photo_version":1}',?, '2026-01-01'
+           FROM applications""",
+        ("making_pdf" if draft else "choosing", "{}" if draft else None),
+    )
+    ws.career.change_photo(1, None)
+    assert png in ws.db.path.read_bytes()
+    folder = chai_home() / "runs/write"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "photo.png").write_bytes(png)
+    with native(app, setting="off"):
+        assert not folder.exists()
+        assert ws.db.one("SELECT state,step,code FROM preparation_runs") == {
+            "state": "stopped",
+            "step": None,
+            "code": "restarted",
+        }
+        backup = tmp_path / "restart.sqlite"
+        ws.db.backup(backup)
+        assert bool(ws.db.one("SELECT 1 FROM cv_photos")) == draft
+        for file in (ws.db.path, backup):
+            assert (png in file.read_bytes()) == draft

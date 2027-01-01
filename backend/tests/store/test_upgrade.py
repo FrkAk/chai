@@ -171,7 +171,7 @@ PRAGMA user_version=1;
 
     Database(path)
     kept = upgrade.files(path).pre_upgrade
-    assert counts(path) == counts(kept)
+    assert counts(path) == counts(kept) | {"cv_photos": 0}
     restored = Workspace(tmp_path / "restore" / "chai.sqlite")
     assert restore_database(restored, backup)["restored"]
     assert query(backup, "PRAGMA user_version") == [(1,)]
@@ -190,7 +190,7 @@ PRAGMA user_version=1;
             )
 
 
-@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_old_titles_papers_and_applications_survive_startup_and_restore(
     original, tmp_path, version
 ):
@@ -198,11 +198,19 @@ def test_old_titles_papers_and_applications_survive_startup_and_restore(
     path = tmp_path / "old.sqlite"
     path.write_bytes(original)
     with closing(sqlite3.connect(path)) as conn:
-        conn.executescript("""
-        DROP INDEX knowledge_job;
-        ALTER TABLE knowledge DROP COLUMN job_id;
-        ALTER TABLE knowledge DROP COLUMN separate;
-        """)
+        conn.executescript("DROP INDEX preparation_runs_photo; DROP TABLE cv_photos;")
+        if version < 4:
+            conn.executescript("""
+            DROP INDEX knowledge_job;
+            ALTER TABLE knowledge DROP COLUMN job_id;
+            ALTER TABLE knowledge DROP COLUMN separate;
+            """)
+        else:
+            conn.execute("UPDATE knowledge SET separate=1 WHERE kind='experience'")
+            conn.execute(
+                "UPDATE knowledge SET job_id=(SELECT id FROM knowledge WHERE kind='experience' LIMIT 1) "
+                "WHERE kind='project'"
+            )
         if version == 2:
             conn.execute("ALTER TABLE applications DROP COLUMN news_on")
         else:
@@ -216,7 +224,12 @@ def test_old_titles_papers_and_applications_survive_startup_and_restore(
     assert query(backup, "PRAGMA user_version") == [(version,)]
     for target in (path, restored.db.path):
         assert query(target, "PRAGMA user_version") == [(CURRENT,)]
-        assert query(target, "SELECT DISTINCT separate,job_id FROM knowledge") == [(0, None)]
+        assert not query(target, "SELECT * FROM cv_photos")
+        if version < 4:
+            assert query(target, "SELECT DISTINCT separate,job_id FROM knowledge") == [(0, None)]
+        else:
+            assert query(target, "SELECT id FROM knowledge WHERE separate")
+            assert query(target, "SELECT id FROM knowledge WHERE job_id IS NOT NULL")
         if version == 2:
             assert not query(target, "SELECT id FROM applications WHERE news_on IS NOT NULL")
         for table in ("applications", "knowledge", "claims", "documents"):

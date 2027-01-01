@@ -10,6 +10,11 @@ from chai.street.employer import EMPLOYER_JOBS
 
 QUERIES = [
     ("SELECT id FROM knowledge WHERE job_id=?", "knowledge"),
+    ("SELECT png FROM cv_photos WHERE version=?", "cv_photos"),
+    (
+        "SELECT 1 FROM preparation_runs WHERE json_extract(snapshot,'$.photo_version')=?",
+        "preparation_runs",
+    ),
     ("SELECT id,name FROM files WHERE knowledge_id=?", "files"),
     (
         "SELECT id,version,text,visibility,approved,always_include FROM claims WHERE knowledge_id=?",

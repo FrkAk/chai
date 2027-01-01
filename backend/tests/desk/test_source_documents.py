@@ -506,3 +506,27 @@ def test_parallel_upload_grants_remain_valid_until_a_revision_is_complete(app, c
     refused = client.put(late["url"], headers=late["headers"], content=b"abc")
     assert refused.status_code == 409 and refused.json()["error"]["code"] == "revision_complete"
     assert len(documents.get_document(cv["id"])["files"]) == 1
+
+
+def test_discard_while_a_reader_needs_the_paper(app, client):
+    """The deletion is final even when the file cannot be cleared immediately."""
+    ws, documents = app.state.workspace, app.state.documents
+    job = ws.ingest_job({"posting": "Build APIs"})
+    application = ws.create_application({"job_id": job["id"]})
+    doc = documents.create_document(DocumentCreate(application_id=application["id"], kind="other"))
+    paper = b"An invented paper to discard."
+    upload(documents, client.put, doc["id"], "paper.txt", paper, "text/plain").raise_for_status()
+    current = documents.get_document(doc["id"])
+    with ws.db.connect() as reader:
+        reader.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        reader.execute("BEGIN")
+        reader.execute("SELECT * FROM blobs").fetchall()
+        reply = client.delete(
+            f"/api/v1/documents/{doc['id']}", params={"expected_version": current["version"]}
+        )
+        assert reply.json() == {"deleted": True, "id": doc["id"], "cleanup_pending": True}
+        assert not ws.db.one("SELECT 1 FROM documents WHERE id=?", (doc["id"],))
+        assert paper in ws.db.path.read_bytes()
+        reader.rollback()
+        ws.db.retry_cleanup()
+        assert paper not in ws.db.path.read_bytes()

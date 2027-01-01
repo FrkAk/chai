@@ -1062,6 +1062,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/career/photo": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Read the current CV photo and its version.
+     * Read the current CV photo and its version.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["photo_get"];
+    /**
+     * Save a cropped 512 by 512 PNG as base64 for local CV printing.
+     * Save a cropped 512 by 512 PNG as base64 for local CV printing.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    put: operations["photo_save"];
+    post?: never;
+    /**
+     * Remove the Profile photo. Existing CVs and backups keep their copies.
+     * Remove the Profile photo. Existing CVs and backups keep their copies.
+     */
+    delete: operations["photo_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/career/profile": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -3352,6 +3379,7 @@ export interface components {
         | null;
       digest: string;
       facts: Array<components["schemas"]["CVFact"]>;
+      has_photo: boolean;
       in_short: Array<components["schemas"]["CVInShort"]>;
       job: components["schemas"]["CVJob"];
       language: string;
@@ -3361,6 +3389,7 @@ export interface components {
        * The exact prompt, including any wish.
        */
       sent: string;
+      with_photo: boolean;
     };
     CVProfile: {
       email?: string;
@@ -3491,6 +3520,10 @@ export interface components {
        * @default ""
        */
       wish: string;
+      /**
+       * @default false
+       */
+      with_photo: boolean;
     };
     /**
      * Plain text to review before import.
@@ -3520,6 +3553,7 @@ export interface components {
       language: string;
       look?: components["schemas"]["Look"] | null;
       wish: string;
+      with_photo?: boolean | null;
     };
     CareerBatch: {
       /**
@@ -4078,6 +4112,15 @@ export interface components {
      * A permanent deletion.
      */
     Deleted: {
+      deleted: boolean;
+      id?: string | null;
+      name?: string | null;
+    } & Record<string, unknown>;
+    /**
+     * A discarded paper may still await a checkpoint.
+     */
+    DeletedDocument: {
+      cleanup_pending?: boolean | null;
       deleted: boolean;
       id?: string | null;
       name?: string | null;
@@ -5938,6 +5981,7 @@ export interface components {
       max_results: number;
       offices: Record<string, Array<string>>;
     };
+    PhotoUpdate: { expected_version: number; png: string };
     PlaceMatch: {
       location: string;
       lost: boolean;
@@ -6200,6 +6244,11 @@ export interface components {
       place: string | null;
       skills: Array<string>;
       title: string;
+    };
+    ProfilePhoto: {
+      cleanup_pending?: boolean | null;
+      png: string | null;
+      version: number;
     };
     ProfilePreview: {
       account: string | Record<string, string | null> | null;
@@ -9461,6 +9510,7 @@ export interface operations {
     parameters: {
       query: {
         look?: components["schemas"]["Look"] | null;
+        with_photo?: boolean | null;
         language: string;
         ask?: Array<string>;
       };
@@ -12018,6 +12068,143 @@ export interface operations {
       };
     };
   };
+  photo_get: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["ProfilePhoto"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  photo_save: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["PhotoUpdate"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["ProfilePhoto"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  photo_delete: {
+    parameters: {
+      query: { expected_version: number };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["ProfilePhoto"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
   profile_get: {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     requestBody?: never;
@@ -12650,7 +12837,9 @@ export interface operations {
        */
       200: {
         headers: Record<string, unknown>;
-        content: { "application/json": components["schemas"]["Deleted"] };
+        content: {
+          "application/json": components["schemas"]["DeletedDocument"];
+        };
       };
       /**
        * unauthorized

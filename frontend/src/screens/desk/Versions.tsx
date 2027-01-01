@@ -276,9 +276,9 @@ export default function Versions({
             onClick={() =>
               void remove
                 .mutateAsync({ id: version.id, version: version.version })
-                .then(() => {
+                .then((notice) => {
                   onClose();
-                  say({ text: `Removed version ${number}.` });
+                  say({ text: `Removed version ${number}.${notice}` });
                 }, shown)
             }
           >

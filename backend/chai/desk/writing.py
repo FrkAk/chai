@@ -11,10 +11,12 @@ from ..access import GENERATION, check_owner
 from ..assistant import browser
 from ..assistant.cv_run import require_local
 from ..assistant.helper import owned_runs, reserving, run_child
+from ..career.photo import photo_bytes
 from ..common import check_version, encode, new_id, now, same_words, visible_text
 from ..errors import DomainError
 from ..home import chai_home, run_folder
 from ..store import events
+from ..store.db import collect_photos, stop_interrupted_cvs
 from ..store.idempotency import fingerprint
 from ..store.operations import SET_SETTING
 from ..store.readiness import NEWER_CV_SQL, waiting_cvs
@@ -31,7 +33,14 @@ def preview(ws, application_id, query, request, wish="", in_short=None):
         conn.execute("BEGIN")
         check_owner(ws, conn, request, "preview a CV")
         result, _ = inputs.preview(
-            conn, application_id, query.language, query.ask, wish, in_short, query.look
+            conn,
+            application_id,
+            query.language,
+            query.ask,
+            wish,
+            in_short,
+            query.look,
+            query.with_photo,
         )
         if not result["blocked"]:
             try:
@@ -267,14 +276,18 @@ async def edit_line(ws, application_id, body, request):
             _change_line(draft.page, body)
             record = json.loads(row["snapshot"])
             inputs.recheck(conn, application_id, record, draft)
+            photo = photo_bytes(conn, record.get("photo_version"))
         kept = "Your previous PDF is kept." if row["revision_id"] else "Your draft is kept."
         payload = {
+            "with_photo": bool(photo),
             "look": record.get("look", Look.CLASSIC),
             "facts": record["facts"],
             "proposal": draft.model_dump(mode="json"),
         }
         with run_folder("write") as folder:
             try:
+                if photo:
+                    _put_photo(folder, photo)
                 async with run_child(row["provider"], encode(payload).encode(), "write") as child:
                     reply = _reply(await asyncio.wait_for(child.stdout.readline(), 300))
                 if reply.get("code") == "pdf_text_mismatch":
@@ -410,12 +423,13 @@ def _reserve(ws, request, application_id, body, lock, run_id):
                     body.wish,
                     body.in_short,
                     body.look,
+                    body.with_photo,
                 )
             except DomainError as error:
                 if error.status == 422:
                     raise _error("changed") from None
                 raise
-            if digest != shown["digest"]:
+            if digest != shown["digest"] or body.with_photo != shown["with_photo"]:
                 raise _error("changed")
             if blocked := shown["blocked"] or browser.blocked():
                 raise _error(blocked)
@@ -423,12 +437,11 @@ def _reserve(ws, request, application_id, body, lock, run_id):
             ws.ai.check_login(body)
             inputs.remember(conn, shown["in_short"])
             conn.execute(SET_SETTING, ("cv_look", encode(body.look), now()))
+            if shown["has_photo"]:
+                conn.execute(SET_SETTING, ("cv_with_photo", encode(body.with_photo), now()))
             record["request"] = request_digest
         stamp = now()
-        conn.execute(
-            "UPDATE preparation_runs SET state='stopped',step=NULL,code='restarted',ended_at=? WHERE state='running'",
-            (stamp,),
-        )
+        stop_interrupted_cvs(conn)
         conn.execute(
             "INSERT INTO preparation_runs(id,application_id,provider,uses_ai,state,step,inputs_digest,snapshot,started_at,proposal,evidence) VALUES(?,?,?,?,'running',?,?,?,?,?,?)",
             (
@@ -453,7 +466,7 @@ def _reserve(ws, request, application_id, body, lock, run_id):
         )
         generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0]
         row = conn.execute("SELECT * FROM preparation_runs WHERE id=?", (run_id,)).fetchone()
-        work = generation, record, choice, chosen
+        work = generation, record, choice, chosen, photo_bytes(conn, record.get("photo_version"))
         return _view(owned, conn, row), work
 
 
@@ -531,6 +544,7 @@ def _finish(ws, run_id, generation, code, reset=None, problem=None):
             (state, code, reset, now(), encode(evidence), run_id, generation),
         ).fetchone()
         if row:
+            collect_photos(conn)
             events.record(
                 conn,
                 f"cv_{state}",
@@ -584,9 +598,15 @@ async def _message(ws, child, run_id, generation):
         await asyncio.gather(task, return_exceptions=True)
 
 
+def _put_photo(folder, photo):
+    """Only the printer reads the portrait, after the harness has exited."""
+    with (folder / "photo.png").open("xb") as file:
+        file.write(photo)
+
+
 async def _run(ws, run, work, body, lock):
     """Own both pipes and the private folder through shutdown or cancellation."""
-    generation, record, choice, (model, effort) = work
+    generation, record, choice, (model, effort), photo = work
     run_id = run["id"]
     payload = {
         "provider": run["provider"],
@@ -596,6 +616,7 @@ async def _run(ws, run, work, body, lock):
         "model": model,
         "effort": effort,
         "sent": record["sent"],
+        "with_photo": bool(photo),
         "look": record.get("look", Look.CLASSIC),
         "facts": record["facts"],
         "job": record["job"],
@@ -606,6 +627,8 @@ async def _run(ws, run, work, body, lock):
     problem = None
     try:
         with run_folder("write") as folder:
+            if printing and photo:
+                _put_photo(folder, photo)
             async with run_child(run["provider"], encode(payload).encode(), "write") as child:
                 async with asyncio.timeout(300 if choice else 620 + 300):
                     result = {}
@@ -615,6 +638,8 @@ async def _run(ws, run, work, body, lock):
                         if "sha256" not in result:
                             await asyncio.to_thread(_advance, ws, run_id, generation, reply)
                             printing = reply is not None
+                            if printing and photo:
+                                _put_photo(folder, photo)
                             if reply is None:
                                 ws.ai.check_login(body)
                                 ws.helper.begin(
@@ -688,6 +713,7 @@ def stop(ws, application_id, body, request):
         ).fetchone()
         if not row:
             raise _error("changed")
+        collect_photos(conn)
         events.record(
             conn,
             "cv_stopped",

@@ -32,7 +32,7 @@ from ..errors import DomainError
 from ..jobs.discovery import DiscoveryService
 from ..jobs.judging.settings import helper_stopped
 from ..local_address import NAME
-from ..store.db import STOP_CHAT, opening
+from ..store.db import STOP_CHAT, opening, stop_interrupted_cvs
 from ..store.events import EventLog
 from ..store.operations import (
     locked_workspace,
@@ -195,7 +195,9 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
             serving.append(workspace.db)
             recover_interrupted_restore(workspace.db)
             open_continuity(workspace.db)
-            workspace.db.execute(STOP_CHAT)
+            with workspace.db.transaction() as conn:
+                conn.execute(STOP_CHAT)
+                stop_interrupted_cvs(conn)
             if workspace.db.one("SELECT 1 FROM api_tokens WHERE id=?", (HELPER,)):
                 helper_stopped(workspace)
             # The exclusive workspace lock proves no previous collector still owns a lease.

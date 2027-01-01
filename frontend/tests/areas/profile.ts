@@ -28,7 +28,67 @@ export const pages: Address[] = [
   usedLook,
 ];
 
+/** A drawn portrait on a wide canvas, ready to crop. */
+export async function choosePhoto(page: Page) {
+  await press(page, "Add a photo");
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 540;
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#badde3";
+    c.fillRect(0, 0, 720, 540);
+    /** A face, shoulders and glasses made from circles. */
+    function disk(x: number, y: number, r: number, color: string) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(x, y, r, 0, 2 * Math.PI);
+      c.fill();
+    }
+    disk(360, 606, 220, "#22455c");
+    disk(360, 215, 147, "#192839");
+    disk(360, 274, 120, "#d79469");
+    disk(325, 99, 68, "#192839");
+    disk(392, 103, 54, "#192839");
+    for (const x of [310, 410]) {
+      disk(x, 250, 42, "#192839");
+      disk(x, 250, 34, "#d79469");
+      disk(x, 250, 9, "#192839");
+    }
+    c.fillRect(350, 246, 20, 8);
+    c.strokeStyle = "#813f36";
+    c.lineWidth = 7;
+    c.beginPath();
+    c.arc(360, 305, 40, 0.2, Math.PI - 0.2);
+    c.stroke();
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  await page.getByLabel("Choose photo", { exact: true }).setInputFiles({
+    name: "portrait.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(encoded, "base64"),
+  });
+  await expect(page.getByRole("button", { name: "Keep photo" })).toBeVisible();
+}
+
 export const screens: Screen[] = [
+  { name: "profile-photo", route: "profile", sheet: true, open: choosePhoto },
+  ...(["with-photo", "remove-photo"] as const).map((state): Screen => ({
+    name: `profile-${state}`,
+    route: "profile",
+    sheet: state === "remove-photo",
+    open: async (page) => {
+      await choosePhoto(page);
+      await press(page, "Keep photo");
+      await expect(
+        page.getByRole("button", { name: "Change photo" }),
+      ).toBeVisible();
+      if (state === "remove-photo") {
+        await press(page, "Change photo");
+        await press(page, "Remove photo");
+      }
+    },
+  })),
   { name: "profile", route: "profile", wide: true },
   {
     name: "profile-skill",

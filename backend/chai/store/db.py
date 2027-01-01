@@ -196,11 +196,26 @@ def prepare(path):
         raise DomainError(status, error.code, error.message, error.details) from error
 
 
+class _Connection(sqlite3.Connection):
+    """Flush erased pages to the workspace before reporting a successful removal."""
+
+    erased = False
+    cleanup_pending = False
+
+    def clear_log(self):
+        """Do not wait for an export or backup that still needs old pages."""
+        self.execute("PRAGMA busy_timeout=0")
+        self.cleanup_pending = bool(self.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0])
+        return self.cleanup_pending
+
+
 class Database:
     def __init__(self, path):
         self.path = Path(path).resolve()
         self.lock = threading.RLock()
         self.closed = False
+        # A previous process may have stopped between the commit and the checkpoint.
+        self.cleanup_pending = self.path.with_name(self.path.name + "-wal").exists()
         with opening(self.path):
             self.path.parent.mkdir(parents=True, exist_ok=True)
             prepare(self.path)
@@ -222,7 +237,7 @@ class Database:
             raise sqlite3.OperationalError("Chai has stopped using this workspace.")
         if home_missing():
             raise sqlite3.OperationalError("Chai cannot find its folder.")
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, factory=_Connection)
         conn.row_factory = sqlite3.Row
         conn.create_function("posting_complete", 3, posting_complete, deterministic=True)
         conn.create_function("search_fold", 1, search_fold, deterministic=True)
@@ -248,6 +263,15 @@ class Database:
             except BaseException:
                 conn.rollback()
                 raise
+
+            if conn.erased:
+                self.cleanup_pending = conn.clear_log()
+
+    def retry_cleanup(self):
+        """Retry only while an earlier deletion may still be in the log."""
+        if self.cleanup_pending:
+            with self.lock, self.connect() as conn:
+                self.cleanup_pending = conn.clear_log()
 
     def one(self, sql, params=()):
         with self.connect() as conn:
@@ -288,5 +312,35 @@ class Database:
 
 
 def collect_unused(conn):
-    """Remove file bytes that no file references any more, in the caller's transaction."""
-    conn.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM files)")
+    """Erase file bytes that no file references any more, in the caller's transaction."""
+    # This also makes the deletion below overwrite its pages: a CV can contain the picture.
+    collect_photos(conn)
+    removed = conn.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM files)")
+    if removed.rowcount:
+        conn.erased = True
+
+
+def collect_photos(conn):
+    """Keep the current photo and the versions a run or an editable CV still needs."""
+    conn.execute("PRAGMA secure_delete=ON")
+    removed = conn.execute("""
+        DELETE FROM cv_photos
+        WHERE version IS NOT (SELECT version FROM settings WHERE key='cv_photo' AND data='true')
+          AND NOT EXISTS (
+            SELECT 1 FROM preparation_runs r
+            WHERE r.state!='thrown_away' AND (r.state='running' OR r.proposal IS NOT NULL)
+              AND json_extract(r.snapshot,'$.photo_version')=cv_photos.version
+          )
+    """)
+    if removed.rowcount:
+        conn.erased = True
+
+
+def stop_interrupted_cvs(conn):
+    """Retire the previous writer when no live run owns the workspace."""
+    restarted = conn.execute(
+        "UPDATE preparation_runs SET state='stopped',step=NULL,code='restarted',ended_at=? WHERE state='running'",
+        (now(),),
+    )
+    if restarted.rowcount:
+        collect_photos(conn)

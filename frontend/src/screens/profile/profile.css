@@ -1,5 +1,10 @@
 /* Profile: what is on its pages besides the shared parts. */
 @layer screens {
+  .cv-photo {
+    width: min(220px, 100%);
+    margin-inline: auto;
+    border: var(--line-row);
+  }
   .cols.cv {
     grid-template-columns: 200px minmax(0, 1fr) 340px;
   }

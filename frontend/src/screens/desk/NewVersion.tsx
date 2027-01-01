@@ -234,15 +234,19 @@ function Changes({ app, run, read, current, onChanged, onWaiting }: Work) {
 
   /** Throw it away and go back to the papers. */
   async function away() {
+    let notice;
     try {
-      await remove.mutateAsync({ id: paper!.id, version: paper!.version });
+      notice = await remove.mutateAsync({
+        id: paper!.id,
+        version: paper!.version,
+      });
     } catch {
       return; // The sheet shows why.
     }
     // The desk stays as long as a dialog is open.
     setThrowing(false);
     navigate(lookAt(app.id, "papers"));
-    say({ text: "Threw the new version away." });
+    say({ text: "Threw the new version away." + notice });
   }
 
   const actions = (

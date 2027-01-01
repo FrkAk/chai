@@ -70,6 +70,8 @@ SELECTION_UPDATE = {
 # One representative REST request per owner-only operation or transport route. An
 # operation declared access=owner without an entry fails the test.
 OWNER_ONLY_CALLS = {
+    "photo_get": {},
+    "photo_save": {"json": {"expected_version": 0, "png": "invalid"}},
     "chat_read": {},
     "chat_search": {"json": {"expected_version": 0, "search": False}},
     "chat_preview": {"json": {"expected_version": 0, "provider": "claude", "text": "Why?"}},

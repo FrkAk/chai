@@ -42,7 +42,7 @@ export const sentPages: Address[] = [
 ];
 
 export const screens: Screen[] = [
-  ...(["choose", "preview"] as const).map((step): Screen => ({
+  ...(["choose", "preview", "without-photo"] as const).map((step): Screen => ({
     name: `desk-cv-language-${step}`,
     sheet: true,
     route: async (page) => {
@@ -50,7 +50,8 @@ export const screens: Screen[] = [
         page,
         "/applications?company=Tessellate%20Maps&limit=1",
       );
-      await showWriting(page, id);
+      const shown = await showWriting(page, id);
+      shown.photo = step === "preview";
       await showAi(page, { claude: program("signed_in", { plan: "Max" }) });
       return `applications/${id}`;
     },
@@ -59,7 +60,7 @@ export const screens: Screen[] = [
         .getByRole("button", { name: "Let chai put it together" })
         .click();
       const may = page.getByRole("dialog");
-      if (step === "preview") {
+      if (step !== "choose") {
         await may.getByRole("button", { name: "English", exact: true }).click();
         await expect(
           may.getByRole("button", { name: "Allow and make it" }),

@@ -19,7 +19,7 @@ from ..common import encode, new_id, now
 from ..errors import DomainError
 from . import events
 from .compaction import compact, fsync_directory
-from .db import LOCK_NAME, STOP_CHAT, file_bytes, opening, write_backup
+from .db import LOCK_NAME, STOP_CHAT, file_bytes, opening, stop_interrupted_cvs, write_backup
 from .migrations import upgrade
 from .retention import KEPT_RUNS_PER_SOURCE, retention_days
 
@@ -216,6 +216,7 @@ def enter_recovery(conn, cause, *, backup=False):
     conn.execute("""UPDATE chats SET permission=CASE WHEN application_id IS NOT NULL AND json_valid(permission)
         AND json_extract(permission,'$.on')=0 THEN '{"on":false,"chat":""}' END""")
     conn.execute(STOP_CHAT)
+    stop_interrupted_cvs(conn)
     # A backup can repeat "allowed" and stamp it with the new generation.
     # Decode as the reader does. SQLite's json_remove only drops the first copy.
     matching = conn.execute("SELECT data FROM settings WHERE key='matching'").fetchone()
