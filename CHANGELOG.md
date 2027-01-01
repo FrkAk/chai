@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.1.4](https://github.com/FrkAk/chai/compare/v0.1.3...v0.1.4) (2027-01-01)
+
+
+### Features
+
+* **assistant:** let a web search open Kununu, Glassdoor and LinkedIn ([#111](https://github.com/FrkAk/chai/issues/111)) ([64acbac](https://github.com/FrkAk/chai/commit/64acbac3ece4a03f6188e19147e81c70b303a9d2))
+* **desk:** change the look of a CV chai wrote ([#134](https://github.com/FrkAk/chai/issues/134)) ([1751448](https://github.com/FrkAk/chai/commit/17514486aa5ecf80c6b315e2f52e7fe4601d69c9))
+* **desk:** choose a look for your next CV ([#108](https://github.com/FrkAk/chai/issues/108)) ([9329be9](https://github.com/FrkAk/chai/commit/9329be9d5bb365faf820331f2d6f1bebf7538de1))
+* **desk:** choose whether to include a photo on your CV ([#109](https://github.com/FrkAk/chai/issues/109)) ([0cd759b](https://github.com/FrkAk/chai/commit/0cd759b96214680bb6c575b88e01d2f5429372a6))
+* **desk:** put Copy as text beside PDF and Text ([#85](https://github.com/FrkAk/chai/issues/85)) ([1f395a4](https://github.com/FrkAk/chai/commit/1f395a41ca905663735a1459869391980c5f6ce5))
+* **desk:** see a CV look large before choosing it ([#130](https://github.com/FrkAk/chai/issues/130)) ([100be23](https://github.com/FrkAk/chai/commit/100be23008a5552d9d80b51e473c35b3de0c9d13))
+* **jobs:** put Pick beside the title and keep the list still ([#91](https://github.com/FrkAk/chai/issues/91)) ([8a0ae09](https://github.com/FrkAk/chai/commit/8a0ae091cb834078c55435337f24868a28b6eda6))
+* **jobs:** read career sites that list their jobs in a sitemap ([#121](https://github.com/FrkAk/chai/issues/121)) ([9326b72](https://github.com/FrkAk/chai/commit/9326b72801da1da26e97153f4dbac4e603c566bb))
+* **jobs:** read jobs by city from Radancy career sites ([#122](https://github.com/FrkAk/chai/issues/122)) ([a61efc7](https://github.com/FrkAk/chai/commit/a61efc7463b2c0c0f9307a92e67ec6506f2caa63))
+* **profile:** allow 20,000 characters in a chat message ([#105](https://github.com/FrkAk/chai/issues/105)) ([fc375bf](https://github.com/FrkAk/chai/commit/fc375bf68c7e5c8a3c0dda512e6b6d8223bf0b74))
+* **profile:** compare an old CV with your profile ([#115](https://github.com/FrkAk/chai/issues/115)) ([2f580bd](https://github.com/FrkAk/chai/commit/2f580bd465fe618b92cc36371368073ff6e83a44))
+* **profile:** compare and save several changes from chat together ([#107](https://github.com/FrkAk/chai/issues/107)) ([25cb69c](https://github.com/FrkAk/chai/commit/25cb69c32cc4e5c416fd9e29cc830ec2ea6b37c5))
+* **profile:** fold the lines of an old CV under each entry ([#89](https://github.com/FrkAk/chai/issues/89)) ([e4a3b0c](https://github.com/FrkAk/chai/commit/e4a3b0c9b0d208246950c74ea7818374cfb121e4))
+* **profile:** group skills with help from the chat ([#116](https://github.com/FrkAk/chai/issues/116)) ([57a81aa](https://github.com/FrkAk/chai/commit/57a81aa46e5fcd5bfe9f6058b65429d8c99bd312))
+* **profile:** group your titles and projects under one employer ([#106](https://github.com/FrkAk/chai/issues/106)) ([f9a0fad](https://github.com/FrkAk/chai/commit/f9a0fad40e2b26f39912f6406f1c2c03c0b711cf))
+* **profile:** put the newest work, studies and projects first ([#81](https://github.com/FrkAk/chai/issues/81)) ([b38b85a](https://github.com/FrkAk/chai/commit/b38b85a81a6c1ba4067dbf174f95ba32b30e074e))
+* **profile:** read links you type and search the web in Profile chat ([#113](https://github.com/FrkAk/chai/issues/113)) ([e49f67b](https://github.com/FrkAk/chai/commit/e49f67b95e5bb692c4095f01c6ce000fb18b8c2e))
+* **profile:** show quotes and pages to check below new facts ([#117](https://github.com/FrkAk/chai/issues/117)) ([f9336df](https://github.com/FrkAk/chai/commit/f9336dfc6dcb7cdea61c284760454a17430bba47))
+* **profile:** show the chat the details of your entries ([#112](https://github.com/FrkAk/chai/issues/112)) ([278b8f5](https://github.com/FrkAk/chai/commit/278b8f5b114370a25fcef02bc92d4b30c7e21aad))
+* **profile:** show the photo on the right of your name ([#129](https://github.com/FrkAk/chai/issues/129)) ([6cc425b](https://github.com/FrkAk/chai/commit/6cc425b8c335d8c7bc3dc808cade162ef1b629ba))
+* **profile:** show where you used each skill ([#103](https://github.com/FrkAk/chai/issues/103)) ([a26ffea](https://github.com/FrkAk/chai/commit/a26ffea76d6e4d642e1e06c5bb35c50d9bce5c2e))
+* **search:** find words with a dotted or dotless i ([#93](https://github.com/FrkAk/chai/issues/93)) ([e6b9ee6](https://github.com/FrkAk/chai/commit/e6b9ee677253bc7902f1e8c513c5834a01cd4d3a))
+* show job site searches alongside reviewed sources ([#132](https://github.com/FrkAk/chai/issues/132)) ([cfe6936](https://github.com/FrkAk/chai/commit/cfe693623b76c695420fcba0cc0fc9822f392b73))
+* show what is new after an update ([#128](https://github.com/FrkAk/chai/issues/128)) ([40b3793](https://github.com/FrkAk/chai/commit/40b3793086e0c5c15bceaf15fd505401c5733ff8))
+* **sources:** add 13 larger employers in Munich, Berlin and Frankfurt ([#119](https://github.com/FrkAk/chai/issues/119)) ([941af74](https://github.com/FrkAk/chai/commit/941af748c44d897457048b108b6ca9cfd238dded))
+* **sources:** add Airbus, ING and GEA from Workday ([#96](https://github.com/FrkAk/chai/issues/96)) ([5d4e53b](https://github.com/FrkAk/chai/commit/5d4e53b6e1bbe1f62c72e739f0751b73672b56bf))
+* **sources:** add E.ON, Munich Re and BWI to the reviewed list ([#123](https://github.com/FrkAk/chai/issues/123)) ([6a34224](https://github.com/FrkAk/chai/commit/6a342249f5dac7ec7f5c3c23c6f82f22581cb37a))
+* **sources:** add Libri to the reviewed list ([#97](https://github.com/FrkAk/chai/issues/97)) ([68b34bd](https://github.com/FrkAk/chai/commit/68b34bdc4d12c857a3d8ebdce2d53c1d3f8d9516))
+* **sources:** add Vonovia, Atos, NTT DATA Business Solutions and Deutsche Börse ([#88](https://github.com/FrkAk/chai/issues/88)) ([ce45be0](https://github.com/FrkAk/chai/commit/ce45be03def28b74495d93ba08ba5276dcb7586f))
+* **sources:** follow a company from a job the Map found ([#135](https://github.com/FrkAk/chai/issues/135)) ([29f5637](https://github.com/FrkAk/chai/commit/29f563791f90f846841f15e01a4405ceaec625f6))
+* **sources:** read career sites on Avature and add Siemens ([#98](https://github.com/FrkAk/chai/issues/98)) ([fc4fd61](https://github.com/FrkAk/chai/commit/fc4fd61fd6d041dc8d41baa80f466f42e50132c3))
+* **sources:** read career sites on Phenom and add Allianz ([#100](https://github.com/FrkAk/chai/issues/100)) ([6db228b](https://github.com/FrkAk/chai/commit/6db228b0b31f271f711e4d0452129b0503f61d20))
+* **sources:** read up to 50 Map jobs a day, nearby and new ones first ([#133](https://github.com/FrkAk/chai/issues/133)) ([1756633](https://github.com/FrkAk/chai/commit/1756633098ed16b4d6db1c55b4e8fe60029f3025))
+* **sources:** search Eleman.net for cities in Türkiye ([#94](https://github.com/FrkAk/chai/issues/94)) ([4e38735](https://github.com/FrkAk/chai/commit/4e38735d438eaa5a4c0aed79b8637bc2b884e9ff))
+* **sources:** search Kariyer.net for cities in Türkiye ([#99](https://github.com/FrkAk/chai/issues/99)) ([5831b07](https://github.com/FrkAk/chai/commit/5831b0770f4e233b2d0228be835e762724e2147e))
+* **sources:** show where to search LinkedIn, Indeed and other job sites ([#84](https://github.com/FrkAk/chai/issues/84)) ([950c694](https://github.com/FrkAk/chai/commit/950c69491a0aad423292f8357b1cbe4d42186372))
+* start reviewed sources in the places you choose ([#126](https://github.com/FrkAk/chai/issues/126)) ([213716c](https://github.com/FrkAk/chai/commit/213716c64c1652a2218ba368bbe5eb867c7a6961))
+* **street:** put the latest activity first and list ten applications ([#82](https://github.com/FrkAk/chai/issues/82)) ([deabc68](https://github.com/FrkAk/chai/commit/deabc68d44032ea418b9d30d1605944876642270))
+* **street:** show what is left to do and ask for news after a week ([#83](https://github.com/FrkAk/chai/issues/83)) ([94d8845](https://github.com/FrkAk/chai/commit/94d8845c48eadb205900378d73a1c17b67d417f7))
+
+
+### Bug Fixes
+
+* **backup:** keep the sign-in secret out of backups ([#80](https://github.com/FrkAk/chai/issues/80)) ([afd7095](https://github.com/FrkAk/chai/commit/afd70951d1ecc0e89d977b00387efe1747da396c))
+* **jobs:** keep job titles visible with an ad blocker ([#124](https://github.com/FrkAk/chai/issues/124)) ([aaf903c](https://github.com/FrkAk/chai/commit/aaf903c0d2a841f480954b506ce1dfefcde9071e))
+* **jobs:** show new finds of a job while its list is open ([#101](https://github.com/FrkAk/chai/issues/101)) ([d4355a8](https://github.com/FrkAk/chai/commit/d4355a851ee1e6e3da34115822dabe435dd2c456))
+* **places:** read a town behind a postcode, a country or a short addition ([#95](https://github.com/FrkAk/chai/issues/95)) ([0fb5a63](https://github.com/FrkAk/chai/commit/0fb5a6332a301c7da89e9803fa07f03399ac4e50))
+* **profile:** keep the chat's memory after you save a change ([#131](https://github.com/FrkAk/chai/issues/131)) ([b069ffd](https://github.com/FrkAk/chai/commit/b069ffdc80086384b82e4f8efbea7ef4956b54eb))
+* **profile:** let Codex answer with detailed changes ([#114](https://github.com/FrkAk/chai/issues/114)) ([363607b](https://github.com/FrkAk/chai/commit/363607b3c936a37acc7edfdd4a53a3eee578f2f4))
+* **profile:** only the owner changes the place of a checked entry ([#90](https://github.com/FrkAk/chai/issues/90)) ([138de29](https://github.com/FrkAk/chai/commit/138de2987ba1faf2d1bb089c58f18061bd585445))
+* **profile:** take the contact link out of the Profile chat ([#86](https://github.com/FrkAk/chai/issues/86)) ([ce18003](https://github.com/FrkAk/chai/commit/ce18003252689026795834a53c551e7f2593ad1a))
+* **settings:** show new settings after one press on Read it again ([#118](https://github.com/FrkAk/chai/issues/118)) ([e848cdd](https://github.com/FrkAk/chai/commit/e848cdd7708f62c631100ffb965270866386dbff))
+* **sources:** keep jobs when the city of Munich cuts an address short ([#120](https://github.com/FrkAk/chai/issues/120)) ([4452963](https://github.com/FrkAk/chai/commit/44529638c2ca1895c698f0c8695b47e32578d301))
+* **sources:** keep reading new ads between scheduled visits ([#125](https://github.com/FrkAk/chai/issues/125)) ([e74d49d](https://github.com/FrkAk/chai/commit/e74d49de4e7c0200a8e1b7de17eb6348da42bc71))
+* **sources:** read robots files labeled Latin-1 when they hold only ASCII ([#87](https://github.com/FrkAk/chai/issues/87)) ([c4cb3bb](https://github.com/FrkAk/chai/commit/c4cb3bbd755078b9432bd35064b5e43ba3b2e321))
+* **sources:** save a search when a job site makes chai wait ([#78](https://github.com/FrkAk/chai/issues/78)) ([be62598](https://github.com/FrkAk/chai/commit/be6259814f4ff828572108d9d8e02923263f2db0))
+* **sources:** save Softgarden jobs that name the company in place of a job number ([#127](https://github.com/FrkAk/chai/issues/127)) ([7974cb8](https://github.com/FrkAk/chai/commit/7974cb815f4e89cc3386fd1213655bd564870577))
+* **store:** clear deleted data from the workspace and new backups ([#110](https://github.com/FrkAk/chai/issues/110)) ([89abe9f](https://github.com/FrkAk/chai/commit/89abe9fbe112c51ce4136a6eaa1c97efe03f9d73))
+
+
+### Documentation
+
+* say where old CV lines are and when Chai asks for news ([#104](https://github.com/FrkAk/chai/issues/104)) ([77f1b27](https://github.com/FrkAk/chai/commit/77f1b27585515059adc8c406b5a0fcf294830bf4))
+
 ## [0.1.3](https://github.com/FrkAk/chai/compare/v0.1.2...v0.1.3) (2026-12-31)
 
 
