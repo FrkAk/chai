@@ -597,7 +597,7 @@ def matches_filters(item, filters, *, require_near=False):
         decision = circle_match(item, circles)
         if decision == "away" or (require_near and decision != "near"):
             return False
-        # A reviewed full feed still needs an office from its own list.
+        # A reviewed full feed also applies its own office selection.
         if "only_cities" not in filters:
             return True
     locations = [term.casefold() for term in filters.get("locations", [])]
@@ -609,6 +609,12 @@ def matches_filters(item, filters, *, require_near=False):
         if _in_city(place, chosen) or any(_near_city(place, city) for city in chosen):
             return True
         if "only_cities" in filters:
+            # With all offices of a local board selected, keep an unclear label without
+            # extending a city search to a radius the person did not choose.
+            if points := filters.get("office_points"):
+                if circles:
+                    return decision == "unclear"
+                return any(places.judge(place, point, 0) == "unclear" for point in points)
             return False
         if countries := filters.get("countries"):
             if any(names_place(place, term) for term in locations):
