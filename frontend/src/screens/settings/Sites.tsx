@@ -15,7 +15,7 @@ import { useLocalDay } from "../../ui/useLocalDay";
 import { useSlip } from "../../ui/Slip";
 import { Table } from "../../ui/Table";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { Update } from "../street/Update";
+import { ReleaseNotes, Update, releaseWords } from "../street/Update";
 import { Terms } from "../sources/Terms";
 import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";
@@ -214,6 +214,33 @@ function Visits() {
   );
 }
 
+/** Settings keeps the offer and its progress after leaving Street. */
+function Available({ data }: { data: Schema<"UpdateStatus"> }) {
+  const phase = data.installation;
+  if (phase && phase !== "ready" && phase !== "failed") {
+    const steps = {
+      preparing: "Preparing the update…",
+      backup: "Saving your backup…",
+      restarting: "Restarting chai…",
+    };
+    return <strong aria-hidden="true">{steps[phase]}</strong>;
+  }
+  return (
+    <>
+      <span>{releaseWords(data)}</span>
+      <span className="ch-acts">
+        <Update data={data} />
+      </span>
+      {phase === "ready" && (
+        <span>
+          Chai gets the new version from GitHub, npm and PyPI, saves a backup
+          and restarts.
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The last good answer and the owner's daily and one-time choices. */
 function Updates() {
   const offline = useOffline();
@@ -276,7 +303,7 @@ function Updates() {
       >
         <div role="status" className={data.available ? "stack s" : undefined}>
           {data.available ? (
-            <Update data={data} />
+            <Available data={data} />
           ) : (
             data.current &&
             data.checked_at &&
@@ -317,7 +344,17 @@ export default function Sites() {
           This chai
         </h2>
         <div className="ch-rows">
-          {info && !info.demo && <Row control={info.version}>Version</Row>}
+          {info && !info.demo && (
+            <Row
+              control={
+                <span className="ch-acts">
+                  {info.version} <ReleaseNotes version={info.version} />
+                </span>
+              }
+            >
+              Version
+            </Row>
+          )}
           <Row control={info?.schema_version}>Database</Row>
           <Row control={address.replace(/^https?:\/\//, "")}>Address</Row>
           <AtLogin />

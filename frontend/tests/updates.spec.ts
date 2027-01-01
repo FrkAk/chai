@@ -7,6 +7,7 @@ test("Not now hides the Street notice and keeps the release in Settings", async 
   page,
 }) => {
   const data = await showUpdate(page);
+  data.updated = true;
   await page.route("**/updates/dismiss", (route) => {
     expect(route.request().postDataJSON()).toEqual({ version: "0.1.2" });
     data.notice = false;
@@ -38,6 +39,8 @@ test("Not now hides the Street notice and keeps the release in Settings", async 
   await expect(line).toHaveCount(0);
   await go(page, "settings?section=advanced");
   await expect(notice).toBeVisible();
+  await go(page, "today");
+  await expect(page.getByText("Chai is now 0.1.1.")).toBeVisible();
 });
 
 for (const slow of ["updates", "matching"]) {
@@ -501,4 +504,69 @@ test("waiting for the update lock or session does not ask anyone to finish editi
   await expect(ready).toBeVisible();
   await page.unroute("**/api/v1/auth/session");
   await expect(page.getByText("Chai 0.1.2 is running.")).toBeVisible();
+});
+
+for (const action of ["What's new", "Not now"]) {
+  test(`${action} puts away the installed release and Settings keeps its link`, async ({
+    page,
+    context,
+  }) => {
+    const data = await showUpdate(page);
+    data.updated = true;
+    data.daily = data.notice = false;
+    data.available = data.release_url = null;
+    const url = "https://github.com/FrkAk/chai/releases/tag/v0.1.1";
+    await context.route(url, (route) =>
+      route.fulfill({ body: "Release notes" }),
+    );
+    await page.route("**/updates/dismiss", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ version: data.running });
+      data.updated = false;
+      return route.fulfill({ json: data });
+    });
+    await go(page, "today");
+    const line = page.getByText("Chai is now 0.1.1.");
+    await expect(line).toBeVisible();
+    const link = page.getByRole("link", { name: "What's new" });
+    await expect(link).toHaveAttribute("href", url);
+    if (action === "Not now")
+      await page.getByRole("button", { name: action }).click();
+    else {
+      const popup = context.waitForEvent("page");
+      await link.click();
+      await (await popup).close();
+    }
+    await expect(line).toBeHidden();
+    await go(page, "settings?section=advanced");
+    const row = page.locator(".ch-row").filter({ hasText: "Version" });
+    await expect(row.getByRole("link", { name: "What's new" })).toHaveAttribute(
+      "href",
+      /\/releases\/tag\/v[0-9.]+$/,
+    );
+  });
+}
+
+test("an empty Street shows the installed release once the count arrives", async ({
+  page,
+}) => {
+  const data = await showUpdate(page);
+  data.daily = false;
+  data.updated = true;
+  const count = Promise.withResolvers<void>();
+  await page.route(/\/api\/v1\/applications\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("limit") === "1")
+      await count.promise;
+    await route.fulfill({ json: { items: [], total: 0 } });
+  });
+  const updates = page.waitForResponse("**/api/v1/updates");
+  await go(page, "today");
+  await updates;
+  await expect(page.locator(".ch-note")).toBeVisible();
+  const installed = page.getByText("Chai is now 0.1.1.");
+  const newer = page.getByText("Chai 0.1.2 is available.");
+  await expect(installed).toHaveCount(0);
+  await expect(newer).toHaveCount(0);
+  count.resolve();
+  await expect(installed).toBeVisible();
+  await expect(newer).toHaveCount(0);
 });

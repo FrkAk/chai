@@ -10,7 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 from subprocess import DEVNULL, STDOUT, Popen, SubprocessError, run
 
-from .. import __version__, updates
+from .. import updates
 from ..actors import current_actor
 from ..errors import DomainError, conflict
 from ..local_address import NAME
@@ -172,7 +172,6 @@ def private(path, flags):
 
 def status(ws, request, data):
     """Only a private phase and a version reach the page, never the command's output."""
-    data["running"] = __version__
     control = getattr(ws, "update_control", None)
     if not control or not local(ws, request):
         return data

@@ -7898,6 +7898,7 @@ export interface components {
       notice: boolean;
       release_url: string | null;
       running: string;
+      updated: boolean;
       version: number;
     };
     UpdateVersion: { version: string };

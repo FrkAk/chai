@@ -211,7 +211,8 @@ export function Shell({
         <Lines demo={demo} />
         {!demo && (
           <UpdateLine
-            street={route.id === "street" && !!waiting.applications}
+            street={route.id === "street"}
+            applications={waiting.applications}
           />
         )}
         <Screen id={route.id} pageKey={pageKey} />

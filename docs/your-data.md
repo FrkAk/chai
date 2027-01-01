@@ -38,7 +38,7 @@ To move to another computer, download a backup, install chai there and restore i
 ## Get a new version
 
 Press **Update now** on Street or in Settings. Chai downloads the update from GitHub, npm and PyPI, saves a backup and
-restarts.
+restarts. **What's new** stays in Settings.
 
 To update by hand, first run `uv run chai stop` in the chai folder.
 

@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .. import __version__
 from ..common import encode, now, posting_complete, search_fold
 from ..dates import day_start, interview_ahead, local_day, publication_day
 from ..errors import DomainError
@@ -187,7 +188,13 @@ def prepare(path):
         number = upgrade.startup_version(path)
         if number is None:
             with closing(sqlite3.connect(path)) as conn:
-                conn.executescript("BEGIN;\n" + upgrade.SCHEMA_SQL.read_text() + "\nCOMMIT;")
+                conn.executescript("BEGIN;\n" + upgrade.SCHEMA_SQL.read_text())
+                # Only a new workspace starts with the running release already seen.
+                conn.execute(
+                    "INSERT INTO settings(key,data,updated_at) VALUES('update_check',?,?)",
+                    (encode({"seen": __version__}), now()),
+                )
+                conn.commit()
         # A workspace deliberately opened under a temporary name must survive
         # cleanup when a different workspace starts in this folder later.
         if TEMP_COPY.fullmatch(path.name):

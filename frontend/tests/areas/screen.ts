@@ -30,6 +30,7 @@ export type Screen = {
 export async function showUpdate(page: Page) {
   const data: Schema<"UpdateStatus"> = {
     running: "0.1.1",
+    updated: false,
     daily: true,
     version: 0,
     checked_at: new Date().toISOString(),
