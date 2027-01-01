@@ -1,6 +1,7 @@
 # Street
 
 **Street** is the first page. Each open application has a building, and the building changes with it.
+The latest activity comes first.
 The chai house has what needs you today: an interview tomorrow, an application that is due, an offer to answer.
 Set the last day to apply on the [Desk](cv-and-letter.md), under **More › Deadline and priority**.
 

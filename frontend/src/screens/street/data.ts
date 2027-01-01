@@ -12,22 +12,33 @@ import { useLocalDay } from "../../ui/useLocalDay";
 import { isJudged } from "../jobs/summary";
 
 /**
- * Every application in the order it was started: the street, what needs the
- * person today and how they stand all come from this one list, so they always
- * agree. A list of several pages is read again only on focus and after a write.
+ * The buildings and both lists on Street come from the same read.
+ * The Desk keeps its own order. A list of several pages is read again only on focus and after a write.
  */
-export const useApplications = () =>
+export const useApplications = (sort: "oldest" | "activity" = "oldest") =>
   useQuery({
-    queryKey: ["applications", "list", { sort: "oldest" }],
-    queryFn: ({ signal }) =>
-      readRows(Number.POSITIVE_INFINITY, (limit, offset) =>
+    queryKey: ["applications", "list", { sort }],
+    ...(sort === "activity" && { gcTime: 0 }),
+    queryFn: async ({ signal, queryKey }) => {
+      const page = await readRows(Number.POSITIVE_INFINITY, (limit, offset) =>
         call(
           api.GET("/api/v1/applications", {
-            params: { query: { sort: "oldest", limit, offset } },
+            params: { query: { sort, limit, offset } },
             signal,
           }),
         ),
-      ),
+      );
+      // Keep the places from opening Street while polling for changes.
+      const before = queryClient.getQueryData<typeof page>(queryKey);
+      if (before && sort === "activity") {
+        const place = new Map(before.items.map(({ id }, i) => [id, i]));
+        page.items.sort(
+          (a, b) =>
+            (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity),
+        );
+      }
+      return page;
+    },
     refetchInterval: (query) =>
       (query.state.data?.total ?? 0) > MAX_ROWS ? untilRead(query) : POLL_MS,
   });

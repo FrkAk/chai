@@ -735,6 +735,7 @@ class ApplicationQuery(Input):
     sort: Literal[
         "relevance",
         "updated",
+        "activity",
         "newest",
         "oldest",
         "company",
