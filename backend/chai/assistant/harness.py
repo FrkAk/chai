@@ -19,7 +19,7 @@ from .adapters.antigravity import runner as antigravity
 from .adapters.claude import runner as claude
 from .adapters.codex import runner as codex
 from .detection import NAMES
-from .execution import Result, _pending_login
+from .execution import Result, _pending_login, token_counts
 from .process import execute
 from .web_run import CodexWarning, Forbidden, WebEvents
 
@@ -97,6 +97,7 @@ def run(
     notice: str | None = None,
     on_text=None,
     on_sent=None,
+    talk=None,
 ) -> Result:
     """One headless run of ``harness`` in ``run_dir``, an existing empty directory outside Git.
 
@@ -104,6 +105,7 @@ def run(
     With no schema, ``on_text`` gets unverified fragments. The final proposal's
     ``text`` replaces them. Codex text runs use its isolated app server instead.
     With a schema and ``on_text``, a run is as closed off as a text answer but shows nothing.
+    With a ``talk`` (talks.Talk) the harness saves it. Every other run leaves nothing behind.
     With ``stream_only``, bound both streams and keep even the last message off disk.
     """
     runner = runner_for(harness)
@@ -111,6 +113,8 @@ def run(
         raise ValueError("A web search requires a schema and streams no text.")
     if schema_path is not None and on_sent is not None and on_text is None:
         raise ValueError("Only chat answers report when the prompt was sent.")
+    if talk and (web or schema_path is None):
+        raise ValueError("A saved talk requires a schema and no web search.")
     adapter = service(harness)
     if notice is not None and not (web and adapter.NOTICE_ERROR):
         raise ValueError("Only Codex web searches accept an instruction notice.")
@@ -132,32 +136,38 @@ def run(
     if login.outcome != "success":
         return login
     audit = WebEvents(runner, companies, searches) if web else None
-    if web:
+    if web or talk:
         stream_only = True
+    if web:
         timeout = min(timeout or 300, 300)
         if "$" in prompt or "@" in prompt:
             return Result("failed", "The web question contains a mention.")
         if len(prompt.encode()) > 16384:
             return Result("failed", "The web question is too long.")
-    invocation = runner.prepare(
-        executable,
-        variables,
-        run_dir,
-        prompt,
-        schema_path,
-        output=not stream_only,
-        model=model,
-        effort=effort,
-        login=login,
-        audit=audit,
-        notice=notice,
-        on_text=on_text,
-        on_sent=on_sent,
-    )
-    if isinstance(invocation, Result):
-        return invocation
+    started = False
     try:
-        return _run(
+        if talk and talk.continues:
+            talk.claim(harness, talk.id)
+        invocation = runner.prepare(
+            executable,
+            variables,
+            run_dir,
+            prompt,
+            schema_path,
+            output=not stream_only,
+            model=model,
+            effort=effort,
+            login=login,
+            audit=audit,
+            notice=notice,
+            on_text=on_text,
+            on_sent=on_sent,
+            talk=talk,
+        )
+        if isinstance(invocation, Result):
+            return invocation
+        started = True
+        outcome = _run(
             harness,
             invocation,
             variables,
@@ -166,9 +176,25 @@ def run(
             stream_only,
             audit,
         )
+        if talk and outcome.usage and getattr(runner, "SUMS_TALK", False):
+            outcome = _last_message(talk, outcome)
+        return outcome
     finally:
-        if invocation.cleanup:
+        if started and invocation.cleanup:
             invocation.cleanup()
+        if talk:
+            talk.finish(harness, started)
+
+
+def _last_message(talk, outcome):
+    """Count only what this message added to the sum of the whole talk."""
+    before, talk.used = talk.used or {}, outcome.usage
+    talk.tell(talk)
+    added = {name: count - before.get(name, 0) for name, count in outcome.usage.items()}
+    usage = token_counts(
+        added["input_tokens"], cached=added["cached_input_tokens"], output=added["output_tokens"]
+    )
+    return replace(outcome, usage=usage)
 
 
 def _run(harness, invocation, variables, run_dir, timeout, stream_only, audit):

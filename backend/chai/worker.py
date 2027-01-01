@@ -7,8 +7,9 @@ from contextvars import Context
 from uuid import uuid4
 
 from . import memory, updates
+from .assistant import talks
 from .common import now
-from .store import backups
+from .store import backups, chats
 from .store.retention import prune
 
 LOG = logging.getLogger(__name__)
@@ -137,10 +138,22 @@ class Worker:
                     self.workspace.db.retry_cleanup()
                 except Exception:
                     LOG.exception("Could not clear the workspace log.")
+                self._forget_talks()
                 # Checked on every cycle; a failure is recorded, never raised.
                 backups.run_if_due(self.workspace.db)
             self.beat = time.monotonic()
             stopping.wait(15)
+
+    def _forget_talks(self):
+        """Delete what a harness saved for a chat that is gone."""
+        ws = self.workspace
+        # Without a helper this server starts no harness, and the records belong to another one.
+        if not getattr(ws, "helper", None) or ws.maintenance:
+            return
+        try:
+            talks.sweep(lambda: chats.talks(ws.db))
+        except Exception:
+            LOG.exception("Could not delete saved talks that no chat uses.")
 
     def _update_loop(self, stopping):
         """A slow release check must not delay collection, retention or backups."""

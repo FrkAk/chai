@@ -18,6 +18,7 @@ Outcome = Literal[
     "tool_violation",
     "timeout",
     "failed",
+    "session_gone",
     "update_required",
 ]
 

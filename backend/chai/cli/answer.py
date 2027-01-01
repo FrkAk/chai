@@ -39,7 +39,9 @@ def main():
 
         schema = SCHEMA
     folder = chai_home() / "runs" / "answer"
-    if chat := getattr(runner_for(body["provider"]), "chat", None):
+    chat = getattr(runner_for(body["provider"]), "chat", None)
+    # TODO: Profile chat sends "talk" and starts a new one on session_gone. Nothing does yet.
+    if chat and "talk" not in body:
         result = chat(body, ready, folder, send, schema)
     else:
         result = ask(body, ready, folder, body["sent"], schema, TIMEOUT, on_text=send)

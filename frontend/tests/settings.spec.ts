@@ -2934,14 +2934,15 @@ test("Antigravity names what starts with each job check before the owner allows 
 }) => {
   await showAi(page, {
     claude: program(),
-    codex: program(),
+    codex: program("signed_in", { cleanup_warning: true }),
     antigravity: antigravity({ cleanup_warning: true }),
   });
   await go(page, "settings?section=preparation");
   await expect(yourAi(page).getByRole("radio")).toHaveCount(4);
-  await expect(
-    page.getByText(/conversation may still be in Antigravity/),
-  ).toBeVisible();
+  await expect(page.getByText(/conversation may still be in/)).toHaveText([
+    "A conversation may still be in Codex’s history on this computer.",
+    "A conversation may still be in Antigravity’s history on this computer.",
+  ]);
   await page.getByRole("radio", { name: /^Codex/ }).press("ArrowDown");
   await expect(page.getByRole("radio", { name: /^Antigravity/ })).toBeChecked();
   const allow = await readWhatGoes(page);

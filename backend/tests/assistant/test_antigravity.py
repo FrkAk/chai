@@ -13,9 +13,8 @@ import httpx
 import pytest
 
 from assistant.test_preparation_harness import places  # noqa: F401
-from chai.assistant import detection, harness, plan
+from chai.assistant import detection, harness, plan, talks
 from chai.assistant.adapters import antigravity as agy
-from chai.assistant.adapters.antigravity import conversations
 from chai.home import chai_home
 from chai.jobs.discovery import network
 from chai.jobs.judging import login_version, settings
@@ -259,7 +258,7 @@ def test_startup_is_private_and_detects_changes(local, tmp_path):
 def test_one_turn_cleans_only_its_own_id(local, tmp_path):
     """No login key, prompt argument, shared server, paid credit or unrelated cleanup."""
     run, brain = local
-    with conversations.remember(OTHER):
+    with talks.remember("antigravity", OTHER):
         result = run(INIT, RESULT)
     assert result.proposal == {"ok": True}
     assert result.usage == {"input_tokens": 10, "output_tokens": 5, "cached_input_tokens": 3}
@@ -365,7 +364,7 @@ def test_stop_during_record_creation_still_cleans_its_conversation(
     run, brain = local
     pending = f"antigravity-{ID}.pending"
     open_file = Path.open
-    flock = conversations.fcntl.flock
+    flock = talks.fcntl.flock
 
     def stop_after_create(path, *args, **kwargs):
         """Stop after the file exists but before its handle reaches the caller."""
@@ -387,7 +386,7 @@ def test_stop_during_record_creation_still_cleans_its_conversation(
     if when == "after_create":
         monkeypatch.setattr(Path, "open", stop_after_create)
     else:
-        monkeypatch.setattr(conversations.fcntl, "flock", stop_before_write)
+        monkeypatch.setattr(talks.fcntl, "flock", stop_before_write)
     previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         with pytest.raises(KeyboardInterrupt):
@@ -401,7 +400,7 @@ def test_stop_during_record_creation_still_cleans_its_conversation(
 
 @pytest.mark.parametrize("created", [False, True], ids=["missing", "empty"])
 def test_failed_cleanup_after_stop_in_claim_is_retried(local, tmp_path, monkeypatch, created):
-    """The next successful cleanup retries the interrupted ID before clearing the warning."""
+    """The service retries the interrupted ID before clearing the warning."""
     run, _ = local
     pending = chai_home() / f"antigravity-{ID}.pending"
     open_file = Path.open
@@ -427,24 +426,20 @@ def test_failed_cleanup_after_stop_in_claim_is_retried(local, tmp_path, monkeypa
     assert cleaned.read_text().splitlines() == [ID]
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
     (tmp_path / "scenario").write_text("{}")
-    conversations.cleanup(
-        OTHER,
-        conversations.remember(OTHER),
-        str(tmp_path / "agy"),
-        detection.environment("antigravity"),
-        tmp_path,
-    )
-    assert cleaned.read_text().splitlines() == [ID, OTHER, ID]
+    talks.sweep(set)
+    assert cleaned.read_text().splitlines() == [ID, ID]
     assert not pending.exists()
     assert not detection.probe("antigravity", details=True)["cleanup_warning"]
 
 
-def test_failed_retry_keeps_the_warning(local, tmp_path, monkeypatch):
+def test_failed_retry_keeps_the_warning(local, tmp_path):
     """The new run can be clean while an abandoned one still needs attention."""
     run, _ = local
-    conversations.remember(OTHER).close()
-    monkeypatch.setattr(conversations, "_clean", lambda key, *args: key == ID)
+    talks.remember("antigravity", OTHER).close()
     run(INIT, RESULT)
+    (tmp_path / "scenario").write_text('{"failure":1}')
+    talks.sweep(set)
+    assert (tmp_path / "cleaned").read_text().splitlines() == [ID, OTHER]
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
 
 
@@ -476,11 +471,8 @@ def test_failed_cleanup_is_retried_after_the_run(local, tmp_path):
     assert not (brain / ID).exists()
     assert detection.probe("antigravity", details=True)["cleanup_warning"]
     (tmp_path / "scenario").write_text("{}")
-    record = conversations.remember(OTHER)
-    conversations.cleanup(
-        OTHER, record, str(tmp_path / "agy"), detection.environment("antigravity"), tmp_path
-    )
-    assert (tmp_path / "cleaned").read_text().splitlines() == [ID, OTHER, ID]
+    talks.sweep(set)
+    assert (tmp_path / "cleaned").read_text().splitlines() == [ID, ID]
     assert not list(chai_home().glob("antigravity-*.pending"))
     assert not detection.probe("antigravity", details=True)["cleanup_warning"]
 
@@ -645,7 +637,7 @@ def test_previous_conversation_is_never_cleaned(local, tmp_path):
 def test_a_locked_pending_record_never_exposes_its_path(local, tmp_path):
     """A competing run gets neither the ID nor the private folder in its error."""
     run, brain = local
-    with conversations.remember(ID):
+    with talks.remember("antigravity", ID):
         result = run(INIT, RESULT)
         assert (
             result.outcome != "success"
@@ -703,6 +695,7 @@ def test_a_pending_id_needs_its_own_record(local, tmp_path):
     (chai_home() / f"antigravity-{OTHER}.pending").write_text(ID)
     (chai_home() / "antigravity-unknown.pending").write_text(OTHER)
     run(INIT, RESULT)
+    talks.sweep(set)
     assert (tmp_path / "cleaned").read_text().splitlines() == [ID]
     assert (brain / OTHER).exists()
 

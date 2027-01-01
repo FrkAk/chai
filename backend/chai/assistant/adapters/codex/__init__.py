@@ -12,6 +12,7 @@ from pathlib import Path
 from .... import __version__
 from ....common import encode, unique_keys
 from ....errors import DomainError
+from ....home import chai_home
 from ....jobs.judging import account_digest
 
 EXECUTABLE = "codex"
@@ -194,6 +195,31 @@ def version(stdout):
     """Keep only the released version number."""
     match = re.match(r"(?:codex-cli )?(\d+\.\d+\.\d+)\b", stdout)
     return match[1] if match else None
+
+
+def forget(identifier):
+    """Delete one saved talk by its exact ID. One that is already gone counts as deleted."""
+    from ... import detection
+
+    executable = detection.find_cli("codex")
+    result = executable and detection.execute(
+        [
+            executable,
+            *(arg for item in CODEX_UNTRACKED for arg in ("-c", item)),
+            "delete",
+            identifier,
+            "--force",
+        ],
+        detection.environment("codex"),
+        chai_home(),
+        "",
+        10,
+        limit=65536,
+    )
+    if not result:
+        return False
+    missing = f"no rollout found for thread id {identifier}", f"thread not found: {identifier}"
+    return result[0] == 0 or any(text in result[2] for text in missing)
 
 
 def environment():

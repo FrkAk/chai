@@ -34,6 +34,17 @@ def environment():
     return {}
 
 
+def forget(identifier):
+    """Delete one conversation by its exact ID."""
+    from ... import detection
+    from . import conversations
+
+    executable = detection.find_cli("antigravity")
+    return bool(executable) and conversations.clean(
+        identifier, executable, detection.environment("antigravity"), chai_home()
+    )
+
+
 def version(stdout):
     """Accept the single version number printed by agy."""
     value = stdout.strip()
@@ -120,7 +131,6 @@ def finish_login(login, status, executable, store, folder, seconds, details, acc
             login["workspace"] = version
     if details:
         login["startup"] = components
-        login["cleanup_warning"] = (chai_home() / "antigravity-warning").exists()
         login["models"] = models("")
         # Unlike login status, even a model listing starts configured tool servers.
         if (

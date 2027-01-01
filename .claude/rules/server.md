@@ -85,12 +85,14 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
 - The service runs no model, browser or TeX and no code that an agent wrote. It starts chai's
   own command, which starts Claude Code, Codex or Antigravity as a separate process
   (`assistant/helper.py`, `test_architecture.py`). The service itself calls a harness
-  only for its version, its sign-in, how much of the plan is used (`assistant/plan.py`) and
-  which models are available in Antigravity.
+  only for its version, its sign-in, how much of the plan is used (`assistant/plan.py`),
+  which models are available in Antigravity, and to delete a talk that chai started.
   It sends no prompt in any of these.
 - A run gets an empty folder outside Git and no password or token from chai. Claude Code
-  and Codex save no session. After Antigravity runs, delete only the conversation chai
-  started and warn the owner if its ID is missing or deletion fails.
+  and Codex save no session, and the conversation of Antigravity is deleted after the run.
+  Only a run with a `talk` saves one. Delete only what chai started, by its exact ID and once no
+  chat names it, never by folder or pattern (`assistant/talks.py`, `test_talks.py`). Warn the
+  owner if the ID is missing or deletion fails.
   For a separate public question, allow web search only. Local tools must not
   read or write files, start programs or reach the network. chai gives that run no personal
   data or connection to chai. Codex may add its own global instructions only after the owner

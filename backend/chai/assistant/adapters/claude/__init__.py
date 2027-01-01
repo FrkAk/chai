@@ -2,8 +2,10 @@
 
 import json
 import re
+import shutil
 import time
 from datetime import datetime
+from pathlib import Path
 
 from ....common import encode, unique_keys
 from ....jobs.judging import settings
@@ -37,6 +39,25 @@ def environment():
         "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1",
         "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     }
+
+
+def forget(identifier):
+    """Delete the saved talk with exactly this ID. Claude Code has no command for one talk."""
+    from ... import detection
+
+    env = detection.environment("claude")
+    projects = Path(env.get(HOME_VARIABLE) or Path(env["HOME"]) / ".claude") / "projects"
+    for project in projects.iterdir() if projects.exists() else ():
+        if project.is_symlink() or not project.is_dir():
+            continue
+        talk = project / f"{identifier}.jsonl"
+        if not talk.is_file(follow_symlinks=False):
+            continue
+        beside = project / identifier
+        if beside.is_dir(follow_symlinks=False):
+            shutil.rmtree(beside)
+        talk.unlink()
+    return True
 
 
 def auth():
