@@ -229,12 +229,10 @@ export async function fakeDirectory(
     saved = null as Selection | null,
     /** The cities of What I look for. */
     yours = null as string[] | null,
-    /** How many sources the release added to what is confirmed. */
-    waiting = 0,
     plan = undefined as Schema<"MapSearch"> | undefined,
-    mapAdded = false,
-    avatureAdded = false,
-    phenomAdded = false,
+    /** Kinds that are already running while editing a wider choice. */
+    active = undefined as Entry["kind"][] | undefined,
+    added = 0,
   } = {},
 ) {
   const confirmed: Schema<"SelectionConfirm">[] = [];
@@ -246,25 +244,19 @@ export async function fakeDirectory(
     confirmed: null,
     confirmation_version: 0,
     yours,
-    waiting,
   };
   const running = new Set<string>();
-  if ((mapAdded || avatureAdded || phenomAdded) && saved) {
+  if (active && saved) {
     state.confirmed = {
       ...saved,
-      revision: 6,
+      revision: 7,
       selection_version: 1,
-      kinds: saved.kinds as Entry["kind"][],
-      map_added: mapAdded,
-      avature_added: avatureAdded,
-      phenom_added: phenomAdded,
+      kinds: active,
+      added,
     };
     state.version = state.confirmation_version = 1;
-    state.waiting = [mapAdded, avatureAdded, phenomAdded].filter(
-      Boolean,
-    ).length;
     for (const item of entries)
-      if (saved.kinds.includes(item.kind)) running.add(item.key);
+      if (active.includes(item.kind)) running.add(item.key);
   }
   if (plan) {
     await page.route(
@@ -388,7 +380,6 @@ export async function fakeDirectory(
         running.add(item.key);
     state.version += 1;
     state.confirmation_version += 1;
-    state.waiting = 0;
     state.selection = body.selection;
     state.confirmed = {
       revision: state.directory_revision,

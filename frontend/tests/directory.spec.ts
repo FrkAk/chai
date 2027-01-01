@@ -152,9 +152,7 @@ test.describe("a new workspace", () => {
       .click();
     await page.goto(server.url + "/#sources");
     await page.getByRole("link", { name: "See the reviewed sources" }).click();
-    await expect(list(page)).toContainText(
-      "We read the rules of each site before it came on this list.",
-    );
+    await expect(list(page)).toContainText("We read the rules of each site.");
     await expect(tick(page)).toBeChecked();
     const line = page.getByRole("row").filter({ hasText: NAME });
     await expect(line).toContainText("Every hour.");
@@ -168,7 +166,7 @@ test.describe("a new workspace", () => {
     await terms.getByRole("button", { name: "Close" }).click();
     await expect(box(page)).toContainText("1 source to save.");
     await expect(list(page)).toContainText(
-      "When we add sources that fit your choice, chai tells you. None starts by itself.",
+      "Updates add sources in your places.",
     );
     expect(sent).toEqual([]);
 
@@ -285,24 +283,22 @@ test("the Map shows the chosen city even when the nearby offices differ", async 
   expect(sent[0].map_search).toEqual(release.plan);
 });
 
-test("an added Map waits and a changed search needs a new review", async ({
+test("adding the Map shows the words and a changed search needs a new review", async ({
   page,
 }) => {
   const release = withMap();
   const sent = await fakeDirectory(page, {
     ...release,
-    mapAdded: true,
+    active: ["arbeitnow", "ashby"],
     saved: {
       country: "DE",
       cities: ["Munich"],
-      kinds: ["arbeitnow", "ashby"],
+      kinds: ["arbeitnow", "ashby", "career_ops"],
       excluded_keys: [],
     },
   });
   await openDirectory(page);
-  await expect(list(page)).toContainText(
-    "You already follow 2 sources. Confirm to start the new one.",
-  );
+  await expect(list(page)).toContainText("Untick what you do not want");
   await expect(box(page)).toContainText("1 source starts when you confirm.");
   await expect(tick(page, "career-ops Map")).toBeChecked();
   await expect(list(page).getByText("Backend engineer Munich")).toBeVisible();
@@ -355,9 +351,7 @@ test("changed Map words stay visible while finding an employer, then replace the
   const map = list(page)
     .getByRole("row")
     .filter({ has: tick(page, "career-ops Map") });
-  await expect(map).toContainText(
-    "Chai keeps the previous searches until you confirm.",
-  );
+  await expect(map).toContainText("Confirm to use these searches.");
   await expect(map.getByText("Baker Munich")).toBeVisible();
   expect(sent).toHaveLength(1);
   await confirm(page);
@@ -1001,78 +995,55 @@ test("many cities: yours first, then the most, and the others on request", async
   expect(await findings(page)).toEqual([]);
 });
 
-test("a running source with new places is not announced as a new board", async ({
+test("without a place chai asks for one instead of reading every country", async ({
   page,
 }) => {
-  await page.route("**/api/v1/sources/directory/selection", (route) =>
-    route.fulfill({
-      json: {
-        waiting: 1,
-        confirmed: { pending: { harbor: { ids: [2759794], offices: [] } } },
-      },
-    }),
-  );
+  await fakeDirectory(page);
   await go(page, "sources");
-  await expect(list(page)).toContainText(
-    "Changes to 1 reviewed source need your confirmation.",
-  );
+  await expect(
+    list(page).getByRole("link", { name: "Choose a place" }),
+  ).toHaveAttribute("href", "#sources/reviewed");
 });
 
-test("new sources of the list are told and start after one more confirmation", async ({
+test("a release announces its additions once and the owner can untick them", async ({
   page,
 }) => {
-  await fakeDirectory(page, { waiting: 2 });
-  await go(page, "sources");
-  const told = list(page).getByText(
-    "The reviewed list has 2 new sources for you.",
-  );
-  await expect(told).toBeVisible();
-  await page.getByRole("link", { name: "Look at them" }).click();
-  await expect(box(page)).toContainText("3 sources start when you confirm.");
-  await confirm(page);
-  await expect(told).toHaveCount(0);
-});
-
-test("a new Avature provider needs its own confirmation", async ({ page }) => {
   const confirmations = await fakeDirectory(page, {
     entries: WITH_AVATURE,
-    avatureAdded: true,
+    active: ["personio", "avature"],
+    added: 1,
     saved: {
       country: "DE",
       cities: ["Munich"],
-      kinds: ["personio"],
+      kinds: ["personio", "avature"],
       excluded_keys: [],
     },
   });
   await go(page, "sources");
-  await expect(list(page)).toContainText(
-    "The reviewed list has 1 new source for you.",
-  );
-  await page.getByRole("link", { name: "Look at it" }).click();
-  await openDirectory(page);
-  await expect(
-    list(page).getByRole("checkbox", { name: "Avature" }),
-  ).toBeChecked();
-  await expect(list(page)).toContainText("Example Grid");
-  await expect(box(page)).toContainText("1 source starts when you confirm.");
+  const told = list(page).getByText("Chai added 1 reviewed source.");
+  await expect(told).toBeVisible();
+  await page.getByRole("link", { name: "Change the list" }).click();
+  await expect(tick(page, "Example Grid")).toBeChecked();
+  await tick(page, "Example Grid").uncheck();
+  await expect(box(page)).toContainText("Example Grid stops.");
   expect(confirmations).toHaveLength(0);
-  await confirm(page);
-  expect(confirmations[0].selection.kinds).toEqual(["personio", "avature"]);
+  await go(page, "sources");
+  await settled(page);
+  await expect(told).toHaveCount(0);
 });
 
-test("new employers follow the chosen fields and wait for confirmation", async ({
+test("new employers follow the chosen fields in a wider choice", async ({
   page,
 }) => {
   await go(page, "today");
   await describeSearch(page, { looking_for: ["Roles: Energy"], ruled_out: [] });
   const confirmations = await fakeDirectory(page, {
     entries: [...WITH_AVATURE, PHENOM],
-    avatureAdded: true,
-    phenomAdded: true,
+    active: ["personio"],
     saved: {
       country: "DE",
       cities: ["Munich"],
-      kinds: ["personio"],
+      kinds: ["personio", "avature", "phenom"],
       excluded_keys: [],
     },
   });
@@ -1116,11 +1087,11 @@ test("confirmation names city searches outside the visible employers", async ({
   };
   await fakeDirectory(page, {
     entries: [...MANY, grid, foundry],
-    avatureAdded: true,
+    active: ["greenhouse", "personio"],
     saved: {
       country: "DE",
       cities: null,
-      kinds: ["greenhouse", "personio"],
+      kinds: ["greenhouse", "personio", "avature"],
       excluded_keys: [],
     },
   });

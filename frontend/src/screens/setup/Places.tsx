@@ -75,8 +75,8 @@ function useReviewed() {
     /** This version of chai has no list. */
     none: items?.length === 0,
     words: chosen?.confirmed
-      ? "You confirmed it. You can change your choice"
-      : `${count()}We read their rules. You confirm once`,
+      ? "Your choice is saved"
+      : `${count()}${chosen?.suggested || chosen?.yours ? "On when you start" : "Choose where to look"}`,
   };
 }
 

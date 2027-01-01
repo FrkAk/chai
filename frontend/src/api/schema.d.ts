@@ -2036,14 +2036,14 @@ export interface paths {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
      * Read the saved directory selection, the confirmed scope and current versions.
-     * Before the first save, selection is null and version is zero. confirmed is null before the first confirmation and after a restore.
+     * Before the first save, selection is null and version is zero. confirmed is null before a choice takes effect and after a restore.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
     get: operations["source_selection_get"];
     /**
      * Save directory choices without starting collection.
-     * Send the directory revision, generation and selection version you read. An empty kinds list selects none. A narrower choice stops the sources it leaves out and rechecks those whose jobs change. A wider one starts none until you confirm a new review.
+     * Send the directory revision, generation and selection version you read. An empty kinds list selects none. A narrower choice stops the sources it leaves out and rechecks those whose jobs change. Start, updates or confirmation can add sources.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -4031,7 +4031,7 @@ export interface components {
      * The remaining grant, narrowed by later saves. Manual overlaps hold a board separately.
      */
     ConfirmedScope: {
-      avature_added?: boolean;
+      added?: number;
       circles?: Array<components["schemas"]["Circle"]>;
       /**
        * null for all cities, otherwise listed cities and nationwide sources. When circles are given, chai derives the countries and offices from them. SuccessFactors and d.vinci require a listed city.
@@ -4057,23 +4057,37 @@ export interface components {
         | "workable"
         | "workday"
       >;
-      map_added?: boolean;
       map_search?: components["schemas"]["MapSearch"] | null;
+      omitted?: Array<
+        | "arbeitnow"
+        | "career_ops"
+        | "greenhouse"
+        | "personio"
+        | "phenom"
+        | "radancy"
+        | "suxess"
+        | "typo3"
+        | "dvinci"
+        | "successfactors"
+        | "lever"
+        | "ashby"
+        | "softgarden"
+        | "avature"
+        | "workable"
+        | "workday"
+      >;
       other_countries?: Record<string, Array<string> | null>;
-      pending?: Record<string, components["schemas"]["PendingPlaces"]>;
-      phenom_added?: boolean;
       place_revision?: string | null;
       revision: number;
       selection_version: number;
-      workday_added?: boolean;
     };
     /**
-     * The saved choice and the scope the owner has confirmed for scheduled checks.
+     * The saved choice and the current scope for scheduled checks.
      */
     ConfirmedSelection: {
       confirmation_version: number;
       /**
-       * null before the first confirmation and after a restore.
+       * null before a choice takes effect and after a restore.
        */
       confirmed: components["schemas"]["ConfirmedScope"] | null;
       directory_revision: number;
@@ -4081,10 +4095,6 @@ export interface components {
       selection: components["schemas"]["SourceSelection"] | null;
       suggested?: components["schemas"]["Geography"] | null;
       version: number;
-      /**
-       * How many sources await confirmation of a new board or additional places.
-       */
-      waiting: number;
       /**
        * Reviewed cities near the city chosen in First steps or named after 'Where:', null for none.
        */
@@ -4683,7 +4693,11 @@ export interface components {
     /**
      * The collection switch and all enabled sites as the owner saw them.
      */
-    FirstStart: { collection_version: number; sources: Record<string, number> };
+    FirstStart: {
+      collection_version: number;
+      reviewed?: components["schemas"]["StartList"] | null;
+      sources: Record<string, number>;
+    };
     Fit: { judged_by: string; model: string; reason: string };
     /**
      * A question of the employer's application form.
@@ -5979,10 +5993,6 @@ export interface components {
       cut: boolean;
       text: string;
     } & Record<string, unknown>;
-    /**
-     * Places added to a running board since its last confirmation.
-     */
-    PendingPlaces: { ids: Array<number>; offices: Array<string> };
     /**
      * Today is included in the seven days.
      */
@@ -7662,6 +7672,14 @@ export interface components {
     };
     SourceVersion: { expected_version: number; id: string };
     SourcesSave: { items: Array<components["schemas"]["SourceItem"]> };
+    /**
+     * The reviewed sources and outgoing words on the last sheet of First steps.
+     */
+    StartList: {
+      digest: string;
+      names: Array<string>;
+      searches: Array<string>;
+    };
     Stats: {
       applied: number;
       by_source?: Array<Record<string, unknown>> | null;

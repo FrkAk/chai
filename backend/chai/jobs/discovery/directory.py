@@ -295,7 +295,8 @@ class DirectoryEntry(Input):
             }
         if self.abroad:
             return {"locations": [*_ANYWHERE, *self.also], "cities": cities}
-        if self.kind in ("ashby", "lever") or (cities is not None and len(offices) > 1):
+        # A single matching office already limits the board. No named offices means nationwide.
+        if self.kind in ("ashby", "lever") or (cities is not None and len(offices) != 1):
             return {"cities": cities}
         return {}
 
@@ -600,7 +601,7 @@ _boards = read_boards(Path(__file__).with_name("directory.json").read_text(encod
 # Increment the revision whenever the options or their defaults change, here or in
 # directory.json. chai compares each running source with this list and stops one that differs.
 DIRECTORY = checked_directory(
-    revision=21,
+    revision=22,
     items=[
         {
             "key": "arbeitnow-de",

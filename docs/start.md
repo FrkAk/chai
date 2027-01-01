@@ -40,7 +40,7 @@ Only your name is needed. **Go on tomorrow** keeps what you have.
 1. **AI.** Which one may help, if any.
 2. **Your CV.** With a connected harness, bring an old CV and choose what to add to your profile. Without one, press **Add work** to type an entry.
 3. **You.** Name, work, place, languages and who walks your street.
-4. **Where to look.** Our reviewed sources, a company you like, a search, or one ad you have.
+4. **Where to look.** Reviewed sources start in your places. Add a company, a search or one ad.
    For one ad, choose **I have one job already**, then **Add a job**. Paste the address or text and
    press **Read it**. Check the details and press **Keep it**. The job appears in **Review**.
 5. **Review.** Look over your profile, wishes and sites. **Check my facts** lets you correct a line.

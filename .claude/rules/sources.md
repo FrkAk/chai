@@ -25,8 +25,8 @@ them, and can get the person blocked.
   before the name of the site is looked up.
 - Chai opens no address that an agent names until the owner has looked at it. A new way to
   reach a site calls `require_known_address` (`test_program_limits.py` walks all operations).
-- Reviewed sources start when the owner confirms the choice that was shown, and no agent can
-  confirm it (`test_confirm_sources.py`).
+- Start and updates turn on reviewed sources in the owner's places. What is unticked or
+  paused stays off, and no agent may widen the choice (`test_confirm_sources.py`).
 - An access check, a login or a CAPTCHA ends the affected work, and the person is told. Do not
   go around it.
 

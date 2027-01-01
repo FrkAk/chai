@@ -370,8 +370,8 @@ def test_an_agent_cannot_change_an_enabled_avature_search(collection, portal):
     assert error.value.status == 403
 
 
-def test_new_avature_provider_waits_for_munich_confirmation(collection, monkeypatch):
-    """Revision 14 owners see the addition before it can create a watch."""
+def test_new_avature_provider_starts_only_in_munich(collection, monkeypatch):
+    """The release starts just the search the owner would see on the list."""
     _, service = collection
     existing = employer() | {"cities": ["Munich"]}
     release(monkeypatch, 14, existing)
@@ -385,20 +385,21 @@ def test_new_avature_provider_waits_for_munich_confirmation(collection, monkeypa
     release(monkeypatch, 18, existing, entry)
     state = service.source_selection()
     assert state["selection"]["kinds"] == ["greenhouse"]
-    assert state["confirmed"]["avature_added"]
-    assert state["waiting"] == 1
-    service.schedule_due()
-    assert all(row["kind"] != "avature" for row in service.list_sources()["items"])
-    assert service.source_selection()["confirmed"]["avature_added"]
     choice = proposal(service, kinds=["greenhouse", "avature"], cities=["Munich"])
     reviewed = service.review_source_confirmation(choice)
     (starting,) = [row for row in reviewed["items"] if row["effect"] == "start"]
     assert starting["city_searches"] == ["Munich"]
-    confirm(service, choice, reviewed)
+    service.schedule_due()
+    assert service.source_selection()["confirmed"]["added"] == 1
     assert any(
         row["kind"] == "avature" and row["enabled"] for row in service.list_sources()["items"]
     )
-    assert not service.source_selection()["confirmed"].get("avature_added")
+    assert all(
+        row["effect"] == "none"
+        for row in service.review_source_confirmation(
+            proposal(service, **choice.selection.model_dump())
+        )["items"]
+    )
     choice = proposal(service, kinds=["greenhouse", "avature"], cities=None)
     reviewed = service.review_source_confirmation(choice)
     changed = next(row for row in reviewed["items"] if row["key"] == entry["key"])

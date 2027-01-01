@@ -51,6 +51,14 @@ def test_one_confirmation_leads_from_an_empty_workspace_to_a_job(app, client, mo
         "revision": body["expected_directory_revision"],
         "selection_version": 1,
         "kinds": ["arbeitnow"],
+        "omitted": sorted(
+            {
+                item["kind"]
+                for item in discovery.source_directory()["items"]
+                if "DE" in {item["country"], *item.get("other_countries", {})}
+            }
+            - {"arbeitnow"}
+        ),
         "cities": None,
         "excluded_keys": [],
     }
@@ -343,3 +351,70 @@ def test_only_directory_sources_and_their_checks_are_marked_managed(app, client,
     (task,) = discovery.list_tasks(source_id=source_id)["items"]
     cancelled = client.post(f"/api/v1/collection/runs/{task['run_id']}/cancel").json()
     assert cancelled["managed"] and cancelled["state"] == "cancelled"
+
+
+def test_only_owner_places_and_words_can_start_the_list_on_upgrade(app, client, token, monkeypatch):
+    """An agent's wishes grant neither a place nor words to send to the Map."""
+    from chai.jobs.discovery.directory import DIRECTORY
+
+    release(monkeypatch, 21, employer(), DIRECTORY.items[1])
+    service = app.state.discovery
+    service.schedule_due()
+    assert not service.list_sources()["total"]
+    agent = token()["headers"]
+    city = {"expected_version": 0, "city": {"id": 2944388, "km": 10}}
+    assert client.patch("/api/v1/settings", json=city, headers=agent).status_code == 403
+    client.put(
+        "/api/v1/preferences/looking_for",
+        headers=agent,
+        json={
+            "expected_version": 0,
+            "items": [{"text": "Where: Bremen"}, {"text": "Roles: Baker"}],
+        },
+    ).raise_for_status()
+    service.schedule_due()
+    assert not service.list_sources()["total"]
+    client.patch("/api/v1/settings", json=city).raise_for_status()
+    service.schedule_due()
+    assert [s["kind"] for s in service.list_sources()["items"]] == ["greenhouse"]
+    assert service.source_selection()["confirmed"]["added"] == 1
+
+
+def test_upgrade_keeps_unticked_providers_and_boards_off_while_paused(app, client, monkeypatch):
+    """A new board in the same city starts only after the owner lifts the pause."""
+    service = app.state.discovery
+    clinic = employer()
+    bakery = employer("personio")
+    release(monkeypatch, 20, clinic, bakery)
+    confirm(service, proposal(service, kinds=["greenhouse"], excluded_keys=[clinic["key"]]))
+    service.set_automation(True)
+    release(
+        monkeypatch, 21, clinic, bakery, clinic | {"key": "other", "config": {"board": "other"}}
+    )
+    service.schedule_due()
+    assert service.claim_task("owner") is None
+    (added,) = service.list_sources()["items"]
+    assert added["config"]["board"] == "other" and added["enabled"]
+    assert service.source_selection()["confirmed"]["added"] == 1
+    service.set_automation(False)
+    assert service.claim_task("owner")["source_id"] == added["id"]
+
+
+def test_a_restore_before_any_choice_does_not_grant_the_defaults(
+    app, client, monkeypatch, tmp_path
+):
+    """A backed-up city alone gives no authority after recovery."""
+    release(monkeypatch, 21, employer())
+    client.patch(
+        "/api/v1/settings", json={"expected_version": 0, "city": {"id": 2944388, "km": 10}}
+    ).raise_for_status()
+    ws = app.state.workspace
+    copy = tmp_path / "copy.sqlite"
+    ws.db.backup(copy)
+    restore_database(ws, copy)
+    ws.discovery.schedule_due()
+    assert not ws.discovery.list_sources()["total"]
+    ws.discovery.complete_recovery()
+    ws.discovery.schedule_due()
+    assert not ws.discovery.claim_task("owner")
+    assert not ws.discovery.list_sources()["total"]

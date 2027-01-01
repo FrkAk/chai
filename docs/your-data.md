@@ -3,8 +3,8 @@
 Everything is in one folder on your computer: `~/.chai`. The folder is hidden. It holds your jobs, facts,
 applications, papers and backups. The files are not encrypted, so protect your computer.
 
-You need no account for chai, and it sends no usage numbers. It opens the sites you choose as sources and the addresses
-you paste. If you allow it, it also uses [Claude Code, Codex or Antigravity](your-ai.md).
+You need no account for chai, and it sends no usage numbers. It opens reviewed sources for your places, sites you add
+and addresses you paste. Some get your search words. If you allow it, it also uses [Claude Code, Codex or Antigravity](your-ai.md).
 
 Chai checks GitHub daily for updates unless you turn this off in Settings. GitHub sees your IP address but gets
 no job search data.

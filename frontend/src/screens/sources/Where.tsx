@@ -66,7 +66,6 @@ function None() {
     <section className="ch-note">
       <div className="stack">
         <div className="ch-lead">Chai does not look anywhere yet</div>
-        <p>Start with a list we have read and checked. You confirm it once.</p>
         <div className="ch-acts">
           <a className="ch-btn main" href={href("reviewed")}>
             See the reviewed sources
@@ -496,17 +495,51 @@ function List({
   );
 }
 
-/** The sources that came to the reviewed list and fit what the person confirmed. */
+/** Show an update on the first visit to Sources in this browser. */
 function NewSources() {
-  const { waiting, confirmed } = useSelection().data ?? {};
-  if (!waiting) return null;
+  const { data } = useSelection();
+  const [seen] = useState(() => {
+    try {
+      return localStorage.getItem("chai-reviewed-seen");
+    } catch {
+      return null;
+    }
+  });
+  const added = data?.confirmed?.added;
+  const notice =
+    added && data
+      ? `${data.generation}/${data.confirmation_version}/${data.directory_revision}`
+      : null;
+  useEffect(() => {
+    if (notice) {
+      try {
+        localStorage.setItem("chai-reviewed-seen", notice);
+      } catch {
+        /* Show it again if storage is unavailable. */
+      }
+    }
+  }, [notice]);
+  if (!data) return null;
+  if (
+    !data.selection &&
+    !data.confirmation_version &&
+    !data.yours &&
+    !data.suggested
+  )
+    return (
+      <p>
+        <a className="ch-link" href={href("reviewed")}>
+          Choose a place
+        </a>{" "}
+        for the reviewed sources.
+      </p>
+    );
+  if (!added || notice === seen) return null;
   return (
     <p>
-      {confirmed?.pending
-        ? `Changes to ${plural(waiting, "reviewed source")} need your confirmation.`
-        : `The reviewed list has ${plural(waiting, "new source")} for you.`}{" "}
+      Chai added {plural(added, "reviewed source")}.{" "}
       <a className="ch-link" href={href("reviewed")}>
-        Look at {waiting === 1 ? "it" : "them"}
+        Change the list
       </a>
     </p>
   );

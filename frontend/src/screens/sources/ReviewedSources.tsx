@@ -734,7 +734,7 @@ function Confirm({
               {citySearches.length > 0 && (
                 <p>Chai sends {named(citySearches, citySearches.length)}.</p>
               )}
-              {confirmed && !confirmed.map_added && (
+              {confirmed && (
                 <p>
                   Until then your earlier choice counts: {scope(confirmed)}.
                 </p>
@@ -772,14 +772,10 @@ function Confirm({
         <TermsNotice key={site.site} site={site} />
       ))}
       <p className="ch-soft later">
-        If this list changes while you read it, chai asks you to look again
-        before anything starts.
+        If this list changes while you read it, chai asks you to look again.
       </p>
       {!!offer?.selection.kinds.length && (
-        <p className="later">
-          When we add sources that fit your choice, chai tells you. None starts
-          by itself.
-        </p>
+        <p className="later">Updates add sources in your places.</p>
       )}
       {!form.draft?.circles?.length &&
         offer?.sources.some(
@@ -879,7 +875,7 @@ function List({
     )
       return "";
     if (entry.kind === "career_ops" && item.effect === "change")
-      return "Chai keeps the previous searches until you confirm.";
+      return "Confirm to use these searches.";
     if (item.status === "proposed" && !on) return "";
     return effectLine(
       item,
@@ -1052,13 +1048,6 @@ export default function Reviewed() {
       navigate(setup ? href("setup", {}, { step: "done" }) : href("sources"));
   });
   const { draft, offer } = form;
-  const added =
-    form.read?.state.confirmed?.map_added &&
-    !form.edited &&
-    form.review?.items.filter(begins).length === 1;
-  const following = form.review?.items.filter(
-    (item) => item.watch?.enabled,
-  ).length;
   const sources = useSources();
   const gate = useGate(true);
   return (
@@ -1081,17 +1070,8 @@ export default function Reviewed() {
           {draft && offer ? (
             <>
               <p className="lede">
-                {added &&
-                following &&
-                form.review?.map_search?.searches.length ? (
-                  `You already follow ${plural(following, "source")}. Confirm to start the new one.`
-                ) : (
-                  <>
-                    {!setup &&
-                      "We read the rules of each site before it came on this list. "}
-                    Take off what you do not want, then confirm once.
-                  </>
-                )}
+                {!setup && "We read the rules of each site. "}
+                Untick what you do not want, then confirm.
               </p>
               <List
                 form={{ ...form, draft, offer }}

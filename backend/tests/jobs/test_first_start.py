@@ -416,3 +416,149 @@ def test_another_workspace_cannot_take_a_replayed_yes(fresh, monkeypatch, refres
     body["login_version"] = client.get("/api/v1/ai").json()["codex"]["login_version"]
     client.patch(PATH, json=body).raise_for_status()
     assert ws.get_settings("matching")["data"]["allowed"]["workspace"] == "two"
+
+
+def test_start_includes_reviewed_boards_and_the_exact_map_words(fresh, monkeypatch):
+    """The owner can start without opening the list. A stale sheet grants nothing."""
+    from chai.jobs.discovery.directory import DIRECTORY
+    from jobs.test_managed_sources import employer, release
+    from jobs.test_map import roles
+
+    client, ws = fresh
+    release(
+        monkeypatch,
+        21,
+        employer(),
+        DIRECTORY.items[1],
+        employer("personio") | {"cities": ["Berlin"]},
+    )
+    client.patch(
+        "/api/v1/settings", json={"expected_version": 0, "city": {"id": 2944388, "km": 10}}
+    ).raise_for_status()
+    roles(ws, "Baker")
+    stale = review(client)
+    ws.discovery.schedule_due()
+    assert not ws.discovery.claim_task("owner")
+    assert not ws.discovery.list_sources()["total"]
+    assert stale["start"]["reviewed"]["names"] == ["Example Care", "career-ops Map"]
+    assert stale["start"]["reviewed"]["searches"] == ["Baker Bremen"]
+    roles(ws, "Teacher")
+    assert client.patch(PATH, json=stale).status_code == 409
+    assert not ws.discovery.list_sources()["total"]
+    client.patch(PATH, json=review(client)).raise_for_status()
+    assert ws.discovery.list_runs()["total"] == 2
+    assert ws.discovery.source_selection()["confirmed"]["map_search"]["searches"] == [
+        {"candidate_country": "DE", "query": "Teacher Bremen"}
+    ]
+
+
+@pytest.mark.parametrize("kind", ["greenhouse", "arbeitnow"])
+@pytest.mark.parametrize("choice", ["start", "confirm", "upgrade"])
+def test_national_sources_keep_the_chosen_city_and_open_or_unclear_places(
+    discovery_clock, fresh, monkeypatch, kind, choice
+):
+    """The same scheduled check narrows a stored watch without losing its earlier ads."""
+    from chai.jobs.discovery.directory import DIRECTORY, DirectoryEntry
+    from discovery_fixtures import mock_http, open_gate
+    from jobs.test_arbeitnow import board, posted
+    from jobs.test_company_boards import greenhouse_board, greenhouse_post
+    from jobs.test_managed_sources import employer, proposal, release
+
+    client, ws = fresh
+    service = ws.discovery
+    entry = DIRECTORY.items[0] if kind == "arbeitnow" else employer() | {"cities": []}
+    release(monkeypatch, DIRECTORY.revision, entry)
+    open_gate(service, kind)
+    patch_discovery(monkeypatch, "public_url", lambda url: url)
+
+    def collect(ads):
+        """Serve the listed jobs and run one scheduled task through the gate."""
+        if kind == "arbeitnow":
+            jobs = [posted(f"example-{n}", title, city, 1797613000) for n, title, city in ads]
+            mock_http(monkeypatch, board([jobs], []))
+        else:
+            jobs = [greenhouse_post(n, n, title, city) for n, title, city in ads]
+            greenhouse_board(monkeypatch, {"jobs": {"jobs": jobs}, "etag": None})
+        service.schedule_due()
+        task = service.claim_task("owner")
+        assert task and not task["payload"]["manual"]
+        service.run_task(task, "owner")
+        assert service.get_task(task["id"])["state"] == "succeeded"
+
+    selection = {"cities": ["Munich"], "kinds": [kind]}
+    expected = {"Local", "National", "Unclear"}
+    with monkeypatch.context() as old:
+        if choice == "upgrade":
+            release(old, 14, entry)
+            old.setattr(DirectoryEntry, "_filters", lambda *_: {})
+        if choice == "start":
+            client.put(
+                "/api/v1/preferences/looking_for",
+                json={"expected_version": 0, "items": [{"text": "Where: Munich"}]},
+            ).raise_for_status()
+        else:
+            client.post(CONFIRM, json=reviewed_body(client, **selection)).raise_for_status()
+        client.patch(PATH, json=review(client)).raise_for_status()
+        if choice == "upgrade":
+            collect([(5, "Earlier", "Berlin")])
+            expected.add("Earlier")
+            discovery_clock.advance(86400)
+
+    collect(
+        [
+            (1, "Local", "München"),
+            (2, "Away", "Berlin, Germany"),
+            (3, "National", "Germany"),
+            (4, "Unclear", "To be decided"),
+        ]
+    )
+    assert {job["title"] for job in ws.list_jobs()["items"]} == expected
+    reviewed = service.review_source_confirmation(proposal(service, **selection))
+    assert [row["effect"] for row in reviewed["items"]] == ["none"]
+    assert not reviewed["stopping"]
+
+
+def test_start_shows_the_city_sent_to_a_board_and_starts_the_local_sitemaps(fresh, monkeypatch):
+    """The owner sees outgoing searches before starting all three new boards."""
+    from chai.jobs.discovery.directory import DIRECTORY
+    from jobs.test_managed_sources import release
+
+    client, ws = fresh
+    boards = [item for item in DIRECTORY.items if item.kind in ("radancy", "suxess", "typo3")]
+    release(monkeypatch, DIRECTORY.revision, *boards)
+    client.patch(
+        "/api/v1/settings", json={"expected_version": 0, "city": {"id": 2867714, "km": 10}}
+    ).raise_for_status()
+    shown = review(client)
+    assert set(shown["start"]["reviewed"]["names"]) == {
+        "Munich Re",
+        "BWI",
+        "E.ON and Bayernwerk Netz",
+    }
+    assert shown["start"]["reviewed"]["searches"] == ["Munich"]
+    client.patch(PATH, json=shown).raise_for_status()
+    assert ws.discovery.list_runs()["total"] == 3
+
+
+def test_review_shows_the_same_words_after_confirming_the_list(fresh, monkeypatch):
+    """A later edit cannot change the confirmed words shown beside the outgoing city."""
+    from chai.jobs.discovery.directory import DIRECTORY
+    from jobs.test_managed_sources import release
+    from jobs.test_map import roles, selection, suggest_titles
+
+    client, ws = fresh
+    boards = [item for item in DIRECTORY.items if item.kind in ("radancy", "career_ops")]
+    release(monkeypatch, DIRECTORY.revision, *boards)
+    city = {"id": 2867714, "km": 25}
+    client.patch("/api/v1/settings", json={"expected_version": 0, "city": city}).raise_for_status()
+    roles(ws, "Baker")
+    suggest_titles(ws)
+    expected = ["Baker Munich", "Pastry cook Munich", "Bäcker Munich", "Munich"]
+    assert review(client)["start"]["reviewed"]["searches"] == expected
+    body = selection(ws.discovery, kinds=["radancy", "career_ops"], circles=[city])
+    client.post(CONFIRM, json=body.model_dump(mode="json")).raise_for_status()
+    roles(ws, "Florist")
+    shown = review(client)
+    assert shown["start"]["reviewed"]["searches"] == expected
+    client.patch(PATH, json=shown).raise_for_status()
+    assert ws.discovery.list_runs()["total"] == 2

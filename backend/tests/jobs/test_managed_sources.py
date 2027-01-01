@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 21
+    assert SourceDirectory.model_validate(directory).revision == 22
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -178,13 +178,13 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "23522ef81dd2b1b58276b886220e79c4279596a41b9c7dbb6570cd689ad8ddd6"
+    assert found == "8d43d81849dc0c9133460c4316b35410698f99e18fe5c7b83caac55dcc829ff5"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        21,
+        22,
         "ecc277f59d6f84268907ae3eafedc92b48bbcd393bd60689e30ae6f7c86f65ac",
     )
 
@@ -409,7 +409,7 @@ def test_a_remote_job_stays_although_the_employer_has_an_office_elsewhere():
     }
 
 
-def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones():
+def test_a_city_choice_filters_german_boards_unless_they_have_one_office():
     """Its places need no country, and what it writes without a city can be anywhere."""
 
     def kept(cities, chosen):
@@ -422,7 +422,8 @@ def test_a_german_board_is_cut_only_if_it_has_more_cities_than_the_chosen_ones()
     everything = ["Bremen", "Kiel", "Ilmenau"]
     assert kept(["Bremen", "Kiel"], None) == everything
     assert kept(["Bremen", "Kiel"], ["Kiel"]) == ["Kiel", "Ilmenau"]
-    assert kept(["Bremen"], ["Bremen"]) == kept([], ["Kiel"]) == everything
+    assert kept(["Bremen"], ["Bremen"]) == kept([], None) == everything
+    assert kept([], ["Kiel"]) == ["Kiel", "Ilmenau"]
 
 
 def test_a_small_town_chosen_by_name_brings_no_jobs_of_the_other_towns():
@@ -558,7 +559,7 @@ def test_blocked_terms_link_is_refused():
     assert denied.value.code == "blocked_site"
 
 
-UNCONFIRMED = {"confirmed": None, "confirmation_version": 0, "yours": None, "waiting": 0}
+UNCONFIRMED = {"confirmed": None, "confirmation_version": 0, "yours": None}
 
 
 def selection_body(state, **changes):
@@ -1407,7 +1408,7 @@ def test_manual_move_suppresses_watch_across_release_changes(offline, monkeypatc
     assert offline.claim_task("worker")["source_id"] == source_id
 
 
-def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monkeypatch):
+def test_all_new_german_boards_start_after_upgrade(offline, monkeypatch):
     """The owner who confirmed the previous release sees every addition together."""
     old_kinds = ["softgarden", "successfactors"]
     new_names = {
@@ -1421,6 +1422,9 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
         "GEA",
         "ING",
         "Siemens",
+        "E.ON and Bayernwerk Netz",
+        "BWI",
+        "Munich Re",
     }
     previous = [
         item for item in DIRECTORY.items if item.kind in old_kinds and item.name not in new_names
@@ -1428,14 +1432,10 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
     release(monkeypatch, 14, *previous)
     confirm(offline, proposal(offline, kinds=old_kinds))
     monkeypatch.setattr("chai.jobs.discovery.sources.DIRECTORY", DIRECTORY)
-    assert offline.source_selection()["waiting"] == len(new_names)
-    offline.schedule_due()
-    state = offline.source_selection()
-    assert state["waiting"] == len(new_names)
-    assert state["confirmed"]["phenom_added"]
-    assert state["confirmed"]["workday_added"] and state["confirmed"]["avature_added"]
-    assert state["selection"]["kinds"] == old_kinds
-    kinds = [*old_kinds, "workday", "avature", "phenom"]
+    offline.db.execute(
+        "UPDATE settings SET data=json_remove(data,'$.omitted') WHERE key='source_confirmation'"
+    )
+    kinds = [*old_kinds, "workday", "avature", "phenom", "radancy", "suxess", "typo3"]
     choice = proposal(offline, kinds=kinds)
     review = offline.review_source_confirmation(choice)
     names = {item.key: item.name for item in DIRECTORY.items}
@@ -1444,10 +1444,19 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
     assert {
         names[row["key"]]: row["city_searches"] for row in starts if row.get("city_searches")
     } == {
+        "Munich Re": ["Berlin", "Frankfurt", "Munich"],
         "Siemens": ["Berlin", "Frankfurt", "Munich"],
         "Allianz": ["Berlin", "Frankfurt", "München", "Unterföhring (bei München)"],
     }
-    assert confirm(offline, choice, review)["waiting"] == 0
+    offline.schedule_due()
+    state = offline.source_selection()
+    assert state["confirmed"]["added"] == len(new_names)
+    assert set(state["selection"]["kinds"]) == set(kinds)
+    assert new_names <= {
+        row["name"] for row in offline.db.all("SELECT name FROM sources WHERE enabled")
+    }
+    reviewed = offline.review_source_confirmation(proposal(offline, kinds=kinds))
+    assert all(row["effect"] == "none" for row in reviewed["items"])
     narrower = proposal(offline, kinds=kinds, cities=["Munich"])
     changed = offline.review_source_confirmation(narrower)
     assert {
@@ -1455,41 +1464,41 @@ def test_all_new_german_boards_wait_for_confirmation_after_upgrade(offline, monk
         for row in changed["items"]
         if row.get("city_searches") and row["effect"] == "change"
     } == {
+        "Munich Re": ["Munich"],
         "Siemens": ["Munich"],
         "Allianz": ["München", "Unterföhring (bei München)"],
     }
 
 
 def test_release_additions_removals_and_rollback_before_claim(offline, monkeypatch):
-    """Reconcile before a claim. What a release adds or brings back waits for the owner."""
+    """Only sources in the chosen city start on each release, including a rollback."""
     release(monkeypatch, 2, employer())
     confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bremen"]))
     new = employer() | {"key": "bakery", "config": {"board": "bakery"}, "name": "Bakery"}
     away = employer() | {"key": "other", "config": {"board": "other"}, "cities": ["Hamburg"]}
-    release(monkeypatch, 3, new, away, employer("personio"))
+    release(monkeypatch, 3, new, away, employer("personio") | {"name": "Clinic"})
     assert offline.claim_task("worker") is None
-    (source,) = offline.db.all("SELECT * FROM sources")
-    assert (source["name"], source["enabled"]) == ("Example Care", 0)
-    assert not offline.list_tasks(state="queued")["total"]
-    assert offline.source_selection()["waiting"] == 1  # The bakery, and not the one in Hamburg.
+    assert {row["name"]: row["enabled"] for row in offline.db.all("SELECT * FROM sources")} == {
+        "Example Care": 0,
+        "Bakery": 1,
+        "Clinic": 1,
+    }
+    assert offline.list_tasks(state="queued")["total"] == 2
+    assert offline.source_selection()["confirmed"]["added"] == 2
     offline.providers.closed = False
     release(monkeypatch, 2, employer())
-    assert offline.claim_task("worker") is None
-    assert offline.source_selection()["waiting"] == 1
-    body = proposal(offline, kinds=["greenhouse"], cities=["Bremen"])
-    assert confirm(offline, body)["waiting"] == 0
     current = offline.claim_task("worker")
     assert current["source_name"] == "Example Care" and current["payload"]["source_version"] == 3
     release(monkeypatch, 4, employer(), new, away)
     offline.schedule_due()
     assert offline.list_tasks(state="running")["total"] == 1
-    assert not offline.list_tasks(state="queued")["total"]
+    assert offline.list_tasks(state="queued")["total"] == 1
     review = offline.review_source_confirmation(
         proposal(offline, kinds=["greenhouse"], cities=["Bremen"])
     )
     assert {row["key"]: row["effect"] for row in review["items"]} == {
         "greenhouse-care": "none",
-        "bakery": "start",
+        "bakery": "none",
     }
 
 
@@ -1558,9 +1567,6 @@ def test_a_reused_release_destination_cannot_block_other_manual_work(offline, mo
     assert not offline.get_source(source_id)["enabled"]
     assert not offline.list_tasks(source_id=source_id, state="queued")["items"]
     release(monkeypatch, 2, employer())
-    assert offline.claim_task("owner") is None
-    assert offline.source_selection()["waiting"] == 1
-    confirm(offline, proposal(offline, kinds=["greenhouse"]))
     assert offline.claim_task("owner")["source_id"] == source_id
 
 
@@ -2357,7 +2363,7 @@ def test_shared_board_keeps_the_old_grant_until_confirmation(offline, monkeypatc
         managed.reconcile(offline, conn, offline._directory[0])
     assert offline.db.all("SELECT * FROM sources") == before
     assert offline.db.all("SELECT * FROM collection_runs") == runs
-    assert offline.source_selection()["waiting"] == 0
+    assert not offline.source_selection()["confirmed"].get("added")
     mixed = proposal(offline, **choice, other_countries={"NL": None})
     review = offline.review_source_confirmation(mixed)
     assert [row["effect"] for row in review["items"]] == ["change"]
@@ -2629,7 +2635,7 @@ def test_circle_review_shows_lost_jobs_and_rechecks_data(collection, monkeypatch
         managed.reconcile(service, conn, service._directory[0])
     state = service.source_selection()
     assert state["confirmed"]["place_revision"] == "new"
-    assert state["waiting"] == 0
+    assert not state["confirmed"].get("added")
     assert ws.db.all("SELECT * FROM sources") == before
     assert (
         ws.db.one("SELECT count(*) n FROM postings WHERE payload->>'place_match'='near'")["n"] == 2
@@ -2642,7 +2648,7 @@ def test_circle_review_shows_lost_jobs_and_rechecks_data(collection, monkeypatch
     ] == ["none"]
 
 
-def test_new_town_data_keeps_existing_requests_and_only_new_boards_wait(offline, monkeypatch):
+def test_new_town_data_keeps_existing_requests_and_starts_nearby_boards(offline, monkeypatch):
     """No new release of the directory, just a town now recognized inside the radius."""
     other = employer() | {"key": "bakery", "cities": ["Hamburg"], "config": {"board": "bakery"}}
     release(monkeypatch, 2, employer(), other)
@@ -2657,20 +2663,25 @@ def test_new_town_data_keeps_existing_requests_and_only_new_boards_wait(offline,
     )
     offline.providers.closed = False
     assert offline.claim_task("owner")["source_id"] == before[0]["id"]
-    assert offline.db.all("SELECT id,version,enabled,config,schedule FROM sources") == before
-    assert offline.source_selection()["waiting"] == 1
+    assert (
+        offline.db.all(
+            "SELECT id,version,enabled,config,schedule FROM sources WHERE id=?", (before[0]["id"],)
+        )
+        == before
+    )
+    assert offline.source_selection()["confirmed"]["added"] == 1
     body = proposal(offline, **choice)
     review = offline.review_source_confirmation(body)
     assert [(row["key"], row["effect"]) for row in review["items"]] == [
         ("greenhouse-care", "none"),
-        ("bakery", "start"),
+        ("bakery", "none"),
     ]
     confirm(offline, body, review)
-    assert offline.source_selection()["waiting"] == 0
+    assert not offline.source_selection()["confirmed"].get("added")
 
 
-def test_new_office_needs_confirmation_before_a_distance_watch_expands(offline, monkeypatch):
-    """A later release adding a Dutch office cannot widen a shared German watch."""
+def test_new_office_expands_a_distance_watch_inside_the_chosen_area(offline, monkeypatch):
+    """The Dutch office joins only because Amsterdam was already chosen."""
     board = employer() | {"cities": ["Munich"]}
     release(monkeypatch, 7, board)
     choice = {
@@ -2685,50 +2696,47 @@ def test_new_office_needs_confirmation_before_a_distance_watch_expands(offline, 
     task = offline.claim_task("worker")
     assert task and task["source_id"] == before["id"]
     [running] = offline.list_sources()["items"]
-    assert running["enabled"] and running["version"] == before["version"]
-    assert running["filters"]["circles"] == choice["circles"][:1]
-    assert offline.source_selection()["waiting"] == 1
+    assert running["enabled"] and running["version"] == before["version"] + 1
+    assert running["filters"]["circles"] == choice["circles"]
     review = offline.review_source_confirmation(proposal(offline, **choice))
-    assert [row["effect"] for row in review["items"]] == ["change"]
+    assert [row["effect"] for row in review["items"]] == ["none"]
     confirm(offline, proposal(offline, **choice), review)
     [expanded] = offline.list_sources()["items"]
     assert expanded["id"] == before["id"] and expanded["enabled"]
     assert expanded["filters"]["circles"] == choice["circles"]
-    assert offline.source_selection()["waiting"] == 0
+    assert not offline.source_selection()["confirmed"].get("added")
 
 
-def test_a_higher_request_limit_still_needs_confirmation(offline, monkeypatch):
-    """A changed provider request is not a local addition of places."""
+def test_a_changed_request_limit_follows_the_reviewed_release(offline, monkeypatch):
+    """The new request limit changes the watch without adding another source."""
     board = employer()
     release(monkeypatch, 2, board)
     choice = {"circles": [{"id": 2944388, "km": 10}], "kinds": ["greenhouse"]}
     confirm(offline, proposal(offline, **choice))
     release(monkeypatch, 3, board | {"config": {**board["config"], "max_results": 200}})
     offline.schedule_due()
-    assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
-    assert offline.source_selection()["waiting"] == 1
-    confirm(offline, proposal(offline, **choice))
+    assert not offline.source_selection()["confirmed"].get("added")
     [source] = offline.list_sources()["items"]
     assert source["enabled"] and source["config"]["max_results"] == 200
 
 
-def test_withdrawing_the_last_confirmed_place_does_not_start_a_pending_one(offline, monkeypatch):
-    """Narrowing a selection can only take away authority on a partially running board."""
+def test_withdrawing_the_last_kind_keeps_new_offices_off(offline, monkeypatch):
+    """Withdrawing a kind before a release prevents additions in the remaining place."""
     board = employer() | {"cities": ["Munich"]}
     release(monkeypatch, 7, board)
     munich = {"id": 2867714, "km": 30}
     amsterdam = {"id": 2759794, "km": 30}
     confirm(offline, proposal(offline, circles=[munich, amsterdam], kinds=["greenhouse"]))
+    offline.save_source_selection(proposal(offline, circles=[amsterdam], kinds=[]))
     release(monkeypatch, 8, board | {"other_countries": {"NL": ["Amsterdam"]}})
     offline.schedule_due()
-    offline.save_source_selection(proposal(offline, circles=[amsterdam], kinds=["greenhouse"]))
     assert not offline.db.one("SELECT 1 FROM sources WHERE enabled")
-    assert offline.source_selection()["waiting"] == 1
+    assert not offline.source_selection()["confirmed"]["kinds"]
     assert offline.claim_task("worker") is None
 
 
-def test_new_office_on_a_full_feed_waits_without_stopping_the_previous_office(offline, monkeypatch):
-    """The confirmed German office still runs before another listed city is approved."""
+def test_new_office_on_a_full_feed_joins_the_previous_office(offline, monkeypatch):
+    """Both offices are inside the chosen radius."""
     from jobs import test_dvinci_boards as dv
 
     [entry] = read_boards(
@@ -2740,12 +2748,11 @@ def test_new_office_on_a_full_feed_waits_without_stopping_the_previous_office(of
     release(monkeypatch, 3, entry.model_copy(update={"cities": ["Bremen", "Hamburg"]}))
     offline.schedule_due()
     [running] = offline.list_sources()["items"]
-    assert running["enabled"] and running["filters"]["only_cities"] == ["Bremen"]
-    assert offline.source_selection()["waiting"] == 1
+    assert running["enabled"] and running["filters"]["only_cities"] == ["Bremen", "Hamburg"]
     confirm(offline, proposal(offline, **choice))
     [expanded] = offline.list_sources()["items"]
     assert expanded["filters"]["only_cities"] == ["Bremen", "Hamburg"]
-    assert offline.source_selection()["waiting"] == 0
+    assert not offline.source_selection()["confirmed"].get("added")
 
 
 def test_town_update_recomputes_local_offices_on_the_same_feed(offline, monkeypatch):
@@ -2765,7 +2772,7 @@ def test_town_update_recomputes_local_offices_on_the_same_feed(offline, monkeypa
         managed.reconcile(offline, conn, offline._directory[0])
     [source] = offline.list_sources()["items"]
     assert source["enabled"] and source["filters"]["only_cities"] == ["Bremen", "Hamburg"]
-    assert offline.source_selection()["waiting"] == 0
+    assert not offline.source_selection()["confirmed"].get("added")
 
 
 def phenom_entry():
@@ -2996,14 +3003,14 @@ def test_an_agent_cannot_create_a_manual_phenom_search(offline):
             )
 
 
-def test_new_reviewed_phenom_board_waits_for_existing_owners(offline, monkeypatch):
-    """An existing confirmation sees the addition before sending any Phenom request."""
+def test_new_reviewed_phenom_board_starts_for_existing_owners(offline, monkeypatch):
+    """The release starts Phenom in the chosen city."""
     release(monkeypatch, 14, employer() | {"cities": ["Bonn"]})
     confirm(offline, proposal(offline, kinds=["greenhouse"], cities=["Bonn"]))
     release(monkeypatch, 19, employer() | {"cities": ["Bonn"]}, phenom_entry())
     offline.schedule_due()
-    assert offline.source_selection()["waiting"] == 1
-    assert {item["kind"] for item in offline.list_sources()["items"]} == {"greenhouse"}
+    assert offline.source_selection()["confirmed"]["added"] == 1
+    assert {item["kind"] for item in offline.list_sources()["items"]} == {"greenhouse", "phenom"}
 
 
 @pytest.mark.parametrize("ad_read_first", [False, True])

@@ -52,11 +52,12 @@ class Destination(Input):
     board: BoardName | None
 
 
-class PendingPlaces(Input):
-    """Places added to a running board since its last confirmation."""
+class StartList(Input):
+    """The reviewed sources and outgoing words on the last sheet of First steps."""
 
-    ids: list[int]
-    offices: list[str]
+    names: list[str]
+    searches: list[str]
+    digest: str
 
 
 class ConfirmedScope(selection.Geography):
@@ -67,14 +68,11 @@ class ConfirmedScope(selection.Geography):
     place_revision: str | None = Field(default=None, exclude_if=lambda value: value is None)
     kinds: list[DirectoryKind]
     map_search: MapSearch | None = Field(default=None, exclude_if=not_)
-    map_added: bool = Field(default_factory=bool, exclude_if=not_)
-    workday_added: bool = Field(default_factory=bool, exclude_if=not_)
-    avature_added: bool = Field(default_factory=bool, exclude_if=not_)
-    phenom_added: bool = Field(default_factory=bool, exclude_if=not_)
+    omitted: list[DirectoryKind] = Field(default_factory=list)
+    added: int = Field(default_factory=int, exclude_if=not_)
     # Confirmations before country selection only covered Germany.
     country: str = Field(default_factory=lambda: "DE", exclude_if=lambda code: code == "DE")
     excluded_keys: list[DirectoryKey]
-    pending: dict[str, PendingPlaces] = Field(default_factory=dict, exclude_if=not_)
 
     def covers(self, item):
         """Check the released board's provider and geography."""
@@ -82,41 +80,17 @@ class ConfirmedScope(selection.Geography):
             return False
         return item.kind in self.kinds and bool(item.selected(self.places))
 
-    def notice_new_providers(self, directory):
-        """A new provider cannot be among the kinds chosen before its release."""
-
-        def offered(kind):
-            """Whether this provider has a board the owner's confirmed places cover."""
-            return (
-                bool(self.kinds)
-                and kind not in self.kinds
-                and any(
-                    item.kind == kind
-                    and item.key not in self.excluded_keys
-                    and item.selected(self.places)
-                    for item in directory.items
-                )
-            )
-
-        self.map_added = (self.map_added or self.revision < 13) and offered("career_ops")
-        self.workday_added = (self.workday_added or self.revision < 16) and offered("workday")
-        self.avature_added = (self.avature_added or self.revision < 18) and offered("avature")
-        self.phenom_added = (self.phenom_added or self.revision < 19) and offered("phenom")
-
 
 class ConfirmedSelection(selection.SelectionState):
-    """The saved choice and the scope the owner has confirmed for scheduled checks."""
+    """The saved choice and the current scope for scheduled checks."""
 
     confirmed: ConfirmedScope | None = Field(
-        description="null before the first confirmation and after a restore."
+        description="null before a choice takes effect and after a restore."
     )
     confirmation_version: int
     suggested: selection.Geography | None = None
     yours: list[str] | None = Field(
         description="Reviewed cities near the city chosen in First steps or named after 'Where:', null for none."
-    )
-    waiting: int = Field(
-        description="How many sources await confirmation of a new board or additional places."
     )
 
 
@@ -147,50 +121,78 @@ def confirmation(conn):
         data = json.loads(row["data"], object_pairs_hook=selection.unique_fields)
         if data is None:
             return None, row["version"]
+        if isinstance(data, dict) and "omitted" not in data:
+            # Earlier releases recorded offers instead of the kinds left unticked.
+            offered = set()
+            for kind, field, since in (
+                ("career_ops", "map_added", 13),
+                ("workday", "workday_added", 16),
+                ("avature", "avature_added", 18),
+                ("phenom", "phenom_added", 19),
+            ):
+                if data.pop(field, False) is True or (
+                    type(data.get("revision")) is int and data["revision"] < since
+                ):
+                    offered.add(kind)
+            data.pop("pending", None)
+            old = ConfirmedScope.model_validate(data)
+            if old.revision < 21:
+                offered.update(("radancy", "suxess", "typo3"))
+            old.omitted = sorted(set(DirectoryKind.__args__) - set(old.kinds) - offered)
+            return old, row["version"]
         return ConfirmedScope.model_validate(data), row["version"]
     except ValueError, RecursionError:
         raise invalid_watch() from None
 
 
+def _agent_wishes(conn):
+    """A token can edit wishes, but cannot supply places or words for automatic collection."""
+    return (
+        conn.execute(
+            "SELECT 1 FROM preference_sections WHERE section='looking_for' AND updated_by GLOB 'agent:*'"
+        ).fetchone()
+        is not None
+    )
+
+
+def _area(conn, directory):
+    """Use the owner's chosen centre or unambiguous cities in the structured place line."""
+    picked = settings_record(conn)["city"]
+    if picked:
+        return selection.nearby(directory, [Circle(id=picked["id"], km=picked["km"])])
+    if _agent_wishes(conn):
+        return None
+    wished = wished_places(looking_for_lines(conn))
+    if not wished:
+        return None
+    matches = {}
+    for code, cities in directory.cities().items():
+        for city in cities:
+            if names_city(wished, city):
+                matches.setdefault(place_names(city), []).append((code, city))
+    groups = {}
+    for names in matches.values():
+        if len(names) == 1:
+            code, city = names[0]
+            groups.setdefault(code, []).append(city)
+    if not groups or sum(map(len, groups.values())) > 20:
+        return None
+    for cities in groups.values():
+        cities.sort()
+    primary = min(groups)
+    return selection.Geography(country=primary, cities=groups.pop(primary), other_countries=groups)
+
+
 def state(conn, directory):
     """Read the saved choice together with the authority that remains."""
     scope, version = confirmation(conn)
-    picked = settings_record(conn)["city"]
-    if picked:
-        area = selection.nearby(directory, [Circle(id=picked["id"], km=picked["km"])])
-        yours = area.cities
-    else:
-        wished = wished_places(looking_for_lines(conn))
-        matches = {}
-        for cities in directory.cities().values():
-            for city in cities:
-                if names_city(wished, city):
-                    matches.setdefault(place_names(city), []).append(city)
-        yours = [names[0] for names in matches.values() if len(names) == 1]
-    running = {
-        row[0].removeprefix(MANAGED_PREFIX).partition("_")[0]
-        for row in conn.execute(
-            "SELECT id FROM sources WHERE id GLOB ? AND enabled=1", (MANAGED_PREFIX + "*",)
-        )
-    }
-    waiting = 0
-    if scope:
-        running.difference_update(scope.pending)
-        scope.notice_new_providers(directory)
-        offered = scope.model_copy(deep=True)
-        if scope.workday_added:
-            offered.kinds.append("workday")
-        if scope.avature_added:
-            offered.kinds.append("avature")
-        if scope.phenom_added:
-            offered.kinds.append("phenom")
-        waiting = len(_wanted(directory, offered, _held(conn)).keys() - running) + scope.map_added
+    area = _area(conn, directory)
+    yours = sorted(city for names in area.places.values() for city in names or []) if area else []
     return selection.read(conn, directory) | {
         "confirmed": scope.model_dump() if scope else None,
         "confirmation_version": version,
-        "yours": sorted(yours) or None,
-        **({"suggested": area.model_dump()} if picked else {}),
-        "waiting": waiting,
+        "yours": yours or None,
+        **({"suggested": area.model_dump()} if area and area.circles else {}),
     }
 
 
@@ -260,6 +262,37 @@ def _watch(row):
     return {"id": row["id"], "name": row["name"], "enabled": bool(row["enabled"])}
 
 
+def _map_search(conn, item, scope, *, review):
+    """Use the chosen centres for both automatic additions and explicit reviews."""
+    selected = item.selected(scope.places)
+    if scope.circles:
+        # The Map gets the chosen centres, never the nearby offices.
+        selected = {code: [] for code in selected}
+        for circle in scope.circles:
+            code = places.country_code(circle.id)
+            if code in selected:
+                selected[code].append(places.place(circle.id, distinguish=False)["name"])
+    searches = search_proposal.map_searches(conn, selected, review=review)
+    return item.config.model_copy(update={"searches": searches})
+
+
+def _city_searches(kind, config):
+    """The city names this board receives, for both Review and the individual row."""
+    if kind == "phenom":
+        from ..collectors.phenom import cities
+
+        return cities(json.loads(config))
+    if kind == "radancy":
+        from ..collectors.radancy import cities
+
+        return cities(json.loads(config))
+    if kind == "avature":
+        from ..collectors.avature import cities_to_search
+
+        return cities_to_search(json.loads(config)["filters"])
+    return []
+
+
 def review(conn, directory, body):
     """Decide each watch's effect and bind the review to every row it depends on."""
     current, choice, items, versions, additions = selection.review(conn, directory, body)
@@ -270,7 +303,7 @@ def review(conn, directory, body):
             "This release no longer supports a saved provider. Remove it and review again.",
         )
     watches = bindings(conn)
-    _, version = confirmation(conn)
+    previous, version = confirmation(conn)
     statuses = {row["key"]: row["status"] for row in items}
     targets = {
         _hold_key(item.identity): statuses[item.key]
@@ -290,16 +323,11 @@ def review(conn, directory, body):
     )
     for item in directory.items:
         if item.kind == "career_ops" and statuses.get(item.key) == "proposed":
-            selected = item.selected(scope.places)
-            if scope.circles:
-                # The Map gets the chosen centres, never the nearby offices.
-                selected = {code: [] for code in selected}
-                for circle in scope.circles:
-                    code = places.country_code(circle.id)
-                    if code in selected:
-                        selected[code].append(places.place(circle.id, distinguish=False)["name"])
-            searches = search_proposal.map_searches(conn, selected)
-            scope.map_search = item.config.model_copy(update={"searches": searches})
+            scope.map_search = _map_search(conn, item, scope, review=True)
+    available = {item.kind for item in directory.items if item.selected(scope.places)}
+    if previous:
+        available.update(previous.omitted)
+    scope.omitted = sorted(available - set(scope.kinds))
     # Confirming releases proposed destinations from any hold and leaves all others off.
     held = {target for target, status in targets.items() if status != "proposed"}
     effects = _effects(directory, scope, held, watches)
@@ -311,18 +339,8 @@ def review(conn, directory, body):
         row["watch"] = _watch(watch) if watch else None
         if effect not in ("start", "change"):
             continue
-        if entries[row["key"]].kind == "phenom":
-            from ..collectors.phenom import cities
-
-            row["city_searches"] = cities(json.loads(fields["config"]))
-        elif entries[row["key"]].kind == "radancy":
-            from ..collectors.radancy import cities
-
-            row["city_searches"] = cities(json.loads(fields["config"]))
-        elif entries[row["key"]].kind == "avature":
-            from ..collectors.avature import cities_to_search
-
-            row["city_searches"] = cities_to_search(json.loads(fields["config"])["filters"])
+        if cities := _city_searches(entries[row["key"]].kind, fields["config"]):
+            row["city_searches"] = cities
     stopping = [
         _watch(watches[key])
         for key, (effect, _) in effects.items()
@@ -453,15 +471,8 @@ def _held(conn):
 def _settings(item, scope):
     """Build the source columns that a confirmed watch takes from the release."""
     resolved = item.resolve(scope.places, scope.circles)
-    if item.kind == "workday" and (not resolved["config"]["facets"] or item.key in scope.pending):
+    if item.kind == "workday" and not resolved["config"]["facets"]:
         return {"enabled": 0}
-    if pending := scope.pending.get(item.key):
-        filters = resolved["config"]["filters"]
-        filters["circles"] = [c for c in filters["circles"] if c["id"] not in pending.ids]
-        if "only_cities" in filters:
-            filters["only_cities"] = [c for c in filters["only_cities"] if c not in pending.offices]
-        if not filters["circles"] or filters.get("only_cities") == []:
-            return {"enabled": 0}
     if item.kind == "career_ops" and scope.map_search:
         resolved["config"]["map_search"] = scope.map_search.model_dump()
     return {
@@ -530,37 +541,6 @@ def _apply(service, conn, effects, watches):
         service._queue_run(conn, decode_record(source, ("config", "schedule")), {}, False, stamp)
 
 
-def _adjust(service, conn, directory, scope, watches):
-    """Change and stop what runs. Nothing starts before the owner confirms it."""
-    effects = _effects(directory, scope, _held(conn), watches)
-    running = {key: effect for key, effect in effects.items() if effect[0] != "start"}
-    _apply(service, conn, running, watches)
-
-
-def _pending_places(scope, chosen, watches):
-    """Hold only additions. The current directory still decides removals and destinations."""
-    pending = {}
-    for item in chosen:
-        row = watches.get(item.key)
-        if not row or not row["enabled"]:
-            continue
-        old = json.loads(row["config"])
-        new = item.resolve(scope.places, scope.circles)["config"]
-        if item.kind == "career_ops":
-            new["map_search"] = scope.map_search.model_dump()
-        before = old.pop("filters", {})
-        after = new.pop("filters")
-        # No place filter can authorize a different request or a higher limit.
-        previous = {c["id"] for c in before.get("circles", [])} if old == new else set()
-        ids = [c["id"] for c in after["circles"] if c["id"] not in previous]
-        offices = [
-            c for c in after.get("only_cities", []) if c not in before.get("only_cities", [])
-        ]
-        if ids or offices:
-            pending[item.key] = PendingPlaces(ids=ids, offices=offices)
-    return pending
-
-
 def narrow(service, conn, directory, saved):
     """Intersect every saved edit with remaining authority, never undoing a withdrawal."""
     scope, version = confirmation(conn)
@@ -568,6 +548,7 @@ def narrow(service, conn, directory, saved):
         return
     choice = saved["selection"]
     scope.selection_version = saved["version"]
+    scope.omitted = sorted(set(scope.omitted) | (set(scope.kinds) - set(choice["kinds"])))
     scope.kinds = sorted(set(scope.kinds).intersection(choice["kinds"]))
     scope.excluded_keys = sorted(set(scope.excluded_keys).union(choice["excluded_keys"]))
     proposed = selection.SourceSelection.model_validate(choice)
@@ -604,13 +585,11 @@ def narrow(service, conn, directory, saved):
     else:
         scope.kinds = []
     watches = bindings(conn)
-    if scope.pending and scope.kinds:
-        limited = [
-            item for item in directory.items if item.key in scope.pending and scope.covers(item)
-        ]
-        scope.pending = _pending_places(scope, limited, watches)
     write_confirmation(conn, scope, version)
-    _adjust(service, conn, directory, scope, watches)
+    effects = _effects(directory, scope, _held(conn), watches)
+    _apply(
+        service, conn, {key: pair for key, pair in effects.items() if pair[0] != "start"}, watches
+    )
 
 
 def manual_overlap(conn, directory, kind, current=None, previous=None):
@@ -678,58 +657,166 @@ def manual_overlap(conn, directory, kind, current=None, previous=None):
         write_confirmation(conn, scope, version)
 
 
-def reconcile(service, conn, directory):
-    """Process a changed release before scheduling or claiming, even while paused."""
+def _initial(conn, directory, current, *, starting):
+    """Prepare a first selection only for known places, never after a restore."""
+    if conn.execute("SELECT 1 FROM settings WHERE key=?", (REVIEW_EPOCH,)).fetchone():
+        return None
+    saved = current["selection"]
+    area = selection.SourceSelection.model_validate(saved) if saved else _area(conn, directory)
+    if not area:
+        return None
+    if saved and area.circles:
+        area = selection.nearby(directory, area.circles, saved)
+    available = {item.kind for item in directory.items if item.selected(area.places)}
+    if not available:
+        return None
+    kinds = set(saved["kinds"]) if saved else available
+    scope = ConfirmedScope(
+        **area.model_dump(exclude={"kinds", "excluded_keys"}),
+        revision=directory.revision,
+        selection_version=current["version"] or 1,
+        place_revision=places.REVISION if area.circles else None,
+        kinds=sorted(kinds & available),
+        omitted=sorted(available - kinds),
+        excluded_keys=saved["excluded_keys"] if saved else [],
+    )
+    if "career_ops" in scope.kinds and not _agent_wishes(conn):
+        for item in directory.items:
+            if item.kind == "career_ops" and item.key not in scope.excluded_keys:
+                scope.map_search = _map_search(conn, item, scope, review=starting)
+    return scope
+
+
+def _start_searches(sources):
+    """Read the outgoing words from the same configurations that collection will use."""
+    searches = []
+    for kind, config in sources:
+        if kind == "career_ops":
+            plan = json.loads(config)["map_search"]
+            searches.extend(word["query"] for word in plan["searches"])
+        else:
+            searches.extend(_city_searches(kind, config))
+    return list(dict.fromkeys(searches))
+
+
+def first_list(conn, directory):
+    """Bind Start to the outgoing words and any boards it will add."""
+    if conn.execute("SELECT 1 FROM settings WHERE key=?", (CONFIRMATION,)).fetchone():
+        # Confirmed boards already appear by name with their schedules.
+        rows = conn.execute(
+            "SELECT kind,config FROM sources WHERE enabled=1 AND id GLOB ? ORDER BY rowid",
+            (MANAGED_PREFIX + "*",),
+        )
+        searches = _start_searches(rows)
+        if not searches:
+            return None
+        return StartList(names=[], searches=searches, digest=fingerprint({"searches": searches}))
+    scope = _initial(conn, directory, selection.read(conn, directory), starting=True)
+    if not scope:
+        return None
+    manual = selection.manual_sources(conn, scope.kinds)
+    held = _held(conn) | {_hold_key(identity) for identity in manual}
+    effects = _effects(directory, scope, held, {})
+    if not effects:
+        return None
+    return StartList(
+        names=[fields["name"] for _, fields in effects.values()],
+        searches=_start_searches(
+            (item.kind, effects[item.key][1]["config"])
+            for item in directory.items
+            if item.key in effects
+        ),
+        digest=fingerprint(effects),
+    )
+
+
+def reconcile(service, conn, directory, *, starting=False):
+    """Apply new releases in the owner's places without lifting any pause."""
+    from .runs import BEFORE_START
+
+    if service.workspace.demo:
+        return
     try:
         scope, version = confirmation(conn)
         if scope is None:
-            return
-        new_places = bool(scope.circles) and scope.place_revision != places.REVISION
-        new_directory = scope.revision != directory.revision
-        if not new_places and not new_directory:
-            return
-        current = selection.read(conn, directory)
-        if scope.selection_version != current["version"]:
-            return
+            if version or not starting and conn.execute(BEFORE_START).fetchone():
+                return
+            if not conn.execute("SELECT 1 FROM settings WHERE key='auth'").fetchone():
+                return
+            current = selection.read(conn, directory)
+            scope = _initial(conn, directory, current, starting=starting)
+            if scope is None:
+                return
+        else:
+            if starting or (
+                scope.revision == directory.revision
+                and (not scope.circles or scope.place_revision == places.REVISION)
+            ):
+                return
+            current = selection.read(conn, directory)
+            if scope.selection_version != current["version"]:
+                return
         watches = bindings(conn)
     except DomainError:
         # Managed claims check their own evidence. Leave unrelated manual work available.
+        if starting:
+            raise
         return
     choice = current["selection"]
-    if scope.circles:
+    if version and scope.circles:
         try:
             area = selection.nearby(directory, scope.circles, choice)
         except DomainError:
-            # Unknown centres cannot authorize a broader replacement.
             return
         scope.cities, scope.other_countries = area.cities, area.other_countries
         scope.country = area.country
-        if new_places:
+        if scope.place_revision != places.REVISION:
             scope.place_revision = places.REVISION
             for row in watches.values():
                 refresh_place_matches(conn, source_id=row["id"])
-        resolved = area.model_dump()
-        if choice.get("circles") == resolved["circles"]:
-            choice = resolved | {"kinds": choice["kinds"], "excluded_keys": choice["excluded_keys"]}
-            scope.selection_version = selection.save(conn, current, choice)["version"]
+    if version and scope.kinds:
+        for item in directory.items:
+            if (
+                item.kind in scope.kinds
+                or item.kind in scope.omitted
+                or not item.selected(scope.places)
+            ):
+                continue
+            scope.kinds.append(item.kind)
+            if item.kind == "career_ops" and item.key not in scope.excluded_keys:
+                scope.map_search = _map_search(conn, item, scope, review=False)
+    scope.kinds.sort()
     chosen = [item for item in directory.items if scope.covers(item)]
-    scope.notice_new_providers(directory)
     scope.revision = directory.revision
+    if not version:
+        choice = selection.SourceSelection.model_validate(scope, from_attributes=True).model_dump()
+    else:
+        choice = choice | {"kinds": sorted(set(choice["kinds"]) | set(scope.kinds))}
+        if scope.circles and choice.get("circles") == area.model_dump()["circles"]:
+            choice = area.model_dump() | {
+                "kinds": choice["kinds"],
+                "excluded_keys": choice["excluded_keys"],
+            }
     try:
-        additions = selection.new_reservations(conn, directory, choice, choice, chosen)
+        additions = selection.new_reservations(
+            conn, directory, current["selection"], choice, chosen
+        )
     except DomainError:
-        # The release cannot be approved against the permanent history. Stop it as a unit.
+        if starting:
+            raise
         for row in watches.values():
             _change(conn, row, enabled=0)
-        write_confirmation(conn, scope, version)
+        if version:
+            write_confirmation(conn, scope, version)
         return
+    scope.selection_version = selection.save(conn, current, choice)["version"]
     overlaps = selection.manual_sources(conn, scope.kinds)
     _hold_boards(conn, (item.identity for item in chosen if item.identity in overlaps))
     selection.reserve(conn, additions)
-    if new_directory and scope.circles:
-        scope.pending = _pending_places(scope, chosen, watches)
+    effects = _effects(directory, scope, _held(conn), watches)
+    scope.added = 0 if starting else sum(effect == "start" for effect, _ in effects.values())
     write_confirmation(conn, scope, version)
-    _adjust(service, conn, directory, scope, watches)
+    _apply(service, conn, effects, watches)
 
 
 def authorized_source(service, conn, source_id):
