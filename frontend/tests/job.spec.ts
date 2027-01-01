@@ -883,6 +883,49 @@ test("a possible duplicate is kept as two jobs or merged into one", async ({
   await expect(sheet(page).getByText("Claude laptop added it")).toHaveCount(1);
 });
 
+test("the open sources sheet follows a job that gained another ad", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const title = unique("Workshop planner");
+  const address = `https://jobs.example.test/${Date.now()}`;
+  const target = await call(page, "/jobs", "POST", {
+    title,
+    url: address + "/original",
+    posting: LONG,
+  });
+  const program = await connected(page);
+  const extra = await program("/jobs", "POST", {
+    title,
+    url: address + "/another",
+    posting: LONG,
+  });
+  await open(page, target.id);
+  await more(page, "Where this job was found");
+  const found = sheet(page);
+  await expect(found.getByText("You added it")).toHaveCount(1);
+  await expect(found.getByText("Claude laptop added it")).toHaveCount(0);
+
+  const { version } = await call(page, `/jobs/${target.id}`);
+  const merged = await call(page, `/jobs/${extra.id}/merge`, "POST", {
+    target_id: target.id,
+    target_version: version,
+    expected_version: extra.version,
+  });
+  expect(merged.postings).toHaveLength(2);
+  const refreshed = page.waitForResponse(
+    async (response) =>
+      response.url().endsWith(`/api/v1/jobs/${target.id}`) &&
+      response.request().method() === "GET" &&
+      response.ok() &&
+      (await response.json()).version === merged.version,
+  );
+  await page.clock.fastForward(30_001);
+  await refreshed;
+  await expect(found.getByText("You added it")).toHaveCount(1);
+  await expect(found.getByText("Claude laptop added it")).toHaveCount(1);
+});
+
 /** Which address the key "o" opens in a new tab. */
 async function openedByKey(page: Page) {
   await page.evaluate(() => {
