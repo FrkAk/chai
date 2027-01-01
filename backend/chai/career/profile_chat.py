@@ -13,6 +13,7 @@ from ..actors import require_owner
 from ..errors import DomainError, conflict
 from ..store import chats
 from ..store.idempotency import fingerprint
+from .cv_read import numbered
 from .outgoing import chat_line, private_words
 from .records import employment_of
 
@@ -178,6 +179,24 @@ def resolve(conn, expected, *, refresh=False):
     return result
 
 
+def compare_cv(conn, template, marker, sent):
+    """Use only the checked profile and the exact numbered copy of the old CV."""
+    periods = {}
+    targets, _, profile, unchecked, parents = _records(conn, private_words(conn), periods=periods)
+    if not profile:
+        raise DomainError(409, "empty_profile", "Check an entry before comparing your CV.")
+    targets = {key: value for key, value in targets.items() if value.kind != "wish"}
+    prompt = template.format(
+        marker="PROFILE-" + marker,
+        profile="\n".join(profile),
+        numbered=numbered(sent, prepared=True),
+    )
+    lines = dict(enumerate(sent.split("\n"), 1))
+    return Preview(
+        prompt, targets, lines, unchecked, {"kind": "comparison"}, parents, periods=periods
+    )
+
+
 def preview(
     conn,
     text,
@@ -208,6 +227,8 @@ def preview(
             continue
         # A later answer may repeat anything in the earlier conversation.
         parts = json.loads(reply["parts"])
+        if parts and parts[0].get("kind") == "comparison":
+            continue
         if (
             not parts
             or parts[0].get("kind") != "sources"

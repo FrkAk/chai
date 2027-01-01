@@ -54,11 +54,17 @@ import {
   takeFile,
   useBringing,
 } from "./reading";
+import { part } from "../../shell/part";
 import { useCv } from "./records";
 import { safePosition } from "./model";
 import { Employment, Failed } from "./sheets";
 import { NO_CV_LINE, OldLines } from "./OldLines";
 import "./profile.css";
+
+const CompareOnce = part(
+  () => import("./CompareOnce"),
+  <Waiting>Opening the sheet</Waiting>,
+);
 
 const STEPS = ["Bring", "Allow", "Read", "Check"];
 const AT = { paste: 0, allow: 1, read: 2, check: 3 };
@@ -286,6 +292,7 @@ function Reader({ paste }: { paste: boolean }) {
 /** Show what goes to the chosen harness before asking for permission. */
 function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
   const { text, name, omitted, again } = useBringing();
+  const [compare, setCompare] = useState(false);
   const [none, setNone] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   const settledName = usePreviewText(name);
@@ -303,6 +310,9 @@ function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
         }),
       ),
   });
+  const canCompare = cached
+    .entries()
+    .some((entry) => entry.verified && entry.visibility === "visible");
   const proposed = preview.data?.name;
   useEffect(() => {
     if (proposed) bring({ proposed });
@@ -480,15 +490,47 @@ function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
               !preview.isError &&
               (value.trim() || none) &&
               value.length <= 200 && (
-                <AllowOnce
-                  aria-describedby="cv-reader cv-recipient"
-                  busy={pending && "Checking the text"}
-                  onClick={() =>
-                    void readWithAi(sent.join("\n"), provider, program)
-                  }
-                >
-                  Allow and read once
-                </AllowOnce>
+                <>
+                  {canCompare && (
+                    <>
+                      <p>
+                        Read adds what the CV says.
+                        <br />
+                        Compare also sends your checked profile and suggests
+                        changes.
+                      </p>
+                      <Button
+                        disabled={pending}
+                        onClick={() => setCompare(true)}
+                      >
+                        Compare with Profile
+                      </Button>
+                      {compare && (
+                        <CompareOnce
+                          question={{
+                            text: "Compare my old CV with my profile.",
+                            provider,
+                            cv: { text, name, sent: sent.join("\n") },
+                          }}
+                          program={program}
+                          onClose={() => setCompare(false)}
+                          onSent={() => {
+                            navigate(href("profile", {}, { talk: "1" }));
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
+                  <AllowOnce
+                    aria-describedby="cv-reader cv-recipient"
+                    busy={pending && "Checking the text"}
+                    onClick={() =>
+                      void readWithAi(sent.join("\n"), provider, program)
+                    }
+                  >
+                    Allow and read once
+                  </AllowOnce>
+                </>
               )
             ) : (
               <LookAgain ai={ai} />

@@ -1797,3 +1797,51 @@ test("an Antigravity CV reading with no additions asks only about what goes", as
     login_version: "a".repeat(64),
   });
 });
+
+test("an old CV can be compared once without sending it as a chat message", async ({
+  page,
+}) => {
+  await offerReading(page, []);
+  const sent: Schema<"ProfileSend">[] = [];
+  await page.route("**/career/chat/preview", (route) =>
+    route.fulfill({
+      json: {
+        account: "reader@example.org",
+        maker: "Anthropic",
+        model: "sonnet",
+        effort: "medium",
+        digest: "a".repeat(64),
+        allowed: false,
+        code: null,
+        unchecked: 1,
+        sent: "E1: Job\n1: Built a mill.",
+        sharing: "Hidden or unchecked facts may be proposed again.",
+      },
+    }),
+  );
+  await page.route("**/career/chat", (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { message_id: "example", version: 1 } });
+    }
+    return route.fulfill({ json: { messages: [], version: 0 } });
+  });
+  await paste(page, "Built a mill.");
+  await expect(page.getByText("Read adds", { exact: false })).toContainText(
+    "Compare also sends your checked profile",
+  );
+  await page.getByRole("button", { name: "Compare with Profile" }).click();
+  const dialog = page.getByRole("dialog", { name: "Compare with Profile" });
+  await expect(dialog).toContainText("Hidden or unchecked");
+  await dialog.getByText("Show the exact text").click();
+  await expect(dialog).toContainText("1: Built a mill.");
+  expect(sent).toHaveLength(0);
+  await fitsViewport(page);
+  await dialog.getByRole("button", { name: "Allow and compare once" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Write to chai" }),
+  ).toBeVisible();
+  expect(sent).toMatchObject([
+    { cv: { sent: "Built a mill." }, allow: true, expected_version: 0 },
+  ]);
+});

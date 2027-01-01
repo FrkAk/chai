@@ -138,6 +138,45 @@ def _place(value):
     return "" if value is None else str(value)
 
 
+def unchanged(conn, change):
+    """Keep the original evidence when a replacement repeats every saved value."""
+    if not change["from"] or len(change["from"]) != len(change["into"]):
+        return False
+    for label, item in zip(change["from"], change["into"], strict=True):
+        target = Target(**change["targets"][label])
+        if target.kind != item["kind"]:
+            return False
+        if target.kind == "fact":
+            text = get_row(conn, "claims", target.id, "Fact")["text"]
+        elif target.kind == "wish":
+            text = json.loads(_section_row(conn, target.id)["items"])[target.index]["text"]
+        else:
+            row = get_row(conn, "knowledge", target.id, "Entry")
+            text = row["title"]
+            if target.kind == "entry":
+                dates = json.loads(row["dates"] or "{}")
+                if (
+                    (item["organization"] or "") != row["organization"]
+                    or (item["place"] or "") != _place(json.loads(row["metadata"]).get("location"))
+                    or item["start"] != dates.get("start")
+                    or item["end"] != dates.get("end")
+                    or bool(item["ongoing"]) != dates.get("current", False)
+                ):
+                    return False
+            elif target.kind == "language" and row["narrative"]:
+                return False
+            elif target.kind == "skill":
+                if item["heading"] and (
+                    target.index is None or item["heading"] != text or row["kind"] != "skill"
+                ):
+                    return False
+                if target.index is not None:
+                    text = json.loads(row["skills"])[target.index]
+        if text != item["text"]:
+            return False
+    return True
+
+
 def _comparison(conn, change, message_id, index, edits):
     """Use only the original targets. Bind the press to the exact old and edited values."""
     targets = {label: Target(**value) for label, value in change["targets"].items()}

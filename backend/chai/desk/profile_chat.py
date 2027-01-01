@@ -6,8 +6,8 @@ from pathlib import Path
 
 from .. import ai_runs
 from ..access import GENERATION, check_owner
-from ..assistant import answer
-from ..career import profile_chat
+from ..assistant import answer, cv_contacts
+from ..career import profile_chat, profile_decisions, profile_organization
 from ..career.outgoing import chat_line, private_words
 from ..career.profile_changes import proposals
 from ..common import check_version
@@ -43,7 +43,13 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
         maker = {"gemini": "Google", "claude": "Anthropic", "gpt": "OpenAI"}.get(
             model.split("-")[0]
         )
-    scope = {"account": account, "maker": maker, "sharing": SHARING}
+    cv = getattr(body, "cv", None)
+    sharing = (
+        "Your numbered CV and checked, visible Profile entries go to the harness once. Hidden or unchecked facts may be proposed again."
+        if cv
+        else SHARING
+    )
+    scope = {"account": account, "maker": maker, "sharing": sharing}
     search_model, search_effort = ai_runs.choice(conn, "web_search", body.provider)
     disclosure = {"question": profile_web.QUESTION}
     if (model, effort) != (search_model, search_effort):
@@ -52,17 +58,22 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
         scope | disclosure | {"provider": body.provider, "generation": _generation(conn)}
     )
     marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
-    material = profile_chat.preview(
-        conn,
-        body.text,
-        template=QUESTION.read_text(),
-        demands=profile_demands(conn),
-        marker=marker,
-        answering=answering,
-        web=web,
-        searched=searched,
-        search_template=profile_web.QUESTION,
-    )
+    if cv:
+        material = profile_chat.compare_cv(
+            conn, QUESTION.with_name("profile_cv.prompt.txt").read_text(), marker, cv.sent
+        )
+    else:
+        material = profile_chat.preview(
+            conn,
+            body.text,
+            template=QUESTION.read_text(),
+            demands=profile_demands(conn),
+            marker=marker,
+            answering=answering,
+            web=web,
+            searched=searched,
+            search_template=profile_web.QUESTION,
+        )
     choice = {"model": model, "effort": effort}
     digest = fingerprint(choice | {"material": material, "grant": grant})
     shown = (
@@ -86,10 +97,13 @@ def _prepare(ws, conn, request, body, account, code=None):
         code = code or "unavailable"
     elif sum(row["delivered"] for row in rows) >= 30:
         code = "chat_full"
+    if cv := getattr(body, "cv", None):
+        cv_contacts.approved(ws, cv)
     shown, material, grant = _material(conn, body, account)
     saved = json.loads(current["permission"] or "{}")
     shown.update(
-        code=code, allowed=bool(not code and shown["maker"] and saved.get("chat") == grant)
+        code=code,
+        allowed=bool(not cv and not code and shown["maker"] and saved.get("chat") == grant),
     )
     return shown, material, grant
 
@@ -113,14 +127,21 @@ def _reserve(ws, body, request, message_id):
             raise DomainError(
                 409, "permission", "Read what goes and allow this conversation first."
             )
-        text = material.messages[max(material.messages)]
+        comparison = material.sources["kind"] == "comparison"
+        text = (
+            "Compare my old CV with my profile."
+            if comparison
+            else material.messages[max(material.messages)]
+        )
         retry = None
         for row in chats.messages(conn, None):
             if row["by"] == "person" and row["as_sent"] == text and not chats.delivery(row):
                 if chats.delivery(row) is None:
                     conflict("Chai does not know whether this message arrived.")
                 retry = row["id"]
-        chats.save_settings(conn, None, {"chat": grant, "turn": body.expected_version + 1})
+        chats.save_settings(
+            conn, None, {"chat": None if comparison else grant, "turn": body.expected_version + 1}
+        )
         run = ai_runs.AiRun(
             purpose="chat", program=body.provider, model=shown["model"], effort=shown["effort"]
         )
@@ -145,6 +166,8 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         """Check the attempt, then current material at release and completion."""
         chats.check_active(conn, None, key, body.expected_version + 1)
         if ready:
+            if cv := getattr(body, "cv", None):
+                cv_contacts.approved(ws, cv)
             shown, _, _ = _material(conn, body, body.account, key)
             if shown["digest"] != body.digest:
                 conflict("What goes changed. Read the text again.")
@@ -155,6 +178,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         """Finish in one transaction, or return false to request a second answer."""
         with ws.db.transaction() as conn:
             text = ""
+            pages = {}
             parts = [material.sources | {"generation": _generation(conn)}]
             try:
                 check(conn, state == "complete", sending=False)
@@ -162,7 +186,20 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                     check_owner(ws, conn, request, "open this conversation")
                     private = private_words(conn)
                     try:
-                        parts.extend(proposals(raw, material, private))
+                        pages = dict.fromkeys(
+                            url
+                            for line in outside
+                            for url, _, content in [line.partition("\n")]
+                            if content and content != "could not be read"
+                        )
+                        preview = material._replace(sources=material.sources | {"web": bool(pages)})
+                        for part in proposals(raw, preview, private):
+                            if part["kind"] == "change" and profile_decisions.unchanged(conn, part):
+                                continue
+                            if part["kind"] != "organization" or profile_organization.has_changes(
+                                ws.career, conn, part
+                            ):
+                                parts.append(part)
                     except ValueError:
                         if not last:
                             return False
@@ -180,16 +217,17 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
             shown = text
             if (
                 state == "complete"
-                and outside
+                and pages
                 and any(
                     (part["kind"] == "change" and not part["quotes"])
-                    or (part["kind"] == "organization" and not part["proposal"]["quotes"])
+                    or (
+                        part["kind"] == "organization"
+                        and (not part["proposal"]["quotes"] or part["web"])
+                    )
                     for part in parts
                 )
             ):
-                pages = dict.fromkeys(line.partition("\n")[0] for line in outside if "\n" in line)
-                if pages:
-                    shown += "\n\nPages to check\n" + "\n".join(pages)
+                shown += "\n\nPages to check\n" + "\n".join(pages)
             if parts[-1]["kind"] == "omitted":
                 shown = (shown + "\n\nChai left out a change it could not check.").strip()
             chats.save(
@@ -211,15 +249,19 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         check(conn, ready, sending=False)
 
     searched = False
-    last = False
+    last = not material.search_text
     try:
-        outside = await asyncio.to_thread(
-            profile_web.pages,
-            ws,
-            request,
-            active,
-            material.messages[max(material.messages)],
-            private,
+        outside = (
+            []
+            if not material.search_text
+            else await asyncio.to_thread(
+                profile_web.pages,
+                ws,
+                request,
+                active,
+                material.messages[max(material.messages)],
+                private,
+            )
         )
         while True:
             sent = await asyncio.to_thread(rebuild) if outside else material.sent
@@ -242,7 +284,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                 and raw.get("organization") is None
                 and raw.get("question") is None
             ):
-                if searched:
+                if searched or not material.search_text:
                     await asyncio.to_thread(save, None, "failed", "unusable_answer", True)
                     return
                 searched = True

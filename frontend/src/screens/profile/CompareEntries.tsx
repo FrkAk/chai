@@ -44,6 +44,9 @@ function factText(fact?: Fact) {
   if (!fact) return "";
   return [
     fact.text,
+    fact.proof && `“${fact.proof.text}”`,
+    fact.web && "Pages to check",
+    fact.warning,
     fact.always_include && "Always in my CV",
     !fact.approved && "Not checked",
     fact.visibility === "hidden" && hidden,
@@ -189,6 +192,13 @@ function differences(
 
 /** One key for a move and both its ends. */
 const choice = (row: Row) => row.group ?? row.key;
+
+/** Independent additions share the same job heading. */
+const addition = (row: Row) => /^(fact|skill):/.test(row.key);
+
+/** A withheld fact or a page needs an explicit choice. */
+const needsCheck = (row: Row) =>
+  Object.values(row.after.facts).some((fact) => fact.web || fact.warning);
 
 /** Describe only relationships present in both snapshots. */
 function summary(
@@ -424,6 +434,7 @@ export function CompareEntries({
                 return (
                   <section key={key} className="entry-choice">
                     <Check
+                      aria-describedby={addition(row) ? key : undefined}
                       checked={checked}
                       disabled={busy}
                       onChange={() => toggle(key)}
@@ -444,8 +455,11 @@ export function CompareEntries({
                       )}
                       {skills && " · " + inert(row.after.skills.join(", "))}
                     </Check>
-                    {checked && (
-                      <div className="entry-proposal stack s">
+                    {(checked || addition(row) || set.some(needsCheck)) && (
+                      <div
+                        id={addition(row) ? key : undefined}
+                        className="entry-proposal stack s"
+                      >
                         {fold(
                           set.map((r, i) => (
                             <div key={r.key} className="stack s">
@@ -495,6 +509,7 @@ export function CompareOrganization({
   onClose: () => void;
 }) {
   const [excluded, setOmit] = useState<string[]>([]);
+  const [accepted, setAccepted] = useState<string[]>([]);
   const params = { path: { message_id: message } };
   const read = useQuery({
     queryKey: ["compare-profile", message],
@@ -504,9 +519,17 @@ export function CompareOrganization({
     retry: false,
   });
   const plan = read.data;
-  const omit = excluded.filter((key) =>
-    plan?.rows.some((row) => choice(row) === key),
-  );
+  const omit = [
+    ...new Set(
+      plan?.rows
+        .filter(
+          (row) =>
+            excluded.includes(choice(row)) ||
+            (needsCheck(row) && !accepted.includes(choice(row))),
+        )
+        .map(choice),
+    ),
+  ];
   const save = useApiMutation({
     touches: ["career"],
     mutationFn: (skip: boolean) =>
@@ -527,6 +550,7 @@ export function CompareOrganization({
   const single =
     count > 0 && picked.every((r) => choice(r) === choice(picked[0]));
   const saving =
+    (picked.some(addition) && plural(count, "change")) ||
     (single && summary(picked).save) ||
     (count &&
     picked.every((r) => r.after.kind === "skill" && r.after.skills.length)
@@ -552,13 +576,18 @@ export function CompareOrganization({
             rows={plan.rows}
             omit={omit}
             busy={busy || stale}
-            toggle={(key) =>
+            toggle={(key) => {
+              setAccepted(
+                omit.includes(key)
+                  ? [...accepted, key]
+                  : accepted.filter((k) => k !== key),
+              );
               setOmit(
                 omit.includes(key)
-                  ? omit.filter((k) => k !== key)
-                  : [...omit, key],
-              )
-            }
+                  ? excluded.filter((k) => k !== key)
+                  : [...excluded, key],
+              );
+            }}
           />
         )
       )}
@@ -578,6 +607,7 @@ export function CompareOrganization({
             main
             disabled={busy}
             onClick={() => {
+              setAccepted([]);
               save.reset();
               void read.refetch();
             }}

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StrictBool, ValidationError
 
 from ..common import get_row, new_id, now
-from ..errors import conflict, invalid
+from ..errors import DomainError, conflict, invalid
 from ..models import Input
 from ..store.idempotency import fingerprint
 from .employers import one_line
@@ -138,12 +138,27 @@ def checked(raw, preview, private):
             if entry.job_id in proposal.hide or entry.job_id == entry.ref:
                 raise ValueError("Choose a visible job.")
     for item in [*proposal.facts, *proposal.skills]:
-        bind(item.to, "entry")
+        if isinstance(item, SkillEdit):
+            bind(item.to, "entry", "language")
+        else:
+            bind(item.to, "entry")
         if item.source is not None:
             bind(item.source, "fact" if isinstance(item, FactEdit) else "skill", write=True)
         if not (item.source or item.text) or (item.text is not None and not item.text.strip()):
             raise ValueError("A new fact or skill needs words.")
         words(item.text)
+    # A repeated word must not survive as a second, invisible choice.
+    seen = set()
+    skills = []
+    for skill in proposal.skills:
+        if not skill.source:
+            skill.text = skill.text.strip()
+            pair = (skill.to, skill.text.casefold())
+            if pair in seen:
+                continue
+            seen.add(pair)
+        skills.append(skill)
+    proposal.skills = skills
     for label in proposal.hide:
         if label in fresh:
             raise ValueError("Do not hide a new entry.")
@@ -152,6 +167,9 @@ def checked(raw, preview, private):
         raise ValueError("Empty proposal.")
     return {
         "kind": "organization",
+        "comparison": getattr(preview, "sources", {}).get("kind") == "comparison",
+        "web": bool(getattr(preview, "sources", {}).get("web"))
+        and any(not fact.source and not fact.proof for fact in proposal.facts),
         "proposal": proposal.model_dump(exclude_unset=True),
         "targets": targets,
     }
@@ -243,10 +261,24 @@ def _copies(skill, source_kind, destination_kind):
     return skill.keep_source or (source_kind != "skill" and destination_kind == "skill")
 
 
-def _apply(career, conn, proposal, targets, before, ids):
+def _occupied(conn, key, before):
+    """A heading can go only if the other material has somewhere to stay."""
+    row = get_row(conn, "knowledge", key, "Entry")
+    return (
+        before[key]["files"]
+        or row["narrative"]
+        or row["organization"]
+        or row["dates"]
+        or json.loads(row["metadata"])
+        or conn.execute("SELECT 1 FROM claims WHERE knowledge_id=?", (key,)).fetchone()
+    )
+
+
+def _apply(career, conn, proposal, targets, before, ids, comparison):
     """Move each source once. Indices always refer to the unmodified skill lists."""
     created = _write_entries(career, conn, proposal.entries, ids, before)
-    for item in proposal.facts:
+    inserted = {}
+    for i, item in enumerate(proposal.facts):
         parent = ids[item.to]
         row = get_row(conn, "knowledge", parent, "Entry")
         if row["kind"] in ("language", "skill") or item.to in proposal.hide:
@@ -261,8 +293,9 @@ def _apply(career, conn, proposal, targets, before, ids):
             )
         else:
             fields.setdefault("approved", True)
+            inserted[i] = new_id()
             career._insert_highlight(
-                conn, HighlightCreate(career_id=parent, **fields), new_id(), now()
+                conn, HighlightCreate(career_id=parent, **fields), inserted[i], now()
             )
     removed, added = defaultdict(set), defaultdict(list)
     for skill in proposal.skills:
@@ -278,6 +311,7 @@ def _apply(career, conn, proposal, targets, before, ids):
                 removed[source.id].add(source.index)
         added[dest].append(text)
     hidden = {ids[label] for label in proposal.hide}
+    emptied = set()
     for key in removed.keys() | added.keys():
         old = before.get(key, {}).get("skills", [])
         kept = [word for i, word in enumerate(old) if i not in removed[key]]
@@ -288,22 +322,29 @@ def _apply(career, conn, proposal, targets, before, ids):
             and get_row(conn, "knowledge", key, "Entry")["kind"] == "skill"
         ):
             if key in hidden:
+                emptied.add(key)
                 continue
-            group = get_row(conn, "knowledge", key, "Entry")
-            if (
-                before[key]["files"]
-                or group["narrative"]
-                or group["organization"]
-                or group["dates"]
-                or json.loads(group["metadata"])
-                or conn.execute("SELECT 1 FROM claims WHERE knowledge_id=?", (key,)).fetchone()
-            ):
+            if _occupied(conn, key, before):
+                if comparison:
+                    continue
                 _refuse("Choose what to do with the rest of the skill group.")
             _review(career, conn, "entry", key, visibility="hidden")
         else:
-            _list(conn, "skill", key, kept + added[key])
+            words = {word.strip().casefold() for word in kept}
+            for word in added[key]:
+                if (name := word.strip().casefold()) not in words:
+                    words.add(name)
+                    kept.append(word)
+            if kept != old:
+                _list(conn, "skill", key, kept)
     for label in proposal.hide:
         source = targets[label]
+        if comparison and source.kind != "fact":
+            row = get_row(conn, "knowledge", source.id, "Entry")
+            if _occupied(conn, source.id, before) or (
+                source.id not in emptied and json.loads(row["skills"])
+            ):
+                continue
         _review(
             career,
             conn,
@@ -311,7 +352,29 @@ def _apply(career, conn, proposal, targets, before, ids):
             source.id,
             visibility="hidden",
         )
-    return created
+    return created, inserted
+
+
+def _warnings(conn, proposal):
+    """Check withheld facts locally. They never enter the outgoing profile."""
+    if not any(not fact.source for fact in proposal.facts):
+        return {}
+    warnings = {}
+    for text, hidden in conn.execute(
+        "SELECT c.text, c.visibility='hidden' OR k.visibility='hidden' "
+        "FROM claims c JOIN knowledge k ON k.id=c.knowledge_id "
+        "WHERE NOT c.approved OR NOT k.verified OR c.visibility='hidden' OR k.visibility='hidden'"
+    ):
+        key = one_line(text).casefold()
+        if hidden:
+            warnings[key] = "You hid this fact before"
+        else:
+            warnings.setdefault(key, "This fact hasn’t been checked yet")
+    return {
+        str(i): warnings.get(one_line(item.text).casefold())
+        for i, item in enumerate(proposal.facts)
+        if not item.source
+    }
 
 
 def _selection(proposal, targets, before, omit):
@@ -327,7 +390,8 @@ def _selection(proposal, targets, before, omit):
     kinds = {key(e.ref): e.kind for e in proposal.entries if e.kind}
     for item in [*proposal.facts, *proposal.skills]:
         dest = key(item.to)
-        changed.add(dest)
+        if item.source or dest not in before:
+            changed.add(dest)
         if item.source:
             source = key(item.source)
             kind = kinds.get(dest, before.get(dest, {}).get("kind"))
@@ -360,19 +424,40 @@ def _selection(proposal, targets, before, omit):
             pending.extend(graph.pop(member, ()))
         group = "group:" + fingerprint({"entries": sorted(members)})
         linked.update(dict.fromkeys(members, group))
+    separate = {}
+    for kind, edits in (("fact", proposal.facts), ("skill", proposal.skills)):
+        for i, item in enumerate(edits):
+            dest = key(item.to)
+            choice = f"{kind}:{i}"
+            if item.source or dest not in before:
+                continue
+            # A fact on a former skill group depends on changing its kind first.
+            if kind == "fact" and before[dest]["kind"] in ("skill", "language"):
+                continue
+            separate[choice] = dest
     if omit:
         choices = {k: linked.get(k, k) for k in changed}
-        if not omit < set(choices.values()):
+        if not omit < (set(choices.values()) | separate.keys()):
             _refuse("Keep linked entries together and choose at least one change.")
-        omit = {k for k, choice in choices.items() if choice in omit}
-        proposal.entries = [e for e in proposal.entries if key(e.ref) not in omit]
-        proposal.hide = [ref for ref in proposal.hide if key(ref) not in omit]
-        proposal.facts = [f for f in proposal.facts if key(f.to) not in omit]
-        proposal.skills = [s for s in proposal.skills if key(s.to) not in omit]
-    return linked, omit
+        excluded = {k for k, choice in choices.items() if choice in omit}
+        proposal.entries = [e for e in proposal.entries if key(e.ref) not in excluded]
+        proposal.hide = [ref for ref in proposal.hide if key(ref) not in excluded]
+        for kind, edits in (("fact", proposal.facts), ("skill", proposal.skills)):
+            kept = []
+            for i, item in enumerate(edits):
+                choice = f"{kind}:{i}"
+                if choice not in separate:
+                    choice = choices[key(item.to)]
+                if choice not in omit:
+                    kept.append(item)
+            edits[:] = kept
+        # A parent left out as an edit may still receive a fact or a skill.
+        retained = {key(e.to) for e in [*proposal.facts, *proposal.skills]}
+        omit = (excluded | (set(separate.values()) - changed)) - retained
+    return linked, omit, separate
 
 
-def _rows(conn, before, after, ids, linked):
+def _rows(conn, before, after, ids, linked, separate, proposal, inserted, warnings, web):
     """Expose changed entries in date order without internal versions or local metadata."""
     fresh = {value: ref for ref, value in ids.items() if ref.startswith("new:")}
 
@@ -452,17 +537,71 @@ def _rows(conn, before, after, ids, linked):
             else None,
         }
 
-    return [
-        {
-            "key": fresh.get(k, k),
-            "linked": fresh.get(k, k) in linked,
-            "group": linked.get(fresh.get(k, k)),
-            "before": shown(before, k),
-            "after": shown(after, k),
-        }
-        for k in sorted(after, key=lambda k: recent(after[k]), reverse=True)
-        if before.get(k) != after[k]
-    ]
+    rows = []
+    for k in sorted(after, key=lambda k: recent(after[k]), reverse=True):
+        if before.get(k) == after[k]:
+            continue
+        ref = fresh.get(k, k)
+        old, new = shown(before, k), shown(after, k)
+        new["facts"] = dict(new["facts"])
+        new["skills"] = list(new["skills"])
+        for i, fact_id in inserted.items():
+            if fact_id in new["facts"]:
+                edit = proposal.facts[i]
+                new["facts"][fact_id] = new["facts"][fact_id] | {
+                    "proof": edit.proof.model_dump() if edit.proof else None,
+                    "warning": warnings[str(i)],
+                    "web": web and edit.proof is None,
+                }
+        for choice, dest in separate.items():
+            if k != dest:
+                continue
+            kind, index = choice.split(":")
+            i = int(index)
+            if kind == "fact":
+                fact_id = inserted[i]
+                addition = {"facts": {fact_id: new["facts"].pop(fact_id)}}
+            else:
+                word = proposal.skills[i].text
+                if word in old["skills"] or word not in new["skills"]:
+                    continue
+                new["skills"].remove(word)
+                addition = {"skills": [word]}
+            parent = old | {"facts": {}, "skills": [], "files": {}, "narrative": ""}
+            rows.append(
+                {"key": choice, "linked": False, "before": parent, "after": parent | addition}
+            )
+        if old is None or old | {"version": new["version"], "detail": new["detail"]} != new:
+            rows.append(
+                {
+                    "key": ref,
+                    "linked": ref in linked,
+                    "group": linked.get(ref),
+                    "before": old,
+                    "after": new,
+                }
+            )
+    return rows
+
+
+def has_changes(career, conn, change):
+    """Rehearse in the answer transaction so an unchanged proposal never gets a button."""
+    before = _snapshot(conn, change)
+    targets = {ref: Target(**value) for ref, value in change["targets"].items()}
+    ids = {ref: t.id for ref, t in targets.items()}
+    proposal = Proposal.model_validate(change["proposal"])
+    conn.execute("SAVEPOINT answer")
+    try:
+        created, _ = _apply(career, conn, proposal, targets, before, ids, change.get("comparison"))
+        after = _snapshot(conn, change, created, before)
+        return bool(created) or any(
+            old | {"version": after[k]["version"]} != after[k] for k, old in before.items()
+        )
+    except (DomainError, ValidationError) as error:
+        raise ValueError from error
+    finally:
+        conn.execute("ROLLBACK TO answer")
+        conn.execute("RELEASE answer")
 
 
 def decide(ws, request, message_id, digest=None, omit=()):
@@ -474,10 +613,13 @@ def decide(ws, request, message_id, digest=None, omit=()):
         )
         before = _snapshot(conn, change)
         proposal = Proposal.model_validate(change["proposal"])
-        expected = fingerprint({"message": message_id, "change": change, "before": before})
+        warnings = _warnings(conn, proposal)
+        expected = fingerprint(
+            {"message": message_id, "change": change, "before": before, "warnings": warnings}
+        )
         if digest is not None and digest != expected:
             conflict()
-        linked, omit = _selection(proposal, targets, before, set(omit))
+        linked, omit, separate = _selection(proposal, targets, before, set(omit))
         ids = {ref: t.id for ref, t in targets.items()}
         original = before
         if omit:
@@ -489,14 +631,27 @@ def decide(ws, request, message_id, digest=None, omit=()):
         if digest is None:
             conn.execute("SAVEPOINT proposal")
         try:
-            created = _apply(ws.career, conn, proposal, targets, original, ids)
+            created, inserted = _apply(
+                ws.career, conn, proposal, targets, original, ids, change.get("comparison")
+            )
         except ValidationError as error:
             raise invalid(error) from None
         after = _snapshot(conn, change, created, before)
         if before == after:
             _refuse("Choose something to change.")
         if digest is None:
-            rows = _rows(conn, before, after, ids, linked)
+            rows = _rows(
+                conn,
+                before,
+                after,
+                ids,
+                linked,
+                separate,
+                proposal,
+                inserted,
+                warnings,
+                change.get("web", False),
+            )
             conn.execute("ROLLBACK TO proposal")
             return {
                 "before": before,

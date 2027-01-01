@@ -49,6 +49,20 @@ class Quote(Input):
     text: str
 
 
+def _supported(fact, messages, web):
+    """Only moves and facts from a page can stand without an exact quotation."""
+    if not isinstance(fact, dict) or fact.get("source"):
+        return True
+    if "proof" not in fact:
+        return web
+    try:
+        proof = Quote.model_validate(fact["proof"])
+    except ValueError:
+        return False
+    line = messages.get(proof.message, "")
+    return bool(proof.text.strip()) and proof.text in line and line != "[removed]"
+
+
 class Change(Input):
     """One decision and the labels it replaces."""
 
@@ -80,7 +94,11 @@ def checked(raw, preview, private):
     for words in (answer.reply, answer.question):
         if words and chat_line(words, private, links=True) != one_line(words):
             raise ValueError
+    sources = getattr(preview, "sources", {})
+    cv = sources.get("kind") == "comparison"
     for change in answer.changes:
+        if cv and not change.quotes:
+            raise ValueError("Missing CV lines.")
         if not change.labels and not change.into:
             raise ValueError
         for quote in change.quotes:
@@ -96,6 +114,29 @@ def checked(raw, preview, private):
             item.check(private)
         old = {t.kind for t in targets.values()}
         new = [item.kind for item in change.into]
+        if not old and change.where is not None and set(new) == {"skill"}:
+            # Use the same ticks and destinations as additions in organization.
+            target = preview.targets.get(change.where)
+            if not target or target.kind not in ("entry", "language"):
+                raise ValueError("Choose a visible entry for the skill.")
+            if answer.organization is None:
+                answer.organization = {
+                    "quotes": [],
+                    "entries": [],
+                    "facts": [],
+                    "skills": [],
+                    "hide": [],
+                }
+            skills = answer.organization.get("skills")
+            quotes = answer.organization.get("quotes")
+            if not isinstance(skills, list) or not isinstance(quotes, list):
+                raise ValueError("Invalid skill proposal.")
+            answer.organization = answer.organization | {
+                "skills": skills
+                + [{"to": change.where, "text": item.text} for item in change.into],
+                "quotes": quotes + [quote.model_dump() for quote in change.quotes],
+            }
+            continue
         if "entry" in old and new and "entry" not in new:
             raise ValueError
         # Only skill lists have entry labels that cannot take facts. A rename
@@ -123,7 +164,23 @@ def checked(raw, preview, private):
     ):
         from . import profile_organization
 
-        parts.append(profile_organization.checked(answer.organization, preview, private))
+        organization = answer.organization
+        facts = organization.get("facts")
+        omitted = False
+        if isinstance(facts, list):
+            web = not cv and sources.get("web")
+            kept = [fact for fact in facts if _supported(fact, preview.messages, web)]
+            omitted = len(kept) != len(facts)
+            organization = organization | {"facts": kept}
+        other = any(organization.get(k) for k in ("entries", "skills", "hide"))
+        if isinstance(facts, list):
+            other = other or any(isinstance(f, dict) and f.get("source") for f in facts)
+        if cv and other and not organization.get("quotes"):
+            raise ValueError("Missing CV lines.")
+        if other or organization.get("facts"):
+            parts.append(profile_organization.checked(organization, preview, private))
+        if omitted:
+            parts.append({"kind": "omitted"})
     return parts
 
 
@@ -147,4 +204,7 @@ def proposals(raw, preview, private):
         kept.append(change)
     if not kept and not raw.get("organization"):
         raise ValueError
-    return [*checked(raw | {"changes": kept}, preview, private), {"kind": "omitted"}]
+    parts = checked(raw | {"changes": kept}, preview, private)
+    if not parts or parts[-1]["kind"] != "omitted":
+        parts.append({"kind": "omitted"})
+    return parts

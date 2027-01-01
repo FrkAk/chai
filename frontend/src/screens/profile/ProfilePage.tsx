@@ -179,7 +179,7 @@ function Career({
   records: CvRecord[];
   empty: boolean;
 }) {
-  const [talk, setTalk] = useState(false);
+  const [talk, setTalk] = useState(useRoute().query.get("talk") === "1");
   const open = () => setTalk(true);
   /** Saving the first entry can replace the original opener. */
   function close() {
