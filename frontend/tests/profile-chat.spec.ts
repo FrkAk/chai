@@ -610,6 +610,7 @@ async function organize(
   page: Page,
   rows: Schema<"ComparedRow">[],
   stale = false,
+  source = { cv: false, pages: [] as string[] },
 ) {
   const { data } = await setup(page);
   proposal(data);
@@ -629,7 +630,9 @@ async function organize(
   let reads = 0;
   await page.route(url, (r) => {
     reads++;
-    return r.fulfill({ json: { rows, digest: String(reads).repeat(64) } });
+    return r.fulfill({
+      json: { ...source, rows, digest: String(reads).repeat(64) },
+    });
   });
   await page.route(url + "/save", (r) => {
     saves.push(r.request().postDataJSON());
@@ -931,7 +934,8 @@ test("insertions and reordered facts use the words of their neighbors", async ({
   await fitsViewport(page);
 });
 
-test("each new fact has a choice and its own proof", async ({ page }) => {
+/** Check the words beside the tick before and after the owner changes it. */
+async function checkNewFacts(page: Page, cv: boolean) {
   const fact = {
     visibility: "visible",
     approved: true,
@@ -951,7 +955,13 @@ test("each new fact has a choice and its own proof", async ({ page }) => {
         proof: { message: 2, text: "Bonn" },
         warning: "This fact hasn’t been checked yet",
       },
-      { text: "Repaired pumps.", web: true },
+      cv
+        ? {
+            text: "Repaired pumps.",
+            proof: { message: 3, text: "Service" },
+            warning: "You hid this fact before",
+          }
+        : { text: "Repaired pumps.", web: true },
       { text: "Made maps.", proof: { message: 3, text: "Maps" } },
     ].map((details, i) => ({
       key: "fact:" + i,
@@ -959,23 +969,38 @@ test("each new fact has a choice and its own proof", async ({ page }) => {
       before: compared("Engineer"),
       after: compared("Engineer", { facts: { f: { ...fact, ...details } } }),
     })),
+    false,
+    { cv, pages: cv ? [] : ["https://example.org/work"] },
   );
   const checks = sheet.getByRole("checkbox");
   await expect(checks).toHaveCount(4);
   for (const i of [0, 1, 2]) await expect(checks.nth(i)).not.toBeChecked();
   await expect(checks.nth(3)).toBeChecked();
   await checks.nth(3).uncheck();
-  await expect(checks.nth(3)).toHaveAccessibleDescription(/Made maps/);
+  await expect(checks.nth(3)).toHaveAccessibleName("Made maps.");
+  await expect(checks.nth(3)).toHaveAccessibleDescription(
+    cv ? "From your CV: “Maps”" : "You wrote: “Maps”",
+  );
+  await expect(sheet.getByRole("heading", { name: "Engineer" })).toHaveCount(1);
+  await expect(sheet).not.toContainText("Proposed");
   await checks.nth(3).check();
   await expect(sheet).toContainText("“Bonn”");
-  await expect(sheet).toContainText("Pages to check");
+  if (!cv)
+    await expect(checks.nth(2)).toHaveAccessibleDescription(
+      "Page to check: https://example.org/work",
+    );
   await expect(sheet).toContainText("You hid this fact before");
   await fitsViewport(page);
   await checks.nth(1).check();
   await button(page, "Save 2 changes").click();
   await expect(button(page, "Undo")).toBeVisible();
   expect(saves[0].omit).toEqual(["fact:0", "fact:2"]);
-});
+}
+
+for (const cv of [true, false])
+  test(`each new fact has a choice and its own proof from ${cv ? "a CV" : "chat"}`, async ({
+    page,
+  }) => checkNewFacts(page, cv));
 
 test("Group skills asks once and opens the comparison in Profile chat", async ({
   page,

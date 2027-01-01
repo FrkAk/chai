@@ -204,6 +204,8 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                         for part in proposals(raw, preview, private):
                             if part["kind"] == "change" and profile_decisions.unchanged(conn, part):
                                 continue
+                            if part.get("web"):
+                                part["pages"] = list(pages)
                             if part["kind"] != "organization" or profile_organization.has_changes(
                                 ws.career, conn, part
                             ):

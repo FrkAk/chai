@@ -268,6 +268,8 @@ class ComparedRow(BaseModel):
 class OrganizationPlan(BaseModel):
     digest: str
     rows: list[ComparedRow]
+    cv: bool
+    pages: list[str]
 
 
 ORGANIZATION = ANSWER + "/organization"

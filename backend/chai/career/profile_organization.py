@@ -684,6 +684,8 @@ def decide(ws, request, message_id, digest=None, omit=()):
                 "after": after,
                 "digest": expected,
                 "rows": rows,
+                "cv": parts[0]["kind"] == "comparison" and not parts[0].get("skills"),
+                "pages": change.get("pages", []),
             }
         change.update(status="saved", before=before, created=created, after=fingerprint(after))
         _record(conn, message_id, 0, parts, "saved")
