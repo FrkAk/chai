@@ -219,6 +219,54 @@ test("an entry that is asked for first or hidden says so", async ({ page }) => {
   await expect(senior.getByRole("link", { name: /^Check/ })).toHaveCount(0);
 });
 
+test("Skills keeps one heading and shows where a skill was used across the profile", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [kind, title, skills] of [
+    ["project", "Rail map", ["python", "Mapping"]],
+    ["education", "Cartography", ["PYTHON", "Geography"]],
+    ["skill", "Skills", ["Python", "SQL"]],
+    ["skill", "Tools", Array.from({ length: 100 }, (_, i) => `Tool ${i + 1}`)],
+  ])
+    await call(page, "/career/entries", "POST", { kind, title, skills });
+  await go(page, "profile");
+  const part = page.getByRole("region", { name: "Skills", exact: true });
+  await expect(
+    part.getByRole("heading", { name: "Skills", exact: true }),
+  ).toHaveCount(1);
+  await expect(part.getByRole("heading", { name: "Tools" })).toBeVisible();
+  await expect(part.getByText("Python", { exact: true })).toHaveCount(1);
+  await expect(
+    part.getByRole("heading", { name: /From my jobs, projects and studies/ }),
+  ).toBeVisible();
+  const boxes = await part.locator(".ch-word").evaluateAll((words) =>
+    words.map((word) => {
+      const style = getComputedStyle(word);
+      return [style.height, style.fontWeight, style.borderWidth].join(" ");
+    }),
+  );
+  expect(new Set(boxes).size).toBe(1);
+  await expect(part.getByText("Tool 100", { exact: true })).toHaveCount(0);
+  await part.getByRole("button", { name: "Show all 100 skills" }).click();
+  await expect(part.getByText("Tool 100", { exact: true })).toBeVisible();
+  await fitsViewport(page);
+  const python = part.getByRole("button", { name: /Python/ });
+  await python.press("Enter");
+  const where = page.getByRole("dialog", { name: /Python/ });
+  for (const name of [
+    SENIOR,
+    "Rail map",
+    "Cartography",
+    "Project",
+    "Education",
+  ])
+    await expect(where).toContainText(name);
+  await expect(where).not.toContainText("Tools");
+  await page.keyboard.press("Escape");
+  await expect(python).toBeFocused();
+});
+
 test("a list of skills keeps its words, lines, files and state in Skills", async ({
   page,
 }) => {

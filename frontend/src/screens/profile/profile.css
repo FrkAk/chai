@@ -111,6 +111,16 @@
     font-size: inherit;
     font-weight: 700;
   }
+  .cv .ch-word.ch-link {
+    font: inherit;
+  }
+  @container app (max-width: 699px) {
+    .cv [aria-labelledby="cv-skills"] .ch-word {
+      min-height: var(--target);
+      min-width: var(--target);
+      justify-content: center;
+    }
+  }
   .cv aside h2:not([class]) {
     font-size: inherit;
     font-weight: 700;
