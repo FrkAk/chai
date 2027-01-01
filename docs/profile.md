@@ -21,6 +21,9 @@ Press any line to leave it out before you allow Anthropic, OpenAI or Google to r
 This takes up to 15 minutes. You can keep using chai. Reloading stops the reading.
 Your text stays here.
 
+If you already have checked entries, choose **Compare with Profile** to see what the CV adds.
+Hidden or unchecked facts may come back as new. Review each change in Profile chat.
+
 Without a connected harness, type your facts in Profile.
 
 Compare each fact with the lines of your old CV beside it. Only you can see those lines.
@@ -37,6 +40,10 @@ Without an old CV, type it yourself: press **Add work**, **Add education** or th
 ## Changes from Profile chat
 
 Choose **Chat with chai** to add, rewrite or organize facts, or ask what could improve your chances. Change your name and contacts with **Edit** beside your name.
+
+Chai opens links you type from this computer and may search the web.
+Beside **Skills**, choose **Group skills** to review suggested groups in the chat.
+Your jobs keep their skills.
 
 A message can have up to 20,000 characters. If you paste a whole CV longer than 2,000 characters,
 choose **Bring this in as a CV** to import it instead of sending it in the chat.

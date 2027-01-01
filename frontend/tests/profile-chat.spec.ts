@@ -976,3 +976,43 @@ test("each new fact has a choice and its own proof", async ({ page }) => {
   await expect(button(page, "Undo")).toBeVisible();
   expect(saves[0].omit).toEqual(["fact:0", "fact:2"]);
 });
+
+test("Group skills asks once and opens the comparison in Profile chat", async ({
+  page,
+}) => {
+  const { seen, sent } = await setup(page);
+  seen.sharing =
+    "Your checked, visible Profile entries, facts and skills go to the harness once. Your jobs keep their skills.";
+  seen.sent = "Group my skills.";
+  await page.route("**/api/v1/career/entries?*", async (r) => {
+    const { items } = await (await r.fetch()).json();
+    await r.fulfill({
+      json: {
+        total: 2,
+        items: ["Go", "SQL"].map((title, i) => ({
+          ...items[0],
+          id: "skill" + i,
+          kind: "skill",
+          title,
+          skills: [],
+          verified: true,
+          visibility: "visible",
+          highlights: [],
+        })),
+      },
+    });
+  });
+  await go(page, "profile");
+  await button(page, "Group skills").click();
+  const dialog = page.getByRole("dialog", { name: "Group skills" });
+  await expect(dialog).toContainText("Your jobs keep their skills.");
+  await dialog.getByText("Show the exact text").click();
+  await expect(dialog).toContainText(seen.sent);
+  await fitsViewport(page);
+  expect(sent).toHaveLength(0);
+  await button(page, "Allow and group once").click();
+  await expect(input(page)).toBeVisible();
+  expect(sent).toMatchObject([
+    { group_skills: true, text: seen.sent, allow: true },
+  ]);
+});

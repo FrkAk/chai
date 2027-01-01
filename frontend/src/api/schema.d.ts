@@ -6279,6 +6279,7 @@ export interface components {
     ProfileQuestion: {
       cv?: components["schemas"]["ComparisonCV"] | null;
       expected_version: number;
+      group_skills?: boolean;
       provider: "claude" | "codex" | "antigravity";
       text: string;
     };
@@ -6324,6 +6325,7 @@ export interface components {
       cv?: components["schemas"]["ComparisonCV"] | null;
       digest: string;
       expected_version: number;
+      group_skills?: boolean;
       provider: "claude" | "codex" | "antigravity";
       text: string;
     };

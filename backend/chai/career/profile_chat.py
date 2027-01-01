@@ -179,13 +179,30 @@ def resolve(conn, expected, *, refresh=False):
     return result
 
 
-def compare_cv(conn, template, marker, sent):
-    """Use only the checked profile and the exact numbered copy of the old CV."""
+def comparison(conn, template, marker, sent=None):
+    """One comparison reads the checked profile without the chat history or wishes."""
     periods = {}
     targets, _, profile, unchecked, parents = _records(conn, private_words(conn), periods=periods)
-    if not profile:
+    if sent is not None and not profile:
         raise DomainError(409, "empty_profile", "Check an entry before comparing your CV.")
     targets = {key: value for key, value in targets.items() if value.kind != "wish"}
+    if sent is None:
+        if not any(t.kind == "skill" for t in targets.values()):
+            raise DomainError(409, "no_skills", "Check a skill before grouping your skills.")
+        sent = "Group my skills."
+        targets = {
+            key: t
+            for key, t in targets.items()
+            if t.kind == "skill" or (t.kind == "entry" and key not in parents)
+        }
+        return Preview(
+            template.format(marker="PROFILE-" + marker, profile="\n".join(profile), message=sent),
+            targets,
+            {1: sent},
+            unchecked,
+            {"kind": "comparison", "skills": True},
+            [],
+        )
     prompt = template.format(
         marker="PROFILE-" + marker,
         profile="\n".join(profile),

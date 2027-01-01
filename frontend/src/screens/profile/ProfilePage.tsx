@@ -47,6 +47,10 @@ import "./profile.css";
 
 /** Entries of one part shown before "Show all". */
 const FIRST = 8;
+const GroupSkills = editor(
+  "group-skills",
+  async () => (await import("./CompareOnce")).GroupSkills,
+);
 const ProfileTalk = editor(
   "chat",
   async () => (await import("./ProfileTalk")).ProfileTalk,
@@ -181,6 +185,7 @@ function Career({
 }) {
   const [talk, setTalk] = useState(useRoute().query.get("talk") === "1");
   const open = () => setTalk(true);
+  const [grouping, setGrouping] = useState(false);
   /** Saving the first entry can replace the original opener. */
   function close() {
     setTalk(false);
@@ -287,9 +292,19 @@ function Career({
             records={byPart.get(part.id) ?? []}
             projects={projects}
             skills={part.id === "skills" ? skills : undefined}
+            onGroup={() => setGrouping(true)}
           />
         ))}
       </div>
+      {grouping && (
+        <GroupSkills
+          onClose={() => setGrouping(false)}
+          onSent={() => {
+            setGrouping(false);
+            open();
+          }}
+        />
+      )}
       {talk && <ProfileTalk onClose={close} unchecked={toCheck} />}
       <aside className="stack l" hidden={talk}>
         <section className="stack s start-talk">
@@ -454,6 +469,13 @@ type Uses = Map<string, Entry[]>;
 /** Keep skills with their named groups, even when a group is below “Show all”. */
 function profileSkills(entries: Entry[]) {
   const all = allSkills(entries);
+  const checked = entries
+    .filter((entry) => entry.verified && entry.visibility === "visible")
+    .flatMap((entry) =>
+      entry.kind === "skill" && !entry.skills.length
+        ? [entry.title]
+        : entry.skills,
+    );
   const uses: Uses = new Map();
   const grouped = new Set<string>();
   for (const entry of entries) {
@@ -483,7 +505,11 @@ function profileSkills(entries: Entry[]) {
     parts.has("other") && "other activities",
   ].filter((part): part is string => !!part);
   return {
-    count: all.length,
+    count:
+      all.length +
+      entries.filter((entry) => entry.kind === "skill" && !entry.skills.length)
+        .length,
+    canGroup: checked.length >= 2,
     uses,
     other,
     sources: named(sources, sources.length),
@@ -496,7 +522,9 @@ function Entries({
   records,
   projects,
   skills,
+  onGroup,
 }: {
+  onGroup: () => void;
   part: Part;
   records: CvRecord[];
   projects: Map<string, CvRecord[]>;
@@ -540,7 +568,12 @@ function Entries({
       title={part.title}
       action={
         skills ? (
-          <Button onClick={() => edit({ what: "skills" })}>Edit skills</Button>
+          <span className="ch-acts">
+            {skills.canGroup && <Button onClick={onGroup}>Group skills</Button>}
+            <Button onClick={() => edit({ what: "skills" })}>
+              Edit skills
+            </Button>
+          </span>
         ) : (
           <Button onClick={() => edit({ what: "new", kind: part.kind })}>
             {part.add}

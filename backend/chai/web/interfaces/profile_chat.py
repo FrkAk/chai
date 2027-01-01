@@ -30,6 +30,7 @@ class ComparisonCV(CVSource):
 
 class ProfileQuestion(Input):
     cv: ComparisonCV | None = None
+    group_skills: StrictBool = Field(default_factory=bool)
     expected_version: int = Field(ge=0)
     provider: Harness
     text: str = Field(min_length=1, max_length=20_000)

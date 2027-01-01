@@ -410,6 +410,58 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
     assert not after["allowed"] and "SQL" not in after["sent"]
 
 
+async def test_group_skills_compares_once_and_keeps_job_evidence(page):
+    """Only the requested skill grouping may be saved by this turn."""
+    from chai.career.profile_organization import decide
+
+    job = career_entry(page.ws.career, "Mechanic", skills=["Lathe"])
+    body = SimpleNamespace(
+        provider="claude", text="Group my skills.", expected_version=0, group_skills=True
+    )
+    grouping = {
+        "entries": [{"ref": "new:tools", "kind": "skill", "title": "Tools"}],
+        "skills": [{"source": "S1", "to": "new:tools"}],
+        "hide": [],
+        "facts": [],
+        "quotes": [],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [], "organization": grouping}))
+    with acting_as(OWNER):
+        seen = await profile_chat.preview(page.ws, body, page.request)
+    assert "Group my skills." in seen["sent"] and "Lathe" in seen["sent"]
+    assert "<search/>" not in seen["sent"] and not seen["allowed"]
+    body.account, body.digest, body.allow = seen["account"], seen["digest"], True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete", dict(reply)
+    with acting_as(OWNER):
+        plan = decide(page.ws, page.request, reply["id"])
+        assert [row["after"]["title"] for row in plan["rows"]] == ["Tools"]
+        decide(page.ws, page.request, reply["id"], plan["digest"])
+        assert page.ws.career.get_entry(job)["skills"] == ["Lathe"]
+
+
+def test_grouping_cannot_change_a_job_or_use_an_unchecked_skill(page):
+    """The job helps the model understand a skill but is never a grouping destination."""
+    from chai.career.profile_chat import comparison
+
+    career_entry(page.ws.career, "Draft", verified=False, skills=["Paper"])
+    with (
+        acting_as(OWNER),
+        page.ws.db.connect() as conn,
+        pytest.raises(DomainError, match="Check a skill"),
+    ):
+        comparison(conn, "{profile}", "example")
+    career_entry(page.ws.career, "Designer", skills=["Drawing"])
+    with acting_as(OWNER), page.ws.db.connect() as conn:
+        material = comparison(conn, "{profile}", "example")
+    assert "Drawing" in material.sent and "Paper" not in material.sent
+    assert list(material.targets) == ["S1"]
+    proposal = {"entries": [], "facts": [], "skills": [], "hide": ["E1"], "quotes": []}
+    with pytest.raises(ValueError):
+        checked(REPLY | {"changes": [], "organization": proposal}, material, [])
+
+
 @pytest.mark.parametrize("web,cv,kept", [(False, True, 1), (False, False, 1), (True, False, 2)])
 def test_each_fact_needs_its_own_words(web, cv, kept):
     """An unrelated quote cannot admit another fact, even next to a valid one."""
@@ -432,6 +484,47 @@ def test_each_fact_needs_its_own_words(web, cv, kept):
     parts = checked(REPLY | {"changes": [], "organization": proposal}, material, [])
     assert len(parts[0]["proposal"]["facts"]) == kept
     assert parts[-1]["kind"] == "omitted"
+
+
+@pytest.mark.parametrize("rest", ["skill", "fact", "description"])
+async def test_grouping_keeps_the_rest_of_a_group(page, rest):
+    """The owner can still move a skill if the proposed hide would conceal evidence."""
+    from chai.career.profile_organization import decide
+    from preparation_fixtures import highlight
+
+    job = career_entry(
+        page.ws.career,
+        "Workshop",
+        kind="skill",
+        skills=["Lathe", "Mill"] if rest == "skill" else ["Lathe"],
+        narrative="The workshop." if rest == "description" else "",
+    )
+    if rest == "fact":
+        highlight(page.ws.career, job, "Used tools.")
+    body = SimpleNamespace(
+        provider="claude", text="Group my skills.", expected_version=0, group_skills=True
+    )
+    grouping = {
+        "entries": [{"ref": "new:tools", "kind": "skill", "title": "Tools"}],
+        "skills": [{"source": "S1", "to": "new:tools"}],
+        "hide": ["E1"],
+        "facts": [],
+        "quotes": [],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [], "organization": grouping}))
+    with acting_as(OWNER):
+        seen = await profile_chat.preview(page.ws, body, page.request)
+    body.account, body.digest, body.allow = seen["account"], seen["digest"], True
+    await send(page, body)
+    reply = await finished(page)
+    with acting_as(OWNER):
+        plan = decide(page.ws, page.request, reply["id"])
+        assert any(row["after"]["title"] == "Tools" for row in plan["rows"])
+        decide(page.ws, page.request, reply["id"], plan["digest"])
+        entry = page.ws.career.get_entry(job)
+        assert entry["visibility"] == "visible"
+        if rest == "skill":
+            assert entry["skills"] == ["Mill"]
 
 
 async def test_no_proposal_for_an_existing_skill(page):
