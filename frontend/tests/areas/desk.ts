@@ -42,36 +42,46 @@ export const sentPages: Address[] = [
 ];
 
 export const screens: Screen[] = [
-  ...(["choose", "preview", "without-photo"] as const).map((step): Screen => ({
-    name: `desk-cv-language-${step}`,
-    sheet: true,
-    route: async (page) => {
-      const id = await first(
-        page,
-        "/applications?company=Tessellate%20Maps&limit=1",
-      );
-      const shown = await showWriting(page, id);
-      shown.photo = step === "preview";
-      await showAi(page, { claude: program("signed_in", { plan: "Max" }) });
-      return `applications/${id}`;
-    },
-    async open(page) {
-      await page
-        .getByRole("button", { name: "Let chai put it together" })
-        .click();
-      const may = page.getByRole("dialog");
-      if (step !== "choose") {
-        await may.getByRole("button", { name: "English", exact: true }).click();
-        await expect(
-          may.getByRole("button", { name: "Allow and make it" }),
-        ).toBeEnabled();
-      } else {
-        await expect(
-          may.getByText("Choose a language to continue."),
-        ).toBeVisible();
-      }
-    },
-  })),
+  ...(["choose", "preview", "without-photo", "large"] as const).map(
+    (step): Screen => ({
+      name: `desk-cv-language-${step}`,
+      sheet: true,
+      route: async (page) => {
+        const id = await first(
+          page,
+          "/applications?company=Tessellate%20Maps&limit=1",
+        );
+        const shown = await showWriting(page, id);
+        shown.photo = step === "preview";
+        await showAi(page, { claude: program("signed_in", { plan: "Max" }) });
+        return `applications/${id}`;
+      },
+      async open(page) {
+        await page
+          .getByRole("button", { name: "Let chai put it together" })
+          .click();
+        const may = page.getByRole("dialog");
+        if (step !== "choose") {
+          await may
+            .getByRole("button", { name: "English", exact: true })
+            .click();
+          await expect(
+            may.getByRole("button", { name: "Allow and make it" }),
+          ).toBeEnabled();
+          if (step === "large") {
+            await may.getByRole("button", { name: "See it large" }).click();
+            await expect(
+              page.getByRole("button", { name: "Use this look" }),
+            ).toBeVisible();
+          }
+        } else {
+          await expect(
+            may.getByText("Choose a language to continue."),
+          ).toBeVisible();
+        }
+      },
+    }),
+  ),
   {
     name: "application-chat",
     route: async (page) =>
