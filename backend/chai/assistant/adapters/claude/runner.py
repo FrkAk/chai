@@ -46,8 +46,6 @@ def prepare(
     if audit:
         tools += ("WebSearch",)
         variables["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] = str(audit.budget)
-    elif not schema_path or on_text is not None:
-        variables["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1"
     argv = _claude_arguments(executable, schema_path, tools, model, effort)
     remaining = ANSWER_BYTES
 

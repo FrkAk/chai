@@ -3517,9 +3517,9 @@ export interface components {
       competencies_heading?: string | null;
       document_id: string | null;
       draft_version?: number | null;
-      employer_headings?: Record<string, string> | null;
       ended_at: string | null;
       entry_headings?: Record<string, string> | null;
+      group_headings?: Record<string, string> | null;
       id: string;
       /**
        * The job's content_version when ad_changed was checked.

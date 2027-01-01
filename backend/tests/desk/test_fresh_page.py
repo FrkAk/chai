@@ -1,6 +1,7 @@
 """Printed lines and their evidence have separate paths all the way to the PDF."""
 
 import hashlib
+import re
 
 import pytest
 
@@ -300,7 +301,7 @@ def test_a_german_cv_and_its_review_show_an_english_talk_and_the_same_sections(t
     pdf = render.make_pdf(frozen, proposal, tmp_path).pdf
     text = "\n".join(line.strip() for line in pdf_text(pdf).splitlines())
     assert (
-        "Weitere Angaben\nTool selection, Thistlebit Meetup, September 2025\nTested A < B." in text
+        "Weitere Angaben\nTool selection, Thistlebit Meetup September 2025\nTested A < B." in text
     )
     expected = [
         "Kernkompetenzen",
@@ -319,7 +320,7 @@ def test_a_german_cv_and_its_review_show_an_english_talk_and_the_same_sections(t
     assert "_mara_@example.org" in copied
     assert "\n• Arbeitete an Lieferungen.\n\nProjekte\n" in copied
     assert [part.splitlines()[0] for part in copied.split("\n\n")[2:]] == expected
-    assert "".join(copied.replace("•", "").split()) == "".join(text.replace("•", "").split())
+    assert re.sub(r"[•,\s]", "", copied) == re.sub(r"[•,\s]", "", text)
     assert [
         reviewed["competencies_heading"],
         *(section["heading"] for section in reviewed["sections"]),
@@ -367,7 +368,7 @@ def test_volunteering_prints_after_projects(language, draft_kind, tmp_path):
     title = work.title if draft_kind == "mixed" else volunteer.title
     assert text.splitlines()[1] == title
     dates = "January 2024" if language == "en" else "Januar 2024"
-    printed_role = f"{heading}\n{volunteer.title}, {volunteer.organization}, {dates}"
+    printed_role = f"{heading}\n{volunteer.title}, {volunteer.organization} {dates}"
     _, marker, tail = text.partition(f"{printed_role}\n")
     assert marker and tail.splitlines()[0].removeprefix("•").strip() == words
     sections = SECTIONS[language]
@@ -722,7 +723,7 @@ def test_review_orders_the_copy_like_the_pdf_and_resolves_only_shared_facts():
         ("course", "certifications", ("title", "org", "year")),
         ("award", "awards", ("title", "org", "year")),
         ("publication", "interests", ()),
-        ("other", "other", ()),
+        ("other", "other", ("title", "org", "dates")),
     ],
 )
 @pytest.mark.parametrize("changed", [False, True], ids=["original-title", "changed-title"])
@@ -768,8 +769,6 @@ def test_review_entry_headings_match_printed_parts(
     printed = compile_payload(frozen, page)[section][0]
     if fields:
         printed = ", ".join(filter(None, (printed[key] for key in fields)))
-    elif section == "other":
-        printed = printed[0]
     reviewed = review(frozen, page.model_dump(), {})
     assert reviewed["entry_headings"]["1"] == printed
     if kind == "project" and organization:
@@ -833,10 +832,10 @@ def test_only_printed_lines_count_and_other_keeps_its_original_evidence():
         change("edit", line.id)
     assert stored(saved.model_copy(update={"page": page}).model_dump_json()).page == page
     printed = compile_payload(frozen, page)["other"][0]
-    assert printed[1] == other.words
+    assert printed["lines"][0] == other.words
     details = review(frozen, page.model_dump(), {})
     section = next(item for item in details["sections"] if "5" in item["entries"])
-    assert section["lines"]["5"] == printed[1:]
+    assert section["lines"]["5"] == printed["lines"]
     for _ in range(5):
         change("add", "competencies", "Planning")
     with pytest.raises(DomainError, match="competencies"):
@@ -1286,7 +1285,7 @@ def test_an_upgraded_cv_copies_the_entry_order_of_its_saved_pdf(monkeypatch, tmp
         pdf = render.make_pdf(frozen, reopened, tmp_path).pdf
         text = pdf_text(pdf)
         assert text.index(f"\n{newer.title},") < text.index(f"\n{older.title},")
-        assert text.index(f"\n{old_project.title},") < text.index(f"\n{project.title},")
+        assert text.index(f"\n{old_project.title} ") < text.index(f"\n{project.title} ")
 
     monkeypatch.setattr(
         "chai.desk.proposal.recency",
@@ -1299,20 +1298,21 @@ def test_an_upgraded_cv_copies_the_entry_order_of_its_saved_pdf(monkeypatch, tmp
         pdf = render.make_pdf(frozen, choice, tmp_path).pdf
         text = pdf_text(pdf)
         assert text.index(f"\n{older.title},") < text.index(f"\n{newer.title},")
-        assert text.index(f"\n{project.title},") < text.index(f"\n{old_project.title},")
+        assert text.index(f"\n{project.title} ") < text.index(f"\n{old_project.title} ")
 
 
 @pytest.mark.parametrize(
     "look", [None, *(pytest.param(look, marks=pytest.mark.renderer) for look in Look)]
 )
-def test_employer_heading_does_not_extend_a_promotion(tmp_path, look):
-    """One employer period, two title periods and places, including in the saved copy."""
+@pytest.mark.parametrize("place", ["Bonn", "Kiel"], ids=["moved", "stayed"])
+def test_titles_at_one_employer_stand_below_its_name(tmp_path, look, place):
+    """Draft, copy and PDF name the employer once, and the place once if it stayed the same."""
     frozen = facts("en")
     older, newer, project = frozen.entries[:3]
     project.job_id = newer.id
     for item, title, company, location, start, end in [
         (older, "Operator", "Elm Works GmbH", "Kiel", "2018", "2020"),
-        (newer, "Team lead", "Elm Works", "Bonn", "2021", "2024"),
+        (newer, "Team lead", "Elm Works", place, "2021", "2024"),
     ]:
         item.title, item.organization, item.location = title, company, location
         item.dates = CareerDates(kind="period", start=start, end=end)
@@ -1322,34 +1322,34 @@ def test_employer_heading_does_not_extend_a_promotion(tmp_path, look):
     page = choice.page
     page.sources["1"] = [older.id]
     page.jobs.append(page.jobs[0].model_copy(update={"entry": "1", "lines": []}))
+    employer, lead, operator = "Elm Works, Kiel", "Team lead", "Operator"
+    if place == "Bonn":
+        employer, lead, operator = "Elm Works", "Team lead, Bonn", "Operator, Kiel"
     details = review(frozen, page.model_dump(), {})
     assert details["sections"][0]["entries"] == ["2", "3", "1"]
-    assert details["employer_headings"]["2"].startswith("Elm Works, 2018")
-    assert "2024" in details["employer_headings"]["2"]
-    assert details["entry_headings"]["2"].startswith("Team lead, Bonn, 2021")
-    assert details["entry_headings"]["1"].startswith("Operator, Kiel, 2018")
+    assert details["group_headings"] == {"2": employer, "3": "Projects"}
+    assert details["entry_headings"]["2"] == f"{lead}, 2021 to 2024"
+    assert details["entry_headings"]["1"] == f"{operator}, 2018 to 2020"
     saved = choice.model_dump_json()
     snapshot = encode({"facts": frozen.model_dump()})
     text = copy_from(snapshot, saved)
+    assert f"\n{employer}\n{lead}, 2021 to 2024\n•" in text
+    assert f"\n  Projects\n  {project.title}, " in text
+    assert text.index(f"  {project.title}") < text.index(f"\n{operator}, 2018 to 2020\n")
     assert text.count("Elm Works") == 1
-    assert (
-        text.index("Elm Works")
-        < text.index("Team lead, Bonn")
-        < text.index(f"Projects: {project.title}")
-        < text.index("Operator, Kiel")
-    )
     if look:
-        pdf = render.make_pdf(frozen, choice, tmp_path, look).pdf
-        text = pdf_text(pdf)
+        text = pdf_text(render.make_pdf(frozen, choice, tmp_path, look).pdf)
+        assert f"\n{employer}\n{lead} 2021 to 2024\n•" in text
+        assert f"\nProjects\n{project.title} " in text
+        assert text.index(f"\n{project.title}") < text.index(f"\n{operator} 2018 to 2020\n")
         assert text.count("Elm Works") == 1
-        assert (
-            text.index("Elm Works")
-            < text.index("Team lead, Bonn")
-            < text.index(f"Projects: {project.title}")
-            < text.index("Operator, Kiel")
-        )
     legacy = frozen.model_dump(exclude={"entries": {"__all__": {"separate"}}})
-    assert copy_from(encode({"facts": legacy}), saved).count("Elm Works") == 2
+    text = copy_from(encode({"facts": legacy}), saved)
+    assert f"\nTeam lead, Elm Works, {place}, 2021 to 2024\n" in text
+    assert "\nOperator, Elm Works GmbH, Kiel, 2018 to 2020\n" in text
+    if look:
+        text = pdf_text(render.make_pdf(Facts.model_validate(legacy), choice, tmp_path, look).pdf)
+        assert f"\nTeam lead, Elm Works, {place} 2021 to 2024\n" in text
 
 
 def test_a_cv_prints_one_job_with_the_projects_it_was_typed_as(app):
@@ -1399,8 +1399,8 @@ def test_a_cv_prints_one_job_with_the_projects_it_was_typed_as(app):
     assert (job["company"], job["role"]) == ("Elm Works", "Engineer")
     assert job["dates"] == "March 2021 to December 2024" and not job["bullets"]
     assert [(row["name"], row["bullets"]) for row in job["projects"]] == [
-        ("Projects: Control system", ["Put six lines on one control system."]),
-        ("Projects: Bottling line", ["Brought a line into service."]),
+        ("Control system", ["Put six lines on one control system."]),
+        ("Bottling line", ["Brought a line into service."]),
     ]
     assert not page["projects"]
 
@@ -1426,12 +1426,13 @@ def test_a_project_prints_under_its_job_only_when_both_are_chosen(
     assert details["under_jobs"] == ["3"]
     assert not compile_payload(frozen, page)["projects"]
     text = copy_from(encode({"facts": frozen.model_dump()}), choice.model_dump_json())
-    assert f"{heading}: {project.title}" in text
+    assert f"\n  {heading}\n  {project.title}, " in text
     assert text.index(newer.title) < text.index(project.title) < text.index(older.title)
     if print_pdf:
         text = pdf_text(render.make_pdf(frozen, choice, tmp_path).pdf)
-        assert f"{heading}: {project.title}" in text
+        assert f"\n{heading}\n{project.title} " in text
         assert text.index(newer.title) < text.index(project.title) < text.index(older.title)
     page.jobs.pop(0)
     assert compile_payload(frozen, page)["projects"][0]["name"] == project.title
-    assert not review(frozen, page.model_dump(), {})["under_jobs"]
+    details = review(frozen, page.model_dump(), {})
+    assert not details["under_jobs"] and not details["group_headings"]

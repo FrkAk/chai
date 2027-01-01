@@ -142,7 +142,8 @@ def text_pdf(*lines):
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n"
     out += "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
-    return out.encode("latin-1")
+    # The font's own encoding has the bullet where Latin-1 has the middle dot.
+    return out.replace("•", "·").encode("latin-1")
 
 
 def guided_application(workspace, job_id, text, **fields):

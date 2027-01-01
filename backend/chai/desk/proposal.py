@@ -197,22 +197,25 @@ def project_groups(projects: list[Entry], jobs: Container[str]):
     return groups
 
 
-def work_rows(jobs: list[Entry], language, labels):
-    """The same employer heading and order in the draft, plain copy and PDF."""
+def work_rows(jobs: list[Entry]):
+    """The same employer heading and order in the draft, plain copy and PDF.
+
+    Each row is a job, its employer and place, and the heading above it. Several titles at one
+    employer have a heading: its name and the place they share, and nothing above the next title.
+    """
     blocks = employer_blocks((job.id, job.organization, job.dates, job.separate) for job in jobs)
     grouped = {}
     for job in jobs:
         block = blocks.get(job.id)
         grouped.setdefault(block[0] if block else job.id, []).append(job)
     for group in grouped.values():
+        shared = len({job.location for job in group}) == 1
         for job in group:
-            company = job.organization
-            heading = ""
-            if block := blocks.get(job.id):
-                if job.id == block[0]:
-                    heading = company + ", " + format_dates(block[1], language, labels)
-                company = ""
-            yield job, company, heading
+            if job.id not in blocks:
+                yield job, job.organization, job.location, None
+                continue
+            heading = [job.organization, job.location if shared else ""] if job is group[0] else []
+            yield job, "", "" if shared else job.location, list(filter(None, heading))
 
 
 def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None = None) -> dict:
@@ -266,11 +269,10 @@ def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None =
     by_job = project_groups(in_order(projects), jobs)
 
     def projects_of(parent):
-        """Identify a nested project even when the reader loses indentation."""
-        prefix = f"{sections['projects']}: " if parent else ""
+        """The projects of one job, or those that stand on their own."""
         return [
             {
-                "name": prefix + title_of(item),
+                "name": title_of(item),
                 "badge": format_dates(item.dates, facts.language, labels),
                 "bullets": bullets[item.id],
             }
@@ -284,15 +286,15 @@ def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None =
             for item in in_order(jobs)
             if (item.employment == "volunteer") == (section == "volunteering")
         ]
-        for item, company, heading in work_rows(chosen, facts.language, labels):
+        for item, company, place, heading in work_rows(chosen):
             rows.append(
                 {
                     "company": company or title_of(item),
                     "context": company,
-                    **({"employer": heading} if company != item.organization else {}),
+                    **({"employer": heading} if heading is not None else {}),
                     **({"projects": projects_of(item.id)} if item.id in by_job else {}),
                     "role": title_of(item),
-                    "location": item.location,
+                    "location": place,
                     "dates": format_dates(item.dates, facts.language, labels),
                     "bullets": bullets[item.id],
                 }
@@ -336,19 +338,14 @@ def compile_payload(facts: Facts, proposal: FreshPage, order: list[str] | None =
         payload["sections"]["other"] = labels["other"] if labels else OTHER_HEADING[facts.language]
         texts = {line.id: line.text for line in facts.highlights}
         payload["other"] = [
-            [
-                ", ".join(
-                    filter(
-                        None,
-                        (
-                            title_of(item),
-                            item.organization,
-                            format_dates(item.dates, facts.language, labels),
-                        ),
-                    )
+            {
+                "title": title_of(item),
+                "org": item.organization,
+                "dates": format_dates(item.dates, facts.language, labels),
+                "lines": bullets.get(
+                    item.id, [titles.get(key, texts[key]) for key in item.highlight_ids]
                 ),
-                *bullets.get(item.id, (titles.get(key, texts[key]) for key in item.highlight_ids)),
-            ]
+            }
             for item in in_order(other)
         ]
     payload["summary"] = proposal.summary.words

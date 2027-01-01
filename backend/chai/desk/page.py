@@ -138,24 +138,26 @@ def review(facts: Facts, page, evidence, order: list[str] | None = None):
         [entries[p["entry"]] for p in page["projects"]],
         {entries[j["entry"]].id for j in page["jobs"]},
     )
+    groups = {}
     employers = {}
-    companies = {}
 
     def work(key):
-        """Keep title dates and wording below the employer's own period."""
+        """Name an employer above its titles, and the projects of a job above the first."""
         chosen = [
             entries[job["entry"]]
             for job in page["jobs"]
             if (entries[job["entry"]].employment == "volunteer") == (key == "volunteering")
         ]
         numbers = []
-        for entry, company, heading in work_rows(chosen, facts.language, labels):
+        for entry, company, place, heading in work_rows(chosen):
             n = headings[entry.id]
-            numbers.append(n)
-            numbers.extend(headings[p.id] for p in projects.get(entry.id, []))
-            companies[n] = company
+            nested = [headings[p.id] for p in projects.get(entry.id, [])]
+            numbers.extend([n, *nested])
+            employers[n] = company, place
             if heading:
-                employers[n] = heading
+                groups[n] = ", ".join(heading)
+            if nested:
+                groups[nested[0]] = titles["projects"]
         section(titles[key], numbers)
 
     work("experience")
@@ -195,23 +197,14 @@ def review(facts: Facts, page, evidence, order: list[str] | None = None):
                 if entry.kind == "education" and not labels
                 else format_dates(entry.dates, facts.language, labels)
             )
-            organization = "" if entry.kind == "project" else companies.get(n, entry.organization)
-            entry_headings[n] = ", ".join(
-                filter(
-                    None,
-                    (
-                        title,
-                        organization,
-                        entry.location if entry.kind == "experience" else "",
-                        dates,
-                    ),
-                )
-            )
+            organization = "" if entry.kind == "project" else entry.organization
+            employer = employers.get(n, (organization,))
+            entry_headings[n] = ", ".join(filter(None, (title, *employer, dates)))
     return {
         "draft_version": evidence.get("version", 1),
         "cited": result,
         "entry_headings": entry_headings,
-        "employer_headings": employers,
+        "group_headings": groups,
         "under_jobs": [headings[p.id] for key, group in projects.items() if key for p in group],
         "sections": sections,
         "competencies_heading": titles["competencies"],

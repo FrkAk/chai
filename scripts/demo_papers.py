@@ -191,24 +191,25 @@ def make_looks(facts, opening, folder):
                 check=True,
                 timeout=30,
             )
-            name = f"cv-{look}-{'photo' if photo else 'large'}.webp"
-            subprocess.run(
-                [
-                    "magick",
-                    "ppm:-",
-                    "+dither",
-                    "-colors",
-                    "96",
-                    "-define",
-                    "webp:lossless=true",
-                    "-define",
-                    "webp:method=6",
-                    str(OWN_LOOK.with_name(name)),
-                ],
-                input=page.stdout,
-                check=True,
-                timeout=30,
-            )
+            large = ["+dither", "-colors", "96", "-define", "webp:lossless=true"]
+            pictures = {"photo" if photo else "large": large}
+            if not photo:
+                pictures["small"] = ["-resize", "160x226!", "-quality", "80"]
+            for size, options in pictures.items():
+                name = f"cv-{look}.webp" if size == "small" else f"cv-{look}-{size}.webp"
+                subprocess.run(
+                    [
+                        "magick",
+                        "ppm:-",
+                        *options,
+                        "-define",
+                        "webp:method=6",
+                        str(OWN_LOOK.with_name(name)),
+                    ],
+                    input=page.stdout,
+                    check=True,
+                    timeout=30,
+                )
 
 
 def main():
