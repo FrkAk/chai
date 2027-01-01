@@ -17,7 +17,14 @@ import { placeOf, titleOf } from "./Ad";
 import { belongings } from "./belongings";
 import { Compared } from "./Compared";
 import { Details, draftOf } from "./Details";
-import { detailsDraft, jobKeys, fetchJob, useCorrect, useJob } from "./data";
+import {
+  detailsDraft,
+  jobKeys,
+  fetchJob,
+  readJob,
+  useCorrect,
+  useJob,
+} from "./data";
 import { sourceName } from "../sources/labels";
 import { sourceLabel, type Job, type JobSummary } from "./model";
 import { addedBy, addedHere } from "./opened";
@@ -273,7 +280,12 @@ function seen({ first_seen_at, last_seen_at }: Job["postings"][number]) {
 }
 
 /** Where a job was seen: each source, since when, and whether it still is. */
-function Found({ job, onClose }: { job: Job; onClose: () => void }) {
+function Found({ job: initial, onClose }: { job: Job; onClose: () => void }) {
+  const { data: job = initial } = useQuery({
+    queryKey: jobKeys.one(initial.id),
+    queryFn: ({ signal }) => readJob(initial.id, signal),
+    enabled: false,
+  });
   return (
     <Over title="Where this job was found" onClose={onClose}>
       {job.postings.length ? (
