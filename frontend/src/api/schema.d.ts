@@ -1979,6 +1979,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sources/company-offer": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Suggest one company behind a recent job without visiting its site.
+     * Suggest one company behind a recent job without visiting its site.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["company_offer"];
+    put?: never;
+    /**
+     * Decline this company or check its list and follow it.
+     * Decline this company or check its list and follow it.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["company_decide"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sources/directory": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -3970,6 +3993,16 @@ export interface components {
        * Failed or cancelled fetch ids.
        */
       retry?: Array<string>;
+    };
+    CompanyChoice: { digest: string; follow: boolean; job_id: string };
+    CompanyOffer: {
+      area: string;
+      company: string;
+      digest: string;
+      job_id: string;
+      terms: components["schemas"]["SiteTerms"] | null;
+      title: string;
+      url: string;
     };
     /**
      * Web findings from the named harness. An empty list means it found nothing.
@@ -15919,6 +15952,118 @@ export interface operations {
        * forbidden
        */
       403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * Request delayed
+       */
+      429: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  company_offer: {
+    parameters: {
+      query?: { job_id?: string | null };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: {
+          "application/json": components["schemas"]["CompanyOffer"] | null;
+        };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  company_decide: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["CompanyChoice"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Source"] | null };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

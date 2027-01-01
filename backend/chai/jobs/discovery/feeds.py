@@ -367,6 +367,8 @@ def fetch_postings(source: dict) -> list[dict]:
         items = items[:2000]
         source["read"] = len(items)
         source["place_counts"] = count_places(items, filters, source.get("previous_filters"))
+    if member := source.get("member"):
+        return [item for item in items if item["source_key"] == member]
     matching = [item for item in items if matches_filters(item, filters)]
     if circles := filters.get("circles"):
         matching.sort(key=lambda item: circle_match(item, circles) == "unclear")

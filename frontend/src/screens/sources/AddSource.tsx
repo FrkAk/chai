@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
+import { newKey } from "../../api/key";
 import { isConflict } from "../../query/mutation";
 import { usePreferences, type Settings } from "../../query/preferences";
 import { useAnswered } from "../../query/query";
@@ -11,7 +12,7 @@ import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
 import { cx } from "../../ui/cx";
-import { useDraft } from "../../ui/drafts";
+import { draftKeys, peekDraft, useDraft } from "../../ui/drafts";
 import { useOffline } from "../../ui/Frame";
 import { useLeaving } from "../../ui/Leaving";
 import { Over } from "../../ui/Over";
@@ -133,7 +134,7 @@ export default function AddSource() {
       ) : (
         sources.isFetched && (
           <Form
-            key={asked}
+            key={asked ?? query.get("board")}
             title={title}
             from={from}
             edit={edit}
@@ -189,13 +190,28 @@ function Form({
     : draftOf(opened, country);
   // The kind the address asks for is no draft of the person.
   const known = KINDS.find(({ value }) => value === kind)?.value;
+  const { query } = useRoute();
+  if (!opened && known === "company" && query.has("board")) {
+    start.url = query.get("board")!;
+    start.name = query.get("company") ?? "";
+  }
   if (known && !opened) start.kind = known;
   if (!opened && home && start.kind === "search")
     Object.assign(start, searchCity(cityDraft(home)));
   if (opened && !edit) start.name = `${opened.name} copy`;
-  const draftKey = opened
-    ? `source:${edit ? "edit" : "copy"}:${opened.id}`
-    : "source:new";
+  const [draftKey] = useState(() => {
+    if (opened) return `source:${edit ? "edit" : "copy"}:${opened.id}`;
+    // Add a source resumes the original draft first. An offer finds its
+    // board by address even if the owner gave it a different name.
+    const first = "source:new";
+    for (const key of [first, ...draftKeys(first + ":")]) {
+      const kept = peekDraft(key, start);
+      if (!kept) continue;
+      if (!start.url || (kept.kind === start.kind && kept.url === start.url))
+        return key;
+    }
+    return peekDraft(first, start) ? first + ":" + newKey() : first;
+  });
   const draft = useDraft(draftKey, start);
   const { leave, noRoom } = useLeaving(draftKey, onClose, () => {
     draft.drop();

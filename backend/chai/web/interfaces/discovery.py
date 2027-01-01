@@ -17,6 +17,7 @@ from ...jobs.discovery import (
     SourcePatch,
     SourceRun,
     SourceTest,
+    offers,
 )
 from ...jobs.discovery.directory import SourceDirectory
 from ...jobs.discovery.managed import ConfirmedSelection
@@ -298,6 +299,18 @@ def search_proposal_stop(ws: WS, body: SearchProposalEnd, request: Request) -> S
 def search_proposal_close(ws: WS, body: SearchProposalEnd, request: Request) -> SearchProposal:
     """Forget the proposed searches once the person decided. Saved sources stay."""
     return search_run.close(ws, request, body)
+
+
+@operation("GET /sources/company-offer", access=OWNER, tags=["sources"])
+def company_offer(ws: WS, query: Q[offers.CompanyQuery]) -> offers.CompanyOffer | None:
+    """Suggest one company behind a recent job without visiting its site."""
+    return offers.read(ws.discovery, query.job_id)
+
+
+@operation("POST /sources/company-offer", access=OWNER, open_world=True, tags=["sources"])
+def company_decide(ws: WS, body: offers.CompanyChoice, request: Request) -> Source | None:
+    """Decline this company or check its list and follow it."""
+    return offers.decide(ws.discovery, body, request)
 
 
 @operation("GET /sources/{source_id}", tags=["sources"])

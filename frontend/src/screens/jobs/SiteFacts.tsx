@@ -1,5 +1,6 @@
 import { hostOf } from "../../ui/host";
 import { SiteLink } from "../../ui/SiteLink";
+import CompanyOffer from "../sources/CompanyOffer";
 import { sourceName } from "../sources/labels";
 import { addedBy, addedHere } from "./opened";
 import { sourceLabel, type Job } from "./model";
@@ -24,15 +25,20 @@ export default function SiteFacts({ job }: { job: Job }) {
       }
     : { label: "Found on", value: found };
   return (
-    <dl className="ch-said facts">
-      {[...factsOf(job), from].map(({ label, value }) => (
-        <div className="ch-row" key={label}>
-          <dt>{label}</dt>
-          <dd>
-            <bdi>{value}</bdi>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="ch-said facts">
+        {[...factsOf(job), from].map(({ label, value }) => (
+          <div className="ch-row" key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <bdi>{value}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {job.postings.some((p) => p.source_kind === "career_ops") && (
+        <CompanyOffer key={job.id} job={job.id} />
+      )}
+    </>
   );
 }

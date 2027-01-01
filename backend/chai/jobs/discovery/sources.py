@@ -57,7 +57,7 @@ from ..posting import (
     place_names,
 )
 from ..scheduling import next_due, schedule_adapter
-from . import managed, selection
+from . import managed, offers, selection
 from .directory import DIRECTORY, site_terms
 from .feeds import fetch_postings
 from .models import (
@@ -585,7 +585,8 @@ class SourceOperations:
         scope = sitemap_scope(value.url, value.job_path)
         return read_sitemap(scope, self.http_budget("sitemap"))
 
-    def preview_source(self, value: SourcePreview):
+    def preview_source(self, value: SourcePreview, *, member=None, authorize=None):
+        """Check a source, optionally looking for one posting on a fresh list."""
         details = getattr(value, "details", True)
         only = getattr(value, "only", None)
         self.providers.require_open()
@@ -641,6 +642,8 @@ class SourceOperations:
         place_matches = []
         for provider in providers:
             budget = self._patient_budget(provider)
+            if authorize:
+                budget.authorize = authorize
             token = HTTP_BUDGET.set(budget)
             attempt = {
                 **source,
@@ -649,10 +652,16 @@ class SourceOperations:
                 "details": details,
                 "only": only,
                 "previous_filters": previous.model_dump() if previous else None,
-                "preview_responses": self._answers(source),
+                "member": member,
+                "preview_responses": {} if member else self._answers(source),
             }
             try:
                 items.extend(fetch_postings(attempt))
+                if member:
+                    # Check all the employer's links before the dashboard sample drops them.
+                    if error := attempt.get("collection_error"):
+                        raise error
+                    return items
                 if attempt.get("listed") is not None:
                     listed = (listed or 0) + attempt["listed"]
                 if "place_counts" in attempt:
@@ -687,6 +696,8 @@ class SourceOperations:
                     )
                 diagnostics.append(diagnostic)
             except DomainError as error:
+                if member:
+                    raise
                 diagnostic = budget.diagnostics()
                 diagnostic.update(
                     state="deferred" if isinstance(error, ProviderDeferred) else "error",
@@ -712,11 +723,12 @@ class SourceOperations:
             "diagnostics": diagnostics,
         }
 
-    def create_source(self, value: SourceCreate):
+    def create_source(self, value: SourceCreate, *, choice=None, request=None):
+        """Save a manual source or finish a checked company offer under the same lock."""
         if not value.name.strip():
             raise DomainError(422, "source_name", "Give the company or feed a name.")
         # A retry with the key returns the source before resolving its board again.
-        digest = fingerprint(value)
+        digest = fingerprint(choice or value)
         if value.idempotency_key:
             with self.db.transaction() as connection:
                 replayed = replay(connection, "sources", value.idempotency_key, digest)
@@ -731,6 +743,8 @@ class SourceOperations:
             # Another request with the key may have created it in the meantime.
             replayed = replay(connection, "sources", value.idempotency_key, digest)
             if replayed is None:
+                if choice:
+                    offers.record(self, connection, choice, request)
                 self._insert_source(
                     connection,
                     record_id,
