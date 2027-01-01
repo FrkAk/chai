@@ -146,13 +146,6 @@ export default function AiNow() {
   const { id } = useRoute();
   if (!now) return null;
   const { does, more, needs, works } = now;
-  // The sheet is about the checks, whatever runs beside them.
-  const own =
-    !!once?.length &&
-    aiNow({
-      ...checks!,
-      runs: checks!.runs.filter((run) => !once.includes(run)),
-    });
   const beside = !!once?.length && !!more;
   // After a read that failed, the last answer is not about now.
   const plan = pots(
@@ -203,11 +196,9 @@ export default function AiNow() {
         key={id}
         id={sheet}
         checks={checks}
-        now={own || now}
-        program={
-          own && checks!.state !== "account_changed" ? checks!.harness : program
-        }
-        others={once?.slice(own ? 0 : 1)}
+        now={now}
+        program={program}
+        others={once}
       />
       <span className="unseen" role="status">
         {next?.text}

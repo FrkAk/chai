@@ -453,49 +453,78 @@ test("beside a CV the header and the sheet say that the checks go on", async ({
   await expect(aiNow(page)).toHaveAccessibleName(`${header}. The checks go on`);
   await expect(word(page)).toHaveCount(0);
   await aiNow(page).click();
-  const sheet = page.getByRole("dialog", {
-    name: "Codex is checking new jobs",
-  });
-  await expect(sheet).toContainText(
-    "Beside itClaude is making a CV.The checks go on.",
-  );
-  await expect(sheet).toContainText("The checks stop at 85%.");
+  const sheet = page.getByRole("dialog", { name: header });
+  for (const text of [
+    "The checks go on.312 checked today",
+    "Night Dispatcher, Harbor Line",
+    // The plan of the checks. The pots in the header are those of the CV.
+    "How much of the Codex plan is used",
+    "The checks stop at 85%.",
+  ])
+    await expect(sheet).toContainText(text);
+  await expect(sheet).not.toContainText("Beside it");
 
-  // Between two checks it is the same.
-  checks.runs.pop();
+  // Between two checks it is the same, and more than one can run beside them.
+  checks.runs.splice(1, 1, { ...checks.runs[0], purpose: "read_cv" });
   checks.progress.reading = [];
   await page.reload();
   await aiNow(page).click();
-  const between = page.getByRole("dialog", {
+  await expect(sheet).toContainText("The checks go on.");
+  await expect(sheet).toContainText("Beside itClaude is reading a CV.");
+  await expect(sheet).not.toContainText("No check runs now");
+
+  // Without a CV the first line is about the checks already.
+  checks.runs = [];
+  await page.reload();
+  await aiNow(page).click();
+  const alone = page.getByRole("dialog", {
     name: "Codex has 1,888 jobs to check",
   });
-  await expect(between).toContainText("The checks go on.");
-  await expect(between).not.toContainText("No check runs now");
+  await expect(alone).toContainText("About 6 hours left");
+  await expect(alone).not.toContainText("No check runs now");
+  await expect(alone).not.toContainText("The checks go on");
 });
 
-for (const [state, resume_at, name, line] of [
-  ["pending_quota", lateAt(10), "Codex limit reached", "Tries again at 23:40"],
-  ["failed", lateAt(5), "Codex did not answer", "Tries again at 23:35"],
-  ["pending_login", null, "Codex needs you", "It is signed out."],
-  ["settling", lateAt(5), "Codex is resting", "Checks jobs again at 23:35"],
+for (const [state, resume_at, line] of [
+  [
+    "pending_quota",
+    lateAt(10),
+    "The checks reached the Codex limit. They try again at 23:40.",
+  ],
+  [
+    "failed",
+    lateAt(5),
+    "The last check got no answer. The checks try again at 23:35.",
+  ],
+  [
+    "pending_login",
+    null,
+    "Codex does not check new jobs now. It is signed out.",
+  ],
+  ["settling", lateAt(5), "Jobs are checked again at 23:35."],
+  ["off", null, "Automatic checks are off."],
 ] as const)
-  test(`beside a CV the sheet says why no job is checked: ${state}`, async ({
+  test(`beside an answer the sheet says why no job is checked: ${state}`, async ({
     page,
   }) => {
     await page.clock.install({ time: late });
     await showChecks(page, state, {
       ...busy({ goes_on: false, ends_at: null, reading: [] }),
-      runs: [{ ...CHECKING.runs![0], purpose: "make_cv", program: "claude" }],
+      runs: [{ ...CHECKING.runs![0], purpose: "chat", program: "codex" }],
       resume_at,
     });
     await page.reload();
-    const header = "Claude is making a CV";
-    await expect(aiNow(page)).toHaveAccessibleName(header);
+    const header = "Codex is answering you";
+    await expect(aiNow(page)).toHaveAccessibleName(new RegExp(`^${header}`));
     await aiNow(page).click();
-    const sheet = page.getByRole("dialog", { name });
-    await expect(sheet).toContainText(line);
-    await expect(sheet).toContainText(`Beside it${header}.`);
+    const sheet = page.getByRole("dialog", { name: header });
+    await expect(sheet.locator("strong:first-child + p")).toHaveText(line);
     await expect(sheet).not.toContainText("The checks go on");
+    await expect(
+      sheet.getByRole("link", {
+        name: state === "pending_login" ? "See how to sign in" : "AI settings",
+      }),
+    ).toBeVisible();
   });
 
 test("the sheet reads and counts no more once it is closed, whatever closed it", async ({
@@ -569,8 +598,7 @@ for (const [when, state, more, texts, not] of [
     },
     [
       "0 checked today",
-      "The daily limit is reached: 150 checks in the last 24 hours.",
-      "Goes on tomorrow",
+      "The daily limit is reached: 150 checks in the last 24 hours. The checks go on tomorrow at 09:30.",
     ],
     "left,",
   ],
@@ -739,7 +767,9 @@ test("the pots show how much of the plan is left, and the sheet has the numbers"
   await expect(pot).toHaveAccessibleName(rests);
   expect(await columns()).toEqual([4, 4]);
   await pot.click();
-  await expect(sheet).toContainText("How much of the plan is used: not known");
+  await expect(sheet).toContainText(
+    "How much of the Claude plan is used: not known",
+  );
 
   // The pots are those of the program that works.
   checks.runs = [

@@ -317,12 +317,6 @@ test("what the AI does now is a sentence with its name and one more line", async
       "No check runs now",
       false,
     ]);
-  // Between two checks the sheet leaves that line out: the next one begins in a moment.
-  for (const goes_on of [true, false])
-    assert.equal(
-      aiNow(checks("judging", { progress: { goes_on } }), NOON).counts,
-      goes_on,
-    );
   assert.equal(says("judging", { waiting: 1 })[0], "Claude has 1 job to check");
   // The last job is still read when nothing more is handed out.
   for (const state of ["daily_limit", "quota_reserved", "retry_later"])
@@ -374,6 +368,122 @@ test("what the AI does now is a sentence with its name and one more line", async
   // Without an AI, and in a demo, there is nothing to say.
   assert.equal(says("off", { harness: null }), null);
   assert.equal(says("providers_closed"), null);
+});
+
+/** Every state of the job checks, and what the sheet says of them below its first line. */
+const SIX = { resume_at: later(6).toISOString() };
+const none = { goes_on: false, reading: [] };
+const reads = { goes_on: false, reading: [{ job_id: "JOB-1" }] };
+const on = { progress: { ...reads, goes_on: true } };
+const fuller = (used_percent) => ({
+  plan: { short: { used_percent, holds: true } },
+});
+const notNowSays = "Claude does not check new jobs now.";
+const LIMIT =
+  "The daily limit is reached: 150 checks in the last 24 hours. The checks go on at 18:00.";
+const SAYS = [
+  ["on", "judging", on, null],
+  [
+    "on, between two checks",
+    "judging",
+    { progress: { ...none, goes_on: true } },
+    null,
+  ],
+  ["waiting for the first one", "starting", {}, "No check runs now."],
+  ["off", "off", { enabled: false }, "Automatic checks are off."],
+  [
+    "off, one asked for is read",
+    "retry_later",
+    { enabled: false, progress: reads },
+    "Automatic checks are off.",
+  ],
+  ["nothing waits", "nothing_waiting", { waiting: 0 }, "No new jobs to check."],
+  ["rest after an edit", "settling", SIX, "Jobs are checked again at 18:00."],
+  ["daily limit", "daily_limit", SIX, LIMIT],
+  [
+    "daily limit, the last one is read",
+    "daily_limit",
+    { ...SIX, progress: reads },
+    LIMIT,
+  ],
+  [
+    "stopped by the plan",
+    "quota_reserved",
+    { ...SIX, ...fuller(30) },
+    "The checks leave the rest of the Claude limit for you.",
+  ],
+  [
+    "stopped by the plan, nothing left",
+    "quota_reserved",
+    { ...SIX, ...fuller(100) },
+    "The Claude limit is used up. No automatic checks before 18:00.",
+  ],
+  [
+    "limit reached",
+    "pending_quota",
+    SIX,
+    "The checks reached the Claude limit. They try again at 18:00.",
+  ],
+  [
+    "limit reached, its end is not known",
+    "pending_quota",
+    {},
+    "The checks reached the Claude limit. They try again soon.",
+  ],
+  [
+    "no answer",
+    "failed",
+    SIX,
+    "The last check got no answer. The checks try again at 18:00.",
+  ],
+  [
+    "some without an answer",
+    "retry_later",
+    SIX,
+    "Not all jobs could be checked. The checks try again at 18:00.",
+  ],
+  [
+    "another chai",
+    "helper_busy",
+    {},
+    "The checks wait: another chai is using Claude.",
+  ],
+  ["paused", "automation_paused", {}, `${notNowSays} Chai is paused.`],
+  ["signed out", "pending_login", {}, `${notNowSays} It is signed out.`],
+  [
+    "signed out, one asked for waits",
+    "pending_login",
+    { enabled: false },
+    `${notNowSays} It is signed out.`,
+  ],
+];
+
+test("the sheet says how the job checks stand, and nothing else that runs makes it false", async () => {
+  const { aiNow } = await import("../src/shell/aiWords.ts");
+  const { checksSay } = await import("../src/shell/progress.ts");
+  for (const [when, state, more, line] of SAYS) {
+    const data = checks(state, { used_today: 150, progress: none, ...more });
+    const check = data.progress.reading.map(() => run("check_job"));
+    assert.equal(checksSay({ ...data, runs: check }, NOON), line, when);
+    for (const [program, does] of [
+      ["claude", "Claude is answering you"],
+      ["codex", "Codex is answering you"],
+    ]) {
+      const beside = {
+        ...data,
+        runs: [{ purpose: "chat", program }, ...check],
+      };
+      assert.equal(aiNow(beside, NOON).does, does, when);
+      const said = checksSay(beside, NOON);
+      assert.equal(said, line ?? "The checks go on.", `${when}, ${program}`);
+      // What the harness does stands in the first line only.
+      assert.doesNotMatch(
+        said,
+        /(Claude|Codex|It) (is (off|resting|paused)|did not answer)/,
+        when,
+      );
+    }
+  }
 });
 
 test("the time left is round and names the day when it is not today", async () => {
