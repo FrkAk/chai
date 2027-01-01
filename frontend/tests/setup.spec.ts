@@ -15,6 +15,7 @@ import {
 } from "./matching";
 import { showProposals } from "./proposals";
 import {
+  answerAt,
   call,
   comeBack,
   describeSearch,
@@ -1822,6 +1823,22 @@ test.describe("the way in", () => {
     await expect(page.getByLabel("Password", { exact: true })).toHaveValue(
       PASSWORD,
     );
+  });
+
+  test("without an answer another device asks whether the computer is awake", async ({
+    page,
+  }) => {
+    const origin = "http://chai.example.test";
+    await page.goto("/");
+    await answerAt(page, origin);
+    await page.route("**/api/v1/auth/login", (route) => route.abort());
+    await page.goto(origin);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: DOOR }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Chai cannot be reached. Is the computer that runs chai awake? Is this device in the same network?",
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
 

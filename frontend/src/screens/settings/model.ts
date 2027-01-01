@@ -167,13 +167,6 @@ export const HELP_LINKS = [
   { label: "Security", href: `${REPOSITORY}/security/policy` },
 ];
 
-/** What the rules of a site mean for the person who uses chai there. */
-export const RISKS: Record<string, string> = {
-  linkedin: "Its rules forbid automatic reading, and it may block it.",
-  indeed:
-    "Its rules do not allow programs to read it without permission, and it may block it.",
-};
-
 /** How a job site stands now. */
 export function gateOf(
   provider: {

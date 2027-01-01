@@ -21,7 +21,7 @@ import { sitesInUse } from "../sources/model";
 import { useSiteTerms, useSources } from "../sources/queries";
 import { AtLogin } from "./AtLogin";
 import { useProviders, useUpdateProvider } from "./gate";
-import { gateOf, HELP_LINKS, moment, RISKS, spacing } from "./model";
+import { gateOf, HELP_LINKS, moment, spacing } from "./model";
 import { Row } from "./Row";
 
 const COLUMNS = [
@@ -30,6 +30,13 @@ const COLUMNS = [
   { label: "Seconds between visits", width: "20%" },
   { label: "Today", width: "14%" },
 ];
+
+/** What the rules of a site mean for the person who uses chai there. */
+const RISKS: Record<string, string> = {
+  linkedin: "Its rules forbid automatic reading, and it may block it.",
+  indeed:
+    "Its rules do not allow programs to read it without permission, and it may block it.",
+};
 
 /** One job site: how it stands, and how long chai waits between two visits. */
 function Site({

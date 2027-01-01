@@ -14,6 +14,10 @@ export const isHere = (at = host()) =>
 export const thisComputer = (at = host()) =>
   isHere(at) ? "this computer" : "the computer chai runs on";
 
+/** What to look at when chai does not answer another device. */
+export const AWAKE =
+  "Is the computer that runs chai awake? Is this device in the same network?";
+
 export const DEMO_DURATION = "Kept until you stop the demo.";
 
 /** Where a job stays, or how long it stays in the demo. */

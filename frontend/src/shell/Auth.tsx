@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, call } from "../api/client";
-import { thisComputer } from "../ui/computer";
+import { AWAKE, isHere, thisComputer } from "../ui/computer";
 import { Quiet } from "../screens/setup/Quiet";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
@@ -28,7 +28,11 @@ type Wrong = Partial<Record<Name | "form" | "wait", string>>;
 /** Why chai did not open, at the field it is about. */
 function refused(error: unknown, link: boolean): Wrong {
   if (!(error instanceof ApiError))
-    return { form: "Chai is not running. Start it, then try again." };
+    return {
+      form: isHere()
+        ? "Chai is not running. Start it, then try again."
+        : `Chai cannot be reached. ${AWAKE}`,
+    };
   switch (error.code) {
     case "login_failed":
       return { password: "That is not it." };
