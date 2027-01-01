@@ -63,6 +63,14 @@ export function openDraft() {
     now = { ...now, failure: INTERRUPTED };
 }
 
+/** Copy a message into an empty import without disturbing a reading or another draft. */
+export function bringMessage(text: string) {
+  openDraft();
+  if (running || now.found || now.text) return false;
+  bring({ text });
+  return true;
+}
+
 /** What is being brought in. */
 export const useBringing = () =>
   useSyncExternalStore(
