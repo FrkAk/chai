@@ -73,7 +73,7 @@ export function Search({
   );
 }
 
-/** What the person agrees to, including the second request for a draft. */
+/** What goes, including the web search and the second request for a draft. */
 export function Disclosure({
   shown,
   program,
@@ -82,7 +82,7 @@ export function Disclosure({
   busy,
 }: {
   program?: Schema<"AIProgram">;
-  shown: Schema<"ChatPreview"> & { target?: unknown };
+  shown: Schema<"ChatPreview">;
   change?: () => void;
   busy: boolean;
   provider: Provider;
@@ -91,12 +91,7 @@ export function Disclosure({
   const { company, name } = PROGRAMS[provider];
   return (
     <>
-      <ChatAccount
-        shown={shown}
-        program={program}
-        provider={provider}
-        again={!!shown.target}
-      />
+      <ChatAccount shown={shown} program={program} provider={provider} />
       {shown.search_text && (
         <>
           <div className="ch-row wrap">
@@ -121,9 +116,6 @@ export function Disclosure({
             message. Chai removes known contacts. Search words can reach other
             sites. {DETAILS[provider].chatSearch}
           </p>
-          {shown.search && !shown.allowed && !shown.code && shown.account && (
-            <p>Allow and send covers this talk and web searches in it.</p>
-          )}
           {shown.notice && <p>{shown.notice}</p>}
           <Fold title="Show the search text" key={shown.search_text}>
             <div className="desk-words">{inert(shown.search_text)}</div>
@@ -132,19 +124,12 @@ export function Disclosure({
       )}
       <GoesAndStays
         to={company}
-        goes={
-          shown.target
-            ? [
-                "Company and job title",
-                "Your draft, questions, messages and checked facts",
-              ]
-            : [
-                "Job ad and form questions",
-                "Checked facts, including employers",
-                "Your Writing rules, except those for CVs",
-                "This talk and any web findings",
-              ]
-        }
+        goes={[
+          "Job ad and form questions",
+          "Checked facts, including employers",
+          "Your Writing rules, except those for CVs",
+          "This talk and any web findings",
+        ]}
         stays={["Hidden facts", "Notes and salary settings"]}
       />
       <Fold title="Show the text chai sends" key={shown.digest}>
@@ -153,16 +138,13 @@ export function Disclosure({
           {second_look && "\n\n" + inert(second_look)}
         </div>
       </Fold>
-      <p>
-        Check for private details before sending. Chai asks again if the
-        account, ad, questions, facts or Writing rules change.
-      </p>
+      <p>Chai removes contacts it recognizes. Check for private details.</p>
       {shown.as_sent && (
         <p className="desk-words">
           Your message as it goes: {inert(shown.as_sent)}
         </p>
       )}
-      {second_look && !shown.target && (
+      {second_look && (
         <p>Chai may send the last complete draft for a second read.</p>
       )}
       {ad_cut && <p>The end of the ad stays here.</p>}

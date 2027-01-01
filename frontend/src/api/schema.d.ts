@@ -16,7 +16,13 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Allow chai to use one harness with the account shown, or take that back.
+     * Taking it back also ends job checks and company searches with this harness.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    patch: operations["ai_update"];
     trace?: never;
   };
   "/api/v1/ai/plan": {
@@ -140,8 +146,8 @@ export interface paths {
     get: operations["chat_read"];
     put?: never;
     /**
-     * Send the previewed words. Set allow only for the talk and any search shown as on.
-     * Send the previewed words. Set allow only for the talk and any search shown as on.
+     * Send the previewed words with the harness the owner allowed.
+     * Send the previewed words with the harness the owner allowed.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -156,8 +162,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Let this talk ask for a web search or turn it off. This grants no permission.
-     * Let this talk ask for a web search or turn it off. This grants no permission.
+     * Let this talk ask for a web search or turn it off.
+     * Let this talk ask for a web search or turn it off.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -678,15 +684,15 @@ export interface paths {
     get: operations["profile_chat_read"];
     put?: never;
     /**
-     * Send the previewed text. Set allow only after reading what goes.
-     * Send the previewed text. Set allow only after reading what goes.
+     * Send the previewed text with the harness the owner allowed.
+     * Send the previewed text with the harness the owner allowed.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
     post: operations["profile_chat_send"];
     /**
-     * Delete the Profile conversation and permission, keeping saved facts.
-     * Delete the Profile conversation and permission, keeping saved facts.
+     * Delete the Profile conversation, keeping saved facts.
+     * Delete the Profile conversation, keeping saved facts.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -701,8 +707,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * See the exact text, account and permission for a Profile message.
-     * See the exact text, account and permission for a Profile message.
+     * See the text chai sends with a Profile message, and the account.
+     * See the text chai sends with a Profile message, and the account.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -2583,6 +2589,17 @@ export interface components {
       claude: string | null;
       codex: string | null;
     };
+    AIPermission: {
+      account: string | null;
+      /**
+       * Null for a yes that an earlier version kept without a day.
+       */
+      at: string | null;
+      /**
+       * It covers the account that is signed in now.
+       */
+      current: boolean;
+    };
     /**
      * What the owner can see about a local harness.
      */
@@ -2606,6 +2623,10 @@ export interface components {
        * Model names and their labels, or null if the harness supplied no list.
        */
       models: Record<string, string> | null;
+      /**
+       * The owner's yes to this harness, or null until they allow it.
+       */
+      permission: components["schemas"]["AIPermission"] | null;
       plan: string | null;
       /**
        * For Antigravity, null means chai could not check. Empty lists mean none found. Other harnesses return null.
@@ -3832,12 +3853,19 @@ export interface components {
     ChatPreview: {
       account: string | Record<string, string | null> | null;
       ad_cut: boolean;
+      /**
+       * The owner allowed this harness with this account.
+       */
       allowed: boolean;
       as_sent: string;
       code: string | null;
       digest: string;
       effort: "low" | "medium" | "high" | null;
       left_out: number;
+      /**
+       * What helps if code says that nothing can go now.
+       */
+      message: string | null;
       model: string;
       notice: string | null;
       search: boolean;
@@ -3864,10 +3892,6 @@ export interface components {
     };
     ChatSend: {
       account: string | Record<string, string | null>;
-      /**
-       * @default false
-       */
-      allow: boolean;
       digest: string;
       expected_version: number;
       message_id?: string | null;
@@ -4857,6 +4881,15 @@ export interface components {
       cities: Array<string> | null;
       country: string;
       other_countries?: Record<string, Array<string> | null>;
+    };
+    /**
+     * A yes names the sign-in that stood in the question.
+     */
+    HarnessPermission: {
+      account?: string | null;
+      allowed: boolean;
+      login_version?: string | null;
+      provider: "claude" | "codex" | "antigravity";
     };
     Highlight: {
       always_include: boolean;
@@ -6405,11 +6438,18 @@ export interface components {
     };
     ProfilePreview: {
       account: string | Record<string, string | null> | null;
+      /**
+       * The owner allowed this harness with this account.
+       */
       allowed: boolean;
       code: string | null;
       digest: string;
       effort: "low" | "medium" | "high" | null;
       maker: string | null;
+      /**
+       * What helps if code says that nothing can go now.
+       */
+      message: string | null;
       model: string;
       sent: string;
       sharing: string;
@@ -6462,6 +6502,7 @@ export interface components {
     ProfileSend: {
       account: string | Record<string, string | null>;
       /**
+       * Only for a comparison, each time.
        * @default false
        */
       allow: boolean;
@@ -8377,6 +8418,58 @@ export interface operations {
        * conflict
        */
       409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  ai_update: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["HarnessPermission"];
+      };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["AIPrograms"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

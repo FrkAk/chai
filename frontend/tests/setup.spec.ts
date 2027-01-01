@@ -539,12 +539,14 @@ test("everything but the name can be skipped, and every step goes back", async (
   expect(sent).toEqual([]);
 });
 
-test("the last step asks once for the job checks, with all that goes", async ({
+test("the first step asks for the harness, and the last one for the job checks with all that goes", async ({
   page,
 }) => {
   const sent = await permissions(page);
   const login_version = "a".repeat(64);
-  await showAi(page, { claude: program("signed_in", { login_version }) });
+  await showAi(page, {
+    claude: program("signed_in", { login_version, permission: null }),
+  });
   await go(page, "setup?step=ai");
   // The only one that is signed in is picked, which allows nothing.
   await expect(
@@ -557,10 +559,27 @@ test("the last step asks once for the job checks, with all that goes", async ({
   await expect(sheet(page)).toContainText(
     "You can change the model and effort any time in Settings under AI.",
   );
+  await expect(
+    sheet(page).getByRole("heading", { name: "May Chai use Claude Code?" }),
+  ).toBeVisible();
+  await expect(sheet(page)).toContainText(
+    "Chai sends what each task needs: ads, your checked facts, your wishes and what you write. It goes to Anthropic, as reader@example.org.",
+  );
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
-  await press(page, "Go on");
+  const yes = page.waitForRequest((request) => request.method() === "PATCH");
+  await press(page, "Use Claude Code");
+  expect((await yes).postDataJSON()).toEqual({
+    provider: "claude",
+    allowed: true,
+    account: "reader@example.org",
+    login_version,
+  });
   await expect(current(page)).toHaveText("Your CV");
+  await press(page, "Back");
+  await expect(
+    sheet(page).getByRole("button", { name: "Go on", exact: true }),
+  ).toBeVisible();
   await go(page, "setup?step=done");
   await expect(sheet(page)).toContainText(
     "Claude Code checks no new jobs yet.",
@@ -617,7 +636,7 @@ test("of two programs none is picked", async ({ page }) => {
   );
   await expect(current(page)).toHaveText("AI");
   await pick(page, /^Codex/);
-  await expect(sheet(page)).toContainText("Chai asks before Codex reads");
+  await expect(sheet(page)).toContainText("This sends nothing yet.");
   await pick(page, /^No AI for now/);
   await press(page, "Go on without an AI");
   await expect(current(page)).toHaveText("Your CV");
@@ -2036,7 +2055,7 @@ test.describe("a new workspace", () => {
     const shown = await showAi(page, await login.json());
     await open(page, "setup?step=ai");
     await pick(page, /^Claude Code/);
-    await press(page, "Go on");
+    await press(page, "Use Claude Code");
     await expect(current(page)).toHaveText("Your CV");
     await open(page, "setup?step=done");
     return shown;
@@ -3117,7 +3136,9 @@ test("Antigravity alone is selected before any permission is given", async ({
   page,
 }) => {
   const sent = await permissions(page);
-  await showAi(page, { antigravity: antigravity() });
+  const programs = await showAi(page, {
+    antigravity: antigravity({ permission: null }),
+  });
   await go(page, "setup?step=ai");
   const first = sheet(page);
   await expect(
@@ -3129,11 +3150,13 @@ test("Antigravity alone is selected before any permission is given", async ({
     "Gemini Helium (Medium) for job checks and everything else.",
   );
   await expect(first).not.toContainText(/effort|Google stores/);
+  await expect(first).toContainText("tool server “Notes”");
   await fitsViewport(page);
   await first
-    .getByRole("button", { name: "Go on", exact: true })
+    .getByRole("button", { name: "Not now", exact: true })
     .press("Enter");
   await expect(current(page)).toHaveText("Your CV");
+  expect(programs.antigravity.permission).toBeNull();
   expect(sent).toEqual([]);
 });
 

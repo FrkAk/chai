@@ -70,8 +70,9 @@ async function setup(page: Page, sent = false) {
     search_effort: "medium",
     notice: null,
     as_sent: "",
-    allowed: false,
+    allowed: true,
     code: null,
+    message: null,
     ad_cut: false,
     left_out: 0,
     digest: "a".repeat(64),
@@ -79,11 +80,11 @@ async function setup(page: Page, sent = false) {
   };
   const sends: Schema<"ChatSend">[] = [];
   const programs = await showAi(page);
-  await page.route("**" + path + "/chat/preview", (r) =>
-    r.fulfill({
-      json: { ...preview, as_sent: r.request().postDataJSON().text },
-    }),
-  );
+  await page.route("**" + path + "/chat/preview", (r) => {
+    const body: Schema<"ChatQuestion"> = r.request().postDataJSON();
+    const allowed = !!programs[body.provider].permission?.current;
+    return r.fulfill({ json: { ...preview, allowed, as_sent: body.text } });
+  });
   await page.route("**" + path + "/chat{,\?*}", async (r) => {
     if (r.request().method() === "PATCH") {
       const body = r.request().postDataJSON();
@@ -145,11 +146,12 @@ async function setup(page: Page, sent = false) {
   };
 }
 
-test("only the shown account and text are allowed and the complete answer replaces the stream", async ({
+test("the question for the harness stands in the talk, and its yes sends the same words", async ({
   page,
 }) => {
-  const { path, talk, open, input, messages, button, sends } =
+  const { path, talk, open, input, messages, button, sends, programs } =
     await setup(page);
+  programs.claude = program("signed_in", { permission: null });
   await page.route("**" + path + "/chat/message-2", (r) => {
     talk.messages[1] = message(2, answer);
     expect(r.request().headers().accept).toBe("application/x-ndjson");
@@ -162,11 +164,42 @@ test("only the shown account and text are allowed and the complete answer replac
   await open();
   await input.fill(question);
   await button("Send").press("Enter");
-  await expect(messages).toContainText("reader@example.org");
-  await expect(messages).toContainText("Opus with medium effort");
+  const asks = messages.getByRole("heading", {
+    name: "May Chai use Claude Code?",
+  });
+  await expect(asks).toBeFocused();
+  await expect(messages).toContainText(
+    "It goes to Anthropic, as reader@example.org.",
+  );
+  await expect(messages).not.toContainText(/AGENTS|Google/);
+  await expect(button("Use Claude Code")).toBeInViewport({ ratio: 1 });
+  expect(await findings(page)).toEqual([]);
+  await button("Not now").click();
+  await expect(asks).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(question);
+  await button("Send").click();
+  await expect(asks).toBeFocused();
+  expect(sends).toHaveLength(0);
+  await button("Use Claude Code").click();
   await expect(
-    messages.getByRole("heading", { level: 2, name: /May chai send/ }),
-  ).toBeVisible();
+    messages.locator("strong").filter({ hasText: "power meters" }),
+  ).toHaveText("power meters");
+  await expect(asks).toHaveCount(0);
+  await expect(messages.getByRole("listitem")).toHaveCount(2);
+  await expect(messages.locator("a,img")).toHaveCount(0);
+  await expect(messages).not.toContainText("First words");
+  await expect(messages).toContainText("<img src=x>");
+  expect(sends).toEqual([
+    expect.objectContaining({
+      account: "reader@example.org",
+      digest: "a".repeat(64),
+      text: question,
+    }),
+  ]);
+  await expect(input).toHaveValue("");
+  await button("See what goes").click();
+  await expect(messages).toContainText("Opus with medium effort");
   await expect(messages).toContainText(
     "Your Writing rules, except those for CVs",
   );
@@ -175,24 +208,6 @@ test("only the shown account and text are allowed and the complete answer replac
   );
   await messages.getByText("Show the text chai sends").click();
   await expect(messages).toContainText("Second request with the draft");
-  expect(sends).toHaveLength(0);
-  await button("Allow and send").click();
-  await expect(
-    messages.locator("strong").filter({ hasText: "power meters" }),
-  ).toHaveText("power meters");
-  await expect(messages.getByRole("listitem")).toHaveCount(2);
-  await expect(messages.locator("a,img")).toHaveCount(0);
-  await expect(messages).not.toContainText("First words");
-  await expect(messages).toContainText("<img src=x>");
-  expect(sends).toEqual([
-    expect.objectContaining({
-      account: "reader@example.org",
-      allow: true,
-      digest: "a".repeat(64),
-      text: question,
-    }),
-  ]);
-  await expect(input).toHaveValue("");
   expect(await findings(page)).toEqual([]);
 });
 
@@ -225,10 +240,11 @@ test("reopening a writing answer keeps the first word, Stop and a new unsent mes
   }
 });
 
-test("a refusal keeps the message, and a fresh yes shows the other account and changed facts", async ({
+test("a refusal keeps the message, and another account is asked for before anything goes", async ({
   page,
 }) => {
-  const { open, input, messages, button, preview, path } = await setup(page);
+  const { open, input, messages, button, preview, path, programs, sends } =
+    await setup(page);
   await open();
   await input.fill("ü".repeat(2001));
   await expect(button("Send")).toBeDisabled();
@@ -238,8 +254,6 @@ test("a refusal keeps the message, and a fresh yes shows the other account and c
   await button("Send").hover();
   expect(await background()).toBe(disabled);
   await input.fill(question);
-  await button("Send").click();
-  await expect(button("Allow and send")).toBeEnabled();
   await page.route(
     "**" + path + "/chat",
     (r) =>
@@ -248,15 +262,18 @@ test("a refusal keeps the message, and a fresh yes shows the other account and c
         json: {
           error: {
             code: "conflict",
-            message: "What goes changed. Read the text again.",
+            message: "What goes changed. Try again.",
           },
         },
       }),
     { times: 1 },
   );
-  await button("Allow and send").click();
-  await expect(messages).toContainText("What goes changed.");
+  await button("Send").click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "What goes changed." }),
+  ).toBeInViewport({ ratio: 1 });
   await expect(input).toHaveValue(question);
+  await button("See what goes").click();
   await button("Ask Codex").click();
   preview.account = {
     email: "second@example.org",
@@ -267,13 +284,32 @@ test("a refusal keeps the message, and a fresh yes shows the other account and c
   preview.model = "gpt-6.2-sol";
   preview.search_model = "gpt-6-luna";
   preview.search_effort = null;
-  await button("Send").click();
+  await button("Read again").click();
   await expect(messages).toContainText("second@example.org, Forest");
   await expect(messages).toContainText("Codex uses Sol with medium effort");
   await expect(messages).toContainText("Codex can use Luna to search");
   await expect(messages).not.toContainText("private id");
   await messages.getByText("Show the text chai sends").click();
   await expect(messages).toContainText("New checked facts");
+  programs.codex = program("signed_in", {
+    account: "second@example.org",
+    permission: {
+      account: "reader@example.org",
+      at: "2026-12-01T09:00:00+00:00",
+      current: false,
+    },
+  });
+  await button("Send").click();
+  await expect(
+    messages.getByRole("heading", {
+      name: "Codex is now signed in as second@example.org",
+    }),
+  ).toBeFocused();
+  expect(sends).toHaveLength(0);
+  await button("Use this account").click();
+  await expect
+    .poll(() => sends)
+    .toMatchObject([{ provider: "codex", text: question }]);
 });
 
 test("plan, busy, sign-in and restart messages stay readable at the end of 30 turns", async ({
@@ -316,7 +352,7 @@ test("plan, busy, sign-in and restart messages stay readable at the end of 30 tu
   await expect(confirm.getByRole("button", { name: "Keep it" })).toBeFocused();
   await expect(
     confirm.getByRole("heading", {
-      name: "Delete the talk and its permission?",
+      name: "Delete this talk?",
     }),
   ).toBeVisible();
   await expect(
@@ -461,9 +497,7 @@ async function withForm(page: Page) {
 test("Ask chai sends a form question by itself, keeps only after a yes and undoes that version", async ({
   page,
 }) => {
-  const { talk, path, messages, button, commits, preview, sends } =
-    await withForm(page);
-  preview.allowed = true;
+  const { talk, path, messages, button, commits, sends } = await withForm(page);
   await page.route("**" + path + "/chat/message-2", (route) => {
     talk.messages[1] = draft();
     return route.fulfill({ body: JSON.stringify(talk.messages[1]) + "\n" });
@@ -480,7 +514,6 @@ test("Ask chai sends a form question by itself, keeps only after a yes and undoe
   expect(sends[0]).toMatchObject({
     text: "",
     question_id: "problem",
-    allow: false,
   });
   await expect(messages).toContainText(example.length + " of 600");
   await button("Keep it").click();
@@ -590,30 +623,7 @@ test("the checker appears under only the draft with a recorded second read", asy
   );
 });
 
-test("a second look shows what starts with Antigravity under the existing talk permission", async ({
-  page,
-}) => {
-  const { open, talk, messages, button, programs, preview } = await setup(page);
-  programs.antigravity = antigravity();
-  const reply = draft();
-  reply.provider = "antigravity";
-  reply.parts[0].looked = false;
-  talk.messages = [message(1, question), reply];
-  preview.allowed = true;
-  preview.account = {
-    email: "reader@example.org",
-    login_version: programs.antigravity.login_version!,
-    workspace_digest: "w".repeat(64),
-  };
-  preview.model = "gemini-helium-medium";
-  preview.effort = null;
-  await open();
-  await button("Look again").click();
-  await expect(button("Check again")).toBeVisible();
-  await expect(messages).toContainText("hook “BeforeTool”");
-});
-
-test("a second look has its own preview, Stop and marks, leaving a complete draft available", async ({
+test("a second look goes at one press and has its own Stop and marks, leaving a complete draft available", async ({
   page,
 }) => {
   const { open, talk, messages, button, path, input } = await setup(page);
@@ -632,7 +642,6 @@ test("a second look has its own preview, Stop and marks, leaving a complete draf
       message_id: reply.id,
       part: 0,
       expected_version: 0,
-      allow: true,
     });
     expect(body.text).toBe("");
     expect(body).not.toHaveProperty("question_id");
@@ -654,9 +663,6 @@ test("a second look has its own preview, Stop and marks, leaving a complete draf
     await open();
     await input.fill("Another question");
     await button("Look again").click();
-    await messages.getByText("Show the text chai sends").click();
-    await expect(messages).toContainText("Second request with the draft");
-    await button("Allow and check").click();
     await expect(messages).toContainText("Being checked");
     await expect(messages.getByText(/^Checked by /)).toHaveCount(0);
     await expect(
@@ -673,7 +679,7 @@ test("a second look has its own preview, Stop and marks, leaving a complete draf
   }
 });
 
-test("an undelivered message returns to the field and a new preview requires a fresh yes", async ({
+test("an undelivered message returns to the field and can go again", async ({
   page,
 }) => {
   const { open, talk, messages, input, button, preview, sends, path } =
@@ -697,12 +703,11 @@ test("an undelivered message returns to the field and a new preview requires a f
   await button("Read again").click();
   expect(sends).toHaveLength(0);
   await expect(messages).toContainText("new@example.org");
-  await button("Allow and send").click();
+  await button("Send again").click();
   await expect.poll(() => sends.length).toBe(1);
   expect(sends[0]).toMatchObject({
     retry_id: "message-1",
     text: question,
-    allow: true,
   });
 });
 
@@ -778,9 +783,8 @@ test("an interrupted delivery stays in the talk without a retry until the progra
 test("only confirmed delivery offers a new try after a failure, separate from the first request", async ({
   page,
 }) => {
-  const { path, talk, open, messages, input, button, sends, preview } =
+  const { path, talk, open, messages, input, button, sends } =
     await setup(page);
-  preview.allowed = true;
   talk.messages = [
     { ...message(1, question), delivered: null },
     message(2, "First words", "writing"),
@@ -989,11 +993,12 @@ test("a check quotes a whole sentence with only its own full stop", async ({
   await expect(messages).not.toContainText("routes.”.");
 });
 
-test("Enter sends from the field, except for composition, a line break and permission", async ({
+test("Enter sends from the field, except for composition, a line break and the question for the harness", async ({
   page,
 }) => {
-  const { open, input, messages, button, sends, path, talk } =
+  const { open, input, messages, button, sends, path, talk, programs } =
     await setup(page);
+  programs.claude = program("signed_in", { permission: null });
   await page.route("**" + path + "/chat/message-2", (route) => {
     talk.messages[1] = message(2, "All done.");
     return route.fulfill({ body: JSON.stringify(talk.messages[1]) + "\n" });
@@ -1006,11 +1011,12 @@ test("Enter sends from the field, except for composition, a line break and permi
   await expect(input).toHaveValue("One\nTwo");
   await expect(button("Send")).toBeEnabled();
   await input.press("Enter");
-  await expect(button("Allow and send")).toBeVisible();
+  await expect(button("Use Claude Code")).toBeVisible();
+  await expect(button("Send")).toBeDisabled();
   await input.press("Enter");
   await expect(input).toHaveValue("One\nTwo");
   expect(sends).toHaveLength(0);
-  await button("Allow and send").press("Enter");
+  await button("Use Claude Code").press("Enter");
   await expect(messages).toContainText("All done.");
   expect(sends.map((s) => s.text)).toEqual(["One\nTwo"]);
   await expect(input).toBeFocused();
@@ -1020,7 +1026,8 @@ test("a new talk offers the program picked in Settings when both are ready", asy
   page,
 }) => {
   await showChecks(page, "nothing_waiting", { harness: "codex" });
-  const { open, input, button, messages, path } = await setup(page);
+  const { open, input, button, messages, path, programs } = await setup(page);
+  programs.codex = program("signed_in", { permission: null });
   await open();
   await expect(
     page.getByText("Chai, with Codex", { exact: true }),
@@ -1029,7 +1036,8 @@ test("a new talk offers the program picked in Settings when both are ready", asy
   const preview = page.waitForRequest("**" + path + "/chat/preview");
   await button("Send").click();
   expect((await preview).postDataJSON().provider).toBe("codex");
-  await expect(messages).toContainText("May chai send this to OpenAI?");
+  await expect(messages).toContainText("May Chai use Codex?");
+  await expect(messages).toContainText("your own AGENTS.md");
 });
 
 test("list numbers survive a continuation, a sub-list and a skipped number", async ({
@@ -1097,7 +1105,7 @@ test("the globe stays in the field and the talk remembers its setting", async ({
   expect(icon.x).toBeGreaterThanOrEqual(field.x);
   expect(icon.x + icon.width).toBeLessThanOrEqual(field.x + field.width);
   expect(icon.y + icon.height).toBeLessThanOrEqual(field.y + field.height);
-  await button("Send").click();
+  await button("See what goes").click();
   await expect(messages).toContainText("Search words can reach other sites");
   await messages.getByText("Show the search text").click();
   await expect(messages).toContainText("Public question only");
@@ -1116,7 +1124,7 @@ test("the globe stays in the field and the talk remembers its setting", async ({
   await expect(input).toHaveValue("What do they build?\nWhich products?");
   await expect(globe).toHaveAttribute("aria-pressed", "true");
   await button("See what goes").click();
-  await expect(messages).toContainText("Allow and send covers");
+  await expect(messages).toContainText("Search is on.");
   expect(sends).toHaveLength(0);
 });
 
@@ -1194,7 +1202,7 @@ test("a busy search and a stopped reply keep the words already shown", async ({
     {
       ...message(4, "Your experience fits.", "stopped"),
       code: "material_changed",
-      message: "Stopped. What goes changed. Read the text again.",
+      message: "Stopped. What goes changed. Try again.",
     },
   ];
   await open();
@@ -1204,47 +1212,43 @@ test("a busy search and a stopped reply keep the words already shown", async ({
   await expect(messages).toContainText("What goes changed.");
 });
 
-test("Antigravity refreshes its startup names for the chat preview and returns the same account", async ({
+test("the question for Antigravity names what starts with it now and allows that account", async ({
   page,
 }) => {
   const { open, input, button, programs, messages, preview, sends } =
     await setup(page);
   programs.claude = program("not_installed");
   programs.codex = program("not_installed");
-  programs.antigravity = antigravity();
+  programs.antigravity = antigravity({ permission: null });
   const account = {
     email: "reader@example.org",
     workspace_digest: "w".repeat(64),
     login_version: "b".repeat(64),
   };
-  Object.assign(preview, {
-    account,
-    model: "gemini-helium-medium",
-    effort: null,
-    search_model: "gemini-helium-medium",
-    search_effort: null,
-  });
+  Object.assign(preview, { account, model: "gemini-helium-medium" });
   await open();
   await input.fill(question);
-  await button("Send").press("Enter");
-  await expect(messages).toContainText("Read again before you allow it.");
-  await expect(messages).not.toContainText("BeforeTool");
-  await expect(button("Allow and send")).toHaveCount(0);
   programs.antigravity = antigravity({
     login_version: account.login_version,
     startup: { hooks: ["AfterTool"], servers: ["Notes"], plugins: [] },
+    permission: null,
   });
-  await button("Read again").press("Enter");
-  await expect(messages).toContainText("hook “AfterTool”");
+  await button("Send").press("Enter");
   await expect(messages).toContainText(
-    "Allow and send covers this talk and web searches in it.",
+    "Google may use it to improve its products, and people there may read it.",
   );
-  await expect(messages).not.toContainText(
-    /BeforeTool|effort|Claude Code|Codex|wwww/,
-  );
+  await expect(messages).toContainText("hook “AfterTool”");
+  await expect(messages).not.toContainText(/BeforeTool|Claude Code|Codex|wwww/);
   await fitsViewport(page);
-  await button("Allow and send").press("Enter");
+  const yes = page.waitForRequest((r) => r.method() === "PATCH");
+  await button("Use Antigravity").press("Enter");
+  expect((await yes).postDataJSON()).toEqual({
+    provider: "antigravity",
+    allowed: true,
+    account: account.email,
+    login_version: account.login_version,
+  });
   await expect
     .poll(() => sends[0])
-    .toMatchObject({ account, provider: "antigravity", allow: true });
+    .toMatchObject({ account, provider: "antigravity", text: question });
 });

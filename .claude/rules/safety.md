@@ -19,8 +19,9 @@ is never a source for facts about the person.
 
 - Some job sources get search words and the work country.
 - Unless you turn it off in Settings, chai asks GitHub once a day about new versions without sending your job search data.
-- Before something goes to a harness, the person sees what goes, to which harness and
-  which account, and agrees.
+- Before the first text goes to a harness, the person allows that harness and account. Chai asks
+  again only for another one, or after a restore or a withdrawal. The text chai sends can always
+  be read.
 - chai uses the sign-in the person already has in Claude Code, Codex or Antigravity. It takes no API key,
   and never reads, copies or logs their login files. Only the owner sees the name of the
   account.

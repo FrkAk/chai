@@ -39,7 +39,7 @@ class ProfileQuestion(Input):
 class ProfileSend(ProfileQuestion):
     digest: str = Field(pattern="^[0-9a-f]{64}$")
     account: str | dict[str, str | None]
-    allow: StrictBool = False
+    allow: StrictBool = Field(default=False, description="Only for a comparison, each time.")
 
 
 class ProfilePreview(BaseModel):
@@ -51,8 +51,9 @@ class ProfilePreview(BaseModel):
     unchecked: int
     sent: str
     digest: str
-    allowed: bool
+    allowed: bool = Field(description="The owner allowed this harness with this account.")
     code: str | None
+    message: str | None = Field(description="What helps if code says that nothing can go now.")
 
 
 class ProfileProposal(BaseModel):
@@ -165,13 +166,13 @@ def profile_chat_read(ws: WS, request: Request) -> ProfileConversation:
 
 @operation(f"POST {CHAT}/preview", access=OWNER, tags=["career"])
 async def profile_chat_preview(ws: WS, body: ProfileQuestion, request: Request) -> ProfilePreview:
-    """See the exact text, account and permission for a Profile message."""
+    """See the text chai sends with a Profile message, and the account."""
     return await profile_chat.preview(ws, body, request)
 
 
 @operation(f"POST {CHAT}", access=OWNER, status=202, tags=["career"])
 async def profile_chat_send(ws: WS, body: ProfileSend, request: Request) -> ChatStarted:
-    """Send the previewed text. Set allow only after reading what goes."""
+    """Send the previewed text with the harness the owner allowed."""
     return await profile_chat.send(ws, body, request)
 
 
@@ -191,7 +192,7 @@ def profile_chat_stop(
 
 @operation(f"DELETE {CHAT}", access=OWNER, tags=["career"])
 def profile_chat_clear(ws: WS, expected_version: int, request: Request) -> Deleted:
-    """Delete the Profile conversation and permission, keeping saved facts."""
+    """Delete the Profile conversation, keeping saved facts."""
     return profile_chat.clear(ws, expected_version, request)
 
 

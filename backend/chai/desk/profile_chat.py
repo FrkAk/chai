@@ -19,24 +19,22 @@ from . import chat, profile_web
 from .chat_run import preview_for
 
 QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
-SHARING = (
-    "Your checked, visible Profile entries, employers, facts, skills and languages, "
-    "including descriptions, work types, levels, separate titles, stars and links between projects and jobs, "
-    "your wishes, "
-    "unmet job requirements and this conversation. Saved pay, notes and files stay here. "
-    "Pay and links you type go with it. Chai opens your links itself, so those sites see a visit from this computer. "
-    "For web searches the harness gets your wishes and last messages. "
-    "The search service gets the search words. Check for missed contact details."
-)
+
+MESSAGES = {"chat_full": "Delete the talk to ask another question."}
+
+
+def _compares(material):
+    """Whether this is the one comparison with an old CV or of the skills, and no talk."""
+    return material.sources["kind"] == "comparison"
 
 
 def _generation(conn):
-    """A restore expires both the permission and outstanding decisions."""
+    """A restore expires outstanding decisions."""
     return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
 
 
 def _material(conn, body, account, answering=None, *, web="", searched=False):
-    """Bind the standing grant to who receives which kinds of data, the preview to every word."""
+    """The text with who receives it, and a digest of both to notice any change."""
     model, effort = ai_runs.choice(conn, "chat", body.provider)
     maker = {"claude": "Anthropic", "codex": "OpenAI"}.get(body.provider)
     if body.provider == "antigravity":
@@ -52,17 +50,18 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
         if cv
         else "Your checked, visible Profile entries, facts and skills go to the harness once. Your jobs keep their skills."
         if grouping
-        else SHARING
+        else ""
     )
     scope = {"account": account, "maker": maker, "sharing": sharing}
     search_model, search_effort = ai_runs.choice(conn, "web_search", body.provider)
-    disclosure = {"question": profile_web.QUESTION}
-    if (model, effort) != (search_model, search_effort):
-        disclosure.update(model=search_model, effort=search_effort)
-    grant = fingerprint(
-        scope | disclosure | {"provider": body.provider, "generation": _generation(conn)}
-    )
-    marker = fingerprint({"grant": grant, "version": body.expected_version, "text": body.text})[:32]
+    receiver = scope | {
+        "provider": body.provider,
+        "generation": _generation(conn),
+        "search": [search_model, search_effort],
+    }
+    marker = fingerprint(
+        {"receiver": receiver, "version": body.expected_version, "text": body.text}
+    )[:32]
     if cv or grouping:
         template = "profile_cv.prompt.txt" if cv else "profile_skills.prompt.txt"
         material = profile_chat.comparison(
@@ -81,14 +80,14 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
             search_template=profile_web.QUESTION,
         )
     choice = {"model": model, "effort": effort}
-    digest = fingerprint(choice | {"material": material, "grant": grant})
+    digest = fingerprint(choice | {"material": material, "receiver": receiver})
     shown = (
         scope | choice | {"digest": digest, "sent": material.sent, "unchecked": material.unchecked}
     )
     shown.update(
         search_model=search_model, search_effort=search_effort, search_text=material.search_text
     )
-    return shown, material, grant
+    return shown, material
 
 
 def _prepare(ws, conn, request, body, account, code=None):
@@ -105,15 +104,14 @@ def _prepare(ws, conn, request, body, account, code=None):
         code = "chat_full"
     if cv := getattr(body, "cv", None):
         cv_contacts.approved(ws, cv)
-    shown, material, grant = _material(conn, body, account)
-    saved = json.loads(current["permission"] or "{}")
+    shown, material = _material(conn, body, account)
     shown.update(
         code=code,
-        allowed=bool(
-            material.search_text and not code and shown["maker"] and saved.get("chat") == grant
-        ),
+        message=(MESSAGES.get(code) or answer.failure(body.provider, code)) if code else None,
+        # A comparison is still allowed once, each time.
+        allowed=not _compares(material) and answer.allowed(conn, body.provider, account),
     )
-    return shown, material, grant
+    return shown, material
 
 
 async def preview(ws, body, request):
@@ -124,18 +122,13 @@ async def preview(ws, body, request):
 def _reserve(ws, body, request, message_id):
     """Only one window can use a preview. Never resend an uncertain message."""
     with ws.db.transaction() as conn:
-        shown, material, grant = _prepare(ws, conn, request, body, body.account)
+        shown, material = _prepare(ws, conn, request, body, body.account)
         if code := shown["code"]:
-            raise DomainError(
-                409, code, answer.MESSAGES.get(code, "Delete the talk to ask another question.")
-            )
+            raise DomainError(409, code, shown["message"])
         if shown["digest"] != body.digest:
-            conflict("What goes changed. Read the text again.")
-        if not shown["allowed"] and not body.allow:
-            raise DomainError(
-                409, "permission", "Read what goes and allow this conversation first."
-            )
-        comparison = material.sources["kind"] == "comparison"
+            conflict("What goes changed. Try again.")
+        if not shown["allowed"] and not (_compares(material) and body.allow):
+            raise answer.not_allowed()
         text = (
             "Compare my old CV with my profile."
             if getattr(body, "cv", None)
@@ -147,9 +140,7 @@ def _reserve(ws, body, request, message_id):
                 if chats.delivery(row) is None:
                     conflict("Chai does not know whether this message arrived.")
                 retry = row["id"]
-        chats.save_settings(
-            conn, None, {"chat": None if comparison else grant, "turn": body.expected_version + 1}
-        )
+        chats.save_settings(conn, None, {"turn": body.expected_version + 1})
         run = ai_runs.AiRun(
             purpose="chat", program=body.provider, model=shown["model"], effort=shown["effort"]
         )
@@ -181,9 +172,11 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         if ready:
             if cv := getattr(body, "cv", None):
                 cv_contacts.approved(ws, cv)
-            shown, _, _ = _material(conn, body, body.account, key)
+            shown, _ = _material(conn, body, body.account, key)
             if shown["digest"] != body.digest:
-                conflict("What goes changed. Read the text again.")
+                conflict("What goes changed. Try again.")
+            if not _compares(material) and not answer.allowed(conn, run.program, body.account):
+                raise answer.not_allowed()
             if sending:
                 chats.release(conn, None, key)
 
@@ -264,7 +257,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
             return True
 
     def rebuild():
-        """Keep the original permission bound to the local material, adding only outside text."""
+        """Compare the local material once more, adding only outside text."""
         with ws.db.connect() as conn:
             conn.execute("BEGIN")
             check(conn, True, sending=False)
@@ -382,7 +375,7 @@ def _message(row, generation):
     result["code"] = code
     if code:
         result["message"] = (
-            "What goes changed. Read the text again."
+            "What goes changed. Try again."
             if code in ("material_changed", "conflict")
             else answer.failure(row["provider"], code)
         )
@@ -410,7 +403,7 @@ def snapshot(ws, message_id, request):
 
 
 def clear(ws, version, request):
-    """Forget this conversation, including its permission, without changing saved facts."""
+    """Forget this conversation without changing saved facts."""
     with ws.db.transaction() as conn:
         check_owner(ws, conn, request, "delete this conversation")
         chats.clear(conn, None, version)

@@ -12,7 +12,7 @@ from ..ai_runs import AiRun, held
 from ..common import new_id
 from ..errors import DomainError
 from ..home import chai_home, run_folder
-from ..jobs.judging import login_id, login_version
+from ..jobs.judging import login_id, login_version, permission
 from . import detection
 from .adapters import SERVICES, service
 from .cv_run import TIMEOUT, exchange, known_code, require_local
@@ -101,6 +101,19 @@ async def check_workspace(ws, request, program, account):
     """Recheck the workspace just before releasing a public question."""
     if service(program).EXACT_WORKSPACE and await preview(ws, request, program) != account:
         raise DomainError(409, "account_changed", "Check the account and try again.")
+
+
+def allowed(conn, program, account):
+    """Whether the owner's one yes covers the account of a chat preview."""
+    login = account if isinstance(account, dict) else {"email": account}
+    login = {"account": login["email"], "workspace": login.get("workspace_digest")}
+    yes = permission.read(conn, program, login | {"state": "signed_in"})
+    return bool(yes and yes["current"])
+
+
+def not_allowed():
+    """The same refusal from both chats, before and during a turn."""
+    return DomainError(409, "permission", "Allow this harness with this account first.")
 
 
 def web_login(account):

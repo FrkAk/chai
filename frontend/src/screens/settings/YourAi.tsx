@@ -14,6 +14,7 @@ import { Recovery } from "./Recovery";
 import { Used } from "./Used";
 import { useChoice, useSave, useShownLogin, type Checks } from "./useYourAi";
 
+const Allowed = part(() => import("./Allowed"), null);
 const Companies = part(() => import("./Companies"), null);
 const Model = part(() => import("./ModelChoice"), null);
 
@@ -158,6 +159,12 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           {model}
           {used}
         </>
+      )}
+      {ai.programs.data && (
+        <Allowed
+          programs={ai.programs.data}
+          onGone={() => top.current?.focus({ preventScroll: true })}
+        />
       )}
       {ai.programs.isFetched && !isDemo(ai.programs.data) && (
         <Companies ai={ai} />

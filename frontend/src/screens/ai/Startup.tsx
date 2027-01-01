@@ -2,6 +2,16 @@ import type { Schema } from "../../api/client";
 import { named } from "../../ui/format";
 import { DETAILS, reported, type Provider } from "./programs";
 
+/** The hooks, tool servers and plugins that chai found, or nothing. */
+export function startsWith({ startup }: Pick<Schema<"AIProgram">, "startup">) {
+  const names = startup && [
+    ...startup.hooks.map((name) => `hook “${reported(name)}”`),
+    ...startup.servers.map((name) => `tool server “${reported(name)}”`),
+    ...startup.plugins.map((name) => `plugin “${reported(name)}”`),
+  ];
+  return names?.length ? named(names, names.length) : null;
+}
+
 /** What else starts with the harness, beside the permission for this run. */
 export function Startup({
   id,
@@ -11,22 +21,17 @@ export function Startup({
   program?: Schema<"AIProgram">;
 }) {
   if (id !== "antigravity") return null;
-  const { startup } = program ?? {};
   const words = DETAILS[id];
-  const names = startup && [
-    ...startup.hooks.map((name) => `hook “${reported(name)}”`),
-    ...startup.servers.map((name) => `tool server “${reported(name)}”`),
-    ...startup.plugins.map((name) => `plugin “${reported(name)}”`),
-  ];
+  const names = program && startsWith(program);
   return (
     <>
       <p>{words.privacy}</p>
-      {!names ? (
+      {!program?.startup ? (
         <p>{words.unknown}</p>
       ) : (
-        names.length > 0 && (
+        names && (
           <p className="any">
-            {words.starts} {named(names, names.length)}.
+            {words.starts} {names}.
           </p>
         )
       )}

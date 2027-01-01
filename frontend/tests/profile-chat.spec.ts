@@ -12,7 +12,7 @@ const messages = (page: Page) => page.getByRole("region", { name: "Messages" });
 
 /** The real profile, with only the program and its conversation replaced. */
 async function setup(page: Page) {
-  await showAi(page, { codex: program() });
+  const programs = await showAi(page, { codex: program() });
   const data: Schema<"ProfileConversation"> = { version: 0, messages: [] };
   const seen: Schema<"ProfilePreview"> = {
     sent: "I used SQL.",
@@ -23,11 +23,15 @@ async function setup(page: Page) {
     model: "gpt-6.2-sol",
     effort: "medium",
     digest: "a".repeat(64),
-    allowed: false,
+    allowed: true,
     code: null,
+    message: null,
   };
   const sent: Schema<"ProfileSend">[] = [];
-  await page.route("**" + path + "/preview", (r) => r.fulfill({ json: seen }));
+  await page.route("**" + path + "/preview", (r) => {
+    const allowed = !!programs.codex.permission?.current;
+    return r.fulfill({ json: { ...seen, allowed } });
+  });
   await page.route("**" + path, (r) => {
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
@@ -62,7 +66,6 @@ async function setup(page: Page) {
         },
       );
       data.version += 2;
-      seen.allowed = true;
       return r.fulfill({
         status: 202,
         json: { message_id: "m" + n, version: data.version - 1 },
@@ -70,7 +73,7 @@ async function setup(page: Page) {
     }
     return r.fulfill({ json: data });
   });
-  return { seen, sent, data };
+  return { seen, sent, data, programs };
 }
 
 /** Open from the first row on a phone or from beside the profile. */
@@ -88,38 +91,43 @@ test("the contact edit is absent from both views of the Profile chat", async ({
   const edit = button(page, "Edit my name and contact details");
   await expect.soft(edit).toHaveCount(0);
   await button(page, "See what goes").press("Enter");
-  await expect(messages(page)).toContainText("Saved name and contact details");
+  await expect(messages(page)).toContainText(
+    "Chai takes your saved name, email, phone and links out of its text.",
+  );
   await expect(edit).toHaveCount(0);
 });
 
-test("one permission covers later messages, and a refused change stays out", async ({
+test("the one question comes once for all messages, and a refused change stays out", async ({
   page,
 }) => {
-  const { seen, sent } = await setup(page);
+  const { seen, sent, programs } = await setup(page);
+  programs.codex = program("signed_in", { permission: null });
   await open(page);
   await input(page).fill("I used SQL. lea@example.org");
-  await button(page, "Send").click();
+  await button(page, "See what goes").click();
   await expect(messages(page)).toBeFocused();
-  await expect(messages(page)).toContainText("May chai send this to OpenAI?");
-  await expect(messages(page)).toContainText("Saved name and contact details");
+  await expect(messages(page)).toContainText("What goes to OpenAI");
   await expect(messages(page)).toContainText("Saved pay, notes, files");
-  await expect(messages(page)).toContainText("if the harness, account");
   await page.getByText("Show the text before any web results").click();
   await expect(messages(page)).toContainText(seen.sent);
   await expect(messages(page)).not.toContainText("lea@example.org");
+  await button(page, "Send").click();
+  await expect(
+    page.getByRole("heading", { name: "May Chai use Codex?" }),
+  ).toBeFocused();
   expect(sent).toHaveLength(0);
-  await button(page, "Allow and send").click();
+  await button(page, "Use Codex").click();
   await expect(messages(page)).toContainText("left out a change");
   await expect(input(page)).toBeFocused();
   expect(sent[0]).toMatchObject({
-    allow: true,
     digest: seen.digest,
     account: seen.account,
   });
   await input(page).fill("What else?");
   await button(page, "Send").click();
   await expect(messages(page)).toContainText("What else?");
-  expect(sent[1].allow).toBe(false);
+  await expect(button(page, "Use Codex")).toHaveCount(0);
+  expect(sent).toHaveLength(2);
   await fitsViewport(page);
 });
 
@@ -128,11 +136,13 @@ test("a busy preview sends nothing and Escape keeps the draft", async ({
 }) => {
   const { seen, sent } = await setup(page);
   seen.code = "busy";
+  seen.message = "Chai is busy. Try again in a moment.";
   await open(page);
   await input(page).fill("I used SQL.");
   await button(page, "Send").click();
-  await expect(messages(page)).toContainText("busy");
-  await button(page, "Back").click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Chai is busy" }),
+  ).toBeVisible();
   await input(page).focus();
   await page.keyboard.press("Escape");
   await expect(button(page, "Chat with chai")).toBeFocused();
@@ -1031,7 +1041,7 @@ test("Group skills asks once and opens the comparison in Profile chat", async ({
   await button(page, "Group skills").click();
   const dialog = page.getByRole("dialog", { name: "Group skills" });
   await expect(dialog).toContainText("Your jobs keep their skills.");
-  await dialog.getByText("Show the exact text").click();
+  await dialog.getByText("Show the text chai sends").click();
   await expect(dialog).toContainText(seen.sent);
   await fitsViewport(page);
   expect(sent).toHaveLength(0);

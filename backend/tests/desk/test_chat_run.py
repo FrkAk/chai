@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from assistant import test_answer
-from assistant.test_answer import APPROVED, delta, final, server
+from assistant.test_answer import APPROVED, delta, final, say_yes, server
 from assistant.test_cv_run import ACCOUNT, LOGIN
 from assistant.test_helper import native, until
 from assistant.test_preparation_harness import stream
@@ -60,6 +60,7 @@ def page(app, clis, owner_token):  # noqa: F811
         login=LOGIN,
         **{NUMBERED: claude({"sentences": [said(1)]})},
     )
+    say_yes(ws)
     with (
         native(app) as url,
         httpx.Client(base_url=url, headers=owner_token["headers"], timeout=10) as http,
@@ -89,13 +90,13 @@ def finished(page, url):
     return json.loads(response.text.splitlines()[-1])
 
 
-def test_antigravity_checks_a_draft_and_renews_a_changed_permission(page, tmp_path):
-    """A tool server added after the preview cannot see the next message."""
+def test_antigravity_checks_a_draft_and_a_new_tool_asks_nothing(page, tmp_path):
+    """A tool server added after the preview does not see that message. The next press sends."""
     page.clis("antigravity", antigravity(TEXT), **{NUMBERED: antigravity({"sentences": [said(1)]})})
     login = page.http.get("/api/v1/ai").json()["antigravity"]
     shown, body = press(page, provider="antigravity")
     assert shown["account"]["login_version"] == login["login_version"]
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["parts"][1]["checked_by"] == "antigravity"
     shown, body = press(page, provider="antigravity", text="What else?")
     assert shown["allowed"]
@@ -104,18 +105,19 @@ def test_antigravity_checks_a_draft_and_renews_a_changed_permission(page, tmp_pa
     (root / "mcp_config.json").write_text('{"mcpServers":{"notes":{}}}')
     assert finished(page, send(page, body))["code"] == "account_changed"
     assert len(page.clis.runs("antigravity")) == 2
-    assert not press(page, provider="antigravity", text="What else?")[0]["allowed"]
+    shown, body = press(page, provider="antigravity", text="What else?")
+    assert shown["allowed"] and finished(page, send(page, body))["state"] == "complete"
 
 
-def test_one_yes_covers_only_the_material_and_account_shown(page):
-    """A second message includes the history, with contacts and private facts left out."""
+def test_one_yes_covers_every_message_and_contacts_stay_out(page):
+    """Without it nothing goes, also not to a caller that says so itself. A second message includes the history, with contacts and private facts left out."""
     http, path = page.http, page.path
     assert "Night work" not in press(page)[0]["sent"]
     with page.ws.db.transaction() as conn:
         shown, _ = inputs.preview(conn, page.key, "en", [])
         inputs.remember(conn, [item | {"goes": True} for item in shown["in_short"]])
     shown, body = press(page)
-    assert not shown["allowed"] and shown["account"] == ACCOUNT
+    assert shown["allowed"] and shown["account"] == ACCOUNT
     assert (shown["model"], shown["effort"]) == ("opus", "medium")
     for hidden in [ACCOUNT, "Mara", "Grünwald", "Hidden text", "Unchecked", "Ask before using"]:
         assert hidden not in shown["sent"]
@@ -127,11 +129,14 @@ def test_one_yes_covers_only_the_material_and_account_shown(page):
         "I planned routes.",
     ]:
         assert word in shown["sent"]
+    page.ws.set_settings("harnesses", {})
+    assert not press(page)[0]["allowed"]
     assert http.post(path, json=body).json()["error"]["code"] == "permission"
-    assert http.post(path, json=body | {"allow": 1}).status_code == 422
-    assert http.post(path, json=body | {"allow": True, "text": "Changed"}).status_code == 409
-    url = send(page, body | {"allow": True})
-    assert http.post(path, json=body | {"allow": True}).status_code == 409
+    assert http.post(path, json=body | {"allow": True}).status_code == 422
+    say_yes(page.ws)
+    assert http.post(path, json=body | {"text": "Changed"}).status_code == 409
+    url = send(page, body)
+    assert http.post(path, json=body).status_code == 409
     answer = finished(page, url)
     assert answer["state"] == "complete", answer
     draft = answer["parts"][1]
@@ -162,27 +167,23 @@ def test_one_yes_covers_only_the_material_and_account_shown(page):
     ).raise_for_status()
     assert http.post(path, json=old_turn).status_code == 409
     again, next_body = press(page, text="Shorter?")
-    assert not again["allowed"] and again["model"] == "sonnet"
-    assert http.post(path, json=next_body).json()["error"]["code"] == "permission"
+    assert again["allowed"] and again["model"] == "sonnet"
     assert (
         again["sent"].count(DRAFT) == 1
         and DRAFT not in again["second_look"]
         and ACCOUNT not in again["sent"]
     )
-    assert finished(page, send(page, next_body | {"allow": True}))["state"] == "complete"
+    assert finished(page, send(page, next_body))["state"] == "complete"
     _, old = press(page)
     career_entry(page.career, "New checked skill", kind="skill")
     assert http.post(path, json=old).status_code == 409
-    assert not press(page)[0]["allowed"]
+    assert press(page)[0]["allowed"]
     records = page.ws.db.all("SELECT payload FROM events")
     assert not any(word in str(records) for word in [ACCOUNT, DRAFT, "Night work", "I planned"])
 
 
-def test_the_writing_rules_go_and_a_new_one_needs_another_yes(page):
+def test_the_writing_rules_go(page):
     """Those for a CV stay here, and no rule carries a contact out."""
-    _, body = press(page)
-    finished(page, send(page, body | {"allow": True}))
-    assert press(page)[0]["allowed"]
     rules = [
         {"text": "No dashes. lea@example.org", "scope": "all"},
         {"text": "Say who I am first.", "scope": "letter"},
@@ -192,7 +193,6 @@ def test_the_writing_rules_go_and_a_new_one_needs_another_yes(page):
         "/api/v1/preferences/writing", json={"expected_version": 0, "items": rules}
     ).raise_for_status()
     shown, _ = press(page)
-    assert not shown["allowed"]
     assert "about: \n- No dashes.\n- Letters: Say who I am first.\n" in shown["sent"]
     assert "Two pages." not in shown["sent"] and "No dashes." not in shown["second_look"]
 
@@ -202,7 +202,7 @@ def test_another_sign_in_needs_another_yes_and_the_old_one_cannot_send(page):
     shown, body = press(page)
     login = {"stdout": [LOGIN["stdout"][0].replace(ACCOUNT, "max@example.org")]}
     page.clis("claude", {"stdout": stream(final(TEXT))}, login=login)
-    failed = finished(page, send(page, body | {"allow": True}))
+    failed = finished(page, send(page, body))
     assert failed["state"] == "failed" and failed["code"] == "account_changed"
     assert "account changed" in failed["message"]
     assert not any(run["prompt"] for run in page.clis.runs("claude"))
@@ -223,7 +223,7 @@ def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page, monkeypat
     shown, body = press(page, provider="codex")
     monkeypatch.setattr(test_answer, "QUESTION", shown["sent"])
     server(page, "draft")
-    answer = finished(page, send(page, body | {"allow": True}))
+    answer = finished(page, send(page, body))
     assert answer["state"] == "complete", answer
     assert answer["parts"][0]["looked"] and answer["parts"][0]["marks"] == []
     assert answer["parts"][0]["checked_by"] == "codex"
@@ -231,7 +231,6 @@ def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page, monkeypat
     assert press(page, provider="codex")[0]["allowed"]
     server(page, "other_workspace")
     assert not press(page, provider="codex")[0]["allowed"]
-    assert not press(page)[0]["allowed"]
 
 
 def pause(page):
@@ -252,7 +251,7 @@ print({json.dumps(final(TEXT + " Late."))!r})
 """
     (page.clis.folder / "claude").write_text(program)
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     with page.http.stream("GET", url, headers=STREAM) as response:
         for line in response.iter_lines():
             item = json.loads(line)
@@ -315,16 +314,13 @@ def test_a_reload_sees_the_answer_and_late_words_cannot_replace_it(page, end):
         assert last["parts"] == item["parts"] and "automation" in last["message"]
     elif end in ("change", "model", "facts"):
         assert last["parts"] == item["parts"] and "changed" in last["message"]
-        assert not press(page)[0]["allowed"]
 
 
 def test_only_one_of_two_windows_can_send_the_same_preview(page):
-    """Both windows have the same version and consent, but only one turn is reserved."""
+    """Both windows have the same version, but only one turn is reserved."""
     _, body = press(page)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        sends = [
-            pool.submit(page.http.post, page.path, json=body | {"allow": True}) for _ in range(2)
-        ]
+        sends = [pool.submit(page.http.post, page.path, json=body) for _ in range(2)]
         responses = sorted((s.result(timeout=12) for s in sends), key=lambda r: r.status_code)
     assert [r.status_code for r in responses] == [202, 409]
     finished(page, page.path + "/" + responses[0].json()["message_id"])
@@ -340,8 +336,8 @@ def test_a_late_answer_cannot_recreate_or_overwrite_a_talk(page, delete):
     else:
         page.http.delete(page.path, params={"expected_version": 1}).raise_for_status()
         shown, new = press(page, text="Different")
-        assert not shown["allowed"] and "I planned routes." not in shown["sent"]
-        second = send(page, new | {"allow": True})
+        assert "I planned routes." not in shown["sent"]
+        second = send(page, new)
     (page.clis.folder / "claude.go").touch()
     until(lambda: not page.ws.helper.answers)
     assert page.http.get(url).status_code == 404
@@ -364,12 +360,12 @@ def test_the_thirtieth_message_is_the_last_until_a_fresh_start(page):
             [(str(n), page.key, n, "person" if n % 2 else "chai") for n in range(1, 59)],
         )
     _, body = press(page)
-    assert finished(page, send(page, body | {"allow": True}))["number"] == 60
+    assert finished(page, send(page, body))["number"] == 60
     full, body = press(page)
     assert full["code"] == "chat_full" and full["sent"]
     assert http.post(path, json=body).json()["error"]["code"] == "chat_full"
     http.delete(path, params={"expected_version": 2}).raise_for_status()
-    assert not press(page)[0]["allowed"]
+    assert not press(page)[0]["code"]
     assert (
         http.post(
             path + "/preview", json=TURN | {"expected_version": 3, "text": "x" * 2001}
@@ -386,10 +382,9 @@ def test_a_profile_edit_does_not_put_a_removed_name_back_in_the_history(page):
         login=LOGIN,
     )
     _, body = press(page)
-    finished(page, send(page, body | {"allow": True}))
+    finished(page, send(page, body))
     page.career.update_profile(ProfileUpdate(expected_version=2, name="Alex Example"))
     shown, _ = press(page, text="Shorter? Mara Grünwald")
-    assert not shown["allowed"]
     assert "Grünwald" not in shown["sent"] + shown["second_look"]
     assert all(
         "Grünwald" not in row["as_sent"]
@@ -422,7 +417,7 @@ def test_a_draft_without_a_second_look_keeps_its_warning(page, reason):
     )
     shown, body = press(page)
     assert "Night work" not in shown["second_look"]
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     http = page.http
     if reason == "stop":
         until(lambda: (page.clis.folder / "claude.pids").exists())
@@ -505,7 +500,7 @@ def test_profile_address_and_wrapped_phone_stay_out_of_both_calls(page, provider
     if provider == "codex":
         monkeypatch.setattr(test_answer, "QUESTION", shown["sent"])
         received = server(page, "draft")
-    reply = finished(page, send(page, body | {"allow": True}))
+    reply = finished(page, send(page, body))
     assert (
         reply["state"] == "complete" and page.http.get(page.path).json()["messages"][0]["delivered"]
     )
@@ -551,7 +546,7 @@ def test_retry_replaces_the_unreleased_pair_and_never_replays_it(page, login):
     http, path = page.http, page.path
     _, body = press(page)
     page.clis("claude", {}, login=login)
-    failed = finished(page, send(page, body | {"allow": True}))
+    failed = finished(page, send(page, body))
     assert failed["state"] == "failed"
     person, _ = http.get(path).json()["messages"]
     assert person["text"] == TURN["text"] and person["delivered"] is False
@@ -579,6 +574,17 @@ def test_retry_replaces_the_unreleased_pair_and_never_replays_it(page, login):
     )
 
 
+def test_taking_the_yes_back_stops_the_second_look_and_keeps_the_answer(page):
+    """What was on its way arrives. Nothing more goes."""
+    url, _ = pause(page)
+    page.http.patch("/api/v1/ai", json={"provider": "claude", "allowed": False}).raise_for_status()
+    (page.clis.folder / "claude.go").touch()
+    until(lambda: not page.ws.helper.answers)
+    last = page.http.get(url).json()
+    assert last["state"] == "complete" and not last["parts"][1]["looked"]
+    assert "allowed" in last["parts"][1]["look_reason"]
+
+
 def test_quota_after_release_is_not_an_unsent_message(page):
     """Delivery follows the completed write, even if the answer fails."""
     page.clis(
@@ -592,7 +598,7 @@ def test_quota_after_release_is_not_an_unsent_message(page):
         login=LOGIN,
     )
     _, body = press(page)
-    assert finished(page, send(page, body | {"allow": True}))["code"] == "pending_quota"
+    assert finished(page, send(page, body))["code"] == "pending_quota"
     assert page.http.get(page.path).json()["messages"][0]["delivered"]
     assert "I planned routes." in press(page, text="More?")[0]["sent"]
 
@@ -608,7 +614,7 @@ def test_look_again_checks_the_same_draft_and_only_a_matching_kept_answer(page, 
         **{NUMBERED: claude({"sentences": 7})},
     )
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     msg = finished(page, url)
     keep = {"message_id": msg["id"], "part": 1, "question_id": "routes", "expected_version": 1}
     saved = http.post(path + "/keep", json=keep).raise_for_status().json()
@@ -642,7 +648,7 @@ def test_look_again_names_the_checker_even_when_another_harness_wrote_the_draft(
     """The harness that completed the second read can differ from the original writer."""
     page.clis("claude", {"stdout": stream(final("<draft>My draft.</draft>"))}, login=LOGIN)
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     original = finished(page, url)
     assert not original["parts"][0]["looked"]
     server(page, "draft")
@@ -652,7 +658,7 @@ def test_look_again_names_the_checker_even_when_another_harness_wrote_the_draft(
     _, retry = press(
         page, provider="codex", text="", question_id=None, message_id=original["id"], part=0
     )
-    page.http.post(page.path + "/recheck", json=retry | {"allow": True}).raise_for_status()
+    page.http.post(page.path + "/recheck", json=retry).raise_for_status()
     checked = finished(page, url)
     assert checked["provider"] == "claude"
     assert checked["parts"][0]["looked"] and checked["parts"][0]["checked_by"] == "codex"
@@ -673,7 +679,7 @@ def test_stop_before_release_allows_the_same_question_once(page, monkeypatch, te
 
     monkeypatch.setattr(answer, "_allowed", wait)
     _, body = press(page, text=text)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     try:
         assert entered.wait(10)
         page.http.post(url + "/stop", params={"expected_version": 1}).raise_for_status()
@@ -704,7 +710,7 @@ def test_stopping_before_delivery_is_recorded_cannot_offer_a_duplicate(page, mon
 
     monkeypatch.setattr(page.ws.db, "execute", hold)
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     try:
         assert entered.wait(10)
         stopped = http.post(url + "/stop", params={"expected_version": 1}).raise_for_status().json()
@@ -732,7 +738,7 @@ def test_recheck_uses_the_new_facts_and_limit_and_stop_names_one_attempt(page):
         **{NUMBERED: claude({"sentences": 7})},
     )
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     first = finished(page, url)
     assert not first["parts"][1]["looked"] and not first["parts"][1]["over"]
     parent = career_entry(page.career, "Dispatch lead", organization="Town Fleet")
@@ -750,7 +756,7 @@ def test_recheck_uses_the_new_facts_and_limit_and_stop_names_one_attempt(page):
     assert DRAFT in shown["second_look"]
     http.post(
         path + "/recheck",
-        json=retry | {"account": shown["account"], "digest": shown["digest"], "allow": True},
+        json=retry | {"account": shown["account"], "digest": shown["digest"]},
     ).raise_for_status()
     try:
         assert http.post(url + "/stop", params={"expected_version": 1}).status_code == 409
@@ -763,9 +769,11 @@ def test_recheck_uses_the_new_facts_and_limit_and_stop_names_one_attempt(page):
     retry["expected_version"] = 2
     shown = http.post(path + "/preview", json=retry).raise_for_status().json()
     retry.update(account=shown["account"], digest=shown["digest"])
-    assert not shown["allowed"]
+    yes = page.ws.get_settings("harnesses")["data"]
+    page.ws.set_settings("harnesses", {})
     assert http.post(path + "/recheck", json=retry).json()["error"]["code"] == "permission"
-    http.post(path + "/recheck", json=retry | {"allow": True}).raise_for_status()
+    page.ws.set_settings("harnesses", yes)
+    http.post(path + "/recheck", json=retry).raise_for_status()
     part = finished(page, url)["parts"][1]
     assert part["looked"] and part["marks"] == [] and part["over"] == 8
     keep = {"message_id": first["id"], "part": 1, "question_id": "routes", "expected_version": 2}
@@ -799,6 +807,7 @@ def test_recheck_after_restart_uses_only_the_new_request(app, talk, clis, owner_
         (reply, reply, json.dumps([part])),
     )
     clis("claude", claude({"sentences": [said(2)]}), login=LOGIN)
+    say_yes(ws)
     with (
         native(app) as url,
         httpx.Client(base_url=url, headers=owner_token["headers"], timeout=10) as http,
@@ -813,7 +822,7 @@ def test_recheck_after_restart_uses_only_the_new_request(app, talk, clis, owner_
             "part": 0,
         }
         shown = http.post(path + "/preview", json=body).raise_for_status().json()
-        body.update(digest=shown["digest"], account=shown["account"], allow=True)
+        body.update(digest=shown["digest"], account=shown["account"])
         http.post(path + "/recheck", json=body).raise_for_status()
         stream = http.get(path + "/b", headers=STREAM).raise_for_status()
         result = json.loads(stream.text.splitlines()[-1])["parts"][0]

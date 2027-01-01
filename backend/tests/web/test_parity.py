@@ -233,6 +233,7 @@ OWNER_ONLY_CALLS = {
     },
     "matching_retry": {},
     "ai_get": {},
+    "ai_update": {"json": {"provider": "claude", "allowed": False}},
     "ai_plan_get": {"params": {"program": "claude"}},
     "ai_usage": {},
     "preparation_get": {},

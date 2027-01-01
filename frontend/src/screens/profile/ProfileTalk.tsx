@@ -119,7 +119,7 @@ function Organization({
 
 type Preview = Schema<"ProfilePreview">;
 
-/** One standing permission. Each send still names the exact preview and account. */
+/** Each send reads what goes again, and names that text and its account. */
 export function ProfileTalk({
   onClose,
   unchecked,
@@ -189,34 +189,21 @@ export function ProfileTalk({
           return;
         }
         const body = { expected_version, provider, text };
-        const readOnly =
-          preview &&
-          (preview.code || !preview.account || state.changedLogin(preview));
-        const seen =
-          preview && !readOnly
-            ? preview
-            : await call(api.POST(`${chat}/preview`, { body }));
-        const changed = state.changedLogin(seen);
-        if (changed) await state.check.mutateAsync(false);
-        if (
-          what === "preview" ||
-          changed ||
-          seen.code ||
-          !seen.account ||
-          (seen !== preview && (!seen.allowed || readOnly))
-        ) {
+        const seen = await call(api.POST(`${chat}/preview`, { body }));
+        if (what === "preview") {
           state.pick(provider);
           show(seen);
           setMore(true);
           return;
         }
+        if (!(await state.mayGo(seen, () => action.mutate(what)))) return;
         await call(
           api.POST(chat, {
             body: {
               ...body,
-              account: seen.account,
+              account: seen.account!,
               digest: seen.digest,
-              allow: seen === preview && !seen.allowed,
+              allow: false,
             },
           }),
         );
@@ -231,7 +218,7 @@ export function ProfileTalk({
       if (error instanceof ApiError) void afterRefusal(error.code);
       void talk.refetch();
       show(undefined);
-      setMore(true);
+      setMore(false);
     },
   });
   const company = PROGRAMS[provider].company;
@@ -251,7 +238,7 @@ export function ProfileTalk({
         show(undefined);
         action.reset();
       }}
-      permission={
+      goes={
         <>
           {preview ? (
             <ChatAccount
@@ -265,12 +252,10 @@ export function ProfileTalk({
           {preview?.maker && preview.maker !== company && (
             <p>{preview.maker} makes this model.</p>
           )}
-          <p>
-            {preview && !preview.maker
-              ? "Chai cannot tell who makes this model. It will ask again next time."
-              : "One yes covers this chat. Chai asks again if the harness, account, workspace, model maker or kinds of data change."}{" "}
-            {provider === "codex" && "Codex may add your own instructions."}
-          </p>
+          {preview && !preview.maker && (
+            <p>Chai cannot tell who makes this model.</p>
+          )}
+          {provider === "codex" && <p>Codex may add your own instructions.</p>}
           <GoesAndStays
             to={company}
             goes={[
@@ -280,7 +265,6 @@ export function ProfileTalk({
               "This talk and what you type, including pay and links",
             ]}
             stays={[
-              "Saved name and contact details",
               "Hidden and unchecked facts",
               "Saved pay, notes, files and other chats",
             ]}
@@ -292,8 +276,8 @@ export function ProfileTalk({
             results go to the harness.
           </p>
           <p>
-            Chai removes contacts it recognizes. Check the text for anything it
-            missed.
+            Chai takes your saved name, email, phone and links out of its text.
+            Check the text for anything it missed.
           </p>
           {preview ? (
             <Fold
@@ -303,7 +287,7 @@ export function ProfileTalk({
               <div className="talk-copy">{inert(preview.sent)}</div>
             </Fold>
           ) : !text.trim() ? (
-            <p>Write a message to see the exact text.</p>
+            <p>Write a message to see the text chai sends.</p>
           ) : null}
         </>
       }

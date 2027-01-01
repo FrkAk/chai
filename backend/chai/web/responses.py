@@ -1443,6 +1443,12 @@ class AIStartup(BaseModel):
     plugins: list[str]
 
 
+class AIPermission(BaseModel):
+    account: str | None
+    at: str | None = Field(description="Null for a yes that an earlier version kept without a day.")
+    current: bool = Field(description="It covers the account that is signed in now.")
+
+
 class AIProgram(BaseModel):
     """What the owner can see about a local harness."""
 
@@ -1476,6 +1482,9 @@ class AIProgram(BaseModel):
     )
     cleanup_warning: bool = Field(
         description="Chai could not confirm that it removed local run history."
+    )
+    permission: AIPermission | None = Field(
+        description="The owner's yes to this harness, or null until they allow it."
     )
 
 
@@ -1945,6 +1954,7 @@ class CVRun(BaseModel):
 
 
 class ChatPreview(BaseModel):
+    message: str | None = Field(description="What helps if code says that nothing can go now.")
     search: bool
     search_text: str
     search_model: str
@@ -1962,7 +1972,7 @@ class ChatPreview(BaseModel):
     )
     ad_cut: bool
     left_out: int
-    allowed: bool
+    allowed: bool = Field(description="The owner allowed this harness with this account.")
 
 
 class ChatPart(BaseModel):

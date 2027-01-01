@@ -47,9 +47,9 @@ Press **Add a question**, paste it and choose the kind.
 Under **Write it**, pick from **Facts about me** or type.
 **Keep it for next time** saves a fact locally. A connected agent or script can read it.
 You find **Facts about me** on [How to write for me](profile.md#how-to-write-for-me).
-For a draft, choose **Ask chai** or the **Chai** tab. Read **See what goes** before agreeing.
+For a draft, choose **Ask chai** or the **Chai** tab. **See what goes** shows the text chai sends.
 The globe switches **Search the web** on or off for this talk. Check sources yourself.
-On a keyboard, Enter sends and Shift+Enter starts a line. Only the button grants permission.
+On a keyboard, Enter sends and Shift+Enter starts a line.
 Check marked words. **Keep it** saves the answer. **Delete the talk** leaves saved answers intact.
 Copy answers into their form yourself.
 

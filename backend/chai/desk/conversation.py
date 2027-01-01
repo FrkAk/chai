@@ -25,12 +25,12 @@ def application(ws, conn, request, key, *, writing=False):
 
 
 def settings(row):
-    """The search switch starts on. Only a separate grant allows a request."""
-    return json.loads(row["permission"]) if row["permission"] else {"chat": "", "on": True}
+    """The search switch starts on."""
+    return json.loads(row["permission"]) if row["permission"] else {"on": True}
 
 
 def switch(ws, key, body, request):
-    """Change this talk only. A change during a search withdraws that run's permission."""
+    """Change this talk only. A change during a search ends that search."""
     with ws.db.transaction() as conn:
         app = application(ws, conn, request, key, writing=True)
         row = chats.current(conn, key)
@@ -69,7 +69,7 @@ def message(row):
         text = data.pop("text")
         if code := data["code"]:
             reason = (
-                "What goes changed. Read the text again."
+                "What goes changed. Try again."
                 if code == "material_changed"
                 else failure(data["provider"], code)
             )
@@ -109,7 +109,7 @@ def read(ws, key, request):
 
 
 def clear(ws, key, version, request):
-    """Forget the talk and its permission, leaving the form and its warnings alone."""
+    """Forget the talk, leaving the form and its warnings alone."""
     with ws.db.transaction() as conn:
         application(ws, conn, request, key, writing=True)
         chats.clear(conn, key, version)

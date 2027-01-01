@@ -92,7 +92,7 @@ An agent may be wrong and sound sure. So chai never shows an opinion alone:
 2. **Always signed.** "Checked by Claude Code, just now. You decide."
 3. **Never a score.** Fits, Maybe, Doesn't fit. No score, no percentage, no ranking of a person. How many points of the ad you meet is a count.
 4. **Hidden is not deleted.** The count of hidden jobs is always in sight.
-5. **Ask before sending.** What goes, to whom, as which account, and what stays.
+5. **Ask once, then be quiet.** One yes for a harness and its account. The text chai sends is one press away.
 
 ## An end to the day
 

@@ -1,4 +1,4 @@
-"""One owner-approved turn. The service keeps writing when the page closes."""
+"""One turn that the owner sent. The service keeps writing when the page closes."""
 
 import asyncio
 import json
@@ -17,9 +17,14 @@ from ..store import chats
 from ..store.idempotency import fingerprint
 from . import chat, chat_web, conversation, inputs, second_look
 
+MESSAGES = {
+    "sent": "You can only read this conversation after sending.",
+    "chat_full": "You wrote 30 messages. Delete the talk to ask another question.",
+}
+
 
 def _context(ws, conn, app, provider, account):
-    """Bind the permission to this application, account and material, independently of the turn."""
+    """What the talk rests on, and a digest to notice any change of it while the turn runs."""
     key = app["id"]
     job, _ = inputs.job_data(conn, key)
     private = private_words(conn)
@@ -30,7 +35,7 @@ def _context(ws, conn, app, provider, account):
     ]
     rules = inputs.chat_rules(conn, private)
     questions = [Question.model_validate(q) for q in json.loads(app["questions"])]
-    permission = fingerprint(
+    scope = fingerprint(
         {
             "application": key,
             "generation": conn.execute(f"SELECT {GENERATION}").fetchone()[0],
@@ -50,7 +55,7 @@ def _context(ws, conn, app, provider, account):
     job = {name: chat.as_sent(value, private) for name, value in job.items()}
     today = datetime.now(day_zone.get()).date()
     talk = chat.Talk(job, facts, [], questions, private, today, lines, rules)
-    return talk, permission
+    return talk, scope
 
 
 def _has_contacts(text, private):
@@ -91,7 +96,7 @@ def _prepare(ws, conn, key, request, body, account, code=None):
     # A new turn covers today's lines. A running turn uses its own copy until Forget.
     talk, scope = _context(ws, conn, app, body.provider, account)
     model, effort = ai_runs.choice(conn, "chat", body.provider)
-    permission = fingerprint(
+    material = fingerprint(
         {"scope": scope, "company_lines": talk.company_lines, "model": model, "effort": effort}
     )
     retry = draft = None
@@ -143,15 +148,10 @@ def _prepare(ws, conn, key, request, body, account, code=None):
             if talk.search:
                 code = code or "unavailable"
     search_model, search_effort = ai_runs.choice(conn, "web_search", body.provider)
-    disclosure = {"permission": permission, "notice": notice, "question": chat_web.QUESTION}
-    # Existing permissions already cover searches that use the writer's model and effort.
-    if (search_model, search_effort) != (model, effort):
-        disclosure.update(model=search_model, effort=search_effort)
-    web = fingerprint(disclosure)
-    allowed = setting["chat"] == permission and (not talk.search or setting.get("web") == web)
+    web = [notice, search_model, search_effort] if talk.search else None
     marker = fingerprint(
         {
-            "permission": permission,
+            "material": material,
             "version": current["version"],
             "messages": talk.messages,
             "answer": body.message_id,
@@ -166,9 +166,9 @@ def _prepare(ws, conn, key, request, body, account, code=None):
         conflict(reason)
     digest = fingerprint(
         {
-            "permission": permission,
+            "material": material,
             "sent": sent.text,
-            "web": web if talk.search else None,
+            "web": web,
             "search_text": search_text,
             "look": look,
             "code": code,
@@ -177,6 +177,7 @@ def _prepare(ws, conn, key, request, body, account, code=None):
     shown = {
         "account": account,
         "code": code,
+        "message": (MESSAGES.get(code) or answer.failure(body.provider, code)) if code else None,
         "model": model,
         "effort": effort,
         "digest": digest,
@@ -185,19 +186,15 @@ def _prepare(ws, conn, key, request, body, account, code=None):
         "as_sent": text,
         "ad_cut": sent.ad_cut,
         "left_out": sent.left_out,
-        "allowed": not code and allowed,
+        "allowed": answer.allowed(conn, body.provider, account),
         "search": talk.search,
         "search_model": search_model,
         "search_effort": search_effort,
         "search_text": search_text,
         "notice": notice,
     }
-    # Stop follows each turn. A draft check shows only its own text and grants nothing for later.
-    setting["turn"] = current["version"] + 1
-    if sent.text:
-        setting["chat"] = permission
-        if talk.search:
-            setting["web"] = web
+    # Stop follows each turn.
+    setting = {"on": setting["on"], "turn": current["version"] + 1}
     return shown, talk, setting, scope, (marker, look_marker if look else None), retry
 
 
@@ -229,22 +226,16 @@ async def preview_for(ws, request, body, prepare, *args):
 def _reserve(ws, key, body, request, message_id):
     """A second window cannot reuse the same preview or release a changed prompt."""
     with ws.db.transaction() as conn:
-        shown, talk, permission, scope, marker, retry = _prepare(
+        shown, talk, setting, scope, marker, retry = _prepare(
             ws, conn, key, request, body, body.account
         )
         if code := shown["code"]:
-            message = {
-                "sent": "You can only read this conversation after sending.",
-                "chat_full": "You wrote 30 messages. Delete the talk to ask another question.",
-            }
-            raise DomainError(409, code, message.get(code) or answer.MESSAGES[code])
+            raise DomainError(409, code, shown["message"])
         if shown["digest"] != body.digest:
-            conflict("What goes changed. Read the text again.")
-        if not shown["allowed"] and not body.allow:
-            raise DomainError(
-                409, "permission", "Read what goes and allow this conversation first."
-            )
-        chats.save_settings(conn, key, permission)
+            conflict("What goes changed. Try again.")
+        if not shown["allowed"]:
+            raise answer.not_allowed()
+        chats.save_settings(conn, key, setting)
         if body.message_id:
             parts = json.loads(
                 conn.execute(
@@ -285,7 +276,7 @@ def _reserve(ws, key, body, request, message_id):
 
 
 def _count(talk, item):
-    """Count against the limit of the linked question in this approved preview."""
+    """Count against the limit of the linked question in this preview."""
     most = next(
         (q.max_length for q in talk.questions if q.id == talk.messages[-1].question_id), None
     )
@@ -365,8 +356,9 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
     known = set(chat.ADDRESS.findall(shown["sent"]))
     known.update(line["url"] for line in talk.company_lines)
 
-    def check(conn, ready):
-        """Check the row on each poll and the material before disclosure and acceptance."""
+    def check(conn, ready, *, sending=True):
+        """Check the row on each poll, the material before disclosure and acceptance, and the
+        yes before anything more goes."""
         chats.check_active(conn, key, message_id, body.expected_version + 1)
         app = conn.execute(
             "SELECT * FROM applications WHERE id=? AND applied_at IS NULL", (key,)
@@ -377,7 +369,9 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
             _context(ws, conn, app, run.program, account)[1] != scope
             or ai_runs.choice(conn, "chat", run.program) != (run.model, run.effort)
         ):
-            conflict("What goes changed. Read the text again.")
+            conflict("What goes changed. Try again.")
+        if ready and sending and not answer.allowed(conn, run.program, account):
+            raise answer.not_allowed()
 
     def searching(conn, ready):
         """Switching off ends only the search. Even a quick off and on cancels this one."""
@@ -385,14 +379,14 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
         if chats.current(conn, key)["version"] != body.expected_version + 1:
             raise InterruptedError
         if ready:
-            # The web child now has the lock, a matching account and permission to send.
+            # The web child now has the lock and a matching account.
             conn.execute(
                 "UPDATE chat_messages SET parts=? WHERE id=?",
                 (encode([web | {"status": "searching"}]), message_id),
             )
 
     def release(conn, ready):
-        """Only the interval between permission to send and the receipt is uncertain."""
+        """Only the interval between the release and the receipt is uncertain."""
         check(conn, ready)
         if ready:
             chats.release(conn, key, message_id)
@@ -419,7 +413,7 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
             state = "stopped"
         with ws.db.transaction() as conn:
             try:
-                check(conn, state != "writing")
+                check(conn, state != "writing", sending=False)
             except InterruptedError:
                 return None
             except DomainError:
@@ -443,11 +437,11 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
         """A stop, restore, or newer turn wins over a late result."""
         with ws.db.transaction() as conn:
             try:
-                check(conn, True)
+                check(conn, True, sending=False)
             except InterruptedError:
                 return
             except DomainError:
-                reply, reason = None, "What goes changed. Read the text again."
+                reply, reason = None, "What goes changed. Try again."
             row = conn.execute("SELECT * FROM chat_messages WHERE id=?", (message_id,)).fetchone()
             _finish_look(conn, key, row, reply, reason, run.program)
 
@@ -486,7 +480,7 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
             web["status"], found = await chat_web.search(
                 ws, request, run, shown, searching, talk.private
             )
-            # Keep the approved omissions even though the search instruction now drops out.
+            # Keep the same omissions even though the search instruction now drops out.
             sent = shown["sent"].replace(chat.SEARCH_RULE, "", 1)
             extra = chat.company_text(found, chat_marker)
             if len(sent) + len(extra) > chat.MOST:

@@ -24,10 +24,7 @@ import "./chat.css";
 const Draft = loadSheet("Draft", () => import("./Draft"));
 
 type Target = Pick<Schema<"ChatKeep">, "message_id" | "part">;
-type Preview = Schema<"ChatPreview"> & {
-  target?: Target;
-  question?: string | null;
-};
+type Preview = Schema<"ChatPreview"> & { question?: string | null };
 
 /** One application, including an answer still being written after a reload. */
 export default function Chat({
@@ -54,8 +51,7 @@ export default function Chat({
   const { messages = [], read_only, version = 0 } = talk.data ?? {};
   const sent = read_only || app.stage !== "shortlisted";
   const state = useChat(messages, id, sent, question);
-  const { retry, pick, provider, setMore, typed, text, changedLogin, tooLong } =
-    state;
+  const { retry, pick, provider, setMore, typed, text, tooLong } = state;
   const { answering } = state.stream;
   const writing = answering?.id;
   const [shownBefore, show] = useState<Preview>();
@@ -71,15 +67,13 @@ export default function Chat({
   if (previous !== request) {
     remember(request);
     show(undefined);
+    state.ask(undefined);
     setMore(false);
   }
   const preview =
     shownBefore?.question === question_id ? shownBefore : undefined;
   const selected = app.questions.find((q) => q.id === question_id);
   const label = selected?.label ?? "Question removed";
-  const target = preview?.target;
-  const moved = preview && changedLogin(preview);
-  const readOnly = preview && (!!preview.code || !preview.account || moved);
   const path = { application_id: id };
   const action = useApiMutation({
     touches: [],
@@ -115,33 +109,23 @@ export default function Chat({
         pick(undefined);
         forget();
       } else {
-        const again = typeof what === "object" ? what : target;
+        const again = typeof what === "object" && what;
         const body = {
           expected_version,
           provider,
           text: again || tooLong ? "" : text,
-          ...(again ?? { question_id, retry_id }),
+          ...(again || { question_id, retry_id }),
         };
-        const shown: Preview =
-          what !== "switch" && preview && !readOnly
-            ? preview
-            : await call(
-                api.POST(`${chat}/preview`, { params: { path }, body }),
-              );
-        const refresh = changedLogin(shown);
-        if (refresh) await state.check.mutateAsync(false);
-        if (
-          refresh ||
-          what !== "send" ||
-          shown.code ||
-          !shown.account ||
-          (shown !== preview && (!shown.allowed || !!again || readOnly))
-        ) {
+        const shown = await call(
+          api.POST(`${chat}/preview`, { params: { path }, body }),
+        );
+        if (what === "preview" || what === "switch") {
           pick(provider);
-          show({ ...shown, target: again, question: question_id });
+          show({ ...shown, question: question_id });
           setMore(true);
           return;
         }
+        if (!(await state.mayGo(shown, () => action.mutate(what)))) return;
         const route = again ? `${chat}/recheck` : chat;
         await call(
           api.POST(route, {
@@ -149,8 +133,7 @@ export default function Chat({
             body: {
               ...body,
               digest: shown.digest,
-              account: shown.account,
-              allow: shown === preview && !shown.allowed,
+              account: shown.account!,
             },
           }),
         );
@@ -165,19 +148,18 @@ export default function Chat({
       if (error instanceof ApiError) void afterRefusal(error.code);
       void talk.refetch();
       show(undefined);
-      setMore(true);
+      setMore(false);
     },
   });
   const busy = action.isPending;
   const toggle = () => action.mutate("switch");
-  /** Return to the same words after reading the permission or switching programs. */
+  /** Return to the same words after reading what goes or switching programs. */
   function back(stayOpen = false) {
     setMore(stayOpen);
     show(undefined);
     action.reset();
   }
 
-  const recheck = !!target && !writing;
   return (
     <ChatSheet
       state={state}
@@ -190,26 +172,23 @@ export default function Chat({
       close={close}
       request={request}
       retrying={!!retry_id}
-      recheck={recheck}
-      permission={
+      goes={
         preview ? (
           <>
-            {tooLong && !target && (
-              <p>Your message is too long and is left out here.</p>
-            )}
+            {tooLong && <p>Your message is too long and is left out here.</p>}
             <Disclosure
               shown={preview}
               program={state.program}
               provider={provider}
               busy={busy}
-              change={sent || target ? undefined : toggle}
+              change={sent ? undefined : toggle}
             />
           </>
         ) : (
           <p>
             {PROGRAMS[provider].company} gets the ad, your checked facts, your
             Writing rules except those for CVs, the form questions and this
-            talk. Check the exact text before you agree.
+            talk.
           </p>
         )
       }

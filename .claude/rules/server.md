@@ -95,12 +95,12 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
   owner if the ID is missing or deletion fails.
   For a separate public question, allow web search only. Local tools must not
   read or write files, start programs or reach the network. chai gives that run no personal
-  data or connection to chai. Codex may add its own global instructions only after the owner
-  sees that in the permission. Request cached search and reject the run if Codex warns
+  data or connection to chai. Codex may add its own global instructions, so the question
+  for the harness names them. Request cached search and reject the run if Codex warns
   that it changed the settings. Check answers before storage
   (`test_preparation_harness.py`, `test_web_run.py`, `test_verdicts.py`).
-  Antigravity starts personal hooks and tool servers, so name them in the permission before
-  starting it.
+  Antigravity starts personal hooks and tool servers, so the question for the harness names
+  them.
 - chai counts what each agent run used (`ai_runs.py`): a run the person allowed once begins and
   ends through `helper.begin` and `helper.end`, and a job check is counted by its
   `matching/report` (`test_ai_runs.py`).

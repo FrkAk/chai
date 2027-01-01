@@ -891,6 +891,49 @@ test("AI: what a CV sends is told, and allows nothing", async ({ page }) => {
   await expect(sheet.getByRole("button")).toHaveAccessibleName("Close");
 });
 
+test("AI: each yes stands with its account, another account is asked for and Take back ends it", async ({
+  page,
+}) => {
+  const shown = await showAi(page, {
+    claude: program(),
+    codex: program("signed_in", {
+      account: "work@example.org",
+      permission: {
+        account: "reader@example.org",
+        at: "2026-12-01T09:00:00+00:00",
+        current: false,
+      },
+    }),
+  });
+  await go(page, "settings?section=preparation");
+  const allowed = page.getByRole("region", { name: "What chai may use" });
+  await expect(allowed).toContainText(
+    /Claude Code, as reader@example\.org\. Allowed on 1 Dec 2026\./,
+  );
+  await expect(allowed).not.toContainText("May Chai use Claude Code?");
+  await expect(
+    allowed.getByRole("heading", {
+      name: "Codex is now signed in as work@example.org",
+    }),
+  ).toBeVisible();
+  expect(await findings(page)).toEqual([]);
+  await fitsViewport(page);
+  await allowed.getByRole("button", { name: "Use this account" }).click();
+  await expect(allowed).toContainText("Codex, as work@example.org.");
+  await expect(
+    allowed.getByRole("button", { name: "Use this account" }),
+  ).toHaveCount(0);
+  await allowed.getByRole("button", { name: "Take back" }).first().click();
+  await expect(page.locator(".ch-slip")).toContainText(
+    "Job checks and company searches with it are off.",
+  );
+  await expect(allowed).not.toContainText("Claude Code");
+  expect(shown.claude.permission).toBeNull();
+  await allowed.getByRole("button", { name: "Take back" }).press("Enter");
+  await expect(allowed).toHaveCount(0);
+  await expect(page.locator(":focus")).toBeVisible();
+});
+
 const grant = {
   expected_version: 0,
   enabled: true,

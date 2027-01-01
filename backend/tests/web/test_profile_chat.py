@@ -25,14 +25,26 @@ def http(app, owner_token, clis):  # noqa: F811
         yield client
 
 
+def allow(http):
+    """The owner's yes for Claude Code with the account that chai shows."""
+    login = http.get("/api/v1/ai").json()["claude"]
+    yes = {"provider": "claude", "allowed": True} | {
+        key: login[key] for key in ("account", "login_version")
+    }
+    return http.patch("/api/v1/ai", json=yes).raise_for_status().json()
+
+
 def ask(http):
-    """Allow only the text and account shown in the first preview."""
+    """Allow the harness with the account it shows, then send the same message."""
     assert http.get(CHAT).json() == {"messages": [], "version": 0}
     seen = http.post(CHAT + "/preview", json=QUESTION).raise_for_status().json()
     assert not seen["allowed"] and QUESTION["text"] in seen["sent"]
     body = QUESTION | {"digest": seen["digest"], "account": seen["account"]}
     assert http.post(CHAT, json=body).json()["error"]["code"] == "permission"
-    started = http.post(CHAT, json=body | {"allow": True})
+    assert http.post(CHAT, json=body | {"allow": True}).json()["error"]["code"] == "permission"
+    found = allow(http)
+    assert found["claude"]["permission"]["current"] and not found["codex"]["permission"]
+    started = http.post(CHAT, json=body)
     assert started.status_code == 202, started.text
     return CHAT + "/" + started.json()["message_id"]
 
@@ -160,9 +172,7 @@ def test_the_owner_can_edit_save_skip_and_undo_one_change_at_a_time(app, http, c
     assert app.state.workspace.db.one("SELECT skills FROM knowledge WHERE kind='skill'") == {
         "skills": '["SQL"]'
     }
-    assert not http.post(CHAT + "/preview", json=QUESTION | {"expected_version": 7}).json()[
-        "allowed"
-    ]
+    assert http.post(CHAT + "/preview", json=QUESTION | {"expected_version": 7}).json()["allowed"]
 
 
 def test_signing_out_closes_a_live_stream_before_the_next_snapshot(
@@ -204,10 +214,9 @@ def test_profile_accepts_twenty_thousand_characters_without_cutting_the_talk(app
         assert http.post(path, json=invalid).status_code == 422
     seen = http.post(CHAT + "/preview", json=body).raise_for_status().json()
     assert message in seen["sent"]
+    allow(http)
     sent = (
-        http.post(
-            CHAT, json=body | {"allow": True, "account": seen["account"], "digest": seen["digest"]}
-        )
+        http.post(CHAT, json=body | {"account": seen["account"], "digest": seen["digest"]})
         .raise_for_status()
         .json()
     )
