@@ -575,6 +575,7 @@ def fetch_bytes(
                                 # The next check starts at the original address again.
                                 validators.clear()
                                 validators = None
+                        client.cookies.clear()
                         current = target
                         continue
                     response.raise_for_status()

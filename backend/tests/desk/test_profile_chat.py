@@ -257,3 +257,105 @@ async def test_a_completed_reply_can_save_only_its_chosen_change(page):
         save(*talk, 1, wish["digest"])
     again, _ = await shown(page, version=4, text="What else?")
     assert again["allowed"] and "Work with SQL" in again["sent"] and "S1:" in again["sent"]
+
+
+async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monkeypatch):
+    """Neither profile facts nor the page go to the search, and the answer cannot search again."""
+    from chai.desk import chat_web
+
+    career_entry(page.ws.career, "Private trade")
+    pages, searches = [], []
+
+    def fetch(url, **kwargs):
+        """Stand in for the gated fetch without contacting a site."""
+        pages.append(url)
+        if url.endswith("/missing"):
+            raise DomainError(422, "missing", "Missing")
+        return b"<p>Built a mill.</p><script>hidden</script><a href='https://example.net/another'>More</a>"
+
+    async def search(ws, request, run, shown, check, private, *, form):
+        """Capture the exact separate question."""
+        searches.append(shown["search_text"])
+        return "found", [{"url": "https://example.net/trade", "text": "Public detail."}]
+
+    monkeypatch.setattr(page.ws.discovery, "fetch_bytes", fetch)
+    monkeypatch.setattr(chat_web, "search", search)
+    ask = {"reply": "<search/>", "changes": [], "organization": None, "question": None}
+    page.clis("claude", claude(REPLY), **{"<search/>": claude(ask)})
+    seen, body = await shown(page, text="SQL https://example.org/work https://example.org/missing")
+    assert (
+        not pages
+        and not searches
+        and "what chai found on the web for this talk" not in seen["sent"]
+    )
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete", dict(reply)
+    assert pages == ["https://example.org/work", "https://example.org/missing"]
+    (question,) = searches
+    assert "SQL" in question and "Private trade" not in question and "Built a mill" not in question
+    first, second = [r["prompt"] for r in page.clis.runs("claude")]
+    assert "Built a mill." in first and "https://example.org/missing\ncould not be read" in first
+    assert "Public detail." in second and "<search/>" not in second
+
+
+async def test_reply_links_and_independent_changes_survive_bad_words(page):
+    """An empty organization and a refused change leave the other proposal intact."""
+    bad = CHANGE | {"into": [ITEM | {"text": "https://example.org/private"}]}
+    page.clis(
+        "claude",
+        claude(
+            REPLY
+            | {
+                "reply": "See https://example.org/work",
+                "changes": [bad, CHANGE],
+                "organization": {
+                    "entries": [],
+                    "hide": [],
+                    "skills": [],
+                    "facts": [],
+                    "quotes": [],
+                },
+            }
+        ),
+    )
+    _, body = await shown(page)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert "https://example.org/work" in reply["text"] and "left out" in reply["text"]
+    assert [part["kind"] for part in json.loads(reply["parts"])] == ["sources", "change", "omitted"]
+
+
+def test_only_whole_typed_web_links_can_be_opened(monkeypatch):
+    """Do not reinterpret a file path or a login as a public web address."""
+    from chai.career.outgoing import chat_line
+    from chai.desk import profile_web
+
+    visited = []
+
+    def fetch(url, **kwargs):
+        """Record addresses without using the network."""
+        visited.append(url)
+        return b"<p>Read.</p>"
+
+    discovery = SimpleNamespace(
+        provider_for_url=lambda url: "manual", http_budget=lambda *a, **k: None, fetch_bytes=fetch
+    )
+    monkeypatch.setattr(profile_web.answer, "_allowed", lambda *args: None)
+    urls = [
+        "https://example.org/a_(b)",
+        "https://example.org/~me?a=1,2",
+        "https://example.org/u/@handle",
+        "https://example.org/me/",
+    ]
+    text = (
+        "file:///www.example.net/cv ftp://www.example.org/x https://user:pass@example.org/ "
+        + " ".join(urls)
+        + "\nI use SQL. lea@example.org Birkenweg 71 +49 151 23456789"
+    )
+    sent = chat_line(text, [], links=True)
+    assert sent == " ".join(urls) + " I use SQL."
+    profile_web.pages(SimpleNamespace(discovery=discovery), None, None, sent, [])
+    assert visited == urls

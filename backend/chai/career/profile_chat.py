@@ -38,6 +38,7 @@ class Preview(NamedTuple):
     unchecked: int
     sources: dict
     fact_parents: list[str]
+    search_text: str = ""
 
 
 def _entry(row, private, jobs):
@@ -174,11 +175,22 @@ def resolve(conn, expected, *, refresh=False):
     return result
 
 
-def preview(conn, text, *, template, demands, marker=None, answering=None):
+def preview(
+    conn,
+    text,
+    *,
+    template,
+    demands,
+    marker=None,
+    answering=None,
+    web="",
+    search_template="",
+    searched=False,
+):
     """Fill the marked template with this snapshot and the unmet points from profile_demands."""
     private = private_words(conn)
     targets, wishes, profile, unchecked, fact_parents = _records(conn, private)
-    sent = chat_line(text, private)
+    sent = chat_line(text, private, links=True)
     if not sent:
         raise DomainError(422, "empty", "Write a message without contact details.")
     records = {fingerprint(target._asdict()) for target in targets.values()}
@@ -200,7 +212,7 @@ def preview(conn, text, *, template, demands, marker=None, answering=None):
             talk.clear()
             messages.clear()
             continue
-        if words := chat_line(person["as_sent"], private):
+        if words := chat_line(person["as_sent"], private, links=True):
             messages[len(talk) + 1] = words
             talk.append(f"{len(talk) + 1} Person: {words}")
         if reply["state"] == "complete" and (words := chat_line(reply["as_sent"], private)):
@@ -208,16 +220,26 @@ def preview(conn, text, *, template, demands, marker=None, answering=None):
     messages[len(talk) + 1] = sent
     talk.append(f"{len(talk) + 1} Person: {sent}")
 
-    if not demands:
-        # The optional block includes its marked heading, whatever the wording.
-        before, after = template.split("{demands}\n")
-        template = before.rsplit("{marker}", 1)[0] + after
+    for name, value in (("demands", demands), ("web", web)):
+        token = "{" + name + "}\n"
+        if not value and token in template:
+            before, after = template.split(token)
+            template = before.rsplit("{marker}", 1)[0] + after
+    if searched:
+        template = "\n\n".join(part for part in template.split("\n\n") if "<search/>" not in part)
+    mark = "PROFILE-" + (marker or token_hex(16))
     prompt = template.format(
-        marker="PROFILE-" + (marker or token_hex(16)),
+        marker=mark,
         wishes="\n".join(wishes),
         profile="\n".join(profile),
         demands=demands,
+        web=web,
         messages="\n".join(talk),
         number=len(talk),
     )
-    return Preview(prompt, targets, messages, unchecked, sources, fact_parents)
+    search_text = search_template.format(
+        marker=mark,
+        wishes="\n".join(wishes),
+        messages="\n".join(chat_line(line, private) for line in list(messages.values())[-3:]),
+    )
+    return Preview(prompt, targets, messages, unchecked, sources, fact_parents, search_text)

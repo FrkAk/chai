@@ -78,7 +78,7 @@ def checked(raw, preview, private):
         if item.kind == "skill"
     }
     for words in (answer.reply, answer.question):
-        if words and chat_line(words, private) != one_line(words):
+        if words and chat_line(words, private, links=True) != one_line(words):
             raise ValueError
     for change in answer.changes:
         if not change.labels and not change.into:
@@ -118,8 +118,33 @@ def checked(raw, preview, private):
             raise ValueError
         refs = {key: value._asdict() for key, value in targets.items()}
         parts.append({"kind": "change", **change.model_dump(by_alias=True), "targets": refs})
-    if answer.organization is not None:
+    if answer.organization and any(
+        answer.organization.get(k) for k in ("entries", "facts", "skills", "hide")
+    ):
         from . import profile_organization
 
         parts.append(profile_organization.checked(answer.organization, preview, private))
     return parts
+
+
+def proposals(raw, preview, private):
+    """Keep independent valid changes when another one cannot be offered."""
+    try:
+        return checked(raw, preview, private)
+    except ValueError:
+        if (
+            not isinstance(raw, dict)
+            or not isinstance(raw.get("changes"), list)
+            or not 1 <= len(raw["changes"]) <= 8
+        ):
+            raise
+    kept = []
+    for change in raw["changes"]:
+        try:
+            checked(raw | {"changes": [change], "organization": None}, preview, private)
+        except ValueError:
+            continue
+        kept.append(change)
+    if not kept and not raw.get("organization"):
+        raise ValueError
+    return [*checked(raw | {"changes": kept}, preview, private), {"kind": "omitted"}]

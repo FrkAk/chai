@@ -58,7 +58,7 @@ def lines(reply, private):
     return kept
 
 
-async def search(ws, request, run, shown, check, private):
+async def search(ws, request, run, shown, check, private, *, form=Findings):
     """Count and supervise the same web child used for company profiles."""
 
     async def allowed(ready):
@@ -83,7 +83,7 @@ async def search(ws, request, run, shown, check, private):
                 "searches": 3,
             }
             reply = await web_run.search(
-                ws.helper, grant, shown["search_text"], Findings.model_json_schema(), allowed
+                ws.helper, grant, shown["search_text"], form.model_json_schema(), allowed
             )
             await allowed(False)
             if not reply.get("code"):
