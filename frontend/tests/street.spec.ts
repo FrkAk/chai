@@ -374,48 +374,49 @@ test("a change refreshes a building in place until Street opens again", async ({
 test("the street starts at the first buildings and the page fits the window", async ({
   page,
 }) => {
-  const { shown } = await openStreet(page);
+  const { street, shown } = await openStreet(page);
   await fitsViewport(page);
   const there = isPhone(page) ? 2 : 5;
-  await expect(page.locator(".ch-line")).toContainText(
-    `You are looking at 1 to ${there} of ${shown.length} buildings.`,
-  );
+  expect(shown.length).toBeGreaterThan(there);
+  await expect(street.nth(there)).toBeInViewport({ ratio: 0.99 });
+  await expect(street.nth(there + 1)).not.toBeInViewport({ ratio: 0.99 });
+  // A long street says nothing about itself above it.
+  await expect(page.locator(".ch-line")).toHaveCount(0);
 });
 
-test("walking around the end of the street brings the first building back", async ({
+test("walking along the street brings the later buildings, then the first again", async ({
   page,
 }) => {
   const { street } = await openStreet(page);
-  await expect(street.first()).toBeInViewport();
-  const line = page.locator(".ch-line");
+  const walk = page.getByRole("button", { name: "Walk along the street" });
   const there = isPhone(page) ? 2 : 5;
-  await line.getByRole("button", { name: "Walk on" }).click();
-  await expect(line).toContainText(`looking at ${there + 1} to `);
+  const atEnd = () =>
+    page
+      .locator(".walkway")
+      .evaluate(
+        (way) => way.scrollLeft + way.clientWidth >= way.scrollWidth - 1,
+      );
+  await expect(street.first()).toBeInViewport();
+  await walk.click();
   await expect(street.first()).not.toBeInViewport();
   await arrived(page);
-  await line.getByRole("button", { name: "Walk back" }).click();
-  await expect(line).toContainText("looking at 1 to ");
-  await arrived(page);
-  await line.getByRole("button", { name: "Walk back" }).click();
+  await expect(street.nth(there + 1)).toBeInViewport({ ratio: 0.99 });
+  while (!(await atEnd())) {
+    await walk.click();
+    await arrived(page);
+  }
   await expect(street.last()).toBeInViewport();
-  await arrived(page);
-  await page.getByRole("button", { name: "Walk along the street" }).click();
+  await walk.click();
   await expect(street.first()).toBeInViewport();
 });
 
-test("the street sign and the last building both open closed applications", async ({
-  page,
-}) => {
+test("the last building opens the closed applications", async ({ page }) => {
   const { street, closed } = await openStreet(page);
   // Closed ones leave after a week; they stand round the corner, in the list.
   expect(closed).toBeGreaterThan(0);
-  const line = page.locator(".ch-line");
-  await line
-    .getByRole("link", { name: `Round the corner: ${closed} closed` })
-    .click();
-  await expect(page).toHaveURL(/#applications\?stage=closed$/);
-  await go(page, "today");
-  await settled(page);
+  await expect(street.last()).toHaveAccessibleName(
+    `Round the corner: ${closed} closed`,
+  );
   await street.last().click();
   await expect(page).toHaveURL(/#applications\?stage=closed$/);
 });

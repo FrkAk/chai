@@ -384,7 +384,7 @@ export function standsWords(app: ApplicationRow) {
   return state ? STANDS[state] : "An empty plot. Nothing is written yet.";
 }
 
-/** The street is long: with more buildings a line above it says where one is. */
+/** The street is long: with more buildings, its last place leads to the closed ones. */
 const MANY = 12;
 
 /**
