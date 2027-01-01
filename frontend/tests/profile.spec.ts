@@ -837,3 +837,63 @@ test("the sheet fits a narrow window and passes axe", async ({ page }) => {
     page.getByRole("button", { name: `Edit ${SENIOR}`, exact: true }),
   ).toBeFocused();
 });
+
+test("titles at one employer can stand apart and come back together", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [title, start, end] of [
+    ["Planner", "2020", "2021"],
+    ["Lead planner", "2022", "2025"],
+  ]) {
+    await call(page, "/career/entries", "POST", {
+      title,
+      organization: "Elm Works",
+      dates: { kind: "period", start, end },
+    });
+  }
+  await go(page, "profile");
+  const heading = page.getByRole("heading", { name: "Elm Works" });
+  await expect(heading).toBeVisible();
+  for (const separate of [true, false]) {
+    const form = await editEntry(page, "Lead planner");
+    await form
+      .getByRole("checkbox", { name: /Show this title separately/ })
+      .setChecked(separate);
+    await keep(page);
+    await expect(form).toBeHidden();
+    await expect(heading).toHaveCount(separate ? 0 : 1);
+  }
+  await fitsViewport(page);
+});
+
+test("a project moves under its job and back without changing its facts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const job = await entryByTitle(page, SENIOR);
+  await call(page, "/career/entries", "POST", {
+    kind: "project",
+    title: "Rail map",
+    dates: { kind: "period", start: "2025", current: true },
+    narrative: "Mapped four routes.",
+  });
+  await go(page, "profile");
+  for (const id of [job.id, ""]) {
+    const form = await editEntry(page, "Rail map");
+    await form.getByLabel("Job for this project").selectOption(id);
+    await keep(page);
+    await expect(form).toBeHidden();
+    const area = page.getByRole("region", {
+      name: id ? "Work" : "Projects",
+      exact: true,
+    });
+    await expect(area.getByRole("article", { name: "Rail map" })).toContainText(
+      "Mapped four routes.",
+    );
+    await expect
+      .poll(async () => (await entryByTitle(page, "Rail map")).job_id ?? null)
+      .toBe(id || null);
+    await fitsViewport(page);
+  }
+});

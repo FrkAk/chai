@@ -64,9 +64,19 @@
   .cv :is([id="cv-me"], .ch-sign):focus {
     outline: none;
   }
+  .cv-employer,
   .cv-entry {
     border-top: 3px solid var(--ink);
     padding-top: 12px;
+  }
+  .cv-employer > .cv-job,
+  .cv-employer > .cv-entry,
+  .cv-job > .cv-entry + .cv-entry {
+    margin-left: var(--s3);
+  }
+  .cv-employer .cv-entry,
+  .cv-job > .cv-entry + .cv-entry {
+    border-top: var(--line-row);
   }
   .cv-entry h3 {
     font-size: 20px;

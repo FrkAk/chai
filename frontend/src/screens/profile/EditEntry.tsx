@@ -39,7 +39,7 @@ import {
   type About,
   type EntryDraft,
 } from "./entry";
-import { KIND_WORDS, PARTS, partOf } from "./display";
+import { KIND_WORDS, PARTS, partOf, periodOf } from "./display";
 import { keepEntry, useForm, type FileChanges } from "./save";
 import { DeleteEntry, Employment } from "./sheets";
 
@@ -358,6 +358,12 @@ export function EditEntry({
       ...draft,
       now: { ...draft.now, about: { ...about, ...fields } },
     });
+  const jobs =
+    about.kind === "project"
+      ? cached
+          .entries()
+          .filter((job) => job.kind === "experience" && job.id !== draft.id)
+      : [];
   const words = KIND_WORDS[about.kind];
   const part = PARTS.find(({ id }) => id === partOf(about.kind))!;
   // A language is a name and how well it is spoken, unless there is more.
@@ -452,6 +458,38 @@ export function EditEntry({
                 onChange={(event) => set({ place: event.target.value })}
               />
             </Field>
+          )}
+          {about.kind === "project" && (
+            <Field
+              label="Job for this project"
+              hint={periodOf(
+                jobs.find((job) => job.id === about.job_id)?.dates,
+              )}
+            >
+              <Select
+                value={about.job_id ?? ""}
+                onChange={(event) =>
+                  set({ job_id: event.target.value || null })
+                }
+              >
+                <option value="">Show on its own</option>
+                {jobs.map((job) => (
+                  <option value={job.id} key={job.id}>
+                    {[job.title, job.organization, periodOf(job.dates)]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {about.kind === "experience" && (
+            <Check
+              checked={about.separate ?? false}
+              onChange={(event) => set({ separate: event.target.checked })}
+            >
+              Show this title separately
+            </Check>
           )}
           {about.kind === "experience" && (
             <Employment

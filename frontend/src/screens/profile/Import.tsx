@@ -657,7 +657,11 @@ function CheckFound({
       });
       const added = await writes.import({
         looking_for,
-        entries: now.map(({ content, known }) => ({ ...content, ...known })),
+        entries: now.map(({ content, known }) => ({
+          separate: false,
+          ...content,
+          ...known,
+        })),
         ...(takesMe && {
           profile: about!.values,
           expected_profile_version: cv.profile.version,

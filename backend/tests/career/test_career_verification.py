@@ -25,11 +25,11 @@ def session(app, owner_session):
     return {"headers": {"Cookie": f"{app.state.auth.cookie}={cookie}", "X-CSRF-Token": csrf}}
 
 
-def entry(career, title="Synthetic API", dates=DATES, **review):
+def entry(career, title="Synthetic API", dates=DATES, kind="experience", **review):
     """A synthetic entry written by the system with one highlight, reviewed as ``review`` says."""
     record = career.create_entry(
         EntryCreate(
-            kind="experience",
+            kind=kind,
             title=title,
             organization="Example GmbH",
             dates=dates,
@@ -70,7 +70,8 @@ LOCKED = {
 def test_only_the_owner_changes_the_kind_or_wording_of_a_verified_entry(app, mcp, session, field):
     """A verified entry's kind and wording refuse an agent token and take the owner's change."""
     career = app.state.career
-    verified, draft = entry(career, verified=True), entry(career, "Synthetic CLI")
+    kind = "project" if field == "metadata" else "experience"
+    verified, draft = entry(career, kind=kind, verified=True), entry(career, "Synthetic CLI")
     change = {field: LOCKED[field]}
     item = {"career_id": verified["id"], "expected_version": verified["version"], **change}
     other = {"career_id": draft["id"], "expected_version": draft["version"], **change}

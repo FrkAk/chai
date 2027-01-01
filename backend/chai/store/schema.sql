@@ -133,8 +133,11 @@ CREATE TABLE knowledge (
  -- Only the owner verifies facts. Agents never read a hidden entry.
  -- The owner allows an ask entry separately for each application.
  verified INTEGER NOT NULL DEFAULT 0 CHECK(verified IN (0,1)),
- visibility TEXT NOT NULL DEFAULT 'visible' CHECK(visibility IN ('visible','ask','hidden'))
+ visibility TEXT NOT NULL DEFAULT 'visible' CHECK(visibility IN ('visible','ask','hidden')),
+ separate INTEGER NOT NULL DEFAULT 0 CHECK(separate=0 OR (separate=1 AND kind='experience')),
+ job_id TEXT REFERENCES knowledge(id) CHECK(job_id IS NULL OR (kind='project' AND job_id<>id))
 );
+CREATE INDEX knowledge_job ON knowledge(job_id);
 CREATE TABLE claims (
  id TEXT PRIMARY KEY, knowledge_id TEXT NOT NULL REFERENCES knowledge(id) ON DELETE CASCADE,
  text TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0 CHECK(position>=0),
@@ -350,4 +353,4 @@ CREATE TABLE chat_messages (
 );
 CREATE INDEX chat_by_application ON chat_messages(application_id,number);
 CREATE UNIQUE INDEX chat_writing ON chat_messages(chat_key) WHERE state='writing' OR checking IS NOT NULL;
-PRAGMA user_version=3;
+PRAGMA user_version=4;

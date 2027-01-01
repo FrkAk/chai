@@ -16,6 +16,7 @@ from chai.career import (
     ImportPreview,
 )
 from chai.errors import DomainError
+from chai.store.operations import restore_database
 
 VALID_DATES = [
     {"kind": "single", "start": "2025"},
@@ -328,3 +329,90 @@ def test_profile_orders_dates_before_paging_and_preserves_positions(workspace):
         "First line",
         "Second line",
     ]
+
+
+def test_promotions_keep_each_period_and_can_stand_alone(workspace):
+    """A second job can overlap a promotion, but a return starts another block."""
+    service = CareerService(workspace)
+
+    def job(title, name, start, end):
+        """Save a title with only the dates the person supplied."""
+        return service.create_entry(
+            EntryCreate(
+                title=title,
+                organization=name,
+                dates=CareerDates(kind="period", start=start, end=end, current=end is None),
+            )
+        )
+
+    first = job("Assistant", "Elm Works", "2016", "2018")
+    job("Writer", "Mill House", "2019", "2020")
+    junior = job("Junior", "Elm Works", "2021", "2022-01")
+    middle = job("Engineer", "Elm Works GmbH", "2022-02", "2023-08")
+    job("Tutor", "North College", "2022-04", None)
+    lead = job("Lead", "Elm Works", "2023-09", None)
+
+    def listed():
+        """Return full records as read by Profile, even across a page boundary."""
+        return {
+            row["id"]: row
+            for i in range(0, 6, 2)
+            for row in service.list_entries(summary=False, offset=i, limit=2)["items"]
+        }
+
+    rows = listed()
+    assert not rows[first["id"]].get("employer_block")
+    for item in (junior, middle, lead):
+        assert rows[item["id"]]["employer_block"] == lead["id"]
+        assert rows[item["id"]]["dates"] == item["dates"]
+    assert rows[lead["id"]]["employer_dates"]["start"] == "2021"
+    saved = service.update_entry(
+        middle["id"], EntryUpdate(expected_version=middle["version"], separate=True)
+    )
+    assert not any(row.get("employer_block") for row in listed().values())
+    changed = service.update_entry(
+        saved["id"], EntryUpdate(expected_version=saved["version"], title="Engineer II")
+    )
+    assert changed["separate"]
+    service.update_entry(
+        saved["id"], EntryUpdate(expected_version=changed["version"], separate=False)
+    )
+    assert listed()[junior["id"]]["employer_block"] == lead["id"]
+
+
+def test_deleting_a_job_keeps_its_project_and_refuses_a_stale_edit(workspace):
+    """The project survives as a separate entry with its own new version."""
+    service = CareerService(workspace)
+    job = service.create_entry(EntryCreate(title="Planner"))
+    project = service.create_entry(EntryCreate(title="Route map", kind="project", job_id=job["id"]))
+    with pytest.raises(DomainError, match="Move the projects"):
+        service.update_entry(
+            job["id"], EntryUpdate(expected_version=job["version"], kind="project")
+        )
+    with pytest.raises(DomainError, match="Choose a job"):
+        service.create_entry(EntryCreate(title="Atlas", kind="project", job_id=project["id"]))
+    service.delete_entry(job["id"], job["version"])
+    kept = service.get_entry(project["id"])
+    assert kept["job_id"] is None and kept["version"] == project["version"] + 1
+    with pytest.raises(DomainError) as stale:
+        service.update_entry(
+            kept["id"], EntryUpdate(expected_version=project["version"], title="Map")
+        )
+    assert stale.value.status == 409
+
+
+def test_import_and_restore_keep_the_job_and_separate_title(workspace, tmp_path):
+    """The saved job link and grouping choice survive a round trip through a backup."""
+    service = CareerService(workspace)
+    role = service.import_entries(
+        CareerImport(entries=[{"title": "Planner", "kind": "experience", "separate": True}])
+    )["items"][0]
+    project = service.import_entries(
+        CareerImport(entries=[{"title": "Map", "kind": "project", "job_id": role["id"]}])
+    )["items"][0]
+    backup = tmp_path / "before.sqlite"
+    workspace.db.backup(backup)
+    service.delete_entry(role["id"], role["version"])
+    assert restore_database(workspace, backup)["restored"]
+    assert service.get_entry(role["id"])["separate"] is True
+    assert service.get_entry(project["id"])["job_id"] == role["id"]

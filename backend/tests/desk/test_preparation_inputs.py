@@ -655,3 +655,17 @@ def test_a_spoken_language_keeps_its_checked_level(workspace, career, applicatio
         assert preview(conn, application["id"], "Spanish", [])[0]["digest"] != shown["digest"]
         with pytest.raises(DomainError, match="changed"):
             recheck(conn, application["id"], record, draft)
+
+
+def test_verified_work_place_only_enters_the_local_print_record(workspace, career, application):
+    """The city in the CV heading stays out of the question to the harness."""
+    entry(
+        career,
+        "Operator",
+        metadata={"location": "Elm Town"},
+        dates={"kind": "period", "start": "2020", "current": True},
+    )
+    with workspace.db.transaction() as conn:
+        shown, record = preview(conn, application["id"], "en", [])
+        assert "Elm Town" not in shown["sent"]
+        assert record["facts"]["entries"][0]["location"] == "Elm Town"

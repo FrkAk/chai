@@ -5,17 +5,20 @@ from __future__ import annotations
 from ..access import readable
 from ..actors import current_actor, require_owner
 from ..common import check_page, check_version, encode, get_row, new_id, now
-from ..errors import missing
+from ..errors import DomainError, missing
 from ..store import events
 from ..store.idempotency import fingerprint, remember, replay
+from .employers import employer_blocks
 from .models import CareerDates, EntryCreate, EntryUpdate, HighlightCreate, ImportEntry, recency
 from .outgoing import LINE_NEEDS_CHECK, NEEDS_CHECK
 from .records import _entry, _fact, _highlight, _write_setting, values
 
 
 def _checks():
-    """The column that tells the owner, and no program, what waits for a check."""
-    return "" if current_actor().is_agent else f",{NEEDS_CHECK} AS needs_check"
+    """Only the owner sees checks or links to hidden jobs."""
+    if current_actor().is_agent:
+        return ",(SELECT id FROM knowledge j WHERE j.id=k.job_id AND j.visibility<>'hidden') AS visible_job"
+    return f",{NEEDS_CHECK} AS needs_check"
 
 
 def waiting(conn) -> list[dict]:
@@ -43,6 +46,17 @@ _SAID = {
 }
 
 
+def _check_job(conn, kind, job_id):
+    """Only a project can name an existing job readable by this caller."""
+    if job_id is None:
+        return
+    if kind != "project":
+        raise DomainError(422, "validation", "Only a project can belong to a job.")
+    job = _fact(conn, "knowledge", job_id, "Job")
+    if job["kind"] != "experience":
+        raise DomainError(422, "validation", "Choose a job in Profile.")
+
+
 def edit_entry(conn, row, value: EntryUpdate):
     """Apply one validated edit in the transaction that read the entry."""
     data = values(value)
@@ -54,7 +68,25 @@ def edit_entry(conn, row, value: EntryUpdate):
         # Stored dates may lack their unset keys, so both sides are compared whole.
         previous["dates"] = CareerDates.model_construct(**previous["dates"]).model_dump()
     merged = {**previous, **data}
-    locked = ("kind", "title", "organization", "dates", "skills", "narrative")
+    if merged["kind"] != "experience":
+        if value.separate:
+            raise DomainError(422, "validation", "Only a job can stand apart from other titles.")
+        merged["separate"] = False
+    if (
+        previous["kind"] == "experience"
+        and merged["kind"] != "experience"
+        and conn.execute("SELECT 1 FROM knowledge WHERE job_id=? LIMIT 1", (row["id"],)).fetchone()
+    ):
+        raise DomainError(
+            422, "validation", "Move the projects under this job before changing its kind."
+        )
+    if value.job_id == row["id"]:
+        raise DomainError(422, "validation", "Choose another entry as the job.")
+    if "job_id" in data:
+        _check_job(conn, merged["kind"], value.job_id)
+    elif merged["kind"] != "project":
+        merged["job_id"] = None
+    locked = ("job_id", "separate", "kind", "title", "organization", "dates", "skills", "narrative")
     if previous["verified"]:
         if any(previous[key] != merged[key] for key in locked):
             require_owner("change the kind or wording of a verified career entry")
@@ -81,7 +113,7 @@ def edit_entry(conn, row, value: EntryUpdate):
             if merged[key] is not None:
                 merged[key] = encode(merged[key])
         conn.execute(
-            "UPDATE knowledge SET kind=:kind,title=:title,organization=:organization,"
+            "UPDATE knowledge SET job_id=:job_id,separate=:separate,kind=:kind,title=:title,organization=:organization,"
             "dates=:dates,skills=:skills,position=:position,narrative=:narrative,metadata=:metadata,"
             "version=version+1,updated_at=:updated_at WHERE id=:id",
             merged | {"updated_at": now()},
@@ -113,7 +145,7 @@ class EntryOperations:
         clause = " WHERE " + " AND ".join(where)
         highlights = f"FROM claims WHERE knowledge_id=k.id AND {readable('claims')}"
         columns = (
-            "id,kind,title,organization,dates,skills,position,version,created_at,updated_at,verified,visibility,substr(narrative,1,240) AS narrative_preview,"
+            "id,kind,title,organization,dates,skills,position,separate,version,created_at,updated_at,verified,visibility,substr(narrative,1,240) AS narrative_preview,"
             f"(SELECT substr(text,1,240) {highlights} ORDER BY position,created_at,id LIMIT 1) AS highlight_preview,"
             f"(SELECT COUNT(*) {highlights}) AS highlight_count,"
             "(SELECT COUNT(*) FROM files WHERE knowledge_id=k.id) AS file_count"
@@ -134,11 +166,25 @@ class EntryOperations:
                 "ORDER BY recency(dates) DESC,position,created_at,id LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
+            blocks = {}
+            if not summary and not q and not kind and any(r["kind"] == "experience" for r in rows):
+                jobs = conn.execute(
+                    f"SELECT id,organization,dates,separate FROM knowledge WHERE kind='experience' AND {readable('knowledge')} "
+                    "ORDER BY recency(dates) DESC,position,created_at,id"
+                )
+                blocks = employer_blocks(
+                    (key, name, CareerDates.model_validate_json(dates) if dates else None, apart)
+                    for key, name, dates, apart in jobs
+                )
         total = self.db.one(f"SELECT COUNT(*) AS n FROM knowledge{clause}", params)["n"]
         items = [
             _entry(dict(row), ["dates", "skills"] + ([] if summary else ["metadata"]))
             for row in rows
         ]
+        for item in items:
+            if block := blocks.get(item["id"]):
+                item["employer_block"] = block[0]
+                item["employer_dates"] = block[1].model_dump()
         return {
             "items": items,
             "total": total,
@@ -174,19 +220,28 @@ class EntryOperations:
 
     def _insert_entry(self, conn, value, timestamp, *, imported=False):
         """Add one entry and return its id, or the id an earlier request with its key created."""
-        digest = fingerprint(value)
+        if value.separate and value.kind != "experience":
+            raise DomainError(422, "validation", "Only a job can stand apart from other titles.")
+        # Requests saved before grouping did not carry its default.
+        request = value.model_dump(mode="json")
+        if not value.separate:
+            request.pop("separate")
+        if not value.job_id:
+            request.pop("job_id")
+        digest = fingerprint(request)
         replayed = replay(conn, "knowledge", value.idempotency_key, digest)
         if replayed:
             return replayed
         for key, action in _SAID.items():
             if key in value.metadata:
                 require_owner(action)
+        _check_job(conn, value.kind, value.job_id)
         record_id = new_id()
         position = (
             value.position if value.position is not None else self._next_position(conn, "knowledge")
         )
         conn.execute(
-            "INSERT INTO knowledge(id,kind,title,organization,dates,skills,position,narrative,metadata,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO knowledge(id,kind,title,organization,dates,skills,position,narrative,metadata,created_at,updated_at,separate,job_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 record_id,
                 value.kind,
@@ -199,6 +254,8 @@ class EntryOperations:
                 encode(value.metadata),
                 timestamp,
                 timestamp,
+                value.separate,
+                value.job_id,
             ),
         )
         payload = {"kind": value.kind}
@@ -243,6 +300,15 @@ class EntryOperations:
                 "UNION ALL SELECT 'cv_questions:'||?1)",
                 (entry_id,),
             )
+            projects = conn.execute(
+                "SELECT * FROM knowledge WHERE job_id=?", (entry_id,)
+            ).fetchall()
+            for project in projects:
+                edit_entry(
+                    conn,
+                    dict(project),
+                    EntryUpdate(expected_version=project["version"], job_id=None),
+                )
             conn.execute("DELETE FROM knowledge WHERE id=?", (entry_id,))
             events.record(conn, "career_deleted", ("career", entry_id))
         self.db.collect_blobs()

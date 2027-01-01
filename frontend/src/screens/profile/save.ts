@@ -64,6 +64,8 @@ function fieldsOf(about: About, stored?: Entry) {
     kind: about.kind,
     title: about.title.trim(),
     organization: about.organization.trim(),
+    separate: about.kind === "experience" && about.separate,
+    job_id: about.kind === "project" ? about.job_id : null,
     narrative: about.narrative.trim(),
     skills: about.skills,
     dates: storedDates(about),

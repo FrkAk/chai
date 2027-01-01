@@ -49,7 +49,7 @@ class NonNullUpdate(Input):
     @field_validator("*", mode="before")
     @classmethod
     def reject_null(cls, value, info: ValidationInfo):
-        if value is None and info.field_name != "dates":
+        if value is None and info.field_name not in ("dates", "job_id"):
             raise ValueError(
                 "Omit unchanged fields; clear text with an empty string or use an empty list/object."
             )
@@ -173,6 +173,8 @@ class EntryFields(Input):
 class EntryCreate(EntryFields):
     kind: EntryKind = "experience"
     title: str = Field(min_length=1, max_length=300)
+    job_id: str | None = Field(default=None, min_length=1, max_length=100)
+    separate: bool = False
     organization: str = Field(default="", max_length=300)
     dates: CareerDates | None = None
     skills: list[str] = Field(default_factory=list, max_length=200)
@@ -191,6 +193,8 @@ class EntryUpdate(EntryFields, NonNullUpdate):
     expected_version: int = Field(ge=1, strict=True)
     kind: EntryKind | None = None
     title: str | None = Field(default=None, min_length=1, max_length=300)
+    job_id: str | None = Field(default=None, min_length=1, max_length=100)
+    separate: bool | None = None
     organization: str | None = Field(default=None, max_length=300)
     dates: CareerDates | None = None
     skills: list[str] | None = Field(default=None, max_length=200)
@@ -424,6 +428,8 @@ class CareerItem(Input):
     expected_version: int | None = Field(default=None, ge=1, description="Required to update.")
     kind: EntryKind | None = None
     title: str | None = Field(default=None, max_length=300)
+    job_id: str | None = Field(default=None, min_length=1, max_length=100)
+    separate: bool | None = None
     organization: str | None = Field(default=None, max_length=300)
     dates: CareerDates | None = None
     skills: list[str] | None = Field(default=None, max_length=200)

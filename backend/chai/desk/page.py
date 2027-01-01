@@ -5,7 +5,7 @@ from uuid import NAMESPACE_OID, uuid5
 
 from .choosing import fact_numbers
 from .headings import OTHER_HEADING, degree_year, format_dates, sections_for
-from .proposal import FreshPage, WrittenEntry, WrittenLine, entry_order
+from .proposal import FreshPage, WrittenEntry, WrittenLine, entry_order, project_groups, work_rows
 from .snapshot import Facts
 
 
@@ -134,10 +134,33 @@ def review(facts: Facts, page, evidence, order: list[str] | None = None):
         if numbers:
             sections.append({"heading": heading, "entries": numbers})
 
-    jobs = [job["entry"] for job in page["jobs"]]
-    section(titles["experience"], [n for n in jobs if entries[n].employment != "volunteer"])
-    section(titles["projects"], [project["entry"] for project in page["projects"]])
-    section(titles["volunteering"], [n for n in jobs if entries[n].employment == "volunteer"])
+    projects = project_groups(
+        [entries[p["entry"]] for p in page["projects"]],
+        {entries[j["entry"]].id for j in page["jobs"]},
+    )
+    employers = {}
+    companies = {}
+
+    def work(key):
+        """Keep title dates and wording below the employer's own period."""
+        chosen = [
+            entries[job["entry"]]
+            for job in page["jobs"]
+            if (entries[job["entry"]].employment == "volunteer") == (key == "volunteering")
+        ]
+        numbers = []
+        for entry, company, heading in work_rows(chosen, facts.language, labels):
+            n = headings[entry.id]
+            numbers.append(n)
+            numbers.extend(headings[p.id] for p in projects.get(entry.id, []))
+            companies[n] = company
+            if heading:
+                employers[n] = heading
+        section(titles[key], numbers)
+
+    work("experience")
+    section(titles["projects"], [headings[p.id] for p in projects.get(None, [])])
+    work("volunteering")
     other = [n for n in study if entries[n].kind == "other"]
     if other:
         page["education"].extend(other)
@@ -172,12 +195,24 @@ def review(facts: Facts, page, evidence, order: list[str] | None = None):
                 if entry.kind == "education" and not labels
                 else format_dates(entry.dates, facts.language, labels)
             )
-            organization = "" if entry.kind == "project" else entry.organization
-            entry_headings[n] = ", ".join(filter(None, (title, organization, dates)))
+            organization = "" if entry.kind == "project" else companies.get(n, entry.organization)
+            entry_headings[n] = ", ".join(
+                filter(
+                    None,
+                    (
+                        title,
+                        organization,
+                        entry.location if entry.kind == "experience" else "",
+                        dates,
+                    ),
+                )
+            )
     return {
         "draft_version": evidence.get("version", 1),
         "cited": result,
         "entry_headings": entry_headings,
+        "employer_headings": employers,
+        "under_jobs": [headings[p.id] for key, group in projects.items() if key for p in group],
         "sections": sections,
         "competencies_heading": titles["competencies"],
         "skills_heading": titles["skills"],

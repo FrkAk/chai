@@ -143,14 +143,20 @@ def time_of(spans):
     )
 
 
-def _skills(entries):
+def _skills(entries, jobs):
     """Every skill with the time in each kind of work whose entries have it."""
+    checked = {job.row["id"]: job.use for job in jobs if job.row["verified"]}
     used = {}
     for entry in entries:
+        # Keep the project's own lines but infer no kind of work from a withheld job.
+        job_id = entry.row["job_id"]
+        use = checked.get(job_id) if job_id else entry.use
+        if use is None:
+            continue
         for name in entry.skills:
             _, spans = used.setdefault(comparable(name), (name, {}))
-            if entry.use != "named":
-                spans.setdefault(entry.use, []).append(entry.span)
+            if use != "named":
+                spans.setdefault(use, []).append(entry.span)
     skills = [
         Skill(name, {use: time_of(spans[use]) for use in _USES if use in spans})
         for name, spans in used.values()
@@ -188,7 +194,8 @@ def _read(conn, private, today):
         lines.setdefault(entry_id, []).append((line_id, text))
     entries = []
     rows = conn.execute(
-        "SELECT k.id,k.kind,k.title,k.organization,k.dates,k.skills,k.narrative,k.metadata "
+        "SELECT k.id,k.kind,k.job_id,k.verified,k.title,k.organization,k.dates,k.skills,"
+        "k.narrative,k.metadata "
         f"FROM knowledge k WHERE k.visibility='visible' AND {OUTGOING} "
         "ORDER BY k.position,k.created_at,k.id"
     ).fetchall()
@@ -235,7 +242,7 @@ def counted(conn, today: date) -> Counted:
         work=time_of([job.span for job in jobs if job.use == "work"]),
         early=time_of([job.span for job in jobs if job.use not in ("work", "volunteer")]),
         volunteering=time_of([job.span for job in jobs if job.use == "volunteer"]),
-        skills=_skills(entries),
+        skills=_skills(entries, jobs),
         languages=_languages(entries, settings["spoken_languages"], private),
         entries=entries,
         unchecked=conn.execute(

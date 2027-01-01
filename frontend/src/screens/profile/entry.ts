@@ -37,6 +37,8 @@ export interface About {
   kind: Kind;
   title: string;
   organization: string;
+  separate: boolean;
+  job_id: string | null;
   place: string;
   /** What the person says a job was, or nothing: then the title says it. */
   employment: NonNullable<Entry["employment"]> | "";
@@ -97,6 +99,8 @@ export function draftOf(entry: Entry, lines: Highlight[]): EntryDraft {
       kind: entry.kind as Kind,
       title: entry.title,
       organization: entry.organization,
+      separate: entry.separate ?? false,
+      job_id: entry.job_id ?? null,
       place: typeof place === "string" ? place : "",
       employment: (entry.metadata?.employment_kind ??
         "") as About["employment"],
@@ -127,6 +131,8 @@ export function newDraft(kind: Kind): EntryDraft {
     kind,
     title: "",
     organization: "",
+    separate: false,
+    job_id: null,
     place: "",
     employment: "",
     level: "",
@@ -218,6 +224,7 @@ export function over<Fields extends object>(
 /** What a yes to an entry confirms. */
 export const CONTENT = [
   "kind",
+  "job_id",
   "title",
   "organization",
   "place",
@@ -250,6 +257,7 @@ function sayAbout(about: About, key: keyof About) {
       : [about.dates.startYear, about.dates.endYear].filter(Boolean).join(", ");
   }
   if (key === "skills") return about.skills.join(", ");
+  if (key === "separate") return about.separate ? "Separate" : "Together";
   if (key === "checked") return about.checked ? "Checked" : "Not checked";
   if (key === "visibility") return USES[about.visibility];
   if (key === "employment") return EMPLOYMENTS[about.employment];
@@ -396,6 +404,8 @@ const FIELD_WORDS: Record<keyof About, string> = {
   kind: "Kind",
   title: "Name",
   organization: "Where",
+  separate: "Titles at this employer",
+  job_id: "Job for this project",
   place: "Place",
   employment: "What it was",
   level: "Level",

@@ -190,26 +190,42 @@ PRAGMA user_version=1;
             )
 
 
-def test_schema_two_keeps_applications_without_pausing_news(original, tmp_path):
-    """Opening a workspace and restoring a backup both start without a weekly pause."""
+@pytest.mark.parametrize("version", [2, 3])
+def test_old_titles_papers_and_applications_survive_startup_and_restore(
+    original, tmp_path, version
+):
+    """Keep earlier facts and papers, including any existing pause for the weekly question."""
     path = tmp_path / "old.sqlite"
     path.write_bytes(original)
     with closing(sqlite3.connect(path)) as conn:
-        conn.executescript("ALTER TABLE applications DROP COLUMN news_on; PRAGMA user_version=2;")
+        conn.executescript("""
+        DROP INDEX knowledge_job;
+        ALTER TABLE knowledge DROP COLUMN job_id;
+        ALTER TABLE knowledge DROP COLUMN separate;
+        """)
+        if version == 2:
+            conn.execute("ALTER TABLE applications DROP COLUMN news_on")
+        else:
+            conn.execute("UPDATE applications SET news_on='2026-03-19'")
+        conn.execute(f"PRAGMA user_version={version}")
+        conn.commit()
     Database(path)
     backup = upgrade.files(path).pre_upgrade
     restored = Workspace(tmp_path / "restore" / "chai.sqlite")
     assert restore_database(restored, backup)["restored"]
-    assert query(backup, "PRAGMA user_version") == [(2,)]
-    columns, before = rows(backup, "applications")
-    assert before
+    assert query(backup, "PRAGMA user_version") == [(version,)]
     for target in (path, restored.db.path):
         assert query(target, "PRAGMA user_version") == [(CURRENT,)]
-        assert (
-            query(target, f"SELECT rowid,{','.join(columns)} FROM applications ORDER BY rowid")
-            == before
-        )
-        assert not query(target, "SELECT id FROM applications WHERE news_on IS NOT NULL")
+        assert query(target, "SELECT DISTINCT separate,job_id FROM knowledge") == [(0, None)]
+        if version == 2:
+            assert not query(target, "SELECT id FROM applications WHERE news_on IS NOT NULL")
+        for table in ("applications", "knowledge", "claims", "documents"):
+            names, before = rows(backup, table)
+            assert before
+            assert (
+                query(target, f"SELECT rowid,{','.join(names)} FROM {table} ORDER BY rowid")
+                == before
+            )
 
 
 def test_upgrade_preserves_the_original_and_every_row(path, original, tmp_path):

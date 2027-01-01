@@ -170,23 +170,28 @@ def _body(sources: Sources) -> str:
         section("competencies", [f'<div class="phrases">{tags}</div>'])
     for key in ("experience", "projects", "volunteering"):
         rows = []
-        for item in payload.get(key, []):
-            if key == "projects":
-                style, fields, dates = "project", [item["name"]], item.get("badge")
-            else:
-                style, fields, dates = (
-                    "job",
-                    [item["role"], item.get("context"), item.get("location")],
-                    item.get("dates"),
+        for parent in payload.get(key, []):
+            for item in (parent, *parent.get("projects", [])):
+                if "name" in item:
+                    style, fields, dates = "project", [item["name"]], item.get("badge")
+                else:
+                    style, fields, dates = (
+                        "job",
+                        [item["role"], item.get("context"), item.get("location")],
+                        item.get("dates"),
+                    )
+                if item is not parent or "employer" in item:
+                    style += " grouped"
+                if employer := item.get("employer"):
+                    rows.append(f'<div class="entry-line employer">{text(employer)}</div>')
+                line = [text(field) for field in fields if field]
+                if dates:
+                    line.append(f'<span class="period">{text(dates)}</span>')
+                points = [item.get("description"), *item.get("bullets", [])]
+                bullets = "".join(f"<li>{text(point)}</li>" for point in points if point)
+                rows.append(
+                    f'<div class="{style}"><div class="entry-line">{", ".join(line)}</div><ul>{bullets}</ul></div>'
                 )
-            line = [text(field) for field in fields if field]
-            if dates:
-                line.append(f'<span class="period">{text(dates)}</span>')
-            points = [item.get("description"), *item.get("bullets", [])]
-            bullets = "".join(f"<li>{text(point)}</li>" for point in points if point)
-            rows.append(
-                f'<div class="{style}"><div class="entry-line">{", ".join(line)}</div><ul>{bullets}</ul></div>'
-            )
         section(key, rows)
     section(
         "other",
@@ -264,27 +269,36 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
         "certifications": [],
         "interests": payload.get("interests", []),
     }
-    for job in payload.get("experience", []):
-        employer = "" if job["company"] == job["role"] else job["company"]
-        fields["experience"] += [job["role"], employer, *job.get("bullets", [])]
-    for project in payload.get("projects", []):
-        fields["projects"] += [
+
+    def project_fields(project):
+        """Check each project in the section where it was printed."""
+        return [
             project["name"],
             project.get("badge", ""),
             project.get("description", ""),
             *project.get("bullets", []),
         ]
+
+    for key in ("experience", "volunteering"):
+        for job in payload.get(key, []):
+            employer = job.get("context", job.get("company", ""))
+            if employer == job["role"] and "context" not in job:
+                employer = ""
+            fields[key] += [
+                job.get("employer"),
+                job["role"],
+                employer,
+                job.get("location"),
+                job.get("dates"),
+                *job.get("bullets", []),
+            ]
+            for project in job.get("projects", []):
+                fields[key] += project_fields(project)
+    for project in payload.get("projects", []):
+        fields["projects"] += project_fields(project)
     for section in ("education", "certifications"):
         for item in payload.get(section, []):
             fields[section] += [item["title"], item.get("org", "")]
-    for role in payload.get("volunteering", []):
-        fields["volunteering"] += [
-            role["role"],
-            role["context"],
-            role["dates"],
-            *role["bullets"],
-        ]
-
     text = re.sub(r"[\ufe0e\ufe0f]", "", unicodedata.normalize("NFC", text))
     rows = (" ".join(line.split()) for line in text.splitlines())
     lines = "\n" + "\n".join(filter(None, rows)) + "\n"

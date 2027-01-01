@@ -252,22 +252,39 @@ export default function Fresh({
             heading,
             entries.map((n) => {
               const lines = places.get(n);
-              if (lines && !page.titles?.[n])
-                return section(
-                  inert(run.entry_headings?.[n] ?? own(n)),
-                  group(n, lines),
-                  n,
-                  true,
-                );
-              return (
-                <Fragment key={n}>
-                  {title(n, own(n))}
-                  {lines
-                    ? group(n, lines)
-                    : printed?.[n]?.map((words, i) =>
-                        title(n + "." + (i + 1), inert(words)),
-                      )}
-                </Fragment>
+              const employer = run.employer_headings?.[n];
+              const content = (
+                <>
+                  {employer && (
+                    <h3 className="ch-lead" lang={lang}>
+                      {inert(employer)}
+                    </h3>
+                  )}
+                  {lines && !page.titles?.[n] ? (
+                    section(
+                      inert(run.entry_headings?.[n] ?? own(n)),
+                      group(n, lines),
+                      n,
+                      true,
+                    )
+                  ) : (
+                    <>
+                      {title(n, own(n))}
+                      {lines
+                        ? group(n, lines)
+                        : printed?.[n]?.map((words, i) =>
+                            title(n + "." + (i + 1), inert(words)),
+                          )}
+                    </>
+                  )}
+                </>
+              );
+              return run.under_jobs?.includes(n) ? (
+                <div key={n} className="under-job">
+                  {content}
+                </div>
+              ) : (
+                <Fragment key={n}>{content}</Fragment>
               );
             }),
           ),

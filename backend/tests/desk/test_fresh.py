@@ -273,6 +273,8 @@ def test_profile_dates_are_independent_of_the_printed_month():
         shown = review(frozen, page.model_dump(), {})
         assert printed["dates"].startswith(f"{month} 2021")
         heading = shown["entry_headings"]["2"]
-        assert heading == ", ".join((printed["role"], printed["context"], printed["dates"]))
+        assert heading == ", ".join(
+            (printed["role"], printed["context"], printed["location"], printed["dates"])
+        )
         assert "March 2021" in shown["cited"]["2"]
         assert "March 2021" in shown["cited"]["2.1"]

@@ -714,8 +714,8 @@ def test_review_orders_the_copy_like_the_pdf_and_resolves_only_shared_facts():
 @pytest.mark.parametrize(
     ("kind", "section", "fields"),
     [
-        ("experience", "experience", ("role", "context", "dates")),
-        ("experience", "volunteering", ("role", "context", "dates")),
+        ("experience", "experience", ("role", "context", "location", "dates")),
+        ("experience", "volunteering", ("role", "context", "location", "dates")),
         ("project", "projects", ("name", "badge")),
         ("education", "education", ("title", "org", "year")),
         ("course", "certifications", ("title", "org", "year")),
@@ -1170,3 +1170,74 @@ def test_an_upgraded_cv_copies_the_entry_order_of_its_saved_pdf(monkeypatch, tmp
         text = pdf_text(pdf)
         assert text.index(f"\n{older.title},") < text.index(f"\n{newer.title},")
         assert text.index(f"\n{project.title},") < text.index(f"\n{old_project.title},")
+
+
+@pytest.mark.parametrize("print_pdf", [False, pytest.param(True, marks=pytest.mark.renderer)])
+def test_employer_heading_does_not_extend_a_promotion(tmp_path, print_pdf):
+    """One employer period, two title periods and places, including in the saved copy."""
+    frozen = facts("en")
+    older, newer = frozen.entries[:2]
+    for item, title, company, location, start, end in [
+        (older, "Operator", "Elm Works GmbH", "Kiel", "2018", "2020"),
+        (newer, "Team lead", "Elm Works", "Bonn", "2021", "2024"),
+    ]:
+        item.title, item.organization, item.location = title, company, location
+        item.dates = CareerDates(kind="period", start=start, end=end)
+        item.separate = False
+        item.employment = "work"
+    choice = draft(frozen, "Worked on shipments.", ["2.1"], education=())
+    page = choice.page
+    page.sources["1"] = [older.id]
+    page.jobs.append(page.jobs[0].model_copy(update={"entry": "1", "lines": []}))
+    details = review(frozen, page.model_dump(), {})
+    assert details["sections"][0]["entries"] == ["2", "1"]
+    assert details["employer_headings"]["2"].startswith("Elm Works, 2018")
+    assert "2024" in details["employer_headings"]["2"]
+    assert details["entry_headings"]["2"].startswith("Team lead, Bonn, 2021")
+    assert details["entry_headings"]["1"].startswith("Operator, Kiel, 2018")
+    saved = choice.model_dump_json()
+    snapshot = encode({"facts": frozen.model_dump()})
+    text = copy_from(snapshot, saved)
+    assert text.count("Elm Works") == 1
+    assert text.index("Elm Works") < text.index("Team lead, Bonn") < text.index("Operator, Kiel")
+    if print_pdf:
+        pdf = render.make_pdf(frozen, choice, tmp_path).pdf
+        text = pdf_text(pdf)
+        assert text.count("Elm Works") == 1
+        assert (
+            text.index("Elm Works") < text.index("Team lead, Bonn") < text.index("Operator, Kiel")
+        )
+    legacy = frozen.model_dump(exclude={"entries": {"__all__": {"separate"}}})
+    assert copy_from(encode({"facts": legacy}), saved).count("Elm Works") == 2
+
+
+@pytest.mark.parametrize("print_pdf", [False, pytest.param(True, marks=pytest.mark.renderer)])
+@pytest.mark.parametrize(("language", "heading"), [("en", "Projects"), ("de", "Projekte")])
+def test_a_project_prints_under_its_job_only_when_both_are_chosen(
+    tmp_path, print_pdf, language, heading
+):
+    """Removing a job from a draft leaves its project under Projects."""
+    frozen = facts(language)
+    older, newer, project = frozen.entries[:3]
+    newer.dates = CareerDates(kind="period", start="2022", current=True)
+    older.dates = CareerDates(kind="period", start="2018", end="2020")
+    older.title = "Dispatcher"
+    project.job_id = newer.id
+    choice = draft(frozen, "Planned deliveries.", ["2.1"], education=())
+    page = choice.page
+    page.sources["1"] = [older.id]
+    page.jobs.append(page.jobs[0].model_copy(update={"entry": "1", "lines": []}))
+    details = review(frozen, page.model_dump(), {})
+    assert details["sections"][0]["entries"] == ["2", "3", "1"]
+    assert details["under_jobs"] == ["3"]
+    assert not compile_payload(frozen, page)["projects"]
+    text = copy_from(encode({"facts": frozen.model_dump()}), choice.model_dump_json())
+    assert f"{heading}: {project.title}" in text
+    assert text.index(newer.title) < text.index(project.title) < text.index(older.title)
+    if print_pdf:
+        text = pdf_text(render.make_pdf(frozen, choice, tmp_path).pdf)
+        assert f"{heading}: {project.title}" in text
+        assert text.index(newer.title) < text.index(project.title) < text.index(older.title)
+    page.jobs.pop(0)
+    assert compile_payload(frozen, page)["projects"][0]["name"] == project.title
+    assert not review(frozen, page.model_dump(), {})["under_jobs"]
