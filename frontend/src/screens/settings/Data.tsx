@@ -363,7 +363,7 @@ export default function Data() {
                 void files.get(
                   "/api/v1/backup",
                   `chai-${today()}.sqlite`,
-                  `Your backup is downloaded. It holds everything and is not encrypted, so keep it safe and not only on ${thisComputer()}.`,
+                  `Your backup is downloaded. It holds your job search and is not encrypted, so keep it safe and not only on ${thisComputer()}.`,
                 )
               }
             >

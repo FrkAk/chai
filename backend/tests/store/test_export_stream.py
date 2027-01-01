@@ -46,6 +46,7 @@ def test_export_stream_survives_worker_thread_changes(app, client, alternating_t
     assert archive["settings"]["workspace"]["ask_again_days"] == 9
     assert archive["settings"]["workspace"]["no_reply_days"] == 21
     assert "auth" not in archive["settings"]
+    assert workspace.get_settings("auth")["data"]["secret"].encode() not in response.content
     assert int(response.headers["content-length"]) == len(response.content)
     assert snapshots and all(snapshot.closed for snapshot in snapshots)
     assert len(alternating_threads) >= 2

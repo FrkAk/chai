@@ -13,8 +13,8 @@ warning. The time, outcome and error of the last attempt are stored in the
 
 The copies an upgrade keeps beside the workspace (``<name>.pre-*.sqlite``) are
 listed here too: the owner can download them and delete one deliberately.
-Every copy holds the whole workspace, including the password hash, the session
-secret and token hashes, so only the owner reaches them (REST, never MCP).
+Backups include the password and token hashes, so only the owner reaches them
+(REST, never MCP).
 """
 
 import json

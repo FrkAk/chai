@@ -28,6 +28,7 @@ from chai.store.db import SCHEMA_VERSION, Database
 from chai.store.migrations.upgrade import APPLICATION_ID
 from chai.store.operations import restore_database
 from chai.store.snapshots import export_records
+from chai.web import background
 from chai.web.app import create_app
 from chai.worker import Worker
 from chai.workspace import Workspace
@@ -63,6 +64,53 @@ def test_a_fresh_workspace_takes_no_copy(tmp_path):
 
 
 # Scheduled backups
+
+
+@pytest.mark.parametrize("kind", ["download", "grant", "scheduled", "update", "kept"])
+def test_backups_leave_out_the_sign_in_secret(app, client, owner_token, tmp_path, kind):
+    """Check all bytes, including free pages, and the password and key records."""
+    workspace = app.state.workspace
+    db = workspace.db
+    auth = workspace.get_settings("auth")["data"]
+    secret = auth["secret"].encode()
+    with db.transaction() as conn:
+        conn.execute("PRAGMA secure_delete=OFF")
+        conn.execute(
+            "INSERT INTO settings VALUES('removed',?,1,?)",
+            (json.dumps(auth["secret"] * 256), now()),
+        )
+        conn.execute("DELETE FROM settings WHERE key='removed'")
+    assert db.path.read_bytes().count(secret) > 1
+    if kind == "scheduled":
+        directory = backups.backup_dir(db)
+        path = directory / backups.run_backup(db, directory, 3)["name"]
+    elif kind == "update":
+        path = Path(background.update_backup(db))
+    else:
+        if kind == "kept":
+            kept = db.path.with_name("app.pre-schema-2.sqlite")
+            db.backup(kept)
+            before = kept.read_bytes()
+            response = client.get("/api/v1/backups/" + kept.name, headers=owner_token["headers"])
+            assert kept.read_bytes() == before
+        elif kind == "grant":
+            grant = client.post("/api/v1/backup/grant").json()
+            response = client.get(grant["url"], headers=grant["headers"])
+        else:
+            response = client.get("/api/v1/backup", headers=owner_token["headers"])
+        assert response.status_code == 200
+        assert not list(db.path.parent.glob(".chai-temp-backup-*"))
+        path = tmp_path / "download.sqlite"
+        path.write_bytes(response.content)
+    assert secret not in path.read_bytes()
+    assert not list(path.parent.glob(path.name + "-*"))
+    with closing(sqlite3.connect(path)) as copy:
+        data = json.loads(copy.execute("SELECT data FROM settings WHERE key='auth'").fetchone()[0])
+        assert data == {key: value for key, value in auth.items() if key != "secret"}
+        query = "SELECT token_hash FROM api_tokens"
+        assert copy.execute(query).fetchone()[0] == db.one(query)["token_hash"]
+    assert workspace.get_settings("auth")["data"] == auth
+    assert client.get("/api/v1/auth/session").json()["authenticated"]
 
 
 def test_a_backup_is_verified_private_and_rotated(tmp_path, monkeypatch):
@@ -293,6 +341,36 @@ def test_health_reports_the_backup_and_the_worker(app, client):
 
 
 # Restore
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("destination", ["same", "other", "empty"])
+def test_restoring_a_backup_renews_sign_in(app, client, owner_token, tmp_path, legacy, destination):
+    """Keep the local password, or the backup's on a new workspace without one."""
+    workspace = app.state.workspace
+    secret = workspace.get_settings("auth")["data"]["secret"]
+    backup = tmp_path / "backup.sqlite"
+    if legacy:
+        workspace.db.backup(backup)
+    else:
+        backup.write_bytes(client.get("/api/v1/backup").content)
+    assert (secret.encode() in backup.read_bytes()) == legacy
+    password = PASSWORD
+    if destination != "same":
+        app = create_app(tmp_path / "new" / "chai.sqlite", start_worker=False)
+        workspace = app.state.workspace
+        if destination == "other":
+            password = "another-synthetic-password"
+            app.state.auth.setup(password)
+    local = workspace.get_settings("auth")["data"].get("secret")
+    restore_database(workspace, backup)
+    renewed = workspace.get_settings("auth")["data"]["secret"]
+    assert renewed and renewed not in (secret, local)
+    assert app.state.auth.login(password)
+    tokens = app.state.auth.list_tokens()["items"]
+    assert [(item["id"], item["state"]) for item in tokens] == (
+        [(owner_token["id"], "ended")] if destination == "same" else []
+    )
 
 
 def test_a_backup_keeps_exact_files_and_a_restore_keeps_provider_requests(workspace, tmp_path):

@@ -164,6 +164,16 @@ def register_transport(app, router, public_url):
             ),
         }
 
+    def download_backup(path=None):
+        """Remove the temporary backup after sending it."""
+        name = backup_file_for(workspace, path)
+        return FileResponse(
+            name,
+            media_type="application/vnd.sqlite3",
+            filename=path.name if path else "chai-backup.sqlite",
+            background=BackgroundTask(workspace.db.remove_temp, name),
+        )
+
     @router.get(
         API_PREFIX + "/backup",
         tags=["owner"],
@@ -174,13 +184,7 @@ def register_transport(app, router, public_url):
     def backup():
         """Download a consistent SQLite backup with file bytes (owner only)."""
         require_owner("download a backup")
-        name = backup_file_for(workspace)
-        return FileResponse(
-            name,
-            media_type="application/vnd.sqlite3",
-            filename="chai-backup.sqlite",
-            background=BackgroundTask(workspace.db.remove_temp, name),
-        )
+        return download_backup()
 
     @router.post(
         API_PREFIX + "/career/import/file",
@@ -232,7 +236,7 @@ def register_transport(app, router, public_url):
         """Download a kept backup or pre-upgrade copy (owner only)."""
         require_owner("download a kept backup")
         _, path = backups.find(workspace.db, name)
-        return FileResponse(path, media_type="application/vnd.sqlite3", filename=path.name)
+        return download_backup(path)
 
     @router.get(
         API_PREFIX + "/export",
