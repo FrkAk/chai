@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 20
+    assert SourceDirectory.model_validate(directory).revision == 21
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -71,6 +71,9 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "greenhouse": 38,
         "personio": 64,
         "phenom": 1,
+        "radancy": 1,
+        "suxess": 1,
+        "typo3": 1,
         "ashby": 62,
         "lever": 17,
         "dvinci": 13,
@@ -81,7 +84,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "avature": 1,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 184,
+        "DE": 187,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -98,10 +101,10 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         if entry["kind"] in ("avature", "softgarden", "workable"):
             assert entry["terms"] == terms_by_site[entry["kind"]]
             assert entry["schedule"] == {"kind": "interval", "minutes": 60}
-        elif entry["kind"] == "workday":
+        elif entry["kind"] in ("workday", "typo3"):
             assert entry["terms"]["status"] == "risk"
             assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
-        elif entry["kind"] == "phenom":
+        elif entry["kind"] in ("phenom", "radancy", "suxess"):
             assert entry["config"]["board"] in entry["provenance"]
             assert entry["terms"]["status"] == "unverified"
             assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -175,14 +178,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "e82439b57703c64691de72cf4384133aff2b54cf26a85d69dd99b334156e9e4c"
+    assert found == "23522ef81dd2b1b58276b886220e79c4279596a41b9c7dbb6570cd689ad8ddd6"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        20,
-        "c27f4430cef930deaf01fa80dc0002935191f5cd05a8fb955ba58321e8fff957",
+        21,
+        "ecc277f59d6f84268907ae3eafedc92b48bbcd393bd60689e30ae6f7c86f65ac",
     )
 
 
@@ -303,7 +306,13 @@ def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
     assert boards
     for item in boards:
         filters = item.resolve({"DE": cities})["config"]["filters"]
-        if item.kind in LISTINGS or item.kind in ("workday", "phenom"):
+        if item.kind in LISTINGS or item.kind in (
+            "workday",
+            "phenom",
+            "radancy",
+            "suxess",
+            "typo3",
+        ):
             selected = [city for city in item.cities if cities is None or city in cities]
             assert filters["only_cities"] == selected
             for city in item.cities:
@@ -2982,3 +2991,99 @@ def test_new_reviewed_phenom_board_waits_for_existing_owners(offline, monkeypatc
     offline.schedule_due()
     assert offline.source_selection()["waiting"] == 1
     assert {item["kind"] for item in offline.list_sources()["items"]} == {"greenhouse"}
+
+
+@pytest.mark.parametrize(
+    "target", ["/apply", "/de", "/de/login", "/de/sign-in", "//other.example.org/login"]
+)
+def test_suxess_rotates_unseen_ads_after_a_redirect(offline, monkeypatch, discovery_clock, target):
+    """A redirected ad stays closed and does not starve other offices of the group."""
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    [board] = read_boards(
+        json.dumps(
+            [
+                {
+                    "kind": "suxess",
+                    "board": "careers.example.org/de",
+                    "name": "Example Group",
+                    "cities": ["Bonn"],
+                    "industries": ["engineering"],
+                    "provenance": "https://careers.example.org/de",
+                    "reviewed_on": "2027-01-01",
+                    "limitations": "The sitemap can omit jobs.",
+                    "max_results": 1 if target == "/apply" else 2,
+                }
+            ]
+        )
+    )
+    release(monkeypatch, 2, board)
+    offline.providers.closed = False
+    open_gate(offline, "suxess", "manual")
+    confirm(offline, proposal(offline, kinds=["suxess"], cities=["Bonn"]))
+    calls = []
+
+    def serve(request):
+        """One stale link precedes a job with the name of its subsidiary."""
+        path = request.url.path
+        calls.append(path)
+        if path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /api/\n")
+        if path == "/sitemap.xml":
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/xml"},
+                text="""
+                <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                <url><loc>https://careers.example.org/de/job/Lead-Bonn/1</loc></url>
+                <url><loc>https://careers.example.org/de/job/Lead/2</loc></url>
+                </urlset>""",
+            )
+        if path == "/de/job/Lead-Bonn/1":
+            return httpx.Response(302, headers={"location": target})
+        assert path == "/de/job/Lead/2"
+        return httpx.Response(
+            200,
+            text="""<script type="application/ld+json">
+            {"@type":"JobPosting","title":"Team lead","hiringOrganization":{"name":"Example North"},
+             "jobLocation":{"address":{"addressLocality":"Bonn","addressCountry":"DE"}},
+             "description":"Lead the design team, plan its work and take responsibility for the workshop budget."}
+            </script>""",
+        )
+
+    mock_http(monkeypatch, serve)
+    for expected in ["/de/job/Lead-Bonn/1", "/de/job/Lead/2"]:
+        task = offline.claim_task("board-reader")
+        offline.run_task(task, "board-reader")
+        wanted = ["/robots.txt", "/sitemap.xml", expected]
+        if target == "/de":
+            assert calls == [*wanted, "/de/job/Lead/2"]
+            assert offline.get_task(task["id"])["state"] == "succeeded"
+            break
+        if target != "/apply":
+            assert offline.get_task(task["id"])["state"] == "failed"
+            if expected.endswith("/2"):
+                wanted.append("/de/job/Lead-Bonn/1")
+        assert calls == wanted, offline.get_task(task["id"])
+        calls.clear()
+        discovery_clock.advance(24 * 3600 + 1)
+        offline.schedule_due()
+    [job] = offline.workspace.list_jobs()["items"]
+    assert job["company"] == "Example North"
+
+
+def test_reviewed_sitemaps_keep_separate_terms_and_destinations():
+    """Each warning belongs to one source and only its exact listing can be opened."""
+    entries = {item.kind: item for item in DIRECTORY.items if item.kind in ("suxess", "typo3")}
+    assert {item.terms.site: item.terms.status for item in entries.values()} == {
+        "suxess": "unverified",
+        "typo3": "risk",
+    }
+    assert all(item.config.max_results == 150 for item in entries.values())
+    source = entries["typo3"].resolve({"DE": ["Berlin"]})
+    config = source["config"]
+    origin = "https://" + config["board"].partition("/")[0]
+    listing = origin + config["sitemap"]
+    managed.require_destination(source, "GET", listing)
+    for path in ("/sitemap.xml", "/job_loader?cHash=1", "/apply", config["sitemap"] + "&page=2"):
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(source, "GET", origin + path)

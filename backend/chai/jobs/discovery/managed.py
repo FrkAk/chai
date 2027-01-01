@@ -315,6 +315,10 @@ def review(conn, directory, body):
             from ..collectors.phenom import cities
 
             row["city_searches"] = cities(json.loads(fields["config"]))
+        elif entries[row["key"]].kind == "radancy":
+            from ..collectors.radancy import cities
+
+            row["city_searches"] = cities(json.loads(fields["config"]))
         elif entries[row["key"]].kind == "avature":
             from ..collectors.avature import cities_to_search
 
@@ -937,6 +941,14 @@ def require_destination(source, method, url, *, card=None, body=None):
                 for city in avature.cities_to_search(config.get("filters") or {})
             )
         )
+    elif kind in ("suxess", "typo3"):
+        from ..collectors.career_sitemap import allowed as sitemap_request
+
+        allowed = sitemap_request(config, url)
+    elif kind == "radancy":
+        from ..collectors.radancy import allowed as radancy_request
+
+        allowed = radancy_request(config, url)
     elif kind == "phenom":
         from ..collectors.phenom import allowed as phenom_request
 

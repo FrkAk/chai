@@ -4045,6 +4045,9 @@ export interface components {
         | "greenhouse"
         | "personio"
         | "phenom"
+        | "radancy"
+        | "suxess"
+        | "typo3"
         | "dvinci"
         | "successfactors"
         | "lever"
@@ -4202,6 +4205,8 @@ export interface components {
         | components["schemas"]["LeverBoard"]
         | components["schemas"]["WorkdayBoard"]
         | components["schemas"]["PhenomBoard"]
+        | components["schemas"]["RadancyBoard"]
+        | components["schemas"]["SitemapBoard"]
         | components["schemas"]["DirectoryBoard"]
         | components["schemas"]["MapSearch"];
       country: string;
@@ -4213,6 +4218,9 @@ export interface components {
         | "greenhouse"
         | "personio"
         | "phenom"
+        | "radancy"
+        | "suxess"
+        | "typo3"
         | "dvinci"
         | "successfactors"
         | "lever"
@@ -6488,6 +6496,18 @@ export interface components {
      * A span in one of the person's messages as it went.
      */
     Quote: { message: number; text: string };
+    /**
+     * Reviewed city routes from a Radancy board's sitemap.
+     */
+    RadancyBoard: {
+      board: string;
+      copyright: string;
+      /**
+       * @default 100
+       */
+      max_results: number;
+      offices: Record<string, string>;
+    };
     ReadPay: {
       currency: string;
       max: number | number | null;
@@ -7027,6 +7047,18 @@ export interface components {
        */
       url?: string | null;
     } & Record<string, unknown>;
+    /**
+     * The reviewed jobs sitemap and the HTML sections that supply the full ad.
+     */
+    SitemapBoard: {
+      board: string;
+      /**
+       * @default 100
+       */
+      max_results: number;
+      sections: Array<string>;
+      sitemap: string;
+    };
     /**
      * Only these fields from a job page may appear in the preview.
      */
