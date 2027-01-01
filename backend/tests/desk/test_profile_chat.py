@@ -9,14 +9,18 @@ import pytest
 from assistant import test_answer
 from assistant.test_cv_run import ACCOUNT, LOGIN
 from assistant.test_helper import until
+from career.test_profile_chat import turn
+from career.test_profile_decisions import change as proposal, propose
 from chai.actors import OWNER, acting_as
 from chai.assistant import answer
+from chai.career import EntryUpdate, HighlightUpdate
 from chai.career.profile_changes import checked
 from chai.desk import profile_chat
 from chai.errors import DomainError
 from chai.store import chats
 from cli.test_match import antigravity, claude, clis, counted  # noqa: F401
-from preparation_fixtures import career_entry
+from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
+from preparation_fixtures import career_entry, highlight, review
 
 page = test_answer.page
 
@@ -103,11 +107,134 @@ async def test_an_invalid_change_gets_one_retry_then_only_the_reply(page, labels
     assert [p["kind"] for p in json.loads(reply["parts"])] == ["sources", "omitted"]
 
 
+@pytest.mark.parametrize("change", ["title", "skill", "order", "check", "hide", "chat", "retry"])
+async def test_an_answer_survives_changes_after_delivery(page, monkeypatch, change):
+    """Keep the original reply, but only repeat it if its sources are still shared."""
+    from chai.career.profile_decisions import compare, save
+
+    ws = page.ws
+    job = career_entry(ws.career, "Mechanic", skills=["Lathe", "Milling"])
+    if change == "check":
+        describe(ws.preferences, "looking_for", 0, LOOKING_FOR)
+        describe(ws.preferences, "ruled_out", 0, RULED_OUT)
+    propose(ws, proposal(["E1"]))
+    delivered = chats.delivered
+
+    def during_answer(*args):
+        """Change the workspace at the receipt, before the service accepts the answer."""
+        delivered(*args)
+        if change == "check":
+            stored(ws, add_job(ws, "Assistant"), "maybe")
+        elif change == "hide":
+            review(ws.career, "entry", ws.career.get_entry(job), "hidden", True)
+        elif change == "chat":
+            decision = ws, page.request, "a", 0
+            save(*decision, compare(*decision)["digest"])
+        else:
+            edit = {
+                "title": {"title": "Technician"},
+                "retry": {"title": "Technician"},
+                "skill": {"skills": ["Lathe", "Milling", "Turning"]},
+                "order": {"skills": ["Milling", "Lathe"]},
+            }[change]
+            ws.career.update_entry(job, EntryUpdate(expected_version=2, **edit))
+
+    monkeypatch.setattr(chats, "delivered", during_answer)
+    changes = [CHANGE | {"from": ["S99"]}] if change == "retry" else []
+    page.clis("claude", claude(REPLY | {"changes": changes}))
+    seen, body = await shown(page, version=2)
+    assert "2 Chai: Here." in seen["sent"]
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete", reply["code"]
+    assert reply["as_sent"] == REPLY["reply"] and REPLY["reply"] in reply["text"]
+    assert len(page.clis.runs("claude")) == 1
+    again, _ = await shown(page, version=5 if change == "chat" else 4, text="What do you mean?")
+    for words in ("Help me.", "2 Chai: Here.", body.text, reply["as_sent"]):
+        assert (words in again["sent"]) == (change != "hide")
+    if change == "check":
+        assert "Assistant" in again["sent"] and "Assistant" not in seen["sent"]
+
+
+async def test_a_change_during_search_blocks_the_next_send_but_keeps_history(
+    app, page, monkeypatch
+):
+    """Rebuilding after the web step still needs the exact material the owner allowed."""
+    turn(app, "earlier")
+    page.clis("claude", claude(REPLY | {"reply": "<search/>", "changes": []}))
+
+    async def search(*args):
+        """Change the material after the first delivery and return a public finding."""
+        career_entry(page.ws.career, "Mechanic")
+        return ["https://example.org/work\nWork on pumps."]
+
+    monkeypatch.setattr(profile_chat.profile_web, "search", search)
+    _, body = await shown(page, version=2)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["code"] == "material_changed" and len(page.clis.runs("claude")) == 1
+    again, _ = await shown(page, version=4, text="What else?")
+    assert "Answer earlier" in again["sent"] and "Mechanic" in again["sent"]
+
+
+async def test_an_edit_during_the_answer_still_requires_a_fresh_comparison(app, page, monkeypatch):
+    """Both kinds of proposal must be compared against the latest records before saving."""
+    from chai.career import profile_decisions, profile_organization
+
+    ws = page.ws
+    job = career_entry(ws.career, "Mechanic")
+    fact = highlight(ws.career, job, "Fixed pumps")
+    turn(app, "earlier")
+    delivered = chats.delivered
+
+    def edit(*args):
+        """Change both targets after the original prompt has gone."""
+        delivered(*args)
+        ws.career.update_entry(job, EntryUpdate(expected_version=2, title="Technician"))
+        ws.career.update_highlight(fact, HighlightUpdate(expected_version=2, text="Fixed engines"))
+
+    monkeypatch.setattr(chats, "delivered", edit)
+    entry = CHANGE | {
+        "quotes": [],
+        "from": ["E1"],
+        "into": [ITEM | {"kind": "entry", "text": "Engineer"}],
+    }
+    organization = {
+        "entries": [],
+        "skills": [],
+        "hide": [],
+        "quotes": [],
+        "facts": [{"source": "F1", "to": "E1", "text": "Repaired pumps"}],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [entry], "organization": organization}))
+    _, body = await shown(page, version=2)
+    body.allow = True
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["state"] == "complete", reply["code"]
+    talk = ws, page.request, reply["id"]
+    with acting_as(OWNER):
+        plan = profile_decisions.compare(*talk, 0)
+        other = profile_organization.decide(*talk)
+        assert plan["before"]["entries"][job]["title"] == "Technician"
+        assert other["before"][job]["facts"][fact]["text"] == "Fixed engines"
+        ws.career.update_entry(job, EntryUpdate(expected_version=3, title="Supervisor"))
+        with pytest.raises(DomainError, match="changed"):
+            profile_decisions.save(*talk, 0, plan["digest"])
+        with pytest.raises(DomainError, match="changed"):
+            profile_organization.decide(*talk, other["digest"])
+        assert ws.career.get_entry(job)["title"] == "Supervisor"
+        assert ws.career.get_highlight(fact)["text"] == "Fixed engines"
+
+
 @pytest.mark.parametrize("end", ["stop", "pause", "timeout"])
-async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(page, end, monkeypatch):
+async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(app, page, end, monkeypatch):
     """Stop, pause and timeout each end the child without an answer."""
     page.clis("claude", {"hang": True})
-    _, body = await shown(page)
+    turn(app, "earlier")
+    _, body = await shown(page, version=2)
     body.allow = True
     if end == "timeout":
         monkeypatch.setattr(answer, "TIMEOUT", 3)
@@ -118,7 +245,7 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(page, end, m
     await asyncio.to_thread(until, lambda: bool(page.clis.runs("claude")))
     if end == "stop":
         with acting_as(OWNER):
-            profile_chat.stop(page.ws, started["message_id"], 1, page.request)
+            profile_chat.stop(page.ws, started["message_id"], 3, page.request)
     elif end == "pause":
         page.ws.discovery.set_automation(True)
     reply = await finished(page)
@@ -126,6 +253,8 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(page, end, m
     if end != "stop":
         assert reply["code"] == ("automation_paused" if end == "pause" else "timeout")
     assert len(page.clis.runs("claude")) == 1 and not reply["text"]
+    again, _ = await shown(page, version=4, text="What else?")
+    assert "Answer earlier" in again["sent"]
 
 
 async def test_changed_material_and_account_cannot_use_an_old_preview(page):
@@ -224,6 +353,25 @@ def test_permission_tracks_the_account_workspace_and_maker(page, monkeypatch):
         chats.save_settings(conn, None, {"chat": unknown})
         body.expected_version = 1
         assert not profile_chat._prepare(page.ws, conn, page.request, body, account)[0]["allowed"]
+
+
+def test_a_new_recipient_needs_permission_for_the_talk_after_an_edit(app, page):
+    """The preview includes the talk, but a different account or program needs its own yes."""
+    ws = page.ws
+    job = career_entry(ws.career, "Mechanic")
+    turn(app, "previous")
+    body = SimpleNamespace(provider="claude", text="What next?", expected_version=2)
+    with acting_as(OWNER), ws.db.transaction() as conn:
+        _, _, grant = profile_chat._material(conn, body, ACCOUNT)
+        chats.save_settings(conn, None, {"chat": grant})
+    ws.career.update_entry(job, EntryUpdate(expected_version=2, narrative="Repair work"))
+    body.expected_version = 3
+    with acting_as(OWNER), ws.db.connect() as conn:
+        for provider, account in (("claude", "other@example.org"), ("codex", ACCOUNT)):
+            body.provider = provider
+            seen, _, _ = profile_chat._prepare(ws, conn, page.request, body, account)
+            assert not seen["code"] and not seen["allowed"]
+            assert "Answer previous" in seen["sent"] and "Repair work" in seen["sent"]
 
 
 async def test_a_completed_reply_can_save_only_its_chosen_change(page):
@@ -503,7 +651,6 @@ def test_each_fact_needs_its_own_words(web, cv, kept):
 async def test_grouping_keeps_the_rest_of_a_group(page, rest):
     """The owner can still move a skill if the proposed hide would conceal evidence."""
     from chai.career.profile_organization import decide
-    from preparation_fixtures import highlight
 
     job = career_entry(
         page.ws.career,
@@ -561,8 +708,6 @@ async def test_no_proposal_for_an_existing_skill(page):
 
 async def test_identical_replacements_leave_the_original_alone(page):
     """Keep the useful neighbour without offering another copy of a checked fact."""
-    from preparation_fixtures import highlight
-
     job = career_entry(page.ws.career, "Designer", skills=["SQL"])
     highlight(page.ws.career, job, "Trained three people.")
     career_entry(page.ws.career, "Planner")

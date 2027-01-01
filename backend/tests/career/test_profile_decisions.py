@@ -6,15 +6,20 @@ from types import SimpleNamespace
 import pytest
 
 from chai.actors import OWNER, acting_as, token_actor
-from chai.career import EntryUpdate
+from chai.career import EntryUpdate, HighlightUpdate
+from chai.career.models import CareerReview, HighlightsSave
 from chai.career.profile_changes import checked
 from chai.career.profile_chat import preview
 from chai.career.profile_decisions import compare, save, undo
 from chai.errors import DomainError
+from chai.jobs.verdicts import profile_demands
 from chai.store import chats
 from chai.store.operations import restore_database
 from conftest import PASSWORD
-from preparation_fixtures import career_entry, highlight
+from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
+from preparation_fixtures import career_entry, highlight, review
+
+from .test_profile_chat import shown, turn
 
 TEMPLATE = "{marker} profile\n{profile}\n{marker} jobs\n{demands}\n{messages}"
 
@@ -47,10 +52,10 @@ def owner(app, owner_session):
         yield app.state.workspace, request
 
 
-def propose(ws, *changes):
+def propose(ws, *changes, demands=""):
     """Store the same checked answer that a completed turn leaves locally."""
     with ws.db.transaction() as conn:
-        material = preview(conn, "Help me.", template=TEMPLATE, demands="")
+        material = preview(conn, "Help me.", template=TEMPLATE, demands=demands)
         reply = {"changes": changes, "reply": "Here.", "question": None}
         parts = [material.sources | {"generation": 0}, *checked(reply, material, [])]
         chats.save_settings(conn, None, {"turn": 1})
@@ -120,6 +125,186 @@ def test_a_rewrite_keeps_the_star_position_and_selection_settings(owner):
     assert first["text"] == "Worked with SQL" and second["text"] == "Used Python"
     assert first["always_include"] and first["position"] == 0
     assert json.loads(first["metadata"]) == settings
+
+
+@pytest.mark.parametrize(
+    ("label", "replacement", "old"),
+    [
+        ("E1", [], "Developer"),
+        ("F1", [], "Maintained maps"),
+        ("S1", [], "Ruby"),
+        ("S1", [item("skill", "Python")], "Ruby"),
+        ("W1", [], "Shift work"),
+        ("W1", [item("wish", "Day work")], "Shift work"),
+    ],
+)
+def test_taking_something_back_in_chat_keeps_the_talk(app, owner, label, replacement, old):
+    """Keep the conversation while the profile shows only what the owner kept."""
+    ws, request = owner
+    job = career_entry(ws.career, "Developer", skills=["Ruby"])
+    highlight(ws.career, job, "Maintained maps")
+    ws.preferences.update_preferences(
+        "looking_for", {"expected_version": 0, "items": [{"text": "Shift work"}]}
+    )
+    propose(ws, change([label], *replacement))
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    sent = shown(app).sent
+    assert old not in sent
+    if replacement:
+        assert replacement[0]["text"] in sent
+    assert "1 Person: Help me.\n2 Chai: Here." in sent
+
+
+@pytest.mark.parametrize("action", ["hide", "uncheck", "unapprove", "batch", "edit", "show_parent"])
+def test_withdrawing_a_fact_after_hiding_its_entry_in_chat(app, owner, action):
+    """An outside withdrawal must reach the earlier dialogue even without a visible parent."""
+    ws, request = owner
+    career = ws.career
+    job = career_entry(career, "Developer")
+    words = "Maintained maps"
+    line = highlight(career, job, words)
+    turn(app, words)
+    propose(ws, change(["E1"]))
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    assert "Answer Maintained maps" in shown(app).sent
+    if action in ("hide", "uncheck", "show_parent"):
+        update = {"verified": False} if action == "uncheck" else {"visibility": "hidden"}
+        items = [{"type": "highlight", "id": line, "expected_version": 2, **update}]
+        if action == "show_parent":
+            parent = {"type": "entry", "id": job, "expected_version": 3, "visibility": "visible"}
+            items.insert(0, parent)
+        career.review_facts(CareerReview(items=items))
+    elif action == "batch":
+        update = {"highlight_id": line, "expected_version": 2, "approved": False}
+        result = career.save_highlights(HighlightsSave(items=[update]))
+        assert result["succeeded"] == 1
+    else:
+        edit = {"text": "Drew maps"} if action == "edit" else {"approved": False}
+        career.update_highlight(line, HighlightUpdate(expected_version=2, **edit))
+    turn(app, "later")
+    sent = shown(app).sent
+    assert (words in sent) == (action == "edit")
+    assert "Answer later" in sent
+
+
+@pytest.mark.parametrize("kind", ["entry", "fact", "skill"])
+def test_deleting_after_a_chat_hide_keeps_the_earlier_talk_local(app, owner, kind):
+    """A chat hide has already removed the deleted record from the shared sources."""
+    ws, request = owner
+    job = career_entry(ws.career, "Developer", skills=["Ruby"])
+    line = highlight(ws.career, job, "Maintained maps")
+    turn(app, "earlier")
+    propose(ws, change(["F1" if kind == "fact" else "E1"]))
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    assert "Answer earlier" in shown(app).sent
+    if kind == "entry":
+        ws.career.delete_entry(job, ws.career.get_entry(job)["version"])
+    elif kind == "fact":
+        ws.career.delete_highlight(line, ws.career.get_highlight(line)["version"])
+    else:
+        version = ws.career.get_entry(job)["version"]
+        ws.career.update_entry(job, EntryUpdate(expected_version=version, skills=["Python"]))
+    turn(app, "recent")
+    sent = shown(app).sent
+    assert "earlier" not in sent and "Here." not in sent and "Help me." not in sent
+    assert "Answer recent" in sent
+    assert len(ws.db.all("SELECT id FROM chat_messages")) == 6
+
+
+@pytest.mark.parametrize("section", ["looking_for", "ruled_out"])
+def test_an_outside_deletion_still_cuts_the_talk_after_save_and_undo(app, owner, section):
+    """A removed wish can be absent from every earlier turn's source list."""
+    ws, request = owner
+    propose(ws, change([], item("language", "French")))
+    describe(ws.preferences, section, 0, ["Days"])
+    describe(ws.preferences, section, 1, ["Weekends"])
+    turn(app, "recent")
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    undo(ws, request, "a", 0)
+    sent = shown(app).sent
+    assert "Here." not in sent and "Help me." not in sent
+    assert "Answer recent" in sent and "Weekends" in sent
+
+
+def test_a_chat_save_cannot_bring_back_a_turn_cut_by_an_outside_hide(app, owner):
+    """The owner can still save a pending proposal after hiding an unrelated entry."""
+    ws, request = owner
+    job = career_entry(ws.career, "Developer")
+    highlight(ws.career, job, "Maintained maps")
+    other = career_entry(ws.career, "Mechanic")
+    propose(ws, change(["F1"]))
+    review(ws.career, "entry", ws.career.get_entry(other), "hidden", True)
+    turn(app, "recent")
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    sent = shown(app).sent
+    assert "Here." not in sent and "Help me." not in sent
+    assert "Answer recent" in sent
+
+
+def test_saving_the_same_wish_again_cannot_restore_a_private_turn(app, owner):
+    """Adding a deleted list item back in chat must not recover older messages."""
+    ws, request = owner
+    ws.preferences.update_preferences(
+        "looking_for", {"expected_version": 0, "items": [{"text": "Shift work"}]}
+    )
+    turn(app, "private")
+    ws.preferences.update_preferences("looking_for", {"expected_version": 1, "items": []})
+    propose(ws, change([], item("wish", "Shift work")))
+    assert "private" not in shown(app).sent
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    sent = shown(app).sent
+    assert "Shift work" in sent and "Here." in sent
+    assert "private" not in sent
+
+
+def test_saving_a_change_keeps_older_turns_with_current_job_requirements(app, owner):
+    """The same older reply that went in the preview can follow an in-chat removal."""
+    ws, request = owner
+    describe(ws.preferences, "looking_for", 0, LOOKING_FOR)
+    describe(ws.preferences, "ruled_out", 0, RULED_OUT)
+    stored(ws, add_job(ws, "Nurse"), "maybe")
+    with ws.db.connect() as conn:
+        demands = profile_demands(conn)
+    assert demands
+    turn(app, "older", demands=demands, legacy=True)
+    propose(ws, change(["W1"]), demands=demands)
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    assert "Answer older" in shown(app).sent
+
+
+def test_a_merge_and_undo_follow_only_the_talk_still_shared(app, owner, tmp_path):
+    """Keep both sides across a replacement, without reviving an earlier private turn."""
+    ws, request = owner
+    job = career_entry(ws.career, "Developer")
+    highlight(ws.career, job, "Maintained maps")
+    highlight(ws.career, job, "Designed routes")
+    other = career_entry(ws.career, "Mechanic")
+    turn(app, "private")
+    review(ws.career, "entry", ws.career.get_entry(other), "ask", True)
+    turn(app, "recent")
+    propose(ws, change(["F1", "F2"], item("fact", "Designed maps and routes")))
+    plan = compare(ws, request, "a", 0)
+    save(ws, request, "a", 0, plan["digest"])
+    sent = shown(app).sent
+    assert "private" not in sent and "Answer recent" in sent and "Here." in sent
+    turn(app, "merged")
+    undo(ws, request, "a", 0)
+    sent = shown(app).sent
+    assert "private" not in sent and "Answer recent" in sent and "Answer merged" in sent
+    backup = tmp_path / "chat.sqlite"
+    ws.db.backup(backup)
+    restore_database(ws, backup)
+    sent = shown(app).sent
+    assert "private" not in sent and "Answer merged" in sent
+    ws.career.delete_entry(job, 2)
+    assert "Answer merged" not in shown(app).sent
 
 
 def test_a_skill_list_cannot_be_the_parent_of_a_new_fact(owner):

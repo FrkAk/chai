@@ -6,12 +6,13 @@ from ..access import readable
 from ..actors import current_actor, require_owner
 from ..common import check_page, check_version, encode, get_row, new_id, now
 from ..errors import missing
-from ..store import events
+from ..store import chats, events
 from ..store.idempotency import fingerprint, remember, replay
 from .answers import for_undo
 from .models import HighlightCreate, HighlightUpdate
 from .outgoing import LINE_NEEDS_CHECK
 from .records import _fact, _highlight, _write_setting, values, with_sources
+from .review import check_withdrawal
 
 # An answer in answers.py writes it, so that a program cannot say that a line is the owner's.
 _ORIGIN = "say where a line comes from (metadata.origin)"
@@ -130,11 +131,13 @@ class HighlightOperations:
     def update_highlight(self, highlight_id: str, value: HighlightUpdate) -> dict:
         """Revise or approve a highlight with version checking; document generation does not silently approve new facts."""
         with self.db.transaction() as conn:
-            self._edit_highlight(conn, highlight_id, value)
+            before = self._edit_highlight(conn, highlight_id, value)
+            if value.approved is False and before["approved"]:
+                check_withdrawal(conn, before, {})
         return self.get_highlight(highlight_id)
 
     def _edit_highlight(self, conn, highlight_id, value):
-        """Keep the original evidence and its id when a decision moves a fact."""
+        """Keep the id when a decision moves a fact and return the original row."""
         data = values(value)
         expected = data.pop("expected_version")
         row = _fact(conn, "claims", highlight_id, "Highlight")
@@ -190,6 +193,7 @@ class HighlightOperations:
                     highlight_id,
                 ),
             )
+        return row
 
     def delete_highlight(self, highlight_id: str, expected_version: int) -> dict:
         """Permanently delete a highlight; document revisions keep the ids they cite."""
@@ -202,6 +206,7 @@ class HighlightOperations:
                 ("cv_source:" + highlight_id, "cv_questions:" + highlight_id),
             )
             conn.erase("DELETE FROM claims WHERE id=?", (highlight_id,))
+            chats.keep_profile_local(conn)
             events.record(
                 conn,
                 "highlight_deleted",

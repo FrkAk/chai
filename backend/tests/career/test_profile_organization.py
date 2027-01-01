@@ -15,6 +15,7 @@ from chai.store import chats
 from chai.store.operations import backup_file_for
 from preparation_fixtures import career_entry, highlight
 
+from .test_profile_chat import shown, turn
 from .test_profile_decisions import TEMPLATE, owner  # noqa: F401
 
 
@@ -109,7 +110,7 @@ def test_one_press_splits_a_project_into_jobs_and_undo_keeps_the_evidence(owner)
         undo(ws, request, "a")
 
 
-def test_a_join_moves_only_the_selected_facts_and_undo_restores_both_jobs(owner):  # noqa: F811
+def test_a_join_moves_only_the_selected_facts_and_undo_restores_both_jobs(app, owner):  # noqa: F811
     """A join is a transfer and a hide, never a permanent deletion."""
     ws, request = owner
     first = career_entry(ws.career, "Mechanic", skills=["Brazing"])
@@ -128,6 +129,7 @@ def test_a_join_moves_only_the_selected_facts_and_undo_restores_both_jobs(owner)
     assert ws.career.get_entry(second)["skills"] == ["Brazing"]
     assert ws.career.get_highlight(line)["career_id"] == second
     assert ws.career.get_highlight(other)["visibility"] == "hidden"
+    assert "Here." in shown(app).sent
     undo(ws, request, "a")
     assert ws.career.get_entry(first)["visibility"] == "visible"
     assert ws.career.get_highlight(line)["text"] == "Fixed pumps."
@@ -198,7 +200,7 @@ def test_a_late_error_leaves_no_partial_entry_or_history(owner):  # noqa: F811
     assert ws.db.all("SELECT * FROM events") == events
 
 
-def test_undo_restores_review_and_visibility_without_touching_unrelated_metadata(owner):  # noqa: F811
+def test_undo_restores_review_and_visibility_without_touching_unrelated_metadata(app, owner):  # noqa: F811
     """A deliberate withdrawal only lasts until the owner takes the proposal back."""
     ws, request = owner
     key = career_entry(ws.career, "Teacher", metadata={"job_level": "lead", "note": "Local"})
@@ -213,6 +215,7 @@ def test_undo_restores_review_and_visibility_without_touching_unrelated_metadata
     assert not ws.career.get_entry(key)["verified"]
     assert ws.career.get_entry(key)["metadata"] == {"note": "Local"}
     assert not ws.career.get_highlight(line)["approved"]
+    assert "Here." in shown(app).sent
     undo(ws, request, "a")
     restored = ws.career.get_entry(key)
     assert restored["verified"] and restored["visibility"] == "visible"
@@ -274,7 +277,7 @@ def test_project_cannot_point_to_another_project(owner):  # noqa: F811
     assert not ws.db.one("SELECT 1 FROM knowledge")
 
 
-def test_moving_the_last_skill_hides_the_group_and_undo_restores_it(owner):  # noqa: F811
+def test_moving_the_last_skill_hides_the_group_and_undo_restores_it(app, owner):  # noqa: F811
     """A heading never becomes a new skill by accident."""
     ws, request = owner
     group = career_entry(ws.career, "Tools", kind="skill", skills=["Go"])
@@ -284,7 +287,10 @@ def test_moving_the_last_skill_hides_the_group_and_undo_restores_it(owner):  # n
     assert plan["after"][group]["visibility"] == "hidden"
     decide(ws, request, "a", plan["digest"])
     assert ws.career.get_entry(job)["skills"] == ["Go"]
+    assert "Here." in shown(app).sent
+    turn(app, "moved")
     undo(ws, request, "a")
+    assert "Answer moved" in shown(app).sent
     assert ws.career.get_entry(group)["visibility"] == "visible"
     assert ws.career.get_entry(group)["skills"] == ["Go"]
     assert ws.career.get_entry(job)["skills"] == []

@@ -10,7 +10,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 from ..common import check_version, get_row, now
-from ..store import events
+from ..store import chats, events
 from .models import CareerReview
 
 # By item type: table, 404 label, verification column, event subject and event kind.
@@ -20,12 +20,24 @@ _TYPES = {
 }
 
 
+def check_withdrawal(conn, row, entries):
+    """A chat decision may already have removed this record from the shared sources."""
+    if "knowledge_id" in row:
+        key = row["knowledge_id"]
+        parent = entries.get(key) or get_row(conn, "knowledge", key, "Career entry")
+        shared = row["approved"] and parent["verified"] and parent["visibility"] == "visible"
+    else:
+        shared = row["verified"]
+    if not shared or row["visibility"] != "visible":
+        chats.keep_profile_local(conn)
+
+
 class ReviewOperations:
     """career_review."""
 
     def review_facts(self, value: CareerReview, *, connection=None) -> dict:
         """Verify career facts and set their visibility, all items or none."""
-        items = []
+        items, entries = [], {}
         with nullcontext(connection) if connection is not None else self.db.transaction() as conn:
             for item in value.items:
                 table, label, column, subject, kind = _TYPES[item.type]
@@ -39,6 +51,14 @@ class ReviewOperations:
                 changed = [key for key in previous if previous[key] != merged[key]]
                 version = row["version"] + bool(changed)
                 if changed:
+                    # Check the parent as it stood before any other item in this review.
+                    if item.type == "entry":
+                        entries.setdefault(item.id, previous)
+                    if connection is None and (
+                        ("visibility" in changed and item.visibility == "hidden")
+                        or ("verified" in changed and item.verified is False)
+                    ):
+                        check_withdrawal(conn, row, entries)
                     conn.execute(
                         f"UPDATE {table} SET {column}=?,visibility=?,version=?,"
                         "updated_at=? WHERE id=?",

@@ -22,7 +22,7 @@ from .models import (
 )
 from .outgoing import chat_line
 from .profile_changes import Quote
-from .profile_chat import Target, resolve
+from .profile_chat import Target, resolve, shared_replies
 from .profile_decisions import (
     _create,
     _edit,
@@ -656,6 +656,8 @@ def decide(ws, request, message_id, digest=None, omit=()):
             before = _snapshot(conn, change)
         if digest is None:
             conn.execute("SAVEPOINT proposal")
+        else:
+            replies = shared_replies(ws, conn)
         try:
             created, inserted = _apply(
                 ws.career, conn, proposal, targets, original, ids, change.get("comparison")
@@ -688,7 +690,7 @@ def decide(ws, request, message_id, digest=None, omit=()):
                 "pages": change.get("pages", []),
             }
         change.update(status="saved", before=before, created=created, after=fingerprint(after))
-        _record(conn, message_id, 0, parts, "saved")
+        _record(conn, message_id, 0, parts, "saved", replies)
     return {"saved": True}
 
 
@@ -700,6 +702,7 @@ def undo(ws, request, message_id):
         after = _snapshot(conn, change, created, before)
         if fingerprint(after) != change["after"]:
             conflict()
+        replies = shared_replies(ws, conn)
         original = {fact for entry in before.values() for fact in entry["facts"]}
         # Hidden new projects would still pin their jobs, even after Undo.
         for key, row in after.items():
@@ -755,7 +758,7 @@ def undo(ws, request, message_id):
         for key in created:
             _review(ws.career, conn, "entry", key, visibility="hidden")
         change["status"] = "undone"
-        _record(conn, message_id, 0, parts, "undone")
+        _record(conn, message_id, 0, parts, "undone", replies)
     return {"undone": True}
 
 

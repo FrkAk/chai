@@ -13,7 +13,7 @@ from .jobs.job_changes import JobChanges
 from .jobs.job_signals import SignalService
 from .jobs.places import place
 from .jobs.reads import JobReads
-from .jobs.verdicts import Verdicts
+from .jobs.verdicts import Verdicts, profile_demands
 from .store.db import Database
 from .street import profiles
 from .street.application_changes import ApplicationChanges
@@ -39,6 +39,7 @@ class Workspace(
     Verdicts,
 ):
     place = staticmethod(place)
+    profile_demands = staticmethod(profile_demands)
 
     def __init__(self, path):
         self.db = Database(path)

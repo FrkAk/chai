@@ -8,7 +8,10 @@ from chai.actors import OWNER, acting_as, token_actor
 from chai.career import CareerImport, EntryUpdate, HighlightUpdate, ProfileUpdate
 from chai.career.profile_chat import preview, resolve
 from chai.errors import DomainError
+from chai.jobs.verdicts import profile_demands
 from chai.store import chats
+from chai.store.idempotency import fingerprint
+from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
 from preparation_fixtures import career_entry, highlight, review
 
 TEMPLATE = """{marker} wishes
@@ -230,11 +233,17 @@ def test_outside_words_stay_between_their_own_marks(app):
     assert error.value.status == 403
 
 
-def turn(app, key, *, recorded=True):
+def turn(app, key, *, recorded=True, demands="", legacy=False):
     """Save both sides of one delivered exchange with the records shared at that time."""
     text = "Question " + key
-    parts = [shown(app, text).sources] if recorded else []
     with app.state.workspace.db.transaction() as conn:
+        material = preview(conn, text, template=TEMPLATE, demands=demands)
+        parts = [material.sources] if recorded else []
+        if legacy:
+            records = [fingerprint(t._asdict()) for t in material.targets.values()]
+            if demands:
+                records.append(fingerprint({"demands": demands}))
+            parts = [{"kind": "sources", "records": records}]
         chats.save_settings(conn, None, {})
         chats.reserve(conn, None, key, text=text, as_sent=text, provider="claude", model="sonnet")
         chats.release(conn, None, key)
@@ -257,25 +266,84 @@ def test_a_turn_without_a_record_of_what_went_stays_local(app):
     assert "forgotten" not in shown(app).sent
 
 
-@pytest.mark.parametrize("change", ["hide", "withdraw", "edit"])
+@pytest.mark.parametrize("change", ["hide", "withdraw", "delete", "skill", "wish"])
 def test_history_starts_after_the_last_turn_based_on_withdrawn_words(app, change):
     """Both sides and the earlier exchange stay local. More recent words still go."""
     career = app.state.career
     turn(app, "earlier")
-    parent = career_entry(career, "Mechanic")
+    parent = career_entry(career, "Mechanic", skills=["Lathe", "Milling"])
     line = highlight(career, parent, "Repaired bikes")
+    app.state.preferences.update_preferences(
+        "looking_for", {"expected_version": 0, "items": [{"text": "Days"}]}
+    )
     turn(app, "affected")
+    career.update_highlight(line, HighlightUpdate(expected_version=2, text="Fixed radios"))
+    assert "Answer affected" in shown(app).sent
     if change == "hide":
         review(career, "entry", career.get_entry(parent), "hidden", True)
     elif change == "withdraw":
         review(career, "highlight", career.get_highlight(line), "visible", False)
+    elif change == "delete":
+        career.delete_highlight(line, 3)
+    elif change == "skill":
+        career.update_entry(parent, EntryUpdate(expected_version=2, skills=["Milling", "Turning"]))
     else:
-        career.update_highlight(line, HighlightUpdate(expected_version=2, text="Fixed radios"))
+        app.state.preferences.update_preferences(
+            "looking_for", {"expected_version": 1, "items": [{"text": "Evenings"}]}
+        )
     turn(app, "later")
+    entry = career.get_entry(parent)
+    career.update_entry(parent, EntryUpdate(expected_version=entry["version"], title="Technician"))
     result = shown(app, "I ask for EUR 75000")
     assert result.messages == {1: "Question later", 3: "I ask for EUR 75000"}
     assert "Answer later" in result.sent
     assert "earlier" not in result.sent and "affected" not in result.sent
+
+
+def test_edits_and_reordering_keep_the_talk_and_the_latest_profile(app):
+    """Entries and facts keep their identity. A list item can change position."""
+    career = app.state.career
+    parent = career_entry(career, "Mechanic", skills=["Lathe", "Milling"])
+    days, remote = {"text": "Days"}, {"text": "Remote"}
+    app.state.preferences.update_preferences(
+        "looking_for", {"expected_version": 0, "items": [days, remote]}
+    )
+    turn(app, "old", legacy=True)
+    turn(app, "current")
+    assert "Answer old" in shown(app).sent
+    career.update_entry(
+        parent,
+        EntryUpdate(
+            expected_version=2,
+            title="Technician",
+            position=8,
+            skills=["Milling", "Turning", "Lathe"],
+        ),
+    )
+    app.state.preferences.update_preferences(
+        "looking_for", {"expected_version": 1, "items": [remote, days]}
+    )
+    result = shown(app)
+    assert "Technician" in result.sent and "Turning" in result.sent
+    assert "Answer current" in result.sent
+    assert "Answer old" not in result.sent
+
+
+def test_a_new_job_check_updates_only_the_unmet_requirements(app):
+    """The job block is fresh on each turn and never grants access to the talk."""
+    ws = app.state.workspace
+    describe(ws.preferences, "looking_for", 0, LOOKING_FOR)
+    describe(ws.preferences, "ruled_out", 0, RULED_OUT)
+    stored(ws, add_job(ws, "Nurse"), "maybe")
+    with ws.db.connect() as conn:
+        demands = profile_demands(conn)
+    assert "Nurse" in demands
+    turn(app, "first", demands=demands)
+    stored(ws, add_job(ws, "Assistant"), "maybe")
+    with ws.db.connect() as conn:
+        result = preview(conn, "When?", template=TEMPLATE, demands=profile_demands(conn))
+    assert "Assistant" in result.sent
+    assert result.messages == {1: "Question first", 3: "When?"}
 
 
 def test_profile_names_job_settings_stars_and_visible_project_parents(app):

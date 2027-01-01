@@ -71,6 +71,20 @@ def writing(app):
     return ws.db, key
 
 
+def test_a_profile_deletion_stops_only_the_pending_profile_reply(app, writing):
+    """A late reply cannot put a turn from before the deletion back into the talk."""
+    from preparation_fixtures import career_entry
+
+    db, key = writing
+    career = app.state.career
+    job = career_entry(career, "Mechanic", visibility="hidden")
+    career.delete_entry(job, career.get_entry(job)["version"])
+    with db.connect() as conn:
+        chats.check_active(conn, key, "desk", 1)
+        with pytest.raises(InterruptedError):
+            chats.check_active(conn, None, "profile", 1)
+
+
 def test_a_restart_stops_both_chats_without_guessing_delivery(app, writing):
     """One message went out without a receipt. The other never left."""
     db, key = writing

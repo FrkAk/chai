@@ -37,6 +37,28 @@ def ask(http):
     return CHAT + "/" + started.json()["message_id"]
 
 
+def test_a_follow_up_after_saving_a_rewrite_still_answers_the_question(app, http, clis):  # noqa: F811
+    """Check the second prompt received by the program, including the new fact."""
+    career = app.state.career
+    highlight(career, career_entry(career, "Developer"), "Used SQL")
+    rewrite = CHANGE | {"from": ["F1"], "into": [ITEM | {"kind": "fact", "text": "Wrote SQL"}]}
+    question = "Which project used the database?"
+    clis("claude", claude({"reply": "I see.", "question": question, "changes": [rewrite]}))
+    path = ask(http)
+    http.get(path, headers=STREAM).raise_for_status()
+    plan = http.post(path + "/compare", json={"index": 0}).raise_for_status().json()
+    http.post(path + "/save", json={"index": 0, "digest": plan["digest"]}).raise_for_status()
+    follow = QUESTION | {"text": "I don't understand this question", "expected_version": 3}
+    seen = http.post(CHAT + "/preview", json=follow).raise_for_status().json()
+    assert seen["allowed"]
+    body = follow | {"digest": seen["digest"], "account": seen["account"]}
+    sent = http.post(CHAT, json=body).raise_for_status().json()
+    http.get(CHAT + "/" + sent["message_id"], headers=STREAM).raise_for_status()
+    prompt = clis.runs("claude")[1]["prompt"]
+    assert prompt == seen["sent"] and "Wrote SQL" in prompt
+    assert f"2 Chai: I see. {question}\n3 Person: {follow['text']}" in prompt
+
+
 @pytest.mark.parametrize("place", [None, "Berlin", "Hamburg, DE"])
 def test_a_title_edit_keeps_a_structured_place_unless_its_replacement_is_shown(
     app,

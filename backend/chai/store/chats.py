@@ -23,6 +23,17 @@ def advance_profile(conn):
     conn.execute("UPDATE chats SET version=version+1 WHERE application_id IS NULL")
 
 
+def keep_profile_local(conn):
+    """Keep earlier turns on screen only, even if a chat change already hid the deleted record."""
+    conn.execute(
+        "UPDATE chat_messages SET parts=json_set(parts,'$[0].kind','local') "
+        "WHERE application_id IS NULL AND by='chai' AND parts->>'$[0].kind'='sources'"
+    )
+    # A late reply must not reopen the talk after a deletion.
+    if conn.execute(STOP_CHAT + " AND application_id IS NULL").rowcount:
+        advance_profile(conn)
+
+
 def save_settings(conn, key, values):
     """Save a new attempt's version in values["turn"] in the transaction that reserves it.
 

@@ -10,6 +10,7 @@ from secrets import token_hex
 from typing import NamedTuple
 
 from ..actors import require_owner
+from ..common import encode
 from ..errors import DomainError, conflict
 from ..store import chats
 from ..store.idempotency import fingerprint
@@ -157,11 +158,16 @@ def _records(conn, private, *, periods=None):
     return targets, wishes, profile, unchecked, fact_parents
 
 
+def current_targets(conn, private):
+    """The revisions that can still be used with their original list positions."""
+    current, *_ = _records(conn, private)
+    return set(current.values())
+
+
 def resolve(conn, expected, *, refresh=False):
     """Resolve the chosen labels again before saving, including each fact's parent version."""
-    current, *_ = _records(conn, private_words(conn))
+    available = current_targets(conn, private_words(conn))
     result = expected.copy()
-    available = set(current.values())
     for label, old in expected.items():
         if old in available:
             continue
@@ -214,6 +220,75 @@ def comparison(conn, template, marker, sent=None):
     )
 
 
+def _identities(targets):
+    """Only list members need their own fingerprint. Their index can change."""
+    return {
+        fingerprint({"id": t.id, "word": t.word, "fact": t.kind == "fact"})
+        for t in targets.values()
+    }
+
+
+def check_list_removal(conn, stored, items):
+    """Outside chat, a missing skill or wish ends sharing even when another takes its place."""
+
+    def identities(values):
+        """Use the same item fingerprints as the labels, independent of list order."""
+        return Counter(fingerprint({"skill": v} if isinstance(v, str) else v) for v in values)
+
+    if identities(json.loads(stored)) - identities(items):
+        chats.keep_profile_local(conn)
+
+
+def _history(conn, targets, identities, demands="", answering=None):
+    """Return the shared exchanges and the last turn that cut off earlier ones."""
+    rows = chats.messages(conn, None)
+    history = []
+    cutoff = None
+    # Older replies prove visibility only for an exact revision and job block.
+    available = identities | {fingerprint(t._asdict()) for t in targets.values()}
+    if demands:
+        available.add(fingerprint({"demands": demands}))
+    for person, reply in zip(rows[::2], rows[1::2], strict=True):
+        if reply["id"] == answering or reply["state"] == "stopped" or not chats.delivery(person):
+            continue
+        parts = json.loads(reply["parts"])
+        source = parts[0] if parts else {}
+        if source.get("kind") == "comparison":
+            continue
+        if source.get("kind") == "sources" and available.issuperset(source["records"]):
+            history.append((person, reply))
+        else:
+            # A later answer may repeat anything in the earlier conversation.
+            history.clear()
+            cutoff = reply["id"] if source.get("kind") == "sources" else None
+    return history, cutoff
+
+
+def shared_replies(ws, conn):
+    """Before a decision, establish which turns can follow the replacement records."""
+    targets, *_ = _records(conn, private_words(conn))
+    history, cutoff = _history(conn, targets, _identities(targets), ws.profile_demands(conn))
+    return [reply["id"] for _, reply in history], cutoff
+
+
+def follow_replacements(conn, replies, cutoff):
+    """A rewrite can hide its sources and create new rows. Undo does the reverse."""
+    if cutoff:
+        # A skill or wish added back in chat has the same fingerprint as the deleted one.
+        conn.execute(
+            "UPDATE chat_messages SET parts=json_set(parts,'$[0].kind','local') WHERE id=?",
+            (cutoff,),
+        )
+    if not replies:
+        return
+    targets, *_ = _records(conn, private_words(conn))
+    identities = encode(sorted(_identities(targets)))
+    conn.executemany(
+        "UPDATE chat_messages SET parts=json_set(parts,'$[0].records',json(?)) WHERE id=?",
+        ((identities, key) for key in replies),
+    )
+
+
 def preview(
     conn,
     text,
@@ -233,27 +308,11 @@ def preview(
     sent = chat_line(text, private, links=True)
     if not sent:
         raise DomainError(422, "empty", "Write a message without contact details.")
-    records = {fingerprint(target._asdict()) for target in targets.values()}
-    if demands:
-        records.add(fingerprint({"demands": demands}))
-    sources = {"kind": "sources", "records": sorted(records)}
-    rows = chats.messages(conn, None)
+    identities = _identities(targets)
+    sources = {"kind": "sources", "records": sorted(identities)}
     talk, messages = [], {}
-    for person, reply in zip(rows[::2], rows[1::2], strict=True):
-        if reply["id"] == answering or not chats.delivery(person):
-            continue
-        # A later answer may repeat anything in the earlier conversation.
-        parts = json.loads(reply["parts"])
-        if parts and parts[0].get("kind") == "comparison":
-            continue
-        if (
-            not parts
-            or parts[0].get("kind") != "sources"
-            or not records.issuperset(parts[0]["records"])
-        ):
-            talk.clear()
-            messages.clear()
-            continue
+    history, _ = _history(conn, targets, identities, demands, answering)
+    for person, reply in history:
         if words := chat_line(person["as_sent"], private, links=True):
             messages[len(talk) + 1] = words
             talk.append(f"{len(talk) + 1} Person: {words}")

@@ -6,7 +6,7 @@ from ..access import readable
 from ..actors import current_actor, require_owner
 from ..common import check_page, check_version, encode, get_row, new_id, now
 from ..errors import DomainError, missing
-from ..store import events
+from ..store import chats, events
 from ..store.idempotency import fingerprint, remember, replay
 from ..store.operations import SET_SETTING
 from .employers import employer_blocks
@@ -20,6 +20,7 @@ from .models import (
     recency,
 )
 from .outgoing import LINE_NEEDS_CHECK, NEEDS_CHECK
+from .profile_chat import check_list_removal
 from .records import _entry, _fact, _highlight, values
 
 
@@ -301,6 +302,8 @@ class EntryOperations:
         with self.db.transaction() as conn:
             row = _fact(conn, "knowledge", entry_id, "Career entry")
             edit_entry(conn, row, value)
+            if value.skills is not None and not current_actor().is_agent:
+                check_list_removal(conn, row["skills"], value.skills)
         return self.get_entry(entry_id)
 
     def delete_entry(self, entry_id: str, expected_version: int) -> dict:
@@ -324,6 +327,7 @@ class EntryOperations:
                     EntryUpdate(expected_version=project["version"], job_id=None),
                 )
             conn.execute("DELETE FROM knowledge WHERE id=?", (entry_id,))
+            chats.keep_profile_local(conn)
             events.record(conn, "career_deleted", ("career", entry_id))
         self.db.collect_blobs()
         return {"deleted": True, "id": entry_id}

@@ -10,7 +10,7 @@ from ..assistant import answer, cv_contacts
 from ..career import profile_chat, profile_decisions, profile_organization
 from ..career.outgoing import chat_line, private_words
 from ..career.profile_changes import proposals
-from ..common import check_version
+from ..common import check_version, encode
 from ..errors import DomainError, conflict
 from ..jobs.verdicts import profile_demands
 from ..store import chats
@@ -163,6 +163,11 @@ def _reserve(ws, body, request, message_id):
             model=run.model,
             retry_id=retry,
         )
+        # A decision in this chat can replace sources while the answer is being written.
+        conn.execute(
+            "UPDATE chat_messages SET parts=? WHERE id=?",
+            (encode([material.sources | {"generation": _generation(conn)}]), message_id),
+        )
         return material, run, shown, private_words(conn)
 
 
@@ -171,7 +176,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
     key = writer.id
 
     def check(conn, ready, *, sending=True):
-        """Check the attempt, then current material at release and completion."""
+        """Check the attempt throughout and the exact material before each release."""
         chats.check_active(conn, None, key, body.expected_version + 1)
         if ready:
             if cv := getattr(body, "cv", None):
@@ -187,9 +192,9 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         with ws.db.transaction() as conn:
             text = ""
             pages = {}
-            parts = [material.sources | {"generation": _generation(conn)}]
             try:
-                check(conn, state == "complete", sending=False)
+                check(conn, False)
+                parts = json.loads(chats.snapshot(conn, None, key)["parts"])
                 if state == "complete":
                     check_owner(ws, conn, request, "open this conversation")
                     private = private_words(conn)
@@ -201,18 +206,31 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                             if content and content != "could not be read"
                         )
                         preview = material._replace(sources=material.sources | {"web": bool(pages)})
-                        for part in proposals(raw, preview, private):
-                            if part["kind"] == "change" and profile_decisions.unchanged(conn, part):
-                                continue
+                        changes = proposals(raw, preview, private)
+                        current = profile_chat.current_targets(conn, private) if changes else set()
+                        for part in changes:
                             if part.get("web"):
                                 part["pages"] = list(pages)
-                            if part["kind"] != "organization" or profile_organization.has_changes(
+                            # Leave stale versions and list positions for a fresh comparison.
+                            labels = part.get("targets", ())
+                            if any(preview.targets[k] not in current for k in labels):
+                                parts.append(part)
+                            elif part["kind"] == "change" and profile_decisions.unchanged(
+                                conn, part
+                            ):
+                                continue
+                            elif part["kind"] != "organization" or profile_organization.has_changes(
                                 ws.career, conn, part
                             ):
                                 parts.append(part)
                     except ValueError:
                         if not last:
-                            return False
+                            try:
+                                check(conn, True, sending=False)
+                            except DomainError:
+                                pass  # Keep the reply when the old prompt can no longer go.
+                            else:
+                                return False
                         parts.append({"kind": "omitted"})
                     if isinstance(raw, dict):
                         text = "\n\n".join(
