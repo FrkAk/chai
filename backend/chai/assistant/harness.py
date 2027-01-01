@@ -21,7 +21,7 @@ from .adapters.codex import runner as codex
 from .detection import NAMES
 from .execution import Result, _pending_login
 from .process import execute
-from .web_run import CodexWarning, Forbidden, RestrictedPage, WebEvents
+from .web_run import CodexWarning, Forbidden, WebEvents
 
 RUNNERS = {"claude": claude, "codex": codex, "antigravity": antigravity}
 
@@ -182,8 +182,6 @@ def _run(harness, invocation, variables, run_dir, timeout, stream_only, audit):
         completed = execute(
             invocation.argv, variables, run_dir, invocation.prompt, timeout, **limits
         )
-    except RestrictedPage:
-        return Result("restricted_page")
     except CodexWarning:
         return Result("codex_warning")
     except Forbidden:

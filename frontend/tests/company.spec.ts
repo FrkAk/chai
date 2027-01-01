@@ -111,14 +111,10 @@ test("permission from another window replaces a local choice and its account", a
   await section.getByRole("radio", { name: /^Claude/ }).check();
   await expect(section).toContainText("other@example.org");
   await expect(section).toContainText("Opus");
-  await expect(section).not.toContainText(
-    "tries once more within the daily limit",
-  );
   data.allowed = "codex";
   await poll(page);
   await expect(section).toContainText("Company searches are on.");
   await expect(section).toContainText("Codex · Luna");
-  await expect(section).toContainText("tries once more within the daily limit");
   await expect(section).toContainText("reader@example.org");
   await expect(section).toContainText(notice);
   await expect(section).not.toContainText(/Claude|Opus|other@example.org/);
@@ -633,18 +629,8 @@ test("a company search explains when it was stopped or ran out of time", async (
   page,
 }) => {
   const { state, id, section } = await companySearchAd(page);
-  state.data.code = "restricted_page";
-  await go(page, `jobs?job=${id}`);
-  await expect(section).toContainText(
-    "stopped the company search because the agent tried to open Kununu, Glassdoor or LinkedIn",
-  );
-  await expect(section).toContainText("Look again");
-  await expect(section).not.toContainText("Check the harness");
-  await expect(
-    section.getByRole("button", { name: "Look again" }),
-  ).toBeEnabled();
   state.data.code = "tool_violation";
-  await page.reload();
+  await go(page, `jobs?job=${id}`);
   await expect(section).toContainText("Check the harness before trying again");
   state.data.code = "timeout";
   await page.reload();

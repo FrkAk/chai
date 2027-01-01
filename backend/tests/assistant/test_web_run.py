@@ -504,34 +504,18 @@ def test_a_search_without_a_complete_final_answer_stores_nothing(cli, places, an
     assert harness.run("codex", prompt="?", web=True, **places).outcome == "schema_rejected"
 
 
-@pytest.mark.parametrize("host", ["www.kununu.com", "glassdoor.de", "linkedin.com."])
-def test_a_search_can_report_an_open_review_page_as_well_as_excerpts(host):
-    """A view marker in a mixed response counts as an open, unlike a search excerpt."""
-    url = f"https://{host}/a"
+@pytest.mark.parametrize("site", ["kununu", "glassdoor", "linkedin"])
+def test_opened_review_pages_can_be_used_as_sources(site):
+    """Count search excerpts and opens separately, with evidence from either."""
+    url = f"https://{site}.example.org/workshop"
     search = action("search", query="River")
     audit = web_run.WebEvents(codex_runner)
-    excerpt = {"url": url, "ref_id": "turn1search0"}
-    for line in items(search | {"results": [excerpt, {"url": URL, "ref_id": "turn12view3"}]}):
+    for line in items(
+        search | {"results": [{"url": URL, "ref_id": "turn1search0"}]},
+        action("open_page", url=url) | {"results": [{"url": url}]},
+        search | {"results": [{"url": url, "ref_id": "turn3view0"}]},
+    ):
         audit.observe(line)
-    assert audit.pages == 1 and audit.searches == 1
-    with pytest.raises(web_run.Forbidden):
-        for line in items(search | {"results": [excerpt, {"url": url, "ref_id": "turn1view0"}]}):
-            audit.observe(line)
-
-
-@pytest.mark.parametrize(
-    "page",
-    [
-        action("find_in_page", url="https://www.linkedin.com/company/example"),
-        action("other") | {"results": [{"url": URL}, {"url": "https://kununu.com/a"}]},
-        action("find_in_page") | {"results": [{"url": "https://www.glassdoor.com/a"}]},
-        action("future", url="https://linkedin.com/a"),
-    ],
-)
-def test_a_restricted_page_stops_the_run_with_its_own_reason(cli, places, page):  # noqa: F811
-    """No earlier result or later answer survives an attempted open."""
-    search = action("search", query="River") | {"results": [{"url": URL}]}
-    cli("codex", stdout=items(search, page, {"type": "agent_message", "text": "{}"}))
-    result = harness.run("codex", prompt="Public?", web=True, **places)
-    assert result.outcome == "restricted_page"
-    assert not result.urls and result.proposal is None
+    assert audit.pages == audit.searches == 2
+    fact = WebLine(text="The workshop has 12 apprentices.", url=url, date=None)
+    assert fact.checked(audit.urls)["url"] == url

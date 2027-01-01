@@ -3,7 +3,6 @@
 import json
 import re
 from dataclasses import replace
-from urllib.parse import urlsplit
 
 from ....common import unique_keys
 from ...execution import (
@@ -16,7 +15,7 @@ from ...execution import (
     _violation,
     token_counts,
 )
-from ...web_run import CodexWarning, Forbidden, RestrictedPage
+from ...web_run import CodexWarning, Forbidden
 from . import codex_store, turn, web_notice
 
 SEARCHES_PER_CALL = 1
@@ -306,7 +305,6 @@ def observe_web(audit, line):
                 ref = hit.get("ref_id") if isinstance(hit, dict) else None
                 if isinstance(ref, str) and re.fullmatch(r"turn[0-9]+view[0-9]+", ref):
                     audit.pages += 1
-                    _check_page(hit.get("url"))
         queries = action.get("queries") or [action.get("query") or item.get("query")]
         if not isinstance(queries, list):
             audit.searches += 1
@@ -322,22 +320,5 @@ def observe_web(audit, line):
     # Count result pages conservatively. Unreported queries cannot be counted.
     pages = hits if isinstance(hits, list) else []
     audit.pages += max(1, len(pages))
-    _check_page(action.get("url"))
-    for hit in pages:
-        if isinstance(hit, dict):
-            _check_page(hit.get("url"))
     if success:
         audit.results(pages)
-
-
-def _check_page(url):
-    """Review sites may supply search excerpts only, including after a redirect."""
-    # A trailing DNS dot rules out a citation but still identifies the site.
-    if not isinstance(url, str):
-        return
-    try:
-        host = urlsplit(url).hostname or ""
-    except ValueError:
-        return
-    if {"kununu", "glassdoor", "linkedin"}.intersection(host.split(".")):
-        raise RestrictedPage

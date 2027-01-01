@@ -205,9 +205,7 @@ export default function Employer({ job }: { job: Job }) {
                     })
                   }
                 >
-                  {profile || preview.code === "restricted_page"
-                    ? "Look again"
-                    : "Look up this company"}
+                  {profile ? "Look again" : "Look up this company"}
                 </Button>
               )}
               {profile && (

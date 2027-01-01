@@ -59,7 +59,7 @@ def lines(reply, private):
 
 
 async def search(ws, request, run, shown, check, private):
-    """Count and supervise the same web child used for company profiles. Only one retry."""
+    """Count and supervise the same web child used for company profiles."""
 
     async def allowed(ready):
         """Check the active turn on each poll and the Codex workspace before disclosure."""
@@ -82,12 +82,9 @@ async def search(ws, request, run, shown, check, private):
                 "notice": shown["notice"],
                 "searches": 3,
             }
-            for _ in range(2):
-                reply = await web_run.search(
-                    ws.helper, grant, shown["search_text"], Findings.model_json_schema(), allowed
-                )
-                if reply.get("code") != "restricted_page":
-                    break
+            reply = await web_run.search(
+                ws.helper, grant, shown["search_text"], Findings.model_json_schema(), allowed
+            )
             await allowed(False)
             if not reply.get("code"):
                 found = lines(reply, private)

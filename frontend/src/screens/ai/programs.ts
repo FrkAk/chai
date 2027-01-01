@@ -46,7 +46,6 @@ export const DETAILS = {
     searchHelp: "choose another model in the Claude Code table.",
     companySearch: "",
     chatSearch: "",
-    retry: "",
     instructions: "",
   },
   codex: {
@@ -54,8 +53,6 @@ export const DETAILS = {
     searchHelp: "stop company searches and choose another harness.",
     companySearch: ". Chai asks Codex to use saved pages only.",
     chatSearch: "Codex uses saved pages.",
-    retry:
-      "If Codex tries to open Kununu, Glassdoor or LinkedIn, chai stops the search and tries once more within the daily limit.",
     instructions:
       "Your own instructions for Codex (AGENTS.md), if you have any",
   },
@@ -64,7 +61,6 @@ export const DETAILS = {
     searchHelp: "choose another model in the Antigravity table.",
     companySearch: "",
     chatSearch: "",
-    retry: "",
     instructions: "",
     privacy:
       "Google stores what Antigravity gets and uses it to improve its products. People who work for Google may read it. You can change the use in Antigravity's settings.",

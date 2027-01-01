@@ -309,7 +309,7 @@ def _next(ws):
         )
 
 
-def _check(ws, work, ready, *, retry=False, charge=True):
+def _check(ws, work, ready):
     """Charge when the child is released and stop on any intervening withdrawal."""
     version, grant, batch, _, expected, pause, versions = work
     with ws.db.transaction() if ready else ws.db.connect() as conn:
@@ -330,20 +330,16 @@ def _check(ws, work, ready, *, retry=False, charge=True):
             return
         job_id = next(iter(batch.values()))[0] if expected else None
         recent = _recent(conn)
-        # Ignore the first attempt only for the per-company wait, never for the daily cap.
-        eligible = [(at, key) for at, key in recent if key not in batch] if retry else recent
-        automatic = retry or not expected
+        automatic = not expected
         if (
             _permission(ws, conn, data)[2]
             or (automatic and settings.plan_held(ws, conn, grant["provider"]))
             or (automatic and len(recent) + len(batch) > 10)
-            or (expected and not retry and "wanted" not in data)
+            or (expected and "wanted" not in data)
             or (expected and digest(batch) != expected)
-            or _batch(conn, job_id, eligible) != batch
+            or _batch(conn, job_id, recent) != batch
         ):
             conflict()
-        if not charge:
-            return
         if not automatic:
             conn.execute(
                 "UPDATE settings SET data=json_remove(data,'$.wanted') WHERE key='lookups'"
@@ -404,25 +400,16 @@ async def run(ws, search):
     if not batch:
         return await asyncio.to_thread(_finish, ws, work, {}, "conflict")
 
-    async def ask(retry=False):
-        """Use the same question and recheck permission after each sign-in."""
-        return await search(
+    found = {}
+    try:
+        reply = await search(
             ws.helper,
             grant,
             sent,
             profiles.Answer.model_json_schema(),
-            lambda ready: asyncio.to_thread(_check, ws, work, ready, retry=retry),
+            lambda ready: asyncio.to_thread(_check, ws, work, ready),
             companies=len(batch),
         )
-
-    found = {}
-    code = None
-    try:
-        reply = await ask()
-        if reply.get("code") == "restricted_page":
-            code = "restricted_page"
-            await asyncio.to_thread(_check, ws, work, True, retry=True, charge=False)
-            reply = await ask(retry=True)
         code = reply.get("code")
         if code == "schema_rejected":
             code = "unusable_answer"
@@ -431,9 +418,9 @@ async def run(ws, search):
             if len(found) != len(batch):
                 code = "unusable_answer"
     except DomainError as error:
-        if error.code == "web_busy" and not code:
+        if error.code == "web_busy":
             return  # A chat is searching. The companies stay due.
-        code = code or error.code
+        code = error.code
     except TimeoutError:
         code = "timeout"
     except OSError, ValueError, TypeError, KeyError, RecursionError:
