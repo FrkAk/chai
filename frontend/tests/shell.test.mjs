@@ -442,6 +442,25 @@ const SAYS = [
     SIX,
     "Not all jobs could be checked. The checks try again at 18:00.",
   ],
+  // The service waits for the one being read then, and nothing failed.
+  [
+    "nothing waits, one asked for is read",
+    "retry_later",
+    { ...SIX, waiting: 0, progress: reads },
+    null,
+  ],
+  [
+    "the last one is read shortly before the plan stop ends",
+    "retry_later",
+    { ...SIX, waiting: 1, progress: reads },
+    null,
+  ],
+  [
+    "nothing waits, one asked for is late",
+    "retry_later",
+    { ...SIX, waiting: 0 },
+    "No new jobs to check.",
+  ],
   [
     "another chai",
     "helper_busy",
@@ -475,10 +494,11 @@ test("the sheet says how the job checks stand, and nothing else that runs makes 
       };
       assert.equal(aiNow(beside, NOON).does, does, when);
       const said = checksSay(beside, NOON);
-      assert.equal(said, line ?? "The checks go on.", `${when}, ${program}`);
+      const goesOn = data.progress.goes_on ? "The checks go on." : null;
+      assert.equal(said, line ?? goesOn, `${when}, ${program}`);
       // What the harness does stands in the first line only.
       assert.doesNotMatch(
-        said,
+        said ?? "",
         /(Claude|Codex|It) (is (off|resting|paused)|did not answer)/,
         when,
       );

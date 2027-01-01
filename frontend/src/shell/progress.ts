@@ -63,8 +63,9 @@ export function checksSay(checks: Checks, now: Date) {
       : `The ${name} limit is used up. ${noChecksBefore(resume_at!, now)}.`;
   if (state === "settling")
     return `Jobs are checked again ${nextTry(resume_at, now)}.`;
-  if (state === "retry_later")
-    return `Not all jobs could be checked. The checks ${again}`;
+  // `retry_later` also stands for the end of the last check while nothing else waits.
   if (progress.reading.length) return null;
+  if (state === "retry_later" && waiting)
+    return `Not all jobs could be checked. The checks ${again}`;
   return waiting ? "No check runs now." : "No new jobs to check.";
 }
