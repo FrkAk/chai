@@ -8,12 +8,14 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from pypdf import PdfReader
 
 from chai.desk import render as rendering
 from chai.desk.cv_text import plain_text
-from chai.desk.documents.pdf import pdf_text
-from chai.desk.render import RenderFailed, Sources, missing_text, render
+from chai.desk.documents.checks import check
+from chai.desk.documents.pdf import pdf_text, read_pdf
+from chai.desk.render import Look, RenderFailed, Sources, missing_text, render
 from document_fixtures import text_pdf
 
 
@@ -71,6 +73,43 @@ def test_a_synthetic_cv_renders_to_one_a4_page_with_its_text(state, language, pr
     assert size == pytest.approx((595.28, 841.89), abs=1)  # A4
     text = pdf_text(rendered.pdf)
     assert all(value in text for value in printed)
+
+
+@pytest.mark.renderer
+@pytest.mark.parametrize("look", Look)
+@pytest.mark.parametrize("pages", [1, 2], ids=["short", "full"])
+@pytest.mark.parametrize("photo", [False, True], ids=["no-photo", "photo"])
+def test_each_look_keeps_the_text_contacts_and_one_optional_photo(state, look, pages, photo):
+    """Long names, accents and links survive the same reading order in every look."""
+    payload = sources("de").payload
+    person = payload["candidate"]
+    person["name"] = "Çağla Işık Özdemir-Schönberger von der Mühlenstraße"
+    person["portfolio"] = {"url": "https://example.org/work", "display": "example.org/work"}
+    if pages == 2:
+        payload["experience"] *= 6
+    payload["volunteering"] = []
+    payload["certifications"] = []
+    payload["awards"] = []
+    for project in payload["projects"]:
+        project["badge"] = "2024"
+        project["bullets"] = [project.pop("description")]
+    picture = io.BytesIO()
+    if photo:
+        Image.new("RGB", (72, 72), "teal").save(picture, format="PNG")
+    result = render(Sources(payload, pages, look, picture.getvalue() or None), state)
+    reading = read_pdf(result.pdf)
+    assert result.pages == pages
+    assert not check(reading, len(result.pdf), "cv", person)
+    # The competency markers are drawn in CSS, while the plain copy uses bullets.
+    expected = plain_text(payload)
+    for phrase in payload["competencies"]:
+        expected = expected.replace("• " + phrase, phrase)
+    assert "".join(reading.text.split()) == "".join(expected.split())
+    printed = PdfReader(io.BytesIO(result.pdf)).pages
+    assert len(printed[0].images) == int(photo)
+    assert all(not page.images for page in printed[1:])
+    links = {note.get_object()["/A"]["/URI"] for note in printed[0]["/Annots"]}
+    assert links == {"tel:+41000000000", "mailto:" + person["email"], person["portfolio"]["url"]}
 
 
 @pytest.mark.renderer
@@ -210,15 +249,14 @@ def test_the_printer_keeps_the_words_of_a_saved_cv(state):
 
 
 @pytest.mark.renderer
-def test_a_cv_over_its_page_budget_fails_and_leaves_no_pdf(state):
+@pytest.mark.parametrize("look", Look)
+def test_a_cv_over_its_page_budget_fails_and_leaves_no_pdf(state, look):
     """A draft that exceeds the budget must stay out of storage."""
 
-    def lengthen(payload):
-        """Repeat the one project until the CV needs a second page."""
-        payload["projects"] *= 12
-
+    payload = sources("en").payload
+    payload["projects"] *= 20 if look == Look.COMPACT else 12
     with pytest.raises(RenderFailed) as failed:
-        render(sources("en", lengthen, max_pages=1), state)
+        render(Sources(payload, 1, look), state)
     assert failed.value.reason == "page_overflow"
 
 

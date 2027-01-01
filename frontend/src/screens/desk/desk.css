@@ -1,5 +1,18 @@
 /* The desk: one application on one table. */
 @layer screens {
+  .desk-looks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+    gap: 8px;
+  }
+  .desk-looks .ch-btn {
+    flex-direction: column;
+    padding: 6px;
+  }
+  .desk-looks img {
+    width: 68px;
+    border: 1px solid var(--ink);
+  }
   .sillrow {
     margin-bottom: 14px;
     color: var(--on-bar);

@@ -5,6 +5,7 @@ Text is one line without ``<!--``.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, model_validator
@@ -22,6 +23,16 @@ def one_line(value: str) -> str:
 
 Line = Annotated[str, AfterValidator(one_line)]
 Wording = Annotated[str | None, AfterValidator(lambda value: (value and one_line(value)) or None)]
+
+
+class Look(StrEnum):
+    """Built-in styles for the same CV text."""
+
+    CLASSIC = "classic"
+    MODERN = "modern"
+    EXECUTIVE = "executive"
+    LEADERSHIP = "leadership"
+    COMPACT = "compact"
 
 
 class Profile(Input):

@@ -16,12 +16,13 @@ from ..errors import DomainError
 from ..home import chai_home, run_folder
 from ..store import events
 from ..store.idempotency import fingerprint
+from ..store.operations import SET_SETTING
 from ..store.readiness import NEWER_CV_SQL, waiting_cvs
 from . import inputs
 from .documents.pdf import pdf_text
 from .page import other_lines, review
 from .proposal import FreshProposal, WrittenLine, entry_order, stored
-from .snapshot import Facts, one_line
+from .snapshot import Facts, Look, one_line
 
 
 def preview(ws, application_id, query, request, wish="", in_short=None):
@@ -29,7 +30,9 @@ def preview(ws, application_id, query, request, wish="", in_short=None):
     with ws.db.lock, ws.db.connect() as conn:
         conn.execute("BEGIN")
         check_owner(ws, conn, request, "preview a CV")
-        result, _ = inputs.preview(conn, application_id, query.language, query.ask, wish, in_short)
+        result, _ = inputs.preview(
+            conn, application_id, query.language, query.ask, wish, in_short, query.look
+        )
         if not result["blocked"]:
             try:
                 require_local(request)
@@ -266,6 +269,7 @@ async def edit_line(ws, application_id, body, request):
             inputs.recheck(conn, application_id, record, draft)
         kept = "Your previous PDF is kept." if row["revision_id"] else "Your draft is kept."
         payload = {
+            "look": record.get("look", Look.CLASSIC),
             "facts": record["facts"],
             "proposal": draft.model_dump(mode="json"),
         }
@@ -399,7 +403,13 @@ def _reserve(ws, request, application_id, body, lock, run_id):
             provider = body.provider
             try:
                 shown, record = inputs.preview(
-                    conn, application_id, body.language, body.ask_ids, body.wish, body.in_short
+                    conn,
+                    application_id,
+                    body.language,
+                    body.ask_ids,
+                    body.wish,
+                    body.in_short,
+                    body.look,
                 )
             except DomainError as error:
                 if error.status == 422:
@@ -412,6 +422,7 @@ def _reserve(ws, request, application_id, body, lock, run_id):
             chosen = ai_runs.allowed(conn, "make_cv", body)
             ws.ai.check_login(body)
             inputs.remember(conn, shown["in_short"])
+            conn.execute(SET_SETTING, ("cv_look", encode(body.look), now()))
             record["request"] = request_digest
         stamp = now()
         conn.execute(
@@ -585,6 +596,7 @@ async def _run(ws, run, work, body, lock):
         "model": model,
         "effort": effort,
         "sent": record["sent"],
+        "look": record.get("look", Look.CLASSIC),
         "facts": record["facts"],
         "job": record["job"],
         "proposal": choice,

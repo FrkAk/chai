@@ -3356,6 +3356,7 @@ export interface components {
       job: components["schemas"]["CVJob"];
       language: string;
       left_out: components["schemas"]["LeftOut"];
+      look: components["schemas"]["Look"];
       /**
        * The exact prompt, including any wish.
        */
@@ -3478,6 +3479,10 @@ export interface components {
        */
       login_version: string | null;
       /**
+       * @default "classic"
+       */
+      look: components["schemas"]["Look"];
+      /**
        * Model shown before allowing this run. Use the default from preparation if none was chosen.
        */
       model: string | null;
@@ -3513,6 +3518,7 @@ export interface components {
        */
       in_short?: Record<string, boolean>;
       language: string;
+      look?: components["schemas"]["Look"] | null;
       wish: string;
     };
     CareerBatch: {
@@ -5362,6 +5368,10 @@ export interface components {
        */
       yours: boolean;
     } & Record<string, unknown>;
+    /**
+     * Built-in styles for the same CV text.
+     */
+    Look: "classic" | "modern" | "executive" | "leadership" | "compact";
     /**
      * Only allow needs a harness and the account seen at sign-in.
      */
@@ -9449,7 +9459,11 @@ export interface operations {
   };
   cv_preview: {
     parameters: {
-      query: { language: string; ask?: Array<string> };
+      query: {
+        look?: components["schemas"]["Look"] | null;
+        language: string;
+        ask?: Array<string>;
+      };
       header?: never;
       path: { application_id: string };
       cookie?: never;

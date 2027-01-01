@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -21,6 +22,7 @@ from .documents.pdf import pdf_text
 from .headings import SECTIONS
 from .page import selection
 from .proposal import compile_payload
+from .snapshot import Look
 
 # Run roots carry this prefix, so the leftovers of an interrupted render can be found.
 ROOT_PREFIX = "paper-"
@@ -46,6 +48,9 @@ class Sources:
 
     payload: dict
     max_pages: int
+    look: Look = Look.CLASSIC
+    # A cropped PNG from the local print request, never part of the writer's payload.
+    photo_png: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,7 @@ def print_paper(state_dir: Path, title: str, language: str, css: str, body: str)
     if not browser:
         raise RenderFailed("browser_missing", "Install Chrome or Chromium to print the PDF.")
     page = f"""<!doctype html><html lang="{escape(language)}"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <title>{escape(title)}</title><style>{css}</style></head><body>{body}</body></html>"""
     # Chrome's singleton socket needs a short path even in a deeply nested workspace.
@@ -147,6 +152,12 @@ def _body(sources: Sources) -> str:
     if title := person.get("title"):
         parts.append(f'<div class="header-title">{text(title)}</div>')
     parts.append(f'<div class="contact-row">{_contacts(person)}</div>')
+    if sources.photo_png or sources.look != Look.CLASSIC:
+        parts = [f"<header><div>{''.join(parts)}</div>"]
+        if sources.photo_png:
+            data = base64.b64encode(sources.photo_png).decode("ascii")
+            parts.append(f'<img alt="" src="data:image/png;base64,{data}">')
+        parts.append("</header>")
 
     def section(key, rows):
         """Keep short sections together and omit empty ones."""
@@ -222,8 +233,12 @@ def _body(sources: Sources) -> str:
 def render(sources: Sources, state_dir: Path) -> Rendered:
     """Print the CV and check the text and page count before returning any bytes."""
     css = Path(__file__).with_name("cv.css").read_text("utf-8")
+    body = _body(sources)
+    if sources.photo_png or sources.look != Look.CLASSIC:
+        css += Path(__file__).with_name("cv-looks.css").read_text("utf-8")
+        body = f'<article class="{Look(sources.look)}">{body}</article>'
     title = sources.payload["candidate"]["name"] + " - CV"
-    pdf = print_paper(state_dir, title, sources.payload.get("lang", ""), css, _body(sources))
+    pdf = print_paper(state_dir, title, sources.payload.get("lang", ""), css, body)
     missing = missing_text(pdf, sources.payload)
     if missing:
         raise RenderFailed("text_layer", "The PDF's text layer lacks rendered content.", missing)
@@ -387,10 +402,10 @@ def missing_text(pdf: bytes, payload: dict) -> list[str]:
     return missing + [token for token in placeholders if token in text and token not in written]
 
 
-def make_pdf(facts, proposal, folder):
+def make_pdf(facts, proposal, folder, look=Look.CLASSIC):
     """Check the selected facts and print the saved page intact."""
     checked = selection(facts, proposal.page)
     if checked.invalid:
         raise RenderFailed("selection", "Check the entries for this CV.", checked.invalid)
     payload = compile_payload(facts, proposal.page, proposal.entry_order)
-    return render(Sources(payload, min(2, facts.page_budget.max_pages)), folder)
+    return render(Sources(payload, min(2, facts.page_budget.max_pages), look), folder)

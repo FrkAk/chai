@@ -4,6 +4,7 @@ import { call, isPhone, settled } from "./session";
 
 /** What would be sent for a CV: invented facts, one of them to ask about. */
 export const PREVIEW: Schema<"CVPreview"> = {
+  look: "classic",
   job: { title: "Engineer", company: "Example", location: "", text: "The ad." },
   language: "en",
   facts: [],
@@ -161,9 +162,9 @@ export async function showWriting(
     return route.fulfill({ json: shown.now });
   });
   await page.route(`**/api/v1/applications/${id}/cv/preview*`, (route) => {
-    const { language, wish } = route.request().postDataJSON();
+    const { language, wish, look = "classic" } = route.request().postDataJSON();
     return route.fulfill({
-      json: { ...PREVIEW, language, sent: PREVIEW.sent + wish },
+      json: { ...PREVIEW, language, look, sent: PREVIEW.sent + wish },
     });
   });
   return shown;

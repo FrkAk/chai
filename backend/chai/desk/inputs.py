@@ -19,7 +19,7 @@ from ..store.operations import SET_SETTING
 from .choosing import fact_numbers, question
 from .headings import format_dates
 from .page import selection
-from .snapshot import Entry, Facts, Highlight, Skill, one_line
+from .snapshot import Entry, Facts, Highlight, Look, Skill, one_line
 
 
 def job_data(conn, application_id):
@@ -378,7 +378,7 @@ def _has_heading(facts):
     return any(e.kind in ("experience", "project", "education") for e in facts.entries)
 
 
-def preview(conn, application_id, language, ask_ids, wish="", in_short=None):
+def preview(conn, application_id, language, ask_ids, wish="", in_short=None, look=None):
     """Build the permission screen and frozen local inputs from one SQLite snapshot.
 
     ``in_short`` has the person's yes or no to texts by their digest.
@@ -451,7 +451,9 @@ def preview(conn, application_id, language, ask_ids, wish="", in_short=None):
     rules = [text for (text,) in rules]
     sent = question(facts, job, private, wish, rules, marker.hexdigest()[:32], today)
     _work_places(conn, data)
+    look = look or _setting(conn, "cv_look", Look.CLASSIC)["data"]
     record = {
+        "look": look,
         "job": job,
         "facts": data,
         "ask_ids": sorted(set(ask_ids)),
@@ -460,6 +462,7 @@ def preview(conn, application_id, language, ask_ids, wish="", in_short=None):
     }
     digest = hashlib.sha256(encode([application_id, last, generation, record]).encode()).hexdigest()
     return {
+        "look": look,
         "job": job,
         "language": language,
         "left_out": {"hidden": hidden, "unchecked": unchecked, "no_dates": no_dates},

@@ -1,0 +1,65 @@
+article { print-color-adjust: exact; }
+header { display: flex; align-items: center; gap: 14pt; break-inside: avoid; }
+header > div { flex: 1; min-width: 0; }
+header img { width: 65pt; height: 65pt; object-fit: cover; }
+article .contact-row { margin-top: 3pt; }
+article .period { white-space: normal; }
+
+/* Modern */
+.modern { color: #1b323a; }
+.modern header { border-left: 4pt solid #00816f; padding-left: 13pt; }
+.modern header img { border-radius: 50%; }
+.modern h1 { font-size: 24pt; letter-spacing: -0.5pt; }
+.modern .header-title { font-size: 13pt; color: #006d62; }
+.modern .contact-row { color: #42565d; font-size: 9.5pt; }
+.modern .summary-text { margin-top: 12pt; font-size: 10.5pt; }
+.modern .section-title {
+  color: #006d62; border: 0; font-size: 12pt;
+  display: flex; align-items: center; gap: 10pt;
+}
+.modern .section-title::after { content: ""; flex: 1; border-top: 0.8pt solid #93bdb7; }
+.modern .competency-tag::before { background: #00816f; border-radius: 50%; }
+.modern li::marker { color: #00816f; }
+.modern .period { font-weight: normal; color: #42565d; }
+
+/* Executive */
+.executive {
+  font: 11pt/1.26 "Liberation Serif", "Times New Roman", Times, serif;
+  font-variant-ligatures: none;
+  color: #252326;
+}
+.executive header { text-align: center; border-bottom: 2.5pt double #65543e; padding-bottom: 9pt; }
+.executive h1 { font-size: 25pt; font-weight: normal; }
+.executive .header-title { font-size: 13pt; font-style: italic; color: #634925; }
+.executive .contact-row { font-size: 10pt; }
+.executive .summary-text { margin-top: 10pt; }
+.executive .section-title {
+  color: #634925; font-size: 12pt; text-align: center; border-color: #b19d80;
+}
+.executive .period { font-style: italic; font-weight: normal; }
+
+/* Leadership */
+.leadership { color: #192e45; }
+.leadership header { background: #193550; color: white; padding: 13pt 16pt; }
+.leadership h1 { font-size: 22pt; }
+.leadership .header-title { font-size: 13pt; color: #bce7ed; }
+.leadership .contact-row { margin-top: 6pt; font-size: 9.5pt; }
+.leadership .summary-text { font-size: 11.5pt; margin-top: 12pt; }
+.leadership .section-title { border: 0; font-size: 12pt; padding: 0 0 0 8pt; border-left: 3pt solid #267687; }
+.leadership .section:has(.phrases) { background: #edf4f6; padding: 10pt 14pt; }
+.leadership .section:has(.phrases) .section-title { padding: 0; border: 0; color: #205a6a; }
+.leadership .competency-tag::before { background: #267687; }
+.leadership .period { font-weight: normal; }
+
+/* Compact */
+@page compact { margin: 12mm 15mm; }
+.compact { page: compact; font-size: 9.5pt; line-height: 1.21; }
+.compact header { padding-bottom: 5pt; border-bottom: 1.5pt solid #222; }
+.compact header img { width: 46pt; height: 46pt; }
+.compact h1 { font-size: 16pt; }
+.compact .header-title { font-weight: bold; }
+.compact .section { margin-top: 8pt; }
+.compact .section-title { background: #ebedef; padding: 1.5pt 5pt; border: 0; margin-bottom: 3pt; font-size: 10pt; }
+.compact .phrases { gap: 1pt 10pt; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.compact .job + .job, .compact .project + .project { margin-top: 5pt; }
+.compact li, .compact .row + .row { margin-top: 0.75pt; }

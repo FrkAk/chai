@@ -7,7 +7,7 @@ from pydantic import Field
 
 from ...assistant.cv_run import CVPermission
 from ...desk import writing
-from ...desk.snapshot import Line
+from ...desk.snapshot import Line, Look
 from ...models import Identifier, Input, Language, Versioned
 from ..responses import CVPreview, CVRun
 from .operation import OWNER, WS, Q, operation
@@ -24,6 +24,7 @@ Answers = Annotated[
 
 
 class CVQuery(Input):
+    look: Look | None = None
     language: Language
     ask: list[Identifier] = Field(default_factory=list)
 
@@ -34,6 +35,7 @@ class CVWish(CVQuery):
 
 
 class CVStart(CVPermission):
+    look: Look = Look.CLASSIC
     language: Language
     ask_ids: list[Identifier] = Field(default_factory=list)
     wish: str = Field(default="", max_length=500)

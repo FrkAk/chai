@@ -8,6 +8,7 @@ You need checked facts in [Profile](profile.md), [Claude Code, Codex or Antigrav
 Chrome, Edge, Brave or Chromium.
 
 1. Under **More**, choose **Let chai put a CV together**. Pick a language from Profile or type one.
+   Choose a look.
 2. Read **Show the text chai sends**. Check the facts and Writing rules for missed names and
    addresses. Tick only the **In short** texts you want to share.
 3. Check who gets it, Anthropic, OpenAI or Google, then press **Allow and make it**.

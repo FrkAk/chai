@@ -510,6 +510,26 @@ def test_an_old_permission_cannot_send_writing_rules(app, desk, clis, owner_toke
     assert not clis.runs("claude")
 
 
+@pytest.mark.renderer
+def test_the_look_is_local_and_remembered_after_permission(app, desk, clis, owner_token):  # noqa: F811
+    """A different look needs a new preview but sends the same question."""
+    path, answer, _ = desk
+    clis("claude", claude(answer), login=LOGIN)
+    with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
+        original, body = press(http, path)
+        assert original["look"] == "classic"
+        body["look"] = "executive"
+        assert http.post(path, json=body).status_code == 409
+        request = {"language": "en", "wish": body["wish"], "look": "executive"}
+        preview = http.post(path + "/preview", json=request).raise_for_status().json()
+        assert preview["sent"] == original["sent"]
+        http.post(path, json=body | {"digest": preview["digest"]}).raise_for_status()
+        assert finished(http, path)["state"] == "review"
+        assert press(http, path)[0]["look"] == "executive"
+        row = app.state.workspace.db.one("SELECT snapshot FROM preparation_runs")
+        assert json.loads(row["snapshot"])["look"] == "executive"
+
+
 def test_a_lost_printer_keeps_the_answer(app, desk, clis, owner_token, monkeypatch):  # noqa: F811
     """The print child closes its pipe after the service has stored the draft."""
     monkeypatch.setattr(browser, "blocked", lambda: None)
