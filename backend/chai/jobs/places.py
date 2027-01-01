@@ -207,13 +207,15 @@ def _mentions(name):
         start = end
 
 
-def _reading(parts, centre, km):
+def _reading(parts, centre, km, *, city_reading=False):
     """Apply qualifiers only to the city and area readings of this alternative."""
     name, *qualifiers = parts
     if not name:
         return "unclear"
     areas = _areas(name)
-    points = [] if areas and len(name) <= 2 else [_place(i) for i in _ids(name)]
+    points = (
+        [] if areas and len(name) <= 2 and not city_reading else [_place(i) for i in _ids(name)]
+    )
     # A district may be absent from the index even when its city is explicit.
     named = not points and not areas and " " in name and centre.id in _mentions(name)
     compatible = True
@@ -252,21 +254,89 @@ def _reading(parts, centre, km):
     return "away" if points or areas else "unclear"
 
 
+def _office_name(field):
+    """Resolve whole names and qualifications without dropping unknown parts."""
+    key = _key(field)
+    label = field.strip()
+    whole = any(_ids(key)) or bool(_qualifiers(key))
+    dash = re.search(r"(?<=\s)[-–—](?=\s)", label)
+    if whole and not dash:
+        return key, None, False, ()
+    if not whole and (postal := re.fullmatch(r"\d+(?:-\d+)?\s+([^\s–—-].*)", label)):
+        town = _key(postal[1])
+        if any(_ids(town)):
+            return town, None, False, ()
+    mark = dash or re.search(r"[(–—]|\s-", label) or re.search("-", label)
+    if mark:
+        raw_left, raw_right = label[: mark.start()], label[mark.end() :]
+        left, right = _key(raw_left), _key(raw_right)
+        following = _qualifiers(right)
+        if dash:
+            readings = []
+            qualified = []
+            tentative = not whole
+            for town, area in ((left, right), (right, left)):
+                if not (ids := tuple(_ids(town))):
+                    continue
+                codes = _qualifiers(area)
+                fits = any(_place(i).in_areas(codes) for i in ids) if codes else False
+                # A matching code qualifies the town even if it is also a distant alias.
+                if fits:
+                    tentative = False
+                    if any(area == code.rpartition(".")[2].casefold() for code in codes):
+                        qualified.append((town, area))
+                        continue
+                # Keep both offices for a subdivision name, and for a country named
+                # like its own town. Another country still constrains the town.
+                if namesakes := tuple(_ids(area)):
+                    country = any("." not in code for code in codes)
+                    own = any(
+                        _key(p.name) == area and p.in_areas(codes) for p in map(_place, namesakes)
+                    )
+                    readings.append((town, area) if country and not own else (town,))
+                elif fits or (codes and all("." not in code for code in codes)):
+                    readings.append((town, area))
+            options = qualified or readings
+            if whole:
+                options.append((key,))
+            if options:
+                return key, None, tentative, options
+        points = tuple(map(_place, _ids(left))) if following else ()
+        # A joined word can collide with a subdivision in an unrelated country.
+        if (
+            points
+            and mark[0] == "-"
+            and raw_left == raw_left.rstrip()
+            and raw_right == raw_right.lstrip()
+            and all("." in code for code in following)
+            and {p.region[:2] for p in points}.isdisjoint(code[:2] for code in following)
+            and not any(_place(i).in_areas(following) for i in _ids(right))
+        ):
+            return left, None, True, ()
+        if points:
+            return left, right, False, ()
+    return key, None, False, ()
+
+
 def _offices(text):
     """A city starts another office unless it qualifies the preceding place."""
     parts = []
     initialism = False
+    tentative = False
+    alternatives = ()
+
+    def readings():
+        """Keep later qualifiers on each reading of the same dash-separated field."""
+        for reading in alternatives or (parts[:1],):
+            yield (
+                [*reading, *parts[1:]],
+                tentative or (initialism and len(parts) == 1),
+                bool(alternatives),
+            )
+
     for match in re.finditer(r"(^|[,/])([^,/]*)", text):
         separator, field = match.groups()
-        key = _key(field)
-        suffix = None
-        # Keep whole town names such as Frankfurt (Oder) and hyphenated ISO codes.
-        mark = re.search(r"[(–—]|\s-", field) or re.search("-", field)
-        if mark and not any(_ids(key)) and not _qualifiers(key):
-            town = _key(field[: mark.start()])
-            area = _key(field[mark.end() :])
-            if any(_ids(town)) and _qualifiers(area):
-                key, suffix = town, area
+        key, suffix, hint, options = _office_name(field)
         codes = _qualifiers(key) if parts else set()
         # A slash normally separates offices, including two qualified addresses.
         if (
@@ -276,9 +346,9 @@ def _offices(text):
                 len(parts) == 1 and codes and any(_place(i).in_areas(codes) for i in _ids(parts[0]))
             )
         ):
-            yield parts, initialism
+            yield from readings()
             parts = []
-        if parts and parts[-1] == key and not suffix:
+        if parts and parts[-1] == key and not suffix and not hint and not tentative:
             # In country, state, city the repeated name can be the town itself.
             if len(parts) == 2 and any(
                 town.region in codes and town.region[:2] in _areas(parts[0])
@@ -286,9 +356,11 @@ def _offices(text):
             ):
                 parts = [key, key, parts[0]]
             continue
-        if parts and (len(key) > 2 or not key.isascii()):
+        if parts and (options or hint or len(key) > 2 or not key.isascii()):
             ids = tuple(_ids(key))
-            if codes:
+            if hint or options:
+                separate = True
+            elif codes:
                 # A matching country completes the address. A repeated state can
                 # start a second qualified office, as in Amherst, NY, New York, NY.
                 previous = [_place(i) for i in _ids(parts[0])]
@@ -308,15 +380,17 @@ def _offices(text):
             else:
                 separate = bool(ids)
             if separate:
-                yield parts, initialism
+                yield from readings()
                 parts = []
         if not parts:
             label = field.strip()
             initialism = label.isalpha() and label.isupper() and not _areas(key)
+            tentative = hint
+            alternatives = options
         parts.append(key)
         if suffix:
             parts.append(suffix)
-    yield parts, initialism
+    yield from readings()
 
 
 def judge(text: str | None, centre_id: int, km: float = 30) -> Literal["near", "away", "unclear"]:
@@ -326,10 +400,10 @@ def judge(text: str | None, centre_id: int, km: float = 30) -> Literal["near", "
     centre = _place(centre_id)
     uncertain = False
     for alternative in re.split(r"[·|;]", text or ""):
-        for parts, initialism in _offices(alternative):
-            result = _reading(parts, centre, km)
+        for parts, tentative, city_reading in _offices(alternative):
+            result = _reading(parts, centre, km, city_reading=city_reading)
             if result == "near":
                 return "near"
             # A standalone initialism may name a wider region than a town of that name.
-            uncertain |= result == "unclear" or (initialism and len(parts) == 1)
+            uncertain |= result == "unclear" or tentative
     return "unclear" if uncertain else "away"
