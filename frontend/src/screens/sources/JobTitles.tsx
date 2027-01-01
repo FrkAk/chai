@@ -617,7 +617,7 @@ function Choose({
   /** The way that adds nothing. */
   other: ReactNode;
 }) {
-  const { rows, sites } = value;
+  const { rows } = value;
   const notice = useStartNotice();
   const { keep } = value;
   const sources = useSources();
@@ -639,6 +639,16 @@ function Choose({
   const taken = rows.flatMap((row, at) =>
     row.take && row.query.trim() && !row.added && !there[at] ? [at] : [],
   );
+  const choices = SITES.filter(
+    ([id]) =>
+      id !== "eleman" ||
+      (terms.some((site) => site.site === id) &&
+        taken.length > 0 &&
+        taken.every(
+          (at) => rows[at].country === "türkiye" && rows[at].place.trim(),
+        )),
+  );
+  const sites = value.sites.filter((id) => choices.some(([one]) => one === id));
   // A title that chai searches for already belongs there as well, a paused one does not.
   const looking =
     wishes.data &&
@@ -764,7 +774,7 @@ function Choose({
         )}
         <div className="stack s" role="group" aria-label="Job sites">
           <strong>Job sites</strong>
-          {SITES.map(([id, label]) => {
+          {choices.map(([id, label]) => {
             const site = terms.find((one) => one.site === id);
             return (
               <div key={id}>
@@ -773,9 +783,9 @@ function Choose({
                   onChange={() =>
                     onChange({
                       ...value,
-                      sites: SITES.map(([one]) => one).filter(
-                        (one) => sites.includes(one) !== (one === id),
-                      ),
+                      sites: choices
+                        .map(([one]) => one)
+                        .filter((one) => sites.includes(one) !== (one === id)),
                     })
                   }
                 >

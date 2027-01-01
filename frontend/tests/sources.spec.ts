@@ -1520,3 +1520,33 @@ test("a slow First steps answer still supplies the city to a new search", async 
   );
   await expect(dialog.getByLabel("Within (km)")).toHaveValue("30");
 });
+
+test("Eleman.net shows the terms before testing a Turkish search", async ({
+  page,
+}) => {
+  const dialog = await add(page, "Search job sites");
+  const site = dialog.getByRole("checkbox", { name: "Eleman.net" });
+  await expect(site).toBeHidden();
+  await dialog.getByLabel("Country").selectOption("türkiye");
+  await expect(site).not.toBeChecked();
+  await site.check();
+  await expect(
+    dialog.getByText(/The site may limit or block these checks/),
+  ).toBeVisible();
+  await dialog.getByLabel("Words", { exact: true }).fill("Teknisyen");
+  await testIt(page);
+  await expect(
+    dialog.getByText("Choose Türkiye and enter a city for Eleman.net."),
+  ).toBeVisible();
+  await dialog.getByLabel("Place", { exact: true }).fill("İzmir");
+  await page.route("**/api/v1/sources/preview", (route) =>
+    route.fulfill({ json: PREVIEW }),
+  );
+  const request = page.waitForRequest("**/api/v1/sources/preview");
+  await testIt(page);
+  expect((await request).postDataJSON().config).toMatchObject({
+    providers: ["linkedin", "indeed", "eleman"],
+    location: "İzmir",
+    country: "türkiye",
+  });
+});

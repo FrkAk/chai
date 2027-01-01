@@ -14,8 +14,9 @@ import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble } from "../../ui/Trouble";
 import { within } from "./city";
 import { Check } from "./Checks";
-import { kindOf, list, refusal, type SourceView } from "./model";
-import { useChecksOf, useDeleteSource } from "./queries";
+import { kindOf, list, refusal, siteRisks, type SourceView } from "./model";
+import { TermsNotice } from "./Terms";
+import { useChecksOf, useDeleteSource, useSiteTerms } from "./queries";
 import { useStartNotice } from "./StartNotice";
 import type { SourceActions } from "./useSourceActions";
 import { atTime } from "./waiting";
@@ -24,6 +25,7 @@ import {
   failure,
   isTyped,
   notStarted,
+  pausedSearch,
   onlySome,
   scheduleWords,
   type Standing,
@@ -90,7 +92,7 @@ function Words({
         ? "Chai does not look there. You choose it in the reviewed sources."
         : isTyped(source) && !hostOf(source.url)
           ? "Chai does not open this address, because it can be read in two ways. Put it right with Edit."
-          : notStarted(source)
+          : isTyped(source) && notStarted(source)
             ? "Look at the address. If it looks right, start it. Until then chai does not open it."
             : "Chai does not look there until you let it go on. Its jobs stay.",
     ],
@@ -275,7 +277,11 @@ export default function Chosen({
   const checks = useChecksOf(source.id);
   const [deleting, setDeleting] = useState(false);
   const { checking, collection, stopping, switching } = actions;
-  const clear = !isTyped(source) || !!hostOf(source.url);
+  const terms = useSiteTerms();
+  const sites = pausedSearch(source) ? list(source.config.providers) : [];
+  const clear =
+    (!isTyped(source) || !!hostOf(source.url)) &&
+    sites.every((id) => terms.some((site) => site.site === id));
   const places = list(source.filters.locations);
   const around = source.around;
   const active = ["checking", "waiting", "held"].includes(is.is);
@@ -303,6 +309,9 @@ export default function Chosen({
         is={is}
         first={is.is === "failed" ? onlySome(source, checks.data?.[0]) : ""}
       />
+      {siteRisks(terms, sites).map((site) => (
+        <TermsNotice key={site.name} site={site} />
+      ))}
       {source.circle_error && <Trouble short={source.circle_error} />}
       {source.circles?.map((city, index) => (
         <p key={index}>{within(city)}</p>

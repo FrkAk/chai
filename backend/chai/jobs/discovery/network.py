@@ -378,8 +378,10 @@ def _public_request(url, budget, maximum, consume, call=None):
                     raise career_map.MapPaused
                 if media != "application/json":
                     raise DomainError(502, "map_format", "Chai could not read the Map reply.")
-            # A compressed error page must not hide a Personio refusal.
-            if budget.provider == "personio" and status in (401, 403):
+            # A compressed error page must not hide an access refusal.
+            if (budget.provider in ("personio", "eleman") and status in (401, 403)) or (
+                budget.provider == "eleman" and response.is_redirect
+            ):
                 content = b""
             else:
                 content = _public_content(response, maximum, consume)

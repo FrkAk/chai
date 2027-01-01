@@ -1064,3 +1064,28 @@ test("a picked city alone supplies the site and each title can have its own dist
       circles: [{ id: 2867714, km: item.radius_km }],
     });
 });
+
+test("First steps offers Eleman.net for a city in Türkiye", async ({
+  page,
+}) => {
+  await showAi(page, {});
+  await go(page, "sources/names?from=setup");
+  await titles(page).fill("Teknisyen");
+  await page.getByLabel("Place", { exact: true }).fill("İzmir");
+  await page.getByLabel("Country").selectOption("türkiye");
+  await press(page, "Go on");
+  const site = page.getByRole("checkbox", { name: "Eleman.net" });
+  await expect(site).not.toBeChecked();
+  await expect(
+    page.getByText(/The site may limit or block these checks/),
+  ).toBeVisible();
+  await site.check();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Eleman.net" }),
+  ).toBeVisible();
+  await rows(page).first().getByLabel("Country").selectOption("austria");
+  await expect(site).toBeHidden();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Eleman.net" }),
+  ).toBeHidden();
+});

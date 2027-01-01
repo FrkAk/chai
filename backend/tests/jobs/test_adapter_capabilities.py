@@ -221,7 +221,7 @@ def test_source_schemas_name_what_each_sites_terms_allow(client):
     terms = {row["name"]: row for row in client.get("/api/v1/sources/schemas").json()["terms"]}
     providers = {row["id"]: row for row in client.get("/api/v1/providers").json()["items"]}
     # The scraped portals stay on by default; their terms are a named risk.
-    for site in ("linkedin", "indeed", "glassdoor", "arbeitsagentur"):
+    for site in ("linkedin", "indeed", "glassdoor", "arbeitsagentur", "eleman"):
         assert providers[site]["policy"]["enabled"]
         assert terms[providers[site]["name"]]["status"] == "risk"
     assert terms["Arbeitnow"]["status"] == "ok"

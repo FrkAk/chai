@@ -866,9 +866,15 @@ def test_an_agent_cannot_read_or_clear_an_earlier_list(client, mcp):
     assert client.put(path + "/ruled_out", json=same).status_code == 409
 
 
-def test_an_agent_can_suggest_an_arbeitsagentur_search_but_cannot_start_it(client, mcp, looked_up):
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"query": "Baker", "location": "Munich", "providers": ["arbeitsagentur"]},
+        {"query": "Baker", "location": "İzmir", "country": "türkiye", "providers": ["eleman"]},
+    ],
+)
+def test_an_agent_can_suggest_a_search_but_cannot_start_it(client, mcp, looked_up, config):
     """The owner chooses this site, even on a saved search or a change to an active one."""
-    config = {"query": "Baker", "location": "Munich", "providers": ["arbeitsagentur"]}
     given = {"kind": "sites", "name": "Bakers", "config": config}
     path = "/api/v1/sources"
     saved = mcp.call("sources_save", {"items": [{**given, "enabled": True}]})[0]["items"][0][

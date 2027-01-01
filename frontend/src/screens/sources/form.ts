@@ -217,6 +217,11 @@ export function problems(draft: Draft, board = "") {
   const found: Partial<Record<keyof Draft, string>> = {};
   if (draft.kind === "search") {
     if (!draft.query.trim()) found.query = "The words are missing.";
+    if (
+      draft.sites.includes("eleman") &&
+      (draft.country !== "türkiye" || !draft.location.trim())
+    )
+      found.sites = "Choose Türkiye and enter a city for Eleman.net.";
     if (!draft.sites.length) found.sites = "Choose at least one site.";
     if (
       draft.sites.some((site) => NATIONAL_SITES.includes(site)) &&

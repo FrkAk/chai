@@ -42,6 +42,7 @@ import {
   inOrder,
   lookedInto,
   notStarted,
+  pausedSearch,
   overview,
   scheduleWords,
   soFar,
@@ -411,10 +412,11 @@ function List({
     }
     const source = rows[at]?.source;
     if (!source || source.managed) return;
-    // An address that chai never opened is started beside the list, where it stands.
-    const show = notStarted(source)
-      ? () => setChosen({ id: source.id, asked: true })
-      : null;
+    // Show the address or terms before the first visit.
+    const show =
+      notStarted(source) || pausedSearch(source)
+        ? () => setChosen({ id: source.id, asked: true })
+        : null;
     const run = {
       e: () => (location.hash = href("source", {}, { edit: source.id })),
       c: show ?? (() => actions.check(source)),
@@ -558,7 +560,7 @@ export default function Where() {
           {complete && !own.some((source) => kindOf(source) === "search") && (
             <p>
               Create a search for each job title. Chai can check LinkedIn,
-              Indeed, Glassdoor or Arbeitsagentur regularly.
+              Indeed, Glassdoor, Arbeitsagentur or Eleman.net regularly.
             </p>
           )}
           <Recovery on="sources" />

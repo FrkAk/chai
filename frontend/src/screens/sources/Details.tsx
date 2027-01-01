@@ -146,7 +146,13 @@ function Search({ draft, errors, onChange, edit, submitted }: FormProps) {
       )}
       <div className="stack s" role="group" aria-label="Sites">
         <strong>Sites</strong>
-        {SITES.map(([id, label]) => (
+        {SITES.filter(
+          ([id]) =>
+            id !== "eleman" ||
+            (draft.country === "türkiye" &&
+              terms.some((site) => site.site === id)) ||
+            draft.sites.includes(id),
+        ).map(([id, label]) => (
           <Check
             key={id}
             checked={draft.sites.includes(id)}

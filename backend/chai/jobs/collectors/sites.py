@@ -1,4 +1,4 @@
-"""Run saved searches on LinkedIn, Indeed and Glassdoor within the request limits."""
+"""Run saved searches on job sites within the request limits."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ class SitesConfig(BaseModel):
         max_length=100,
         description="The portal market, such as switzerland, uk or usa. Indeed and Glassdoor need it. For LinkedIn, chai adds it to town names.",
     )
-    providers: list[Literal["linkedin", "indeed", "glassdoor", "arbeitsagentur"]] = Field(
-        default_factory=lambda: list(SEARCH_PROVIDERS), min_length=1, max_length=4
+    providers: list[Literal["linkedin", "indeed", "glassdoor", "arbeitsagentur", "eleman"]] = Field(
+        default_factory=lambda: list(SEARCH_PROVIDERS), min_length=1, max_length=5
     )
     radius_km: int = Field(
         default=25,
@@ -73,6 +73,11 @@ class SitesConfig(BaseModel):
 
     @model_validator(mode="after")
     def country_for_national_sites(self):
+        if "eleman" in self.providers and (
+            self.country != Country.TURKEY.value
+            or self.location.strip().lower() in ("", "türkiye", "turkey")
+        ):
+            raise ValueError("Choose Türkiye and enter a city for Eleman.net.")
         national = [name for name in ("indeed", "glassdoor") if name in self.providers]
         if national and not self.country:
             raise ValueError(
@@ -93,6 +98,8 @@ def request_estimate(config, preview=False):
     for provider in cfg.providers:
         if provider == "arbeitsagentur":
             minimum, maximum = 1, 1 + min(count, 25)
+        elif provider == "eleman":
+            minimum, maximum = 1, 2 + min(count, 30)
         elif provider == "linkedin":
             minimum, maximum = 1, (count + 9) // 10 + count
         elif provider == "glassdoor":
@@ -169,10 +176,11 @@ def collect(config, provider, budget, *, html_text, preview=False, source=None):
     if provider not in cfg.providers:
         raise DomainError(422, "source_provider", "This provider is not part of the saved search.")
     limit = min(cfg.results_wanted, 3) if preview else cfg.results_wanted
-    if provider == "arbeitsagentur":
-        from . import arbeitsagentur
+    if provider in ("arbeitsagentur", "eleman"):
+        from . import arbeitsagentur, eleman
 
-        items = arbeitsagentur.collect(cfg, source or {}, budget, limit)
+        reader = eleman if provider == "eleman" else arbeitsagentur
+        items = reader.collect(cfg, source if source is not None else {}, budget, limit)
         return items, budget.diagnostics()
     if provider == "indeed" and not preview:
         from ..._vendor.sites.indeed.constant import jobs_per_page

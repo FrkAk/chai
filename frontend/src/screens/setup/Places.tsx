@@ -129,7 +129,7 @@ export default function Places({
           {
             value: "search",
             label: "Search job sites",
-            hint: "Choose titles and a place on LinkedIn, Indeed, Glassdoor or Arbeitsagentur",
+            hint: "Choose titles and a place on LinkedIn, Indeed, Glassdoor, Arbeitsagentur or Eleman.net",
           },
           {
             value: "job",

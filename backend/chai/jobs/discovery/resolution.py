@@ -78,7 +78,9 @@ class _CareersPage(HTMLParser):
                 and (values.get("type") or "").lower() == "password"
             )
             or (tag == "iframe" and "captcha" in (values.get("src") or "").lower())
-            or {"g-recaptcha", "h-captcha"}.intersection((values.get("class") or "").split())
+            or {"g-recaptcha", "h-captcha", "cf-turnstile"}.intersection(
+                (values.get("class") or "").split()
+            )
         ):
             self.access_check = True
 
