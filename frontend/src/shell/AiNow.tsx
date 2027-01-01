@@ -115,7 +115,11 @@ function Sheet({
         if (newState !== "open") return;
         const { bottom, right } =
           box.previousElementSibling!.getBoundingClientRect();
-        box.style.setProperty("--top", `${bottom + scrollY}px`);
+        const stays = getComputedStyle(box).position === "fixed";
+        box.style.setProperty(
+          "--top",
+          `${stays ? bottom : bottom + scrollY}px`,
+        );
         box.style.setProperty("--right", `${right}px`);
       }}
       onToggle={({ currentTarget, newState }) => {

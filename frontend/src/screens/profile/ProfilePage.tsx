@@ -246,7 +246,7 @@ function Career({
   );
   return (
     <div className="cols cv">
-      <nav className="cv-parts" aria-label="Parts of my profile">
+      <nav className="cv-parts stays" aria-label="Parts of my profile">
         {jumps}
         <div className="stack s">
           <strong>For every CV and letter</strong>

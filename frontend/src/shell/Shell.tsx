@@ -48,6 +48,18 @@ function keepTyping({ target, relatedTarget }: FocusEvent) {
   });
 }
 
+/** Says how high the header is with its lines: what stays in sight stands below. */
+function measure(head: HTMLDivElement) {
+  const size = new ResizeObserver(() =>
+    document.documentElement.style.setProperty(
+      "--head",
+      `${head.getBoundingClientRect().height}px`,
+    ),
+  );
+  size.observe(head);
+  return () => size.disconnect();
+}
+
 /** Loads the code of a page when the pointer reaches a link to it. */
 function onPointerOver({ target }: PointerEvent) {
   const link = (target as Element).closest?.('a[href^="#"]');
@@ -189,32 +201,34 @@ export function Shell({
         >
           Skip to content
         </a>
-        <Header
-          demo={demo}
-          places={[
-            ...places,
-            {
-              id: "more",
-              label: ROUTES.settings.title,
-              href: href("settings"),
-            },
-          ]}
-          here={here}
-          ai={
-            <Suspense fallback={null}>
-              <AiNow />
-            </Suspense>
-          }
-          onSearch={shell.search}
-          onAdd={shell.addJob}
-        />
-        <Lines demo={demo} />
-        {!demo && (
-          <UpdateLine
-            street={route.id === "street"}
-            applications={waiting.applications}
+        <div ref={measure} className="ch-head">
+          <Header
+            demo={demo}
+            places={[
+              ...places,
+              {
+                id: "more",
+                label: ROUTES.settings.title,
+                href: href("settings"),
+              },
+            ]}
+            here={here}
+            ai={
+              <Suspense fallback={null}>
+                <AiNow />
+              </Suspense>
+            }
+            onSearch={shell.search}
+            onAdd={shell.addJob}
           />
-        )}
+          <Lines demo={demo} />
+          {!demo && (
+            <UpdateLine
+              street={route.id === "street"}
+              applications={waiting.applications}
+            />
+          )}
+        </div>
         <Screen id={route.id} pageKey={pageKey} />
         <Dock
           places={[

@@ -54,7 +54,7 @@ Text and status colors pass 4.5:1 on `--page`, `--paper`, `--field`, `--lift` an
 Use the parts in `frontend/src/ui/`. Run `npm --prefix frontend run dev` and open `/parts.html` to see them.
 
 - **Line under the header:** only for something the person must know or do now.
-- **Header:** the wordmark at 3x, Street, Desk, Jobs, Profile and Settings, the save location, the teapot when available, Search, Add a job and the light switch. Counts show what needs attention. Allow a second row for larger letters. The header is at least 64px high on a wide screen and 60px on a phone. Below 870px, switch the look in Settings or Search.
+- **Header:** the wordmark at 3x, Street, Desk, Jobs, Profile and Settings, the save location, the teapot when available, Search, Add a job and the light switch. Counts show what needs attention. Allow a second row for larger letters. The header is at least 64px high on a wide screen and 60px on a phone. Below 870px, switch the look in Settings or Search. The header and its lines stay at the top while the page scrolls, except in a window under 800px wide or 500px high. What sticks below them adds `--stuck`.
 - **Dock:** below 800px the places move to the foot of the screen and Settings becomes More. Each picture stands above its word. The count sits on the picture. The current place has a yellow picture, a yellow word and a 4px yellow line above it. Leave room below the 68px dock for the home line of the phone.
 - **Button:** at least 44px high, square, with a 2px ink line. The main button uses `--paper` text on `--ink`, one per panel. Other buttons use ink on paper. Labels are verbs.
 - **Text button:** bold and underlined, for navigation-like actions. Still 44px high.
