@@ -1276,3 +1276,30 @@ test("a suggested search with an earlier run shows the new sites before Go on", 
   await expect(sheet.getByText(/The site may limit or block/)).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Go on" })).toBeEnabled();
 });
+
+test("Workday names the office that may have changed", async ({
+  page,
+  baseURL,
+}) => {
+  const error = "The Munich office may have changed on Workday.";
+  const source = feed(1, {
+    name: "Example Works",
+    schedule: { kind: "interval" as const, minutes: 1440 },
+    enabled: true,
+    managed: true,
+    kind: "workday",
+    config: { board: "example.wd7.myworkdayjobs.com/Careers" },
+    url: "",
+    last_run: {
+      id: "R-1",
+      state: "succeeded",
+      finished_at: new Date().toISOString(),
+      tasks: [{ provider: "workday", state: "succeeded", error }],
+    },
+  });
+  await serve(page, baseURL, [source]);
+  await go(page, "sources");
+  const line = row(page, "Example Works");
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(error);
+});

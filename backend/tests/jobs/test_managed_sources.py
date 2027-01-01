@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 15
+    assert SourceDirectory.model_validate(directory).revision == 16
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -74,11 +74,12 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "lever": 17,
         "dvinci": 12,
         "successfactors": 8,
+        "workday": 3,
         "softgarden": 6,
         "workable": 4,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 165,
+        "DE": 168,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -90,6 +91,9 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         if entry["kind"] in ("softgarden", "workable"):
             assert entry["terms"] == terms_by_site[entry["kind"]]
             assert entry["schedule"] == {"kind": "interval", "minutes": 60}
+        elif entry["kind"] == "workday":
+            assert entry["terms"]["status"] == "risk"
+            assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
         else:
             assert entry["config"]["board"] in entry["provenance"]
             assert entry["schedule"] == {"kind": "interval", "minutes": 30}
@@ -125,14 +129,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "24b461720438bbc55f56bf67bc264f79dfcda1aa3ab5973f9606a4a5cad6ef2b"
+    assert found == "4e2274032bd7e99fdcdf6908d3d70cd2307e4091283b10d0951d7ffbaa177797"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        15,
-        "2450866e8f3b1c472bc2e3e43196feec3873113d8b2c91f218de8aa2fcd56eca",
+        16,
+        "5f655d036e36c3bb89a13abf0190d31da46bf65f6e877a124ebee11920a2b972",
     )
 
 
@@ -253,7 +257,7 @@ def test_a_board_keeps_the_jobs_of_the_chosen_cities(cities, here, other):
     assert boards
     for item in boards:
         filters = item.resolve({"DE": cities})["config"]["filters"]
-        if item.kind in LISTINGS:
+        if item.kind in LISTINGS or item.kind == "workday":
             selected = [city for city in item.cities if cities is None or city in cities]
             assert filters["only_cities"] == selected
             for city in item.cities:
@@ -1814,6 +1818,216 @@ def test_reviewed_feed_limit_follows_city_filter_and_preserves_every_id(
     assert [row["location"] for row in kept] == ["Bonn, US · Berlin, DE"]
     assert source["listed"] == 2 and source["result_capped"]
     assert len(source["listed_keys"]) == 3
+
+
+def reviewed_workday(service, monkeypatch, host):
+    """Offer two reviewed offices with separate Workday identifiers."""
+    [entry] = read_boards(
+        json.dumps(
+            [
+                LINE
+                | {
+                    "kind": "workday",
+                    "board": f"{host}/Careers",
+                    "cities": ["Berlin", "Munich"],
+                    "facet": "locations",
+                    "offices": {"Berlin": "berlin", "Munich": "munich"},
+                }
+            ]
+        )
+    )
+    release(monkeypatch, 2, entry)
+    open_gate(service, "workday")
+
+
+@pytest.mark.parametrize("denied", ["", "/jobs", "/job/one", "403", "429", "html", "redirect"])
+def test_reviewed_workday_sends_only_allowed_scoped_requests(collection, monkeypatch, denied):
+    """Confirm a city and apply the same robots policy to the listing and the ad."""
+    _, service = collection
+    host = "example.wd7.myworkdayjobs.com"
+    api = "/wday/cxs/example/Careers"
+    reviewed_workday(service, monkeypatch, host)
+    asked = []
+
+    def send(request):
+        """Refuse unexpected locations, URLs and request shapes."""
+        assert request.url.host == host
+        path = request.url.path
+        asked.append(path)
+        if path == "/robots.txt":
+            assert request.method == "GET"
+            return httpx.Response(
+                200,
+                text=f"User-agent: *\nDisallow: {api + denied if denied.startswith('/') else ''}",
+            )
+        if path == api + "/jobs":
+            assert request.method == "POST"
+            assert json.loads(request.content) == {
+                "appliedFacets": {"locations": ["munich"]},
+                "limit": 20,
+                "offset": 0,
+                "searchText": "",
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "total": 1,
+                    "jobPostings": [
+                        {
+                            "externalPath": "/job/one",
+                            "title": "Project manager",
+                            "locationsText": "Munich",
+                        }
+                    ],
+                },
+            )
+        assert path == api + "/job/one" and request.method == "GET"
+        if denied in ("403", "429"):
+            return httpx.Response(int(denied))
+        if denied == "html":
+            return httpx.Response(200, html="<title>Sign in</title>")
+        if denied == "redirect":
+            return httpx.Response(307, headers={"Location": str(request.url)})
+        return httpx.Response(
+            200,
+            json={
+                "jobPostingInfo": {
+                    "location": "Munich",
+                    "jobDescription": "<p>Lead a software rollout.</p>",
+                }
+            },
+        )
+
+    mock_http(monkeypatch, send)
+    confirm(service, proposal(service, kinds=["workday"], cities=["Munich"]))
+    assert not asked
+    task = service.claim_task("owner")
+    service.run_task(task, "owner")
+    result = service.get_task(task["id"])
+    if denied.startswith("/"):
+        assert asked == ["/robots.txt"] + ([] if denied == "/jobs" else [api + "/jobs"])
+        assert result["state"] != "succeeded"
+    elif denied:
+        assert asked == ["/robots.txt", api + "/jobs", api + "/job/one"]
+        assert result["state"] != "succeeded"
+        provider = service.providers.get("workday")
+        if denied == "429":
+            assert provider["runtime"]["cooldown_until"]
+        elif denied != "redirect":
+            assert not provider["policy"]["enabled"]
+    else:
+        assert asked == ["/robots.txt", api + "/jobs", api + "/job/one"]
+        assert result["state"] == "succeeded" and result["result"]["created"] == 1
+
+
+@pytest.mark.parametrize(
+    ("offices", "listed", "notice"),
+    [
+        (None, "Munich", None),
+        ([], None, None),
+        ([("berlin", "Berlin")], "Berlin", None),
+        ([("munich", "Munich"), ("second", "München Area")], None, None),
+        ([("other", "Ottobrunn")], None, None),
+        ([("new", "München Area")], "Munich", "The Munich office may have changed on Workday."),
+        (
+            [("a", "Berlin"), ("b", "Munich")],
+            None,
+            "The Berlin and Munich offices may have changed on Workday.",
+        ),
+    ],
+    ids=[
+        "no facet",
+        "empty facet",
+        "empty second office",
+        "two offices in one city",
+        "nearby town",
+        "changed number with skipped ad",
+        "both changed",
+    ],
+)
+def test_workday_office_notice_uses_only_the_office_list(
+    collection, monkeypatch, discovery_clock, offices, listed, notice
+):
+    """The same office list gives the same answer when yesterday's detail is skipped."""
+    _, service = collection
+    reviewed_workday(service, monkeypatch, "example.wd7.myworkdayjobs.com")
+    monkeypatch.setattr(company, "now", discovery_clock.stamp)
+    details = []
+
+    def send(request):
+        """Return the chosen offices and an optional ad whose detail arrives later."""
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /refreshFacet/")
+        if request.method == "POST":
+            assert json.loads(request.content)["appliedFacets"] == {
+                "locations": ["berlin", "munich"]
+            }
+            rows = (
+                [{"title": "Pilot", "locationsText": listed, "externalPath": "/job/a"}]
+                if listed
+                else []
+            )
+            payload = {"total": len(rows), "jobPostings": rows}
+            if offices is not None:
+                payload["facets"] = [
+                    {
+                        "facetParameter": "locations",
+                        "values": [{"descriptor": label, "id": key} for key, label in offices],
+                    }
+                ]
+            return httpx.Response(200, json=payload)
+        assert listed and request.url.path.endswith("/job/a")
+        details.append(request.url.path)
+        discovery_clock.advance(15)
+        location = "Hamburg" if listed == "Munich" else listed
+        return httpx.Response(
+            200, json={"jobPostingInfo": {"location": location, "jobDescription": "Fly planes."}}
+        )
+
+    mock_http(monkeypatch, send)
+    confirm(service, proposal(service, kinds=["workday"], cities=["Berlin", "Munich"]))
+    for day in range(2):
+        if day:
+            discovery_clock.advance(86401 - (15 if listed else 0))
+            service.schedule_due()
+        task = service.claim_task("owner")
+        service.run_task(task, "owner")
+        run = service.list_runs()["items"][0]
+        assert run["state"] == "succeeded"
+        assert not run["partial"]
+        assert run["counts"]["received"] == int(listed == "Berlin")
+        assert run["tasks"][0]["error"] == notice
+        result = service.get_task(task["id"])["result"]
+        assert result["diagnostics"][0].get("warnings", []) == ([notice] if notice else [])
+        assert not result.get("listing_empty")
+        assert len(details) == int(bool(listed))
+
+
+def test_workday_review_rejects_other_routes_and_unconfirmed_facet_bodies():
+    """Only this tenant's public ad routes can receive the approved search payload."""
+    host = "example.wd7.myworkdayjobs.com"
+    api = f"https://{host}/wday/cxs/example/Careers"
+    source = {
+        "kind": "workday",
+        "config": {"board": f"{host}/Careers", "facets": {"locations": ["munich"]}},
+    }
+    body = {"appliedFacets": {"locations": ["munich"]}, "offset": 20, "limit": 20, "searchText": ""}
+    managed.require_destination(source, "POST", api + "/jobs", body=body)
+    managed.require_destination(source, "GET", api + "/job/Munich/Manager_1")
+    for method, url, payload in (
+        ("POST", api + "/jobs", body | {"appliedFacets": {}}),
+        ("POST", api + "/jobs", body | {"searchText": "other"}),
+        ("POST", api + "/jobs", body | {"offset": 2000}),
+        ("POST", api + "/refreshFacet/", body),
+        ("GET", api + "/job/%2e%2e/apply", None),
+        ("GET", api + "/job/role%2fother", None),
+        ("GET", api + "/job/one?redirect=other", None),
+        ("GET", "/job/one", None),
+        ("GET", api.replace("/Careers", "/Other") + "/job/one", None),
+        ("GET", api.replace(host, "other.wd7.myworkdayjobs.com") + "/job/one", None),
+    ):
+        with pytest.raises(DomainError, match="reviewed source"):
+            managed.require_destination(source, method, url, body=payload)
 
 
 @pytest.mark.parametrize(

@@ -2,16 +2,15 @@
 
 import json
 import re
-import time
 from collections import defaultdict
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
 from ...errors import DomainError
-from ..discovery.network import HTTP_BUDGET, MAX_FEED_BYTES, PublicResponse, fetch_public_get
+from ..discovery.network import HTTP_BUDGET, MAX_FEED_BYTES, fetch_public_get
 from ..discovery.resolution import _CareersPage
-from ..discovery.robots import MAX_ROBOTS_BYTES, parse_robots
+from ..discovery.robots import cached_policy
 
 
 def incomplete_list():
@@ -31,20 +30,7 @@ def listing_path(url):
 def reader(base, cache, save=None, *, budget=None, maximum=MAX_FEED_BYTES):
     """Keep the site's robots rules with this check's cached pages."""
     budget = budget or HTTP_BUDGET.get()
-    if time.time() >= cache.get("robots_until", 0):
-        reply = fetch_public_get(base + "/robots.txt", budget=budget, maximum=MAX_ROBOTS_BYTES)
-        rules = parse_robots(reply)
-        cache["robots"] = reply.content.decode("utf-8") if rules else None
-        cache["robots_until"] = time.time() + 3600
-        if save:
-            save()
-    else:
-        raw = cache["robots"]
-        rules = (
-            parse_robots(PublicResponse(200, "text/plain", raw.encode()))
-            if raw is not None
-            else None
-        )
+    rules = cached_policy(base, cache, save, budget)
 
     def read(url):
         """Read one allowed page without following redirects."""

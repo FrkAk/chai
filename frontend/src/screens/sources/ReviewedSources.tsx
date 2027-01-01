@@ -64,9 +64,11 @@ type Entry = NonNullable<
   ReturnType<typeof useDirectory>["data"]
 >["items"][number];
 
-/** Full feeds keep only ads that name one of the reviewed cities. */
+/** These boards keep only ads that name one of the reviewed cities. */
 const needsCity = (entry: Entry) =>
-  entry.kind === "successfactors" || entry.kind === "dvinci";
+  entry.kind === "successfactors" ||
+  entry.kind === "dvinci" ||
+  entry.kind === "workday";
 
 /** The list with an item put in or taken out. */
 const toggled = (items: string[], item: string, on: boolean) =>

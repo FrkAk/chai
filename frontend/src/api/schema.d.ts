@@ -3872,6 +3872,7 @@ export interface components {
         | "ashby"
         | "softgarden"
         | "workable"
+        | "workday"
       >;
       map_added?: boolean;
       map_search?: components["schemas"]["MapSearch"] | null;
@@ -4008,6 +4009,7 @@ export interface components {
       config:
         | components["schemas"]["ArbeitnowConfig"]
         | components["schemas"]["LeverBoard"]
+        | components["schemas"]["WorkdayBoard"]
         | components["schemas"]["DirectoryBoard"]
         | components["schemas"]["MapSearch"];
       country: string;
@@ -4023,7 +4025,8 @@ export interface components {
         | "lever"
         | "ashby"
         | "softgarden"
-        | "workable";
+        | "workable"
+        | "workday";
       limitations: string;
       name: string;
       other_countries?: Record<string, Array<string>>;
@@ -7737,6 +7740,18 @@ export interface components {
      * The exact search and country the owner saw.
      */
     Words: { candidate_country: string; query: string };
+    /**
+     * Verified offices in one vendor location facet, whose values combine with OR.
+     */
+    WorkdayBoard: {
+      board: string;
+      facet: string;
+      /**
+       * @default 100
+       */
+      max_results: number;
+      offices: Record<string, string>;
+    };
     /**
      * workspace_context: what to know before deciding or writing.
      */

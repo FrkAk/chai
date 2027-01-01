@@ -366,6 +366,12 @@ def _public_request(url, budget, maximum, consume, call=None):
             client.stream(method, url, headers=request_headers, json=body) as response,
         ):
             status, headers = response.status_code, response.headers
+            if (
+                budget.authorize is not None
+                and budget.provider == "workday"
+                and status in (401, 403, 407, 451)
+            ):
+                budget.stop_access("Workday refused access. Chai stopped.")
             if body is not None and status != 429:
                 if 300 <= status < 400 or status in (401, 403):
                     raise career_map.MapPaused
@@ -468,6 +474,7 @@ def fetch_bytes(
     budget = budget or HTTP_BUDGET.get()
     if budget is None and public:
         raise RuntimeError("no provider budget")
+    reviewed_workday = budget and budget.authorize is not None and budget.provider == "workday"
     conditional = {
         sent: validators[key]
         for key, (_, sent) in VALIDATOR_HEADERS.items()
@@ -480,13 +487,18 @@ def fetch_bytes(
                 if (
                     budget
                     and budget.authorize is not None
-                    and (current != url or body is not None or not public)
+                    and (
+                        current != url or not public or (body is not None and not reviewed_workday)
+                    )
                 ):
                     raise DomainError(
                         409, "managed_destination", "Use the exact address of the reviewed source."
                     )
                 if budget:
-                    budget.before(method, current)
+                    if body is not None and reviewed_workday:
+                        budget.before(method, current, body=body)
+                    else:
+                        budget.before(method, current)
                 try:
                     if public:
                         budget.require_active()
@@ -523,8 +535,16 @@ def fetch_bytes(
                         budget.stop_access(
                             "Arbeitsagentur did not return the public page. Chai stopped."
                         )
+                    if reviewed_workday and response.status_code in (401, 403, 407, 451):
+                        budget.stop_access("Workday refused access. Chai stopped.")
                     # httpx counts every 3xx as a redirect; a 304 not asked for is an HTTP error.
                     if response.is_redirect and response.status_code != 304:
+                        if reviewed_workday:
+                            raise DomainError(
+                                422,
+                                "source_redirect",
+                                "Workday redirected this request. Chai stopped.",
+                            )
                         target = response.headers.get("location")
                         if not target:
                             raise DomainError(
@@ -572,6 +592,13 @@ def fetch_bytes(
                             budget.stop_access(
                                 "Arbeitsagentur asked for a sign-in or a robot check. Chai stopped."
                             )
+                    if reviewed_workday and (
+                        "html" in response.headers.get("content-type", "").lower()
+                        or content.lstrip().startswith(b"<")
+                    ):
+                        budget.stop_access(
+                            "Workday returned a page instead of job data. Chai stopped."
+                        )
                     if validators is not None:
                         validators.clear()
                         for key, (header, _) in VALIDATOR_HEADERS.items():
