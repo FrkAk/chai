@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 16
+    assert SourceDirectory.model_validate(directory).revision == 17
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -75,11 +75,11 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "dvinci": 12,
         "successfactors": 8,
         "workday": 3,
-        "softgarden": 6,
+        "softgarden": 7,
         "workable": 4,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 168,
+        "DE": 169,
         "GB": 5,
         "NL": 13,
         "IE": 11,
@@ -109,6 +109,21 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     assert again["terms"] == terms and again["config"]["max_pages"] == 2
 
 
+def test_the_reviewed_libri_feed_filters_each_office_by_distance():
+    """The directory covers both offices and keeps only the one in the chosen circle."""
+    (entry,) = [item for item in DIRECTORY.items if item.name == "Libri"]
+    assert entry.identity == ("softgarden", "libri.career.softgarden.de")
+    assert entry.coverage == {"DE": ["Bad Hersfeld", "Hamburg"]}
+    for selected, other, centre in (
+        ("36251 Bad Hersfeld", "Hamburg, DE", 2953439),
+        ("Hamburg, DE", "36251 Bad Hersfeld", 2911298),
+    ):
+        source = entry.resolve({"DE": None}, [selection.Circle(id=centre, km=30)])
+        filters = source["config"]["filters"]
+        assert matches_filters({"location": selected}, filters, require_near=True)
+        assert not matches_filters({"location": other}, filters)
+
+
 def scope(cities):
     """What the owner confirmed, with these cities."""
     return managed.ConfirmedScope(
@@ -129,14 +144,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "4e2274032bd7e99fdcdf6908d3d70cd2307e4091283b10d0951d7ffbaa177797"
+    assert found == "627daa190daa7297fbbf5c6dbe45f1b8cd46e2d677b9c3557dc8f7ea41894d3f"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        16,
-        "5f655d036e36c3bb89a13abf0190d31da46bf65f6e877a124ebee11920a2b972",
+        17,
+        "1a86e48633d5eaef6afda29ec02e6e38a616f29525f89ef7859aee49a49d88b6",
     )
 
 
