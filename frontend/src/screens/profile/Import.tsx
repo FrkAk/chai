@@ -55,6 +55,7 @@ import {
   useBringing,
 } from "./reading";
 import { useCv } from "./records";
+import { safePosition } from "./model";
 import { Employment, Failed } from "./sheets";
 import { NO_CV_LINE, OldLines } from "./OldLines";
 import "./profile.css";
@@ -583,13 +584,7 @@ function canAdd(entry: FoundEntry) {
 }
 
 /** What was found, to compare with the old CV and to tick. */
-function CheckFound({
-  found,
-  cv,
-}: {
-  found: Found;
-  cv: { profile: Profile; records: { entry: { position: number } }[] };
-}) {
+function CheckFound({ found, cv }: { found: Found; cv: { profile: Profile } }) {
   const { say } = useSlip();
   const setup = useFirstSteps();
   const leave = () =>
@@ -626,18 +621,14 @@ function CheckFound({
   const add = useApiMutation({
     touches: ["career", "documents", "preferences"],
     mutationFn: async () => {
-      const last = Math.max(
-        -1,
-        ...cv.records.map(({ entry }) => entry.position),
-      );
       const seen = new Map<string, number>();
-      const now = taken.map((entry, index) => {
-        const { position, ...content } = toStore(entry, last + 1 + index);
+      const now = taken.map((entry) => {
+        const content = toStore(entry);
         const words = JSON.stringify(content);
         const same = (seen.get(words) ?? 0) + 1;
         seen.set(words, same);
         const id = `${same}:${words}`;
-        const known = sent[id] ?? { position, idempotency_key: newKey() };
+        const known = sent[id] ?? { idempotency_key: newKey() };
         return { entry, id, content, known };
       });
       // Another window may have added the same old CV meanwhile.
@@ -661,6 +652,7 @@ function CheckFound({
           separate: false,
           ...content,
           ...known,
+          position: safePosition(known.position),
         })),
         ...(takesMe && {
           profile: about!.values,

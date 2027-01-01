@@ -33,8 +33,10 @@ class Question(NamedTuple):
 
 def _visible(conn):
     """Follow a fact when it moves. Keep the order across entries in one reading."""
+    # Older readings and restored questions use the entry time. At the position
+    # limit the shared reading time precedes the individual entry times.
     rows = conn.execute(
-        "SELECT s.data,k.created_at,k.id,k.version,c.id,c.version FROM settings s "
+        "SELECT s.data,min(k.created_at,s.updated_at),k.id,k.version,c.id,c.version FROM settings s "
         "LEFT JOIN claims c ON c.id=substr(s.key,length('cv_questions:')+1) "
         "JOIN knowledge k ON k.id=coalesce(c.knowledge_id,substr(s.key,length('cv_questions:')+1)) "
         "WHERE s.key GLOB 'cv_questions:*' AND k.visibility<>'hidden' "

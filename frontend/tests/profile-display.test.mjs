@@ -318,7 +318,7 @@ test("a list with just a title can be kept as text, even beside another list", (
       found.entries.flatMap((entry) => entry.skills),
       lists.length ? ["Go"] : [],
     );
-    const kept = toStore(fromUnused(found.unused), 1);
+    const kept = toStore(fromUnused(found.unused));
     assert.equal(kept.title, "Python, SQL");
     assert.deepEqual(kept.skills, []);
   }
@@ -351,7 +351,7 @@ test("joined skills keep their own lines and a rejected skill never returns as a
     [],
   ).entries;
   assert.deepEqual(list.skillOptions, { SQL: "", Golang: "Go" });
-  assert.deepEqual(toStore(list, 1).skills, ["SQL", "Golang"]);
+  assert.deepEqual(toStore(list).skills, ["SQL", "Golang"]);
   assert.equal(list.take, false);
 });
 
@@ -402,17 +402,17 @@ test("only ticked lines are stored; the ones above the limit stay as text", () =
     ]),
     [],
   ).entries;
-  const linked = toStore({ ...found, lines }, 7);
+  const linked = toStore({ ...found, lines });
   assert.equal(linked.highlights.length, 101);
   assert.equal(linked.cv_sources.length, 101);
   assert.equal(linked.narrative, "");
-  const body = toStore({ ...found, reading: false, lines }, 7);
+  const body = toStore({ ...found, reading: false, lines });
   assert.equal(body.title, "Tool");
   assert.equal(body.highlights.length, 100);
   assert.equal(body.highlights[0], "Line 1");
   assert.equal(body.narrative, "Line 101");
   assert.deepEqual(body.metadata, { location: "Munich" });
-  assert.equal(body.position, 7);
+  assert.equal("position" in body, false);
 });
 
 test("every refusal of the reader is said in its own words", () => {

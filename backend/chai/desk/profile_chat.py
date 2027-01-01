@@ -220,6 +220,15 @@ def _message(row, generation):
         for part in parts
         if part["kind"] == "change"
     ]
+    result["organization"] = None
+    for part in parts:
+        if part["kind"] == "organization":
+            proposal = part["proposal"]
+            result["organization"] = {
+                "status": "expired" if expired else part.get("status", "pending"),
+                "quotes": proposal["quotes"],
+                **{name: len(proposal[name]) for name in ("entries", "facts", "skills", "hide")},
+            }
     person = row["by"] == "person"
     result["delivered"] = chats.delivery(row) if person else None
     code = None if person else row["code"]

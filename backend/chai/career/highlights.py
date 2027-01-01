@@ -129,63 +129,67 @@ class HighlightOperations:
 
     def update_highlight(self, highlight_id: str, value: HighlightUpdate) -> dict:
         """Revise or approve a highlight with version checking; document generation does not silently approve new facts."""
+        with self.db.transaction() as conn:
+            self._edit_highlight(conn, highlight_id, value)
+        return self.get_highlight(highlight_id)
+
+    def _edit_highlight(self, conn, highlight_id, value):
+        """Keep the original evidence and its id when a decision moves a fact."""
         data = values(value)
         expected = data.pop("expected_version")
-        with self.db.transaction() as conn:
-            row = _fact(conn, "claims", highlight_id, "Highlight")
-            check_version(row, expected)
-            previous = _highlight(row)
-            merged = {**previous, **data}
-            _fact(conn, "knowledge", merged["career_id"], "Career entry")
-            if previous["career_id"] != merged["career_id"] and "position" not in data:
-                merged["position"] = self._next_position(conn, "claims", merged["career_id"])
-            if (merged["always_include"] and not previous["always_include"]) or (
-                (previous["approved"] or merged["approved"])
-                and any(previous[key] != merged[key] for key in ("approved", "text", "career_id"))
-            ):
-                require_owner("approve or star a highlight, or change or withdraw an approved one")
-            was, said = (one["metadata"].get("origin") for one in (previous, merged))
-            if was and not said and current_actor().is_agent:
-                merged["metadata"] = merged["metadata"] | {"origin": was}
-            elif said != was:
-                require_owner(_ORIGIN)
-            changed = [
-                key
-                for key in [
-                    "career_id",
-                    "text",
-                    "approved",
-                    "position",
-                    "always_include",
-                    "metadata",
-                ]
-                if previous[key] != merged[key]
+        row = _fact(conn, "claims", highlight_id, "Highlight")
+        check_version(row, expected)
+        previous = _highlight(row)
+        merged = {**previous, **data}
+        _fact(conn, "knowledge", merged["career_id"], "Career entry")
+        if previous["career_id"] != merged["career_id"] and "position" not in data:
+            merged["position"] = self._next_position(conn, "claims", merged["career_id"])
+        if (merged["always_include"] and not previous["always_include"]) or (
+            (previous["approved"] or merged["approved"])
+            and any(previous[key] != merged[key] for key in ("approved", "text", "career_id"))
+        ):
+            require_owner("approve or star a highlight, or change or withdraw an approved one")
+        was, said = (one["metadata"].get("origin") for one in (previous, merged))
+        if was and not said and current_actor().is_agent:
+            merged["metadata"] = merged["metadata"] | {"origin": was}
+        elif said != was:
+            require_owner(_ORIGIN)
+        changed = [
+            key
+            for key in [
+                "career_id",
+                "text",
+                "approved",
+                "position",
+                "always_include",
+                "metadata",
             ]
-            if changed:
-                events.record(
-                    conn,
-                    "highlight_updated",
-                    ("highlight", highlight_id),
-                    {
-                        "career_id": merged["career_id"],
-                        "fields": changed,
-                        "version": row["version"] + 1,
-                    },
-                )
-                conn.execute(
-                    "UPDATE claims SET knowledge_id=?,text=?,approved=?,position=?,always_include=?,metadata=?,version=version+1,updated_at=? WHERE id=?",
-                    (
-                        merged["career_id"],
-                        merged["text"],
-                        int(merged["approved"]),
-                        merged["position"],
-                        int(merged["always_include"]),
-                        encode(merged["metadata"]),
-                        now(),
-                        highlight_id,
-                    ),
-                )
-        return self.get_highlight(highlight_id)
+            if previous[key] != merged[key]
+        ]
+        if changed:
+            events.record(
+                conn,
+                "highlight_updated",
+                ("highlight", highlight_id),
+                {
+                    "career_id": merged["career_id"],
+                    "fields": changed,
+                    "version": row["version"] + 1,
+                },
+            )
+            conn.execute(
+                "UPDATE claims SET knowledge_id=?,text=?,approved=?,position=?,always_include=?,metadata=?,version=version+1,updated_at=? WHERE id=?",
+                (
+                    merged["career_id"],
+                    merged["text"],
+                    int(merged["approved"]),
+                    merged["position"],
+                    int(merged["always_include"]),
+                    encode(merged["metadata"]),
+                    now(),
+                    highlight_id,
+                ),
+            )
 
     def delete_highlight(self, highlight_id: str, expected_version: int) -> dict:
         """Permanently delete a highlight; document revisions keep the ids they cite."""

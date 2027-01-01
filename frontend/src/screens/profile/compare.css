@@ -1,0 +1,49 @@
+@layer screens {
+  .entry-comparison {
+    overflow-wrap: anywhere;
+  }
+  .entry-choice {
+    border-top: var(--line-row);
+  }
+  .entry-choice .ch-check > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .entry-pair strong {
+    display: block;
+  }
+  .entry-pair p strong {
+    display: inline;
+  }
+  .entry-choice .ch-check {
+    padding-block: 6px;
+  }
+  .entry-proposal {
+    margin-left: 32px;
+  }
+  .entry-proposal > div:not(:empty) {
+    padding-bottom: 10px;
+  }
+  .entry-proposal p {
+    white-space: pre-wrap;
+  }
+  .entry-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .entry-pair > * + * {
+    border-left: var(--line-row);
+    padding-left: 20px;
+  }
+  @container app (max-width: 600px) {
+    .entry-pair {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .entry-pair > * + * {
+      border: 0;
+      padding: 0;
+    }
+  }
+}

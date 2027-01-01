@@ -6,7 +6,7 @@ from fastapi import Request
 from pydantic import BaseModel, Field, StrictBool
 
 from ...ai_runs import Effort
-from ...career import profile_decisions
+from ...career import profile_decisions, profile_organization
 from ...career.models import CareerDates, EntryKind
 from ...career.preferences import PreferenceItem
 from ...career.profile_changes import Quote
@@ -51,7 +51,15 @@ class ProfileProposal(BaseModel):
     quotes: list[Quote]
 
 
+class OrganizationSummary(ProfileProposal):
+    entries: int
+    facts: int
+    skills: int
+    hide: int
+
+
 class ProfileMessage(BaseModel):
+    organization: OrganizationSummary | None = None
     id: str
     number: int
     by: Literal["person", "chai"]
@@ -208,3 +216,72 @@ def profile_chat_undo(
 ) -> dict[str, bool]:
     """Undo one saved change if its records are still as saved."""
     return profile_decisions.undo(ws, request, message_id, body.index)
+
+
+class OrganizationSave(Input):
+    digest: str = Field(pattern="^[0-9a-f]{64}$")
+    omit: list[str] = Field(default_factory=list, max_length=650)
+
+
+class ComparedJob(BaseModel):
+    detail: str | None = None
+    id: str
+    title: str
+    organization: str
+    dates: CareerDates | None
+
+
+class ComparedFact(ProfileFact):
+    position: int
+
+
+class ComparedEntry(ProfileParent):
+    detail: str | None = None
+    separate: bool
+    job: ComparedJob | None
+    work: dict[str, str]
+    visibility: str
+    verified: bool
+    facts: dict[str, ComparedFact]
+
+
+class ComparedRow(BaseModel):
+    group: str | None = None
+    key: str
+    linked: bool
+    before: ComparedEntry | None
+    after: ComparedEntry
+
+
+class OrganizationPlan(BaseModel):
+    digest: str
+    rows: list[ComparedRow]
+
+
+ORGANIZATION = ANSWER + "/organization"
+
+
+@operation(f"POST {ORGANIZATION}", access=OWNER, tags=["career"])
+def profile_organization_compare(ws: WS, message_id: str, request: Request) -> OrganizationPlan:
+    """Compare proposed entries with Profile without saving them."""
+    return profile_organization.decide(ws, request, message_id)
+
+
+@operation(f"POST {ORGANIZATION}/save", access=OWNER, tags=["career"])
+def profile_organization_save(
+    ws: WS, message_id: str, body: OrganizationSave, request: Request
+) -> dict[str, bool]:
+    """Save the compared entries together, except those left out."""
+    return profile_organization.decide(ws, request, message_id, body.digest, body.omit)
+
+
+@operation(f"POST {ORGANIZATION}/skip", access=OWNER, tags=["career"])
+def profile_organization_skip(ws: WS, message_id: str, request: Request) -> dict[str, bool]:
+    """Leave out the proposed changes to these entries."""
+    return profile_organization.skip(ws, request, message_id)
+
+
+@operation(f"POST {ORGANIZATION}/undo", access=OWNER, tags=["career"])
+def profile_organization_undo(ws: WS, message_id: str, request: Request) -> dict[str, bool]:
+    """Put back the entries saved together if they have not changed again."""
+    return profile_organization.undo(ws, request, message_id)

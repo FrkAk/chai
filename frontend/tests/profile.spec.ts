@@ -756,6 +756,34 @@ test("a line that was deleted is not deleted again after a failed read", async (
   );
 });
 
+test("a line can follow the last database position", async ({ page }) => {
+  await go(page, "profile");
+  const last = (await linesOf(page, SENIOR))[3];
+  // Send the stored integer without rounding it in JavaScript.
+  await page.route(
+    `**/career/highlights/${last.id}`,
+    (route) =>
+      route.continue({
+        postData: `{"expected_version":${last.version},"position":9223372036854775807}`,
+      }),
+    { times: 1 },
+  );
+  await call(page, `/career/highlights/${last.id}`, "PATCH", {
+    expected_version: last.version,
+  });
+  await page.reload();
+  const edit = await editEntry(page, SENIOR);
+  await line(page, 4).fill("Led a workshop.");
+  await edit.getByRole("button", { name: "Add a line" }).click();
+  await line(page, 5).fill("Led another workshop.");
+  await keep(page);
+  await told(page, "Kept Example Labs.");
+  expect((await linesOf(page, SENIOR)).slice(-2)).toMatchObject([
+    { id: last.id, text: "Led a workshop.", position: 2 ** 63 },
+    { text: "Led another workshop.", position: 2 ** 63 },
+  ]);
+});
+
 test("a line whose review was refused is stored once, and can go again", async ({
   page,
 }) => {

@@ -67,7 +67,8 @@ def answer(client, question, said="line", at=None, **more):
     return saved(client, {"answer": given, **more})
 
 
-def test_the_reading_sets_the_order_and_a_retry_keeps_each_question_once(client, career):
+@pytest.mark.parametrize("position", [None, 2**63 - 1])
+def test_the_reading_sets_the_order_and_a_retry_keeps_each_question_once(client, career, position):
     """The same fact can have two questions, with another job between them."""
     body = {
         "entries": [
@@ -75,6 +76,8 @@ def test_the_reading_sets_the_order_and_a_retry_keeps_each_question_once(client,
         ],
         "looking_for": ["Work in a lab."],
     }
+    if position is not None:
+        body["entries"][0]["position"] = position
     for _ in range(2):
         response = client.post("/api/v1/career/import", json=body)
         assert response.status_code < 300, response.text

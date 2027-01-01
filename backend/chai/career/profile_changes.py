@@ -62,6 +62,7 @@ class Reply(Input):
     """The structured answer, never executed as an instruction."""
 
     changes: list[Change] = Field(max_length=8)
+    organization: dict | None = None
     reply: str
     question: str | None
 
@@ -117,4 +118,8 @@ def checked(raw, preview, private):
             raise ValueError
         refs = {key: value._asdict() for key, value in targets.items()}
         parts.append({"kind": "change", **change.model_dump(by_alias=True), "targets": refs})
+    if answer.organization is not None:
+        from . import profile_organization
+
+        parts.append(profile_organization.checked(answer.organization, preview, private))
     return parts
