@@ -44,6 +44,8 @@ PROVIDERS = {
                 "successfactors": "SuccessFactors",
                 "dvinci": "d.vinci",
                 "google_careers": "Google Careers",
+                "suxess": "4suxess",
+                "typo3": "Career sitemap",
             }.get(kind, kind.title()),
             "company",
             "Public company board; bounded listing and detail requests.",
@@ -694,7 +696,8 @@ class ProviderBudget:
         # A company board can be on the company's own domain, where chai also reads pages by
         # their address: both keep the same pause and the same limits of the site.
         own_domain = (
-            self.provider in ("avature", "dvinci", "phenom", "recruitee", "successfactors")
+            self.provider
+            in ("avature", "dvinci", "phenom", "suxess", "typo3", "recruitee", "successfactors")
             and target_provider == "manual"
         )
         self.charged = ("manual", self.provider) if own_domain else (self.provider,)
