@@ -29,6 +29,8 @@ def version(stdout):
 def environment():
     """Extra variables allowed through the common filter."""
     return {
+        # An @ in an ad or an old CV stays plain text.
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
