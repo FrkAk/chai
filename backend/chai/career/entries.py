@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from ..access import readable
 from ..actors import current_actor, require_owner
 from ..common import check_page, check_version, encode, get_row, new_id, now
@@ -9,7 +11,7 @@ from ..errors import DomainError, missing
 from ..store import chats, events
 from ..store.idempotency import fingerprint, remember, replay
 from ..store.operations import SET_SETTING
-from .employers import employer_blocks
+from .employers import employer_blocks, unbroken
 from .models import (
     MAX_POSITION,
     CareerDates,
@@ -21,7 +23,7 @@ from .models import (
 )
 from .outgoing import LINE_NEEDS_CHECK, NEEDS_CHECK
 from .profile_chat import check_list_removal
-from .records import _entry, _fact, _highlight, values
+from .records import _entry, _fact, _highlight, employment_of, values
 
 
 def _checks():
@@ -49,6 +51,8 @@ def waiting(conn) -> list[dict]:
     return [{"entry": _entry(dict(row)), "lines": lines.get(row["id"], [])} for row in entries]
 
 
+# The setting with the way back from the last jobs made into one. It holds words of their entries.
+JOINED = "joined_jobs"
 # What only the owner says of a job, by its key in the metadata.
 _SAID = {
     "employment_kind": "say whether a job was regular work, an internship, a student job or volunteering",
@@ -132,6 +136,58 @@ def edit_entry(conn, row, value: EntryUpdate):
         events.record(conn, "career_updated", ("career", row["id"]), payload)
 
 
+def remove_entry(conn, entry_id):
+    """Delete an entry with all that chai keeps of it. Its projects stay, without a job."""
+    conn.execute(
+        "DELETE FROM settings WHERE key IN "
+        "(SELECT 'cv_source:'||id FROM claims WHERE knowledge_id=?1 "
+        "UNION ALL SELECT 'cv_questions:'||id FROM claims WHERE knowledge_id=?1 "
+        "UNION ALL SELECT 'cv_questions:'||?1 UNION ALL SELECT ?2)",
+        (entry_id, JOINED),
+    )
+    projects = conn.execute("SELECT * FROM knowledge WHERE job_id=?", (entry_id,)).fetchall()
+    for project in projects:
+        edit_entry(
+            conn,
+            dict(project),
+            EntryUpdate(expected_version=project["version"], job_id=None),
+        )
+    conn.execute("DELETE FROM knowledge WHERE id=?", (entry_id,))
+    chats.keep_profile_local(conn)
+    events.record(conn, "career_deleted", ("career", entry_id))
+
+
+def job_blocks(conn):
+    """Jobs in a row at one employer, and those of them that may be one job, as ``unbroken`` has them.
+
+    One job has one title. Two kinds of work or two levels that the person set tell two jobs apart.
+    """
+    jobs = [
+        dict(row)
+        | {"dates": CareerDates.model_validate_json(row["dates"]) if row["dates"] else None}
+        for row in conn.execute(
+            "SELECT id,title,organization,dates,separate,visibility,metadata FROM knowledge "
+            f"WHERE kind='experience' AND {readable('knowledge')} ORDER BY position,created_at,id"
+        )
+    ]
+    jobs.sort(key=lambda job: recency(job["dates"]), reverse=True)
+    blocks = employer_blocks(
+        (job["id"], job["organization"], job["dates"], job["separate"]) for job in jobs
+    )
+    alike, levels = {}, {}
+    for job in jobs:
+        if job["id"] not in blocks or job["visibility"] == "hidden":
+            continue
+        metadata = json.loads(job["metadata"])
+        title = job["title"].strip().casefold()
+        key = blocks[job["id"]][0], title, job["visibility"], employment_of(job, metadata)
+        alike.setdefault(key, []).append((job["id"], job["dates"], False))
+        if level := metadata.get("job_level"):
+            levels.setdefault(key, set()).add(level)
+    same = unbroken(group for key, group in alike.items() if len(levels.get(key, ())) < 2)
+    return blocks, same
+
+
 class EntryOperations:
     """Listing, reading and writing career entries."""
 
@@ -176,16 +232,9 @@ class EntryOperations:
                 "ORDER BY recency(dates) DESC,position,created_at,id LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
-            blocks = {}
+            blocks, same = {}, {}
             if not summary and not q and not kind and any(r["kind"] == "experience" for r in rows):
-                jobs = conn.execute(
-                    f"SELECT id,organization,dates,separate FROM knowledge WHERE kind='experience' AND {readable('knowledge')} "
-                    "ORDER BY recency(dates) DESC,position,created_at,id"
-                )
-                blocks = employer_blocks(
-                    (key, name, CareerDates.model_validate_json(dates) if dates else None, apart)
-                    for key, name, dates, apart in jobs
-                )
+                blocks, same = job_blocks(conn)
         total = self.db.one(f"SELECT COUNT(*) AS n FROM knowledge{clause}", params)["n"]
         items = [
             _entry(dict(row), ["dates", "skills"] + ([] if summary else ["metadata"]))
@@ -195,6 +244,8 @@ class EntryOperations:
             if block := blocks.get(item["id"]):
                 item["employer_block"] = block[0]
                 item["employer_dates"] = block[1].model_dump()
+            if job := same.get(item["id"]):
+                item["same_job"] = job[0]
         return {
             "items": items,
             "total": total,
@@ -310,24 +361,6 @@ class EntryOperations:
         """Permanently delete a career entry and its highlights and files; document revisions are unchanged."""
         with self.db.transaction() as conn:
             check_version(get_row(conn, "knowledge", entry_id, "Career entry"), expected_version)
-            conn.execute(
-                "DELETE FROM settings WHERE key IN "
-                "(SELECT 'cv_source:'||id FROM claims WHERE knowledge_id=?1 "
-                "UNION ALL SELECT 'cv_questions:'||id FROM claims WHERE knowledge_id=?1 "
-                "UNION ALL SELECT 'cv_questions:'||?1)",
-                (entry_id,),
-            )
-            projects = conn.execute(
-                "SELECT * FROM knowledge WHERE job_id=?", (entry_id,)
-            ).fetchall()
-            for project in projects:
-                edit_entry(
-                    conn,
-                    dict(project),
-                    EntryUpdate(expected_version=project["version"], job_id=None),
-                )
-            conn.execute("DELETE FROM knowledge WHERE id=?", (entry_id,))
-            chats.keep_profile_local(conn)
-            events.record(conn, "career_deleted", ("career", entry_id))
+            remove_entry(conn, entry_id)
         self.db.collect_blobs()
         return {"deleted": True, "id": entry_id}

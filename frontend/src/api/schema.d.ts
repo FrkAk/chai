@@ -902,6 +902,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/career/entries/join": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Make one job of several entries.
+     * Each entry becomes a project under the new job, with its new title, and keeps its lines, skills and files.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["career_join"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/career/entries/{career_id}": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -919,6 +936,23 @@ export interface paths {
      * Edit a career entry, with its version; dates=null clears the dates.
      */
     patch: operations["career_update"];
+    trace?: never;
+  };
+  "/api/v1/career/entries/{career_id}/join/undo": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Turn the projects of the job made last back into jobs if nothing changed since.
+     * Turn the projects of the job made last back into jobs if nothing changed since.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["career_join_undo"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/career/highlights": {
@@ -3643,6 +3677,10 @@ export interface components {
       organization: string;
       position: number;
       /**
+       * Jobs with the same value have one title without a break. They may be one job with different projects.
+       */
+      same_job?: string | null;
+      /**
        * @default false
        */
       separate: boolean;
@@ -5261,6 +5299,16 @@ export interface components {
       posting?: string | null;
       title?: string | null;
       url?: string | null;
+    };
+    /**
+     * A job that becomes a project, with the name the person gives it.
+     */
+    JobProject: { career_id: string; expected_version: number; title: string };
+    JobProjects: {
+      /**
+       * All entries with one same_job.
+       */
+      items: Array<components["schemas"]["JobProject"]>;
     };
     JobSignals: {
       computed: boolean;
@@ -11596,6 +11644,56 @@ export interface operations {
       };
     };
   };
+  career_join: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["JobProjects"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      201: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["CareerEntry"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
   career_delete: {
     parameters: {
       query: { expected_version: number };
@@ -11666,6 +11764,66 @@ export interface operations {
       200: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["CareerEntry"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  career_join_undo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { career_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": Record<string, boolean> };
       };
       /**
        * unauthorized

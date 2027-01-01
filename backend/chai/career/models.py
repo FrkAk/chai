@@ -212,6 +212,20 @@ class EntryUpdate(EntryFields, NonNullUpdate):
     metadata: dict[str, Any] | None = None
 
 
+class JobProject(EntryFields):
+    """A job that becomes a project, with the name the person gives it."""
+
+    career_id: str
+    expected_version: int = Field(ge=1, strict=True)
+    title: str = Field(min_length=1, max_length=300)
+
+
+class JobProjects(Input):
+    items: list[JobProject] = Field(
+        min_length=2, max_length=200, description="All entries with one same_job."
+    )
+
+
 HighlightLine = Annotated[str, Field(min_length=1, max_length=5000)]
 
 

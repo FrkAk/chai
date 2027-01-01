@@ -102,6 +102,12 @@ OWNER_ONLY_CALLS = {
         "json": {"message_id": "missing", "part": 0, "label": "Why?", "expected_version": 1}
     },
     "chat_clear": {"params": {"expected_version": 1}},
+    "career_join": {
+        "json": {
+            "items": [{"career_id": "missing", "expected_version": 1, "title": "Depot plan"}] * 2
+        }
+    },
+    "career_join_undo": {},
     "profile_organization_compare": {},
     "profile_organization_save": {"json": {"digest": "a" * 64}},
     "profile_organization_skip": {},
