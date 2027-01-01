@@ -57,7 +57,7 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
     service = offline
     monkeypatch.setattr(service.db, "connect", lambda: pytest.fail("Unexpected database access."))
     directory = service.source_directory()
-    assert SourceDirectory.model_validate(directory).revision == 19
+    assert SourceDirectory.model_validate(directory).revision == 20
     item, search, *employers = directory["items"]
     assert search["kind"] == "career_ops" and search["key"] == "career-ops"
     assert search["schedule"] == {"kind": "interval", "minutes": 1440}
@@ -73,21 +73,26 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
         "phenom": 1,
         "ashby": 62,
         "lever": 17,
-        "dvinci": 12,
-        "successfactors": 8,
+        "dvinci": 13,
+        "successfactors": 20,
         "workday": 3,
         "softgarden": 7,
         "workable": 4,
         "avature": 1,
     }
     assert Counter(entry["country"] for entry in employers) == {
-        "DE": 171,
+        "DE": 184,
         "GB": 5,
         "NL": 13,
         "IE": 11,
         "TR": 17,
     }
     terms_by_site = {row["site"]: row for row in service.source_schemas()["terms"]}
+    assert Counter(
+        (entry["schedule"]["kind"], entry["schedule"]["minutes"])
+        for entry in employers
+        if entry["kind"] in LISTINGS
+    ) == {("interval", 30): 20, ("interval", 1440): 13}
     for entry in employers:
         assert entry["industries"]
         if entry["kind"] in ("avature", "softgarden", "workable"):
@@ -102,7 +107,8 @@ def test_directory_is_offline_and_leaves_the_workspace_untouched(offline, monkey
             assert entry["schedule"] == {"kind": "interval", "minutes": 1440}
         else:
             assert entry["config"]["board"] in entry["provenance"]
-            assert entry["schedule"] == {"kind": "interval", "minutes": 30}
+            if entry["kind"] not in LISTINGS:
+                assert entry["schedule"] == {"kind": "interval", "minutes": 30}
     assert (item["key"], item["kind"], item["country"]) == ("arbeitnow-de", "arbeitnow", "DE")
     assert item["config"] == {"max_pages": 2, "visa_sponsorship": False}
     assert item["schedule"] == {"kind": "interval", "minutes": 60}
@@ -169,14 +175,14 @@ def test_a_change_of_the_list_needs_a_new_revision():
         if item.country == "DE"
     )
     found = hashlib.sha256(encode(compared).encode()).hexdigest()
-    assert found == "2cff10f20fbc957e3c21393e2ae24187783d81fae1234b83a5f3f6ec7bd41586"
+    assert found == "e82439b57703c64691de72cf4384133aff2b54cf26a85d69dd99b334156e9e4c"
     settings = sorted(
         [item.key, item.kind, item.coverage, item.resolve(dict.fromkeys(item.coverage))["config"]]
         for item in DIRECTORY.items
     )
     assert (DIRECTORY.revision, hashlib.sha256(encode(settings).encode()).hexdigest()) == (
-        19,
-        "3af3ff004cfb5bd6cfed2a546f23b26b542c4eeda63d8800678cc7c7d7adeb19",
+        20,
+        "c27f4430cef930deaf01fa80dc0002935191f5cd05a8fb955ba58321e8fff957",
     )
 
 
