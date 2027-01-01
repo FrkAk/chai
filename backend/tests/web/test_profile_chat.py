@@ -225,7 +225,8 @@ def test_compare_organization_is_one_owner_decision(app, http, clis, agent_token
     url = path + "/organization"
     assert http.post(url, headers=agent_token["headers"]).status_code == 403
     plan = http.post(url).raise_for_status().json()
-    assert set(plan) == {"rows", "digest"}
+    assert set(plan) == {"rows", "digest", "cv", "pages"}
+    assert plan["cv"] is False and plan["pages"] == []
     assert len(plan["rows"]) == 3
     assert {row["key"] for row in plan["rows"] if not row["linked"]} == {other}
     assert career.get_entry(job)["title"] == "Developer"

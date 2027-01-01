@@ -5935,7 +5935,9 @@ export interface components {
       url: string;
     } & Record<string, unknown>;
     OrganizationPlan: {
+      cv: boolean;
       digest: string;
+      pages: Array<string>;
       rows: Array<components["schemas"]["ComparedRow"]>;
     };
     OrganizationSave: { digest: string; omit?: Array<string> };

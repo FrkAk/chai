@@ -283,7 +283,9 @@ function Pair({ fields }: { fields: ReturnType<typeof differences> }) {
     <div className={additions ? "stack s" : "entry-pair"}>
       {sides.map((side) => (
         <div key={side} className="stack s">
-          <span className="ch-soft">{side === 1 ? "Today" : "Proposed"}</span>
+          {!additions && (
+            <span className="ch-soft">{side === 1 ? "Today" : "Proposed"}</span>
+          )}
           {fields.map((field, i) => (
             <p key={i}>
               {field[0] && field[side] && (
@@ -382,11 +384,15 @@ const sectionOf = ({ after }: Row) =>
 /** Reuse the comparison with any source of proposed Profile entries. */
 export function CompareEntries({
   rows,
+  cv,
+  pages,
   omit,
   toggle,
   busy,
 }: {
   rows: Row[];
+  cv: boolean;
+  pages: string[];
   omit: string[];
   toggle: (key: string) => void;
   busy: boolean;
@@ -420,10 +426,58 @@ export function CompareEntries({
               {shared && " · " + inert(shared)}
             </h2>
             {fold(
-              sets.map((set) => {
+              sets.map((set, index) => {
                 const row = set[0],
                   key = choice(row),
                   checked = !omit.includes(key);
+                if (addition(row)) {
+                  const fact = Object.values(row.after.facts)[0];
+                  const previous = sets[index - 1]?.[0];
+                  const heading = name(row.after, shared);
+                  return (
+                    <div key={key}>
+                      {(!previous ||
+                        !addition(previous) ||
+                        name(previous.after, shared) !== heading) && (
+                        <h3 className="ch-sign">{heading}</h3>
+                      )}
+                      <section className="entry-choice">
+                        <Check
+                          checked={checked}
+                          disabled={busy}
+                          onChange={() => toggle(key)}
+                          aria-describedby={fact ? key : undefined}
+                        >
+                          <strong>
+                            {inert(fact?.text ?? row.after.skills[0])}
+                          </strong>
+                        </Check>
+                        {fact && (
+                          <div id={key} className="entry-proposal ch-soft">
+                            {fact.proof && (
+                              <p>
+                                {cv ? "From your CV" : "You wrote"}: “
+                                {inert(fact.proof.text)}”
+                              </p>
+                            )}
+                            {fact.warning && <p>{fact.warning}</p>}
+                            {fact.web && (
+                              <p>
+                                {pages.length === 1
+                                  ? "Page to check"
+                                  : "Pages to check"}
+                                {pages.length > 0 &&
+                                  ": " + inert(pages.join("\n"))}
+                              </p>
+                            )}
+                            {fact.always_include && <p>Always in my CV</p>}
+                            {!fact.approved && <p>Not checked</p>}
+                          </div>
+                        )}
+                      </section>
+                    </div>
+                  );
+                }
                 const action = summary(set, shared);
                 const rename =
                   set.length === 1 &&
@@ -434,7 +488,6 @@ export function CompareEntries({
                 return (
                   <section key={key} className="entry-choice">
                     <Check
-                      aria-describedby={addition(row) ? key : undefined}
                       checked={checked}
                       disabled={busy}
                       onChange={() => toggle(key)}
@@ -455,11 +508,8 @@ export function CompareEntries({
                       )}
                       {skills && " · " + inert(row.after.skills.join(", "))}
                     </Check>
-                    {(checked || addition(row) || set.some(needsCheck)) && (
-                      <div
-                        id={addition(row) ? key : undefined}
-                        className="entry-proposal stack s"
-                      >
+                    {(checked || set.some(needsCheck)) && (
+                      <div className="entry-proposal stack s">
                         {fold(
                           set.map((r, i) => (
                             <div key={r.key} className="stack s">
@@ -574,6 +624,8 @@ export function CompareOrganization({
         plan && (
           <CompareEntries
             rows={plan.rows}
+            cv={plan.cv}
+            pages={plan.pages}
             omit={omit}
             busy={busy || stale}
             toggle={(key) => {

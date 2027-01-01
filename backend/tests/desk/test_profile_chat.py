@@ -317,6 +317,8 @@ async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monke
         plan = decide(page.ws, page.request, reply["id"])
     (fact,) = plan["rows"][0]["after"]["facts"].values()
     assert fact["web"] and not fact["proof"]
+    assert not plan["cv"]
+    assert plan["pages"] == ["https://example.org/work", "https://example.net/trade"]
 
 
 async def test_reply_links_and_independent_changes_survive_bad_words(page):
@@ -382,6 +384,7 @@ def test_only_whole_typed_web_links_can_be_opened(monkeypatch):
 
 async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
     """The owner compares against checked entries without adding the CV to later questions."""
+    from chai.career.profile_organization import decide
     from chai.web.interfaces.profile_chat import ComparisonCV
 
     career_entry(page.ws.career, "Mechanic")
@@ -391,7 +394,14 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
     )
     body = SimpleNamespace(provider="claude", text="Compare", expected_version=0, cv=cv)
     good = CHANGE | {"quotes": [{"message": 2, "text": "SQL"}]}
-    page.clis("claude", claude(REPLY | {"changes": [CHANGE, good]}))
+    organization = {
+        "entries": [],
+        "facts": [{"to": "E1", "text": "Used SQL.", "proof": good["quotes"][0]}],
+        "skills": [],
+        "hide": [],
+        "quotes": good["quotes"],
+    }
+    page.clis("claude", claude(REPLY | {"changes": [CHANGE, good], "organization": organization}))
     with acting_as(OWNER):
         seen = await profile_chat.preview(page.ws, body, page.request)
     assert "Mechanic" in seen["sent"] and "2: SQL" in seen["sent"]
@@ -404,8 +414,11 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
     reply = await finished(page)
     assert reply["state"] == "complete", dict(reply)
     parts = json.loads(reply["parts"])
-    assert [part["kind"] for part in parts] == ["comparison", "change", "omitted"]
+    assert [part["kind"] for part in parts] == ["comparison", "change", "organization", "omitted"]
     assert parts[1]["quotes"] == good["quotes"]
+    with acting_as(OWNER):
+        plan = decide(page.ws, page.request, reply["id"])
+    assert plan["cv"] and not plan["pages"]
     after, _ = await shown(page, version=2, text="More?")
     assert not after["allowed"] and "SQL" not in after["sent"]
 
