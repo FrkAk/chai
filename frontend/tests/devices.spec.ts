@@ -424,6 +424,33 @@ test("a device writes to chai, and the words wait for the yes of the computer", 
   expect(refused).toEqual([]);
 });
 
+test("a device goes on with a talk and leaves deleting it to the computer", async ({
+  page,
+}) => {
+  await asDevice(page);
+  await showAi(page);
+  const all = { provider: "claude", model: "opus", state: "complete" };
+  const messages = [
+    { ...all, id: "p-1", number: 1, by: "person", text: "I use SQL." },
+    { ...all, id: "m-1", number: 2, by: "chai", text: "Since when?" },
+  ].map((one) => ({ ...one, delivered: true, code: null, changes: [] }));
+  await page.route("**/career/chat", (route) =>
+    route.fulfill({ json: { version: 2, messages, new_talk: null } }),
+  );
+  await goThere(page, "profile");
+  await page.getByRole("button", { name: "Chat with chai" }).click();
+  const talk = page.getByRole("region", { name: "Messages" });
+  await expect(talk).toContainText("Since when?");
+  await page
+    .getByRole("button", { name: "See what goes", exact: true })
+    .click();
+  await expect(talk).toContainText("This talk and what you type");
+  await expect(talk).not.toContainText("The harness keeps this talk");
+  await expect(
+    page.getByRole("button", { name: "Delete the talk" }),
+  ).toHaveCount(0);
+});
+
 test("a device that read the yes of the computer still goes on with its press", async ({
   page,
 }) => {

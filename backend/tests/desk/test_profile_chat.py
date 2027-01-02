@@ -7,9 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from assistant import test_answer
-from assistant.test_cv_run import ACCOUNT, LOGIN
+from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN
 from assistant.test_helper import until
-from career.test_profile_chat import turn
+from assistant.test_preparation_harness import items
+from career.test_profile_chat import heard, turn
 from career.test_profile_decisions import change as proposal, propose
 from chai.actors import OWNER, acting_as
 from chai.assistant import answer
@@ -18,8 +19,9 @@ from chai.career.profile_changes import checked
 from chai.desk import profile_chat
 from chai.errors import DomainError
 from chai.store import chats
+from chai.store.operations import enter_recovery
 from cli import test_match
-from cli.test_match import antigravity, claude, clis, counted  # noqa: F401
+from cli.test_match import antigravity, claude, claude_error, clis, codex, counted  # noqa: F401
 from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
 from preparation_fixtures import career_entry, highlight, review
 
@@ -45,6 +47,21 @@ ITEM = {
 }
 CHANGE = {"quotes": [{"message": 1, "text": "SQL"}], "from": [], "into": [ITEM], "where": None}
 REPLY = {"changes": [CHANGE], "reply": "Which project?", "question": None}
+
+
+def codex_cli(page, answer):
+    """Codex with its own server for the account and an ordinary run for each message."""
+    page.clis("codex", answer, login=CODEX | {"workspace": "workspace-1"})
+    program = page.clis.folder / "codex"
+    run = program.read_text()
+    test_answer.server(page, "profile")
+    chosen = "server if '--forced-login-method' in sys.argv else run"
+    program.write_text(
+        f"{run.splitlines()[0]}\nimport sys\n"
+        f"server, run = {program.read_text()!r}, {run!r}\nexec({chosen})\n"
+    )
+    page.ws.db.execute("""INSERT OR REPLACE INTO settings VALUES('preparation',
+        '{"models":{"codex":"sample"},"efforts":{"codex":"low"}}',1,'now')""")
 
 
 async def shown(page, provider="claude", version=0, text="I use SQL."):
@@ -74,9 +91,7 @@ async def finished(page):
 async def test_only_the_preview_goes_and_a_new_fact_does_not_need_another_yes(page, program):
     """Send privately, retain the exact proposal, count it and allow the next turn."""
     if program == "codex":
-        test_answer.server(page, "profile")
-        page.ws.db.execute("""INSERT OR REPLACE INTO settings VALUES('preparation',
-            '{"models":{"codex":"sample"},"efforts":{"codex":"low"}}',1,'now')""")
+        codex_cli(page, codex(REPLY))
     else:
         page.clis(program, (claude if program == "claude" else antigravity)(REPLY))
     yes = page.ws.get_settings("harnesses")["data"]
@@ -91,15 +106,15 @@ async def test_only_the_preview_goes_and_a_new_fact_does_not_need_another_yes(pa
     assert reply["state"] == "complete", dict(reply)
     parts = json.loads(reply["parts"])
     assert parts[0]["kind"] == "sources"
-    if program != "codex":
-        assert parts[1]["into"] == [ITEM]
-        assert page.clis.runs(program)[0]["prompt"] == seen["sent"]
+    assert parts[1]["into"] == [ITEM]
+    (run,) = page.clis.runs(program)
+    assert run["prompt"].endswith(seen["sent"])
     assert counted(page.ws, "chat")[program]["runs"] == 1
     career_entry(page.ws.career, "Mechanic")
     again, _ = await shown(page, program, 2, "More?")
-    assert (
-        again["allowed"] and "Mechanic" in again["sent"] and "1 Person: I use SQL." in again["sent"]
-    )
+    assert again["allowed"] and again["continues"]
+    assert "Mechanic" in again["sent"] and "2 Person: More?" in again["sent"]
+    assert "I use SQL." not in again["sent"] and "You are chai" not in again["sent"]
 
 
 @pytest.mark.parametrize("labels", [[], ["S1"]])
@@ -111,7 +126,9 @@ async def test_an_invalid_change_gets_one_retry_then_only_the_reply(page, labels
     seen, body = await shown(page)
     await send(page, body)
     reply = await finished(page)
-    assert [r["prompt"] for r in page.clis.runs("claude")] == [seen["sent"]] * 2
+    first, second = page.clis.runs("claude")
+    assert first["prompt"] == seen["sent"] and second["argv"].count("--resume") == 1
+    assert second["prompt"] == profile_chat.AGAIN.format(number=1)
     assert counted(page.ws, "chat")["claude"]["runs"] == 2
     assert reply["as_sent"] == REPLY["reply"] and "left out" in reply["text"]
     assert [p["kind"] for p in json.loads(reply["parts"])] == ["sources", "omitted"]
@@ -153,15 +170,14 @@ async def test_an_answer_survives_changes_after_delivery(page, monkeypatch, chan
     changes = [CHANGE | {"from": ["S99"]}] if change == "retry" else []
     page.clis("claude", claude(REPLY | {"changes": changes}))
     seen, body = await shown(page, version=2)
-    assert "2 Chai: Here." in seen["sent"]
+    assert seen["continues"]
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", reply["code"]
     assert reply["as_sent"] == REPLY["reply"] and REPLY["reply"] in reply["text"]
     assert len(page.clis.runs("claude")) == 1
     again, _ = await shown(page, version=5 if change == "chat" else 4, text="What do you mean?")
-    for words in ("Help me.", "2 Chai: Here.", body.text, reply["as_sent"]):
-        assert (words in again["sent"]) == (change != "hide")
+    assert again["continues"] == bool(saved(page)) == (change != "hide")
     if change == "check":
         assert "Assistant" in again["sent"] and "Assistant" not in seen["sent"]
 
@@ -184,7 +200,250 @@ async def test_a_change_during_search_blocks_the_next_send_but_keeps_history(
     reply = await finished(page)
     assert reply["code"] == "material_changed" and len(page.clis.runs("claude")) == 1
     again, _ = await shown(page, version=4, text="What else?")
-    assert "Answer earlier" in again["sent"] and "Mechanic" in again["sent"]
+    assert again["continues"] and "Mechanic" in again["sent"]
+    assert "Answer earlier" in heard(app)
+
+
+@pytest.mark.parametrize("end", ["stop", "search"])
+async def test_ask_first_after_a_stopped_answer_ends_the_talk(page, monkeypatch, end):
+    """The harness has the entry from the message whose answer stopped."""
+    entry = career_entry(page.ws.career, "Mechanic")
+
+    def close():
+        """The person wants to be asked before this entry goes."""
+        with acting_as(OWNER):
+            review(page.ws.career, "entry", page.ws.career.get_entry(entry), "ask", True)
+
+    async def search(*args):
+        """Close the entry before the second send."""
+        close()
+        return ["No results."]
+
+    monkeypatch.setattr(profile_chat.profile_web, "search", search)
+    searching = claude(REPLY | {"reply": "<search/>", "changes": []})
+    page.clis("claude", {"hang": True} if end == "stop" else searching)
+    _, body = await shown(page)
+    started = await send(page, body)
+    if end == "stop":
+        await asyncio.to_thread(until, lambda: bool(saved(page)))
+        with acting_as(OWNER):
+            profile_chat.stop(page.ws, started["message_id"], 1, page.request)
+    assert (await finished(page))["state"] == "stopped"
+    (old,) = saved(page)
+    if end == "stop":
+        close()
+    page.clis("claude", claude(REPLY | {"changes": []}))
+    await say(page, "More?")
+    first, last = page.clis.runs("claude")
+    assert "Mechanic" in first["prompt"] and old in first["argv"]
+    assert "Mechanic" not in last["prompt"] and old not in last["argv"]
+
+
+async def test_a_codex_talk_goes_on_with_another_model(page):
+    """Codex then warns with every message. Any other warning still ends the run."""
+    codex_cli(page, codex(REPLY))
+    await say(page, "I use SQL.", "codex")
+    (talk,) = saved(page)
+    warning = {
+        "type": "error",
+        "severity": "warning",
+        "message": "This session was recorded with model `sample` but is resuming with `other`. "
+        "Consider switching back to `sample` as it may affect Codex performance.",
+    }
+    for message, code in ((warning["message"], None), ("Another warning.", "codex_warning")):
+        reply = codex(REPLY)
+        reply["stdout"].insert(2, items(warning | {"message": message})[2])
+        codex_cli(page, reply)
+        page.ws.db.execute("""UPDATE settings SET data='{"models":{"codex":"other"}}'
+            WHERE key='preparation'""")
+        assert (await say(page, "More?" + message, "codex"))["code"] == code
+        assert talk in page.clis.runs("codex")[-1]["argv"]
+    assert "other" in page.clis.runs("codex")[-1]["argv"]
+
+
+async def test_another_model_of_antigravity_starts_a_new_talk(page):
+    """Nobody knows which model it uses when a talk goes on, so the same message goes as a first one."""
+    page.clis("antigravity", antigravity(REPLY | {"changes": []}))
+    await say(page, "I use SQL.", "antigravity")
+    (old,) = saved(page)
+    seen, _ = await shown(page, "antigravity", 2, "More?")
+    assert seen["continues"]
+    model = "gemini-4-hydrogen-low"
+    page.ws.db.execute(
+        "INSERT OR REPLACE INTO settings VALUES('preparation',?,1,'now')",
+        (json.dumps({"models": {"antigravity": model}}),),
+    )
+    page.clis("antigravity", antigravity(REPLY | {"changes": []}, model))
+    assert (await say(page, "More?", "antigravity"))["state"] == "complete"
+    run = page.clis.runs("antigravity")[-1]
+    assert old not in run["argv"] and "1 Person: More?" in run["prompt"]
+    assert conversation(page)["new_talk"] == 3 and old not in saved(page)
+
+
+async def say(page, text, program="claude"):
+    """Send one more message and return the finished answer."""
+    with acting_as(OWNER):
+        version = profile_chat.read(page.ws, page.request)["version"]
+    _, body = await shown(page, program, version, text)
+    await send(page, body)
+    return await finished(page)
+
+
+def saved(page):
+    """The talks that the clean-up leaves alone."""
+    return chats.talks(page.ws.db) - {None}
+
+
+def conversation(page):
+    """What the page reads."""
+    with acting_as(OWNER):
+        return profile_chat.read(page.ws, page.request)
+
+
+async def test_words_from_an_earlier_message_still_prove_a_change(page):
+    """The numbers count the person's messages in this talk, and the harness has them all."""
+    page.clis("claude", claude(REPLY | {"changes": []}))
+    await say(page, "I use SQL.")
+    kept = saved(page)
+    page.clis("claude", claude(REPLY))
+    reply = await say(page, "Yes, daily.")
+    assert [p["kind"] for p in json.loads(reply["parts"])] == ["sources", "change"]
+    assert conversation(page)["new_talk"] is None and len(page.clis.runs("claude")) == 2
+    assert saved(page) == kept and len(kept) == 1
+
+
+@pytest.mark.parametrize("program", ["claude", "codex"])
+async def test_a_talk_that_the_harness_lost_starts_again_once(page, program):
+    """The same message goes as a first one, counts as sent once, and old numbers prove nothing."""
+    answers = {"claude": claude, "codex": codex}
+    page.clis(program, answers[program](REPLY))
+    if program == "codex":
+        codex_cli(page, codex(REPLY))
+    await say(page, "I use SQL.", program)
+    (old,) = saved(page)
+    lost = (page.clis.folder / program).with_suffix(".gone")
+    lost.touch()
+    delivered = []
+    release = chats.release
+
+    def count(conn, *args):
+        """Look at the message each time it may go."""
+        release(conn, *args)
+        delivered.append(chats.messages(conn, None)[-2]["delivered"])
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(chats, "release", count)
+        reply = await say(page, "More?", program)
+    # The lost talk took nothing. The new one is asked again for its unusable quote, and is lost too.
+    _, asked, fresh, again = page.clis.runs(program)
+    assert delivered == [0, 0, 1]
+    assert old in asked["argv"] and old not in fresh["argv"] and old not in again["argv"]
+    assert "You are chai" in fresh["prompt"] and "1 Person: More?" in fresh["prompt"]
+    assert "I use SQL." not in fresh["prompt"]
+    assert reply["state"] == "failed" and reply["code"] == "session_gone"
+    talk = conversation(page)
+    assert talk["new_talk"] == 3 and talk["messages"][2]["delivered"]
+    assert old not in saved(page) and len(saved(page)) == 1
+    assert counted(page.ws, "chat")[program]["runs"] == 2
+    lost.unlink()
+    reply = await say(page, "Still there?", program)
+    assert reply["state"] == "complete" and "left out" in reply["text"]
+
+
+async def test_another_error_does_not_start_a_second_talk(page):
+    """A busy service says nothing about the talk."""
+    page.clis("claude", claude(REPLY))
+    await say(page, "I use SQL.")
+    kept = saved(page)
+    page.clis("claude", claude_error(500))
+    reply = await say(page, "More?")
+    assert reply["state"] == "failed" and len(page.clis.runs("claude")) == 2
+    assert saved(page) == kept
+
+
+@pytest.mark.parametrize("change", ["harness", "account", "delete", "restore", "0.1.4"])
+async def test_a_new_talk_knows_nothing_of_the_old_one(page, change):
+    """The old talk loses its name in the chat, and the clean-up deletes what no chat names."""
+    from chai.career.profile_decisions import compare, save
+
+    page.clis("claude", claude(REPLY))
+    first = await say(page, "I use SQL.")
+    old = saved(page)
+    assert len(old) == 1
+    program = "claude"
+    if change == "harness":
+        program = "antigravity"
+        page.clis(program, antigravity(REPLY | {"changes": []}))
+    elif change == "account":
+        test_answer.say_yes(page.ws)
+        page.clis("claude", claude(REPLY), login=LOGIN)
+    elif change == "delete":
+        with acting_as(OWNER):
+            profile_chat.clear(page.ws, conversation(page)["version"], page.request)
+        assert not saved(page)
+    elif change == "restore":
+        with page.ws.db.transaction() as conn:
+            enter_recovery(conn, "restore")
+        assert not saved(page)
+        return
+    else:
+        with page.ws.db.transaction() as conn:
+            chats.end_profile_talk(conn)
+        with acting_as(OWNER):
+            decision = page.ws, page.request, first["id"], 0
+            save(*decision, compare(*decision)["digest"])
+    seen, _ = await shown(page, program, conversation(page)["version"], "More?")
+    assert not seen["continues"] and "1 Person: More?" in seen["sent"]
+    # Looking is no change. The old talk goes on if the person returns to it.
+    assert saved(page) == (old if change in ("harness", "account") else set())
+    assert (await say(page, "More?", program))["state"] == "complete"
+    talk = conversation(page)
+    assert talk["new_talk"] == (None if change == "delete" else 3)
+    assert len(talk["messages"]) == (2 if change == "delete" else 4)
+    assert len(saved(page)) == 1 and not old & saved(page)
+
+
+async def test_each_message_of_a_codex_talk_counts_its_own_tokens(page):
+    """Codex reports the sum of the whole talk, so chai keeps what it was before."""
+
+    def total(number):
+        """An answer after this many equal messages."""
+        lines = codex(REPLY | {"changes": []})["stdout"]
+        usage = {"input_tokens": 10 * number, "cached_input_tokens": 0, "output_tokens": number}
+        return {"stdout": [*lines[:-1], json.dumps({"type": "turn.completed", "usage": usage})]}
+
+    codex_cli(page, total(1))
+    for number in (1, 2, 3):
+        page.clis("codex", total(number), login=CODEX | {"workspace": "workspace-1"})
+        await say(page, f"Message {number}", "codex")
+        assert counted(page.ws, "chat")["codex"]["input_tokens"] == 10 * number
+
+
+@pytest.mark.parametrize("program", ["claude", "codex"])
+async def test_a_comparison_is_no_part_of_the_talk(page, program):
+    """It is allowed once, saves nothing, and its words prove nothing later."""
+    career_entry(page.ws.career, "Mechanic", skills=["Lathe"])
+    page.clis("claude", claude(REPLY | {"changes": []}))
+    if program == "codex":
+        codex_cli(page, codex(REPLY))
+    await say(page, "I use SQL.")
+    kept = saved(page)
+    body = SimpleNamespace(
+        provider=program, text="Group my skills.", expected_version=2, group_skills=True
+    )
+    with acting_as(OWNER):
+        seen = await profile_chat.preview(page.ws, body, page.request)
+    assert not seen["continues"]
+    body.account, body.digest, body.allow = seen["account"], seen["digest"], True
+    await send(page, body)
+    assert (await finished(page))["state"] == "complete"
+    if program == "claude":
+        assert "--no-session-persistence" in page.clis.runs("claude")[-1]["argv"]
+    else:
+        assert not page.clis.runs("codex")
+    assert saved(page) == kept
+    after, _ = await shown(page, version=4, text="More?")
+    assert after["continues"] and "2 Person: More?" in after["sent"]
 
 
 async def test_taking_the_yes_back_during_a_search_blocks_the_next_send(page, monkeypatch):
@@ -257,7 +516,7 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(app, page, e
     """Stop, pause and timeout each end the child without an answer."""
     page.clis("claude", {"hang": True})
     turn(app, "earlier")
-    _, body = await shown(page, version=2)
+    before, body = await shown(page, version=2)
     if end == "timeout":
         monkeypatch.setattr(answer, "TIMEOUT", 3)
     results = await asyncio.gather(send(page, body), send(page, body), return_exceptions=True)
@@ -275,8 +534,11 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(app, page, e
     if end != "stop":
         assert reply["code"] == ("automation_paused" if end == "pause" else "timeout")
     assert len(page.clis.runs("claude")) == 1 and not reply["text"]
+    page.ws.discovery.set_automation(False)
     again, _ = await shown(page, version=4, text="What else?")
-    assert "Answer earlier" in again["sent"]
+    assert again["continues"] and "Answer earlier" in heard(app)
+    # Nobody knows what the harness kept of a turn that broke off, so the profile goes again.
+    assert "their profile now" in again["sent"] and "their profile now" not in before["sent"]
 
 
 async def test_changed_material_and_account_cannot_use_an_old_preview(page):
@@ -449,7 +711,9 @@ async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monke
     assert "SQL" in question and "Private trade" not in question and "Built a mill" not in question
     first, second = [r["prompt"] for r in page.clis.runs("claude")]
     assert "Built a mill." in first and "https://example.org/missing\ncould not be read" in first
-    assert "Public detail." in second and "<search/>" not in second
+    found = "https://example.net/trade\nPublic detail."
+    mark = first.split("begin with the code ")[1].split(".")[0]
+    assert second == profile_chat.SEARCHED.format(marker=mark, web=found, number=1)
     assert "Pages to check" in reply["text"] and "https://example.net/trade" in reply["text"]
     assert "https://example.org/missing" not in reply["text"]
     from chai.career.profile_organization import decide

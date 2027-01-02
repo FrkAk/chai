@@ -6562,6 +6562,10 @@ export interface components {
     };
     ProfileConversation: {
       messages: Array<components["schemas"]["ProfileMessage"]>;
+      /**
+       * The number of the message that began the harness's talk, if others stand above.
+       */
+      new_talk: number | null;
       version: number;
     };
     ProfileEdits: {
@@ -6625,6 +6629,10 @@ export interface components {
        */
       allowed: boolean;
       code: string | null;
+      /**
+       * The harness has the earlier part of this talk, so only what is new goes.
+       */
+      continues: boolean;
       digest: string;
       effort: "low" | "medium" | "high" | null;
       maker: string | null;

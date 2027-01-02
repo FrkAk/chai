@@ -21,7 +21,8 @@ _TYPES = {
 
 
 def check_withdrawal(conn, row, entries):
-    """A chat decision may already have removed this record from the shared sources."""
+    """End the saved talk. A chat decision may already have removed this record from its sources."""
+    chats.end_profile_talk(conn)
     if "knowledge_id" in row:
         key = row["knowledge_id"]
         parent = entries.get(key) or get_row(conn, "knowledge", key, "Career entry")

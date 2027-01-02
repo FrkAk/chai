@@ -95,9 +95,10 @@ def remember(harness, identifier, database=None, *, new=True):
         os.fchmod(file.fileno(), 0o600)
         # The run before may still be stopping.
         fcntl.flock(file, fcntl.LOCK_EX)
-        if not file.tell():
-            file.write(_content(identifier, database))
-            file.flush()
+        # A database that got another name takes its talks along.
+        file.truncate(0)
+        file.write(_content(identifier, database))
+        file.flush()
     except OSError:
         file.close()
         raise

@@ -35,7 +35,7 @@ def _setting(conn, key):
     return json.loads(row[0]) if row else {}
 
 
-def _workspace(provider, login):
+def workspace(provider, login):
     """A Codex workspace is an account. For Antigravity the field names what starts with it."""
     return None if provider == "antigravity" else login.get("workspace")
 
@@ -62,7 +62,7 @@ def _saved(conn, provider):
         return None
     yes = {"account": checks["account"], "at": checks["at"]}
     # Older job checks did not always know the workspace.
-    place = _workspace(provider, checks)
+    place = workspace(provider, checks)
     return yes | {"workspace": place} if place else yes
 
 
@@ -71,7 +71,7 @@ def read(conn, provider, login):
     yes = _saved(conn, provider)
     if not yes:
         return None
-    now_in = login.get("account") or None, _workspace(provider, login)
+    now_in = login.get("account") or None, workspace(provider, login)
     covers = (yes["account"], yes.get("workspace", now_in[1])) == now_in
     signed_in = login.get("state") == "signed_in"
     return {"account": yes["account"], "at": yes["at"], "current": signed_in and covers}
@@ -104,7 +104,7 @@ def for_checks(conn, old, provider, stamp):
     ).fetchone()
     if (
         (old.get("provider"), old.get("account")) == (provider, yes["account"])
-        and _workspace(provider, old) == place
+        and workspace(provider, old) == place
         and not (mismatch and mismatch[0])
     ):
         return old
@@ -161,7 +161,7 @@ def update(ws, request, body):
                 raise DomainError(
                     409, "login_check_failed", "Chai could not check your sign-in. Try again."
                 )
-            place = _workspace(body.provider, login)
+            place = workspace(body.provider, login)
             saved[body.provider] = {"account": body.account, "workspace": place, "at": stamp}
         else:
             saved.pop(body.provider, None)

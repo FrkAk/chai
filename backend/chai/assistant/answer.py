@@ -31,6 +31,7 @@ MESSAGES = {
     "timeout": "The agent took too long. Try again.",
     "unusable_answer": "The agent returned no usable answer. Try again.",
     "automation_paused": "Resume automation before asking again.",
+    "session_gone": "The harness does not have this talk any more. Try again.",
 }
 
 
@@ -103,11 +104,21 @@ async def check_workspace(ws, request, program, account):
         raise DomainError(409, "account_changed", "Check the account and try again.")
 
 
+def _login(account):
+    """The account of a chat preview in the form that a sign-in check has."""
+    login = account if isinstance(account, dict) else {"email": account}
+    return {"account": login["email"], "workspace": login.get("workspace_digest")}
+
+
+def identity(program, account):
+    """Who a chat preview named, as the owner's yes does. New tools at the start change nothing."""
+    login = _login(account)
+    return [program, login["account"], permission.workspace(program, login)]
+
+
 def allowed(conn, program, account):
     """Whether the owner's one yes covers the account of a chat preview."""
-    login = account if isinstance(account, dict) else {"email": account}
-    login = {"account": login["email"], "workspace": login.get("workspace_digest")}
-    yes = permission.read(conn, program, login | {"state": "signed_in"})
+    yes = permission.read(conn, program, _login(account) | {"state": "signed_in"})
     return bool(yes and yes["current"])
 
 
@@ -193,6 +204,8 @@ class Answer:
         checking=False,
         profile=False,
         on_sent=None,
+        talk=None,
+        on_talk=None,
     ):
         """Send an approved prompt once. The request body must already have been read.
 
@@ -200,6 +213,7 @@ class Answer:
         The caller supplies its AiRun and rechecks permission in check(conn, ready).
         A second look returns its structured proposal privately, without publishing it.
         A background run belongs to the service and survives a page reload.
+        A talk names its database and, to go on, its id and used. on_talk gets both again.
         Only the release check needs to compare the preview with the current text.
         """
         if self._number:
@@ -243,6 +257,8 @@ class Answer:
                 }
                 if profile:
                     data["profile_chat"] = True
+                if talk:
+                    data["talk"] = talk
                 if run.program == "antigravity":
                     if not isinstance(account, dict) or not account.get("login_version"):
                         raise DomainError(
@@ -251,12 +267,22 @@ class Answer:
                     data.update(
                         permission=run.program, account=account["login_version"], exact_login=True
                     )
+                elif talk and isinstance(account, dict):
+                    # The run itself checks the address and the workspace just before it sends.
+                    login = login_version(run.program, _login(account))
+                    data.update(permission=run.program, account=login, exact_login=True)
                 async with (
                     asyncio.timeout(60 if checking else TIMEOUT),
                     run_child(run.program, json.dumps(data).encode(), "answer") as child,
                 ):
                     reply = await exchange(
-                        child, watch, helper, run, on_text=self._append, on_sent=on_sent
+                        child,
+                        watch,
+                        helper,
+                        run,
+                        on_text=self._append,
+                        on_sent=on_sent,
+                        on_talk=on_talk,
                     )
                 await asyncio.to_thread(_allowed, ws, request, check)
                 if stopped():

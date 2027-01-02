@@ -457,7 +457,7 @@ for line in sys.stdin:
         if scenario=="profile":
             assert p["outputSchema"]["required"]==["changes","organization","reply","question"]
             assert "organization" in p["outputSchema"]["properties"]
-            assert "1 Person: I use SQL." in p["input"][0]["text"]
+            assert "Group my skills." in p["input"][0]["text"]
         elif scenario=="draft" and "outputSchema" in p:
             assert p["outputSchema"]["required"]==["sentences"]
             assert "1 My draft." in p["input"][0]["text"]

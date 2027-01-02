@@ -254,13 +254,19 @@ def codex_event(line, *, web=False):
         if event.get("severity") == "warning" or item.get("severity") == "warning":
             if web:
                 raise Forbidden
-            # Codex 0.180.0 appends the connection error to this transport switch.
+            # Codex 0.180.0 appends the connection error to this transport switch. The other notice
+            # comes with every message of a saved talk once the person chose another model.
             if (
                 event.get("severity") != "warning"
                 and event.get("type") == "item.completed"
                 and item.get("type") == "error"
                 and isinstance(item.get("message"), str)
-                and item["message"].startswith("Falling back from WebSockets to HTTPS transport. ")
+                and item["message"].startswith(
+                    (
+                        "Falling back from WebSockets to HTTPS transport. ",
+                        "This session was recorded with model `",
+                    )
+                )
             ):
                 return event
             raise CodexWarning

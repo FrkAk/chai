@@ -42,6 +42,9 @@ class Preview(NamedTuple):
     fact_parents: list[str]
     search_text: str = ""
     periods: dict[str, dict] | None = None
+    # What to keep of the saved talk once this message is answered, and whether one goes on.
+    talk: dict | None = None
+    continues: bool = False
 
 
 def _entry(row, private, jobs):
@@ -75,8 +78,9 @@ def _entry(row, private, jobs):
     return " | ".join(filter(None, words))
 
 
-def _records(conn, private, *, periods=None):
-    """Label checked material only. Count outstanding checks as on the Profile page."""
+def _records(conn, private, *, periods=None, after=0):
+    """Label checked material only, with numbers above ``after``. Count outstanding checks as on
+    the Profile page."""
     require_owner("read the Profile conversation")
     targets, wishes, profile, fact_parents = {}, [], [], []
 
@@ -85,7 +89,7 @@ def _records(conn, private, *, periods=None):
     def label(target):
         """Short labels belong to this preview alone. Keep the revision map local."""
         numbers[target.kind] += 1
-        key = target.kind[0].upper() + str(numbers[target.kind])
+        key = target.kind[0].upper() + str(after + numbers[target.kind])
         targets[key] = target
         return key
 
@@ -242,28 +246,34 @@ def check_list_removal(conn, stored, items):
         chats.keep_profile_local(conn)
 
 
-def _history(conn, targets, identities, demands="", answering=None):
-    """Return the shared exchanges and the last turn that cut off earlier ones."""
+def _exchanges(conn):
+    """Each message with its reply and the record of what went with it. A comparison is no talk."""
     rows = chats.messages(conn, None)
+    for person, reply in zip(rows[::2], rows[1::2], strict=True):
+        parts = json.loads(reply["parts"])
+        source = parts[0] if parts else {}
+        if source.get("kind") != "comparison":
+            yield person, reply, source
+
+
+def _history(conn, targets, identities, demands=""):
+    """Return the shared exchanges and the last reply that cut off earlier ones."""
     history = []
     cutoff = None
     # Older replies prove visibility only for an exact revision and job block.
     available = identities | {fingerprint(t._asdict()) for t in targets.values()}
     if demands:
         available.add(fingerprint({"demands": demands}))
-    for person, reply in zip(rows[::2], rows[1::2], strict=True):
-        if reply["id"] == answering or reply["state"] == "stopped" or not chats.delivery(person):
-            continue
-        parts = json.loads(reply["parts"])
-        source = parts[0] if parts else {}
-        if source.get("kind") == "comparison":
+    for person, reply, source in _exchanges(conn):
+        # A stopped answer proves nothing, but what went with its message is in the talk.
+        if chats.delivery(person) is False:
             continue
         if source.get("kind") == "sources" and available.issuperset(source["records"]):
             history.append((person, reply))
         else:
             # A later answer may repeat anything in the earlier conversation.
             history.clear()
-            cutoff = reply["id"] if source.get("kind") == "sources" else None
+            cutoff = reply
     return history, cutoff
 
 
@@ -271,7 +281,7 @@ def shared_replies(ws, conn):
     """Before a decision, establish which turns can follow the replacement records."""
     targets, *_ = _records(conn, private_words(conn))
     history, cutoff = _history(conn, targets, _identities(targets), ws.profile_demands(conn))
-    return [reply["id"] for _, reply in history], cutoff
+    return [reply["id"] for _, reply in history], cutoff and cutoff["id"]
 
 
 def follow_replacements(conn, replies, cutoff):
@@ -292,54 +302,97 @@ def follow_replacements(conn, replies, cutoff):
     )
 
 
+def _fill(template, **sections):
+    """Put in the words of each section. One without any goes with its heading."""
+    for name, words in sections.items():
+        token = "{" + name + "}\n"
+        if words is None and token in template:
+            before, after = template.split(token)
+            template = before.rsplit("{marker}", 1)[0] + after
+    return template.format(**sections)
+
+
+def _said(conn, talk, private, answering):
+    """The person's numbered messages that the harness may have in this talk."""
+    words = [
+        chat_line(person["as_sent"], private, links=True)
+        for person, reply, _ in _exchanges(conn)
+        if person["number"] >= talk["from"]
+        and reply["id"] != answering
+        and chats.delivery(person) is not False
+    ]
+    return dict(enumerate(words, 1))
+
+
 def preview(
     conn,
     text,
     *,
     template,
+    later="",
     demands,
     marker=None,
+    talk=None,
     answering=None,
     web="",
     search_template="",
     searched=False,
 ):
-    """Fill the marked template with this snapshot and the unmet points from profile_demands."""
+    """Fill the marked template with this snapshot and the unmet points from profile_demands.
+
+    To go on with ``talk``, ``later`` takes only the message and, if it changed, the profile. The
+    talk ends once something that went with it is no longer shared, except what the person changed
+    in the chat itself (follow_replacements). ``answering`` is the reply that is being written to
+    this very message.
+    """
     private = private_words(conn)
-    periods = {}
-    targets, wishes, profile, unchecked, fact_parents = _records(conn, private, periods=periods)
     sent = chat_line(text, private, links=True)
     if not sent:
         raise DomainError(422, "empty", "Write a message without contact details.")
-    identities = _identities(targets)
-    sources = {"kind": "sources", "records": sorted(identities)}
-    talk, messages = [], {}
-    history, _ = _history(conn, targets, identities, demands, answering)
-    for person, reply in history:
-        if words := chat_line(person["as_sent"], private, links=True):
-            messages[len(talk) + 1] = words
-            talk.append(f"{len(talk) + 1} Person: {words}")
-        if reply["state"] == "complete" and (words := chat_line(reply["as_sent"], private)):
-            talk.append(f"{len(talk) + 1} Chai: {words}")
-    messages[len(talk) + 1] = sent
-    talk.append(f"{len(talk) + 1} Person: {sent}")
 
-    for name, value in (("demands", demands), ("web", web)):
-        token = "{" + name + "}\n"
-        if not value and token in template:
-            before, after = template.split(token)
-            template = before.rsplit("{marker}", 1)[0] + after
+    def read(after):
+        """The profile with labels above this number, and a mark to notice any change of it."""
+        periods = {}
+        records = _records(conn, private, periods=periods, after=after)
+        return records, periods, fingerprint({"records": records[1:3], "demands": demands})
+
+    after = talk["after"] if talk else 0
+    records, periods, state = read(after)
+    identities = _identities(records[0])
+    if talk:
+        _, cutoff = _history(conn, records[0], identities, demands)
+        if cutoff and cutoff["number"] > talk["from"]:
+            talk = None
+    known = bool(talk) and talk["profile"] == state
+    if not known:
+        # Labels are never used twice, so an old one cannot name another record.
+        after = talk["labels"] if talk else 0
+        records, periods, state = read(after)
+    targets, wishes, profile, unchecked, fact_parents = records
+
+    messages = _said(conn, talk, private, answering) if talk else {}
+    number = len(messages) + 1
+    messages[number] = sent
+    mark = "PROFILE-" + (marker or token_hex(16))
+    # The labels of the newest profile start above "after". "labels" is the highest one so far.
+    kept = {
+        "marker": talk["marker"] if talk else mark,
+        "profile": state,
+        "after": after,
+        "labels": max([after, *(int(label[1:]) for label in targets)]),
+    }
     if searched:
         template = "\n\n".join(part for part in template.split("\n\n") if "<search/>" not in part)
-    mark = "PROFILE-" + (marker or token_hex(16))
-    prompt = template.format(
-        marker=mark,
-        wishes="\n".join(wishes),
-        profile="\n".join(profile),
-        demands=demands,
-        web=web,
-        messages="\n".join(talk),
-        number=len(talk),
+    # A changed profile without any demands must say so, or the earlier ones would still count.
+    prompt = _fill(
+        later if talk else template,
+        marker=kept["marker"],
+        wishes=None if known else "\n".join(wishes),
+        profile=None if known else "\n".join(profile),
+        demands=None if known or not (demands or talk) else demands,
+        web=web or None,
+        messages=f"{number} Person: {sent}",
+        number=number,
     )
     search_text = search_template.format(
         marker=mark,
@@ -347,5 +400,14 @@ def preview(
         messages="\n".join(chat_line(line, private) for line in list(messages.values())[-3:]),
     )
     return Preview(
-        prompt, targets, messages, unchecked, sources, fact_parents, search_text, periods
+        prompt,
+        targets,
+        messages,
+        unchecked,
+        {"kind": "sources", "records": sorted(identities)},
+        fact_parents,
+        search_text,
+        periods,
+        (talk or {}) | kept,
+        bool(talk),
     )

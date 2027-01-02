@@ -36,7 +36,7 @@ def allow(http):
 
 def ask(http):
     """Allow the harness with the account it shows, then send the same message."""
-    assert http.get(CHAT).json() == {"messages": [], "version": 0}
+    assert http.get(CHAT).json() == {"messages": [], "version": 0, "new_talk": None}
     seen = http.post(CHAT + "/preview", json=QUESTION).raise_for_status().json()
     assert not seen["allowed"] and QUESTION["text"] in seen["sent"]
     body = QUESTION | {"digest": seen["digest"], "account": seen["account"]}
@@ -66,8 +66,11 @@ def test_a_follow_up_after_saving_a_rewrite_still_answers_the_question(app, http
     sent = http.post(CHAT, json=body).raise_for_status().json()
     http.get(CHAT + "/" + sent["message_id"], headers=STREAM).raise_for_status()
     prompt = clis.runs("claude")[1]["prompt"]
-    assert prompt == seen["sent"] and "Wrote SQL" in prompt
-    assert f"2 Chai: I see. {question}\n3 Person: {follow['text']}" in prompt
+    assert prompt == seen["sent"] and seen["continues"] and "Wrote SQL" in prompt
+    assert f"2 Person: {follow['text']}" in prompt and question not in prompt
+    start, later, _ = (run["argv"] for run in clis.runs("claude"))
+    assert later[later.index("--resume") + 1] == start[start.index("--session-id") + 1]
+    assert http.get(CHAT).json()["new_talk"] is None
 
 
 @pytest.mark.parametrize("place", [None, "Berlin", "Hamburg, DE"])
@@ -167,7 +170,7 @@ def test_the_owner_can_edit_save_skip_and_undo_one_change_at_a_time(app, http, c
     assert http.delete(CHAT, params={"expected_version": 0}).status_code == 409
     assert http.delete(CHAT, params={"expected_version": 6}).json()["deleted"]
     assert http.get(path).status_code == 404
-    assert http.get(CHAT).json() == {"messages": [], "version": 7}
+    assert http.get(CHAT).json() == {"messages": [], "version": 7, "new_talk": None}
     assert app.state.workspace.db.one("SELECT skills FROM knowledge WHERE kind='skill'") == {
         "skills": '["SQL"]'
     }
@@ -198,7 +201,7 @@ def test_signing_out_closes_a_live_stream_before_the_next_snapshot(
 
 
 def test_profile_accepts_twenty_thousand_characters_without_cutting_the_talk(app, http, clis):  # noqa: F811
-    """A full Profile and a long previous turn do not trim the person's next message."""
+    """A full Profile does not trim the message, and a later one goes without either."""
     clis("claude", claude(REPLY))
     career_entry(app.state.career, "Developer", narrative="Worked on APIs. " * 1600)
     message = "SQL work. " * 1999 + "Last line."
@@ -223,8 +226,7 @@ def test_profile_accepts_twenty_thousand_characters_without_cutting_the_talk(app
     again = (
         http.post(CHAT + "/preview", json=body | {"expected_version": 2}).raise_for_status().json()
     )
-    assert len(again["sent"]) > 60_000
-    assert again["sent"].count(message) == 2
+    assert again["sent"].count(message) == 1 and "Worked on APIs" not in again["sent"]
 
 
 def test_compare_organization_is_one_owner_decision(app, http, clis, agent_token):  # noqa: F811

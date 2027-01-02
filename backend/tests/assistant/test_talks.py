@@ -263,6 +263,16 @@ def test_a_talk_of_another_database_stays(programs):
     assert programs.saved("codex", theirs).exists() and record("codex", theirs).exists()
 
 
+def test_a_continued_talk_follows_a_database_with_another_name(programs):
+    """Otherwise nothing would ever delete it."""
+    identifier = begin(programs, "codex", "a much longer name.sqlite")
+    assert programs.run("codex", Talk(DATABASE, identifier)).outcome == "success"
+    talks.sweep(set, "a much longer name.sqlite")
+    assert programs.saved("codex", identifier).exists()
+    talks.sweep(set, DATABASE)
+    assert not programs.saved("codex", identifier).exists()
+
+
 def test_one_bad_record_does_not_stop_the_others(programs):
     """The one that the clean-up meets first is bad. Its error comes after the others are gone."""
     record("claude", uuid4()).mkdir()

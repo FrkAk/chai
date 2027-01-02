@@ -1,6 +1,6 @@
-import { useLayoutEffect, useState } from "react";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError, call, type Schema } from "../../api/client";
+import { api, ApiError, call, onDevice, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
 import { isConflict, useApiMutation } from "../../query/mutation";
 import { href, navigate } from "../../shell/router";
@@ -264,7 +264,10 @@ export function ProfileTalk({
               "This talk and what you type, including pay and links",
             ]}
             stays={[
-              "Hidden and unchecked facts",
+              // The harness may know some of them from earlier in the talk.
+              ...((preview ? preview.continues : messages.length > 0)
+                ? []
+                : ["Hidden and unchecked facts"]),
               "Saved pay, notes, files and other chats",
             ]}
           />
@@ -274,10 +277,22 @@ export function ProfileTalk({
             messages. The search service gets the search words. Pages and search
             results go to the harness.
           </p>
+          {!onDevice && (
+            <p>
+              The harness keeps this talk on this computer, so that it can go
+              on. Chai deletes it there when you delete the talk.
+            </p>
+          )}
           <p>
             Chai takes your saved name, email, phone and links out of its text.
             Check the text for anything it missed.
           </p>
+          {preview?.continues && (
+            <p>
+              The harness already has the rest of this talk. This is what is
+              new.
+            </p>
+          )}
           {preview ? (
             <Fold
               title="Show the text before any web results"
@@ -330,7 +345,14 @@ export function ProfileTalk({
       {messages.map((m, i) =>
         m.by === "person" ? (
           again && m.id === retry?.id ? null : (
-            <MyWords key={m.id}>{inert(m.text)}</MyWords>
+            <Fragment key={m.id}>
+              {m.number === talk.data?.new_talk && (
+                <p className="ch-soft">
+                  New talk. The harness does not know the messages above.
+                </p>
+              )}
+              <MyWords>{inert(m.text)}</MyWords>
+            </Fragment>
           )
         ) : (
           <div key={m.id} className="stack s">

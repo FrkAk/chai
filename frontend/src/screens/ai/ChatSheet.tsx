@@ -458,7 +458,7 @@ export function ChatSheet({
                     )}
                     <p>
                       {state.profile
-                        ? "Your saved profile changes stay."
+                        ? "Chai deletes it here and in the harness. Your saved profile changes stay."
                         : "Your kept answers stay."}
                     </p>
                     <div className="foot">

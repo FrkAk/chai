@@ -1,4 +1,4 @@
-"""One text answer through the installed program, with no tools or saved files."""
+"""One text answer through the installed program, with no tools. Only a talk is saved."""
 
 import json
 from pathlib import Path
@@ -40,7 +40,6 @@ def main():
         schema = SCHEMA
     folder = chai_home() / "runs" / "answer"
     chat = getattr(runner_for(body["provider"]), "chat", None)
-    # TODO: Profile chat sends "talk" and starts a new one on session_gone. Nothing does yet.
     if chat and "talk" not in body:
         result = chat(body, ready, folder, send, schema)
     else:

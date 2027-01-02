@@ -3,6 +3,8 @@
 The key is an application id or None for Profile. SQL IS matches both, including NULL.
 """
 
+import json
+
 from ..common import check_version, encode, new_id, now
 from ..errors import conflict, missing
 from . import events
@@ -24,6 +26,30 @@ def talks(db):
     return {row["id"] for row in rows}
 
 
+def saved_talk(conn, key):
+    """What chai knows of the talk at a harness that this chat continues, or None."""
+    return json.loads(current(conn, key)["permission"] or "{}").get("talk")
+
+
+def keep_talk(conn, key, message_id, talk, *, started=False):
+    """Only the answer being written changes the talk. One that ended meanwhile stays ended."""
+    conn.execute(
+        "UPDATE chats SET permission=json_set(permission,'$.talk',json(?)) "
+        "WHERE application_id IS ? AND (? OR permission->>'$.talk.id'=?) AND EXISTS "
+        "(SELECT 1 FROM chat_messages m WHERE m.id=? AND m.chat_key=chats.chat_key "
+        "AND m.state='writing')",
+        (encode(talk), key, started, talk["id"], message_id),
+    )
+
+
+def end_profile_talk(conn):
+    """The next message starts a new talk. The clean-up deletes the one that no chat names."""
+    conn.execute(
+        "UPDATE chats SET permission=json_remove(permission,'$.talk') "
+        "WHERE application_id IS NULL AND json_valid(permission)"
+    )
+
+
 def advance_profile(conn):
     """A previous Clear must not remove a new answer, decision or chance to undo."""
     conn.execute("UPDATE chats SET version=version+1 WHERE application_id IS NULL")
@@ -35,6 +61,7 @@ def keep_profile_local(conn):
         "UPDATE chat_messages SET parts=json_set(parts,'$[0].kind','local') "
         "WHERE application_id IS NULL AND by='chai' AND parts->>'$[0].kind'='sources'"
     )
+    end_profile_talk(conn)
     # A late reply must not reopen the talk after a deletion.
     if conn.execute(STOP_CHAT + " AND application_id IS NULL").rowcount:
         advance_profile(conn)
@@ -94,7 +121,7 @@ def clear(conn, key, version):
 def reserve(
     conn, key, message_id, *, text, as_sent, provider, model, question_id=None, retry_id=None
 ):
-    """Append a pair, replacing only an unsent pair in the same conversation."""
+    """Append a pair, replacing only an unsent pair in the same conversation. Return its number."""
     if retry_id:
         retry = conn.execute(
             "SELECT number,delivered,code FROM chat_messages "
@@ -129,6 +156,7 @@ def reserve(
         ],
     )
     record(conn, key, "chat_started", message_id)
+    return number
 
 
 def check_active(conn, key, message_id, turn):
