@@ -162,10 +162,20 @@
   .str.quiet .name {
     display: none;
   }
-  /* a long street scrolls in here, so the snow and the trams stay put */
+  /* a long street scrolls in here, so the snow and the trams stay put. Its own
+     background shows only where an iPhone pulls the street past its end */
   .walkway {
     height: 100%;
     overflow-x: auto;
-    background: repeat-x 0 0 / 1440px 416px local;
+    background: repeat-x 0 0 / 1440px 416px;
+  }
+  /* The scenery scrolls with the houses, as far as they and the person reach.
+     As a `local` background of the walkway Safari would paint it again at each
+     step, later than the houses move. Without a position it stays under the snow. */
+  .scenery {
+    width: max-content;
+    min-width: max(100%, (var(--lot) * 60 + 68) * var(--px));
+    height: 100%;
+    background: inherit;
   }
 }

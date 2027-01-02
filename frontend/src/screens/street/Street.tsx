@@ -138,7 +138,6 @@ function Person({ at, light }: { at: number; light: Light }) {
     <span
       ref={you}
       className={cx("you", way && "walks", way)}
-      style={{ "--lot": at } as React.CSSProperties}
       aria-hidden="true"
     >
       <Reel src={person(who, light)} />
@@ -186,55 +185,62 @@ export function Street({
     <section className="str" aria-label="Your street">
       <Air light={light} />
       <div ref={walkway} className={`walkway ${light}`}>
-        <div className="row">
-          <Suspense>
-            {read && (
-              <Cats apps={shown} person={at} walkway={walkway} light={light} />
+        <div className="scenery" style={{ "--lot": at } as CSSProperties}>
+          <div className="row">
+            <Suspense>
+              {read && (
+                <Cats
+                  apps={shown}
+                  person={at}
+                  walkway={walkway}
+                  light={light}
+                />
+              )}
+            </Suspense>
+            <Lot
+              name="Chai house"
+              label="Chai house, today"
+              here={!at}
+              onClick={() => onPick(null)}
+            >
+              <Reel src={film("teahouse-open", light)} />
+            </Lot>
+            {shown.map((app, index) => (
+              <Lot
+                key={app.id}
+                // Without movement a long sign would only show its beginning.
+                name={still ? nameOf(app) : signOf(app)}
+                title={signOf(app)}
+                slides={!still}
+                lang={languageOf(app)}
+                label={buildingWords(app)}
+                here={at === index + 1}
+                onClick={() => onPick(app.id)}
+              >
+                <Building app={app} light={light} />
+              </Lot>
+            ))}
+            {apps?.length === 0 && (
+              <Lot
+                name="Your first job"
+                label="Empty plot, find your first job"
+                onClick={() => navigate(href("jobs"))}
+              >
+                <img src={plot(light)} alt="" />
+              </Lot>
             )}
-          </Suspense>
-          <Lot
-            name="Chai house"
-            label="Chai house, today"
-            here={!at}
-            onClick={() => onPick(null)}
-          >
-            <Reel src={film("teahouse-open", light)} />
-          </Lot>
-          {shown.map((app, index) => (
-            <Lot
-              key={app.id}
-              // Without movement a long sign would only show its beginning.
-              name={still ? nameOf(app) : signOf(app)}
-              title={signOf(app)}
-              slides={!still}
-              lang={languageOf(app)}
-              label={buildingWords(app)}
-              here={at === index + 1}
-              onClick={() => onPick(app.id)}
-            >
-              <Building app={app} light={light} />
-            </Lot>
-          ))}
-          {apps?.length === 0 && (
-            <Lot
-              name="Your first job"
-              label="Empty plot, find your first job"
-              onClick={() => navigate(href("jobs"))}
-            >
-              <img src={plot(light)} alt="" />
-            </Lot>
-          )}
-          {long && corner > 0 && (
-            <Lot
-              name={`${formatNumber(corner)} closed`}
-              label={`Round the corner: ${formatNumber(corner)} closed`}
-              onClick={() => navigate(CLOSED)}
-            >
-              <img src={building("citygate", "closed", light)} alt="" />
-            </Lot>
-          )}
-          {/* They stand there from the start, and walk only when asked to. */}
-          <Person key={String(read)} at={at} light={light} />
+            {long && corner > 0 && (
+              <Lot
+                name={`${formatNumber(corner)} closed`}
+                label={`Round the corner: ${formatNumber(corner)} closed`}
+                onClick={() => navigate(CLOSED)}
+              >
+                <img src={building("citygate", "closed", light)} alt="" />
+              </Lot>
+            )}
+            {/* They stand there from the start, and walk only when asked to. */}
+            <Person key={String(read)} at={at} light={light} />
+          </div>
         </div>
       </div>
       <Reel className="tram" src={film("tram-munich", light)} />

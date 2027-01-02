@@ -11,11 +11,6 @@
     overflow: hidden;
     pointer-events: none;
   }
-  @container app (max-width: 699px) {
-    .cats {
-      --px: 2px;
-    }
-  }
   .puss {
     /* how far it climbs, and what of its picture is never seen */
     --up: 13;

@@ -439,6 +439,38 @@ test("walking along the street brings the later buildings, then the first again"
   await expect(street.first()).toBeInViewport();
 });
 
+test("the scenery scrolls with the houses, as far as the person at the last one", async ({
+  page,
+}) => {
+  await go(page, "today");
+  const { items } = await call(page, "/applications?sort=activity&limit=200");
+  const shown = items
+    .filter((app: { on_street: boolean }) => app.on_street)
+    .slice(0, 9);
+  await answers(page, /\/api\/v1\/applications\?.*sort=activity/, {
+    items: shown,
+  });
+  await page.reload();
+  await expect(lots(page)).toHaveCount(10);
+  await lots(page).last().click();
+  await standsAt(page, 9);
+  const way = page.locator(".walkway");
+  const scenery = page.locator(".scenery");
+  // Safari paints a local background again at each step of a swipe.
+  await expect(way).toHaveCSS("background-attachment", "scroll");
+  // With a position it would hide the snow.
+  await expect(scenery).toHaveCSS("position", "static");
+  await way.evaluate((street) => (street.scrollLeft = street.scrollWidth));
+  await arrived(page);
+  const hills = (await scenery.boundingBox())!;
+  const first = (await lots(page).first().boundingBox())!;
+  const you = (await person(page).boundingBox())!;
+  expect(hills.x).toBe(first.x);
+  expect(hills.x).toBeLessThan(0);
+  expect(hills.x + hills.width).toBe(you.x + you.width);
+  expect(hills.x + hills.width).toBe(page.viewportSize()!.width);
+});
+
 test("the last building opens the closed applications", async ({ page }) => {
   const { street, closed } = await openStreet(page);
   // Closed ones leave after a week; they stand round the corner, in the list.
