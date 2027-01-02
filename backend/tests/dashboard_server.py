@@ -139,7 +139,7 @@ def resettable(app, snapshot):
     beside it are copied again; the in-memory state that depends on them (the
     duplicate index, sign-in limits and used operation grants) is cleared.
     """
-    workspace, auth, guard = app.state.workspace, app.state.auth, app.state.login_guard
+    workspace, auth = app.state.workspace, app.state.auth
 
     def reset():
         with (
@@ -151,8 +151,9 @@ def resettable(app, snapshot):
             copy_side_files(snapshot, workspace.db.path)
         workspace.start_at_login = False
         workspace.reset_duplicates()
-        guard.clients.clear()
-        guard.succeeded()
+        for guard in (app.state.login_guard, app.state.device_guard):
+            guard.clients.clear()
+            guard.succeeded()
         with auth.used_operations.lock:
             auth.used_operations.expiries.clear()
 
