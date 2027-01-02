@@ -31,7 +31,8 @@ AT_COMPUTER = frozenset(
         *("updates_get", "updates_choose", "updates_look", "updates_dismiss", "updates_now"),
         *("at_login_get", "at_login_choose"),
         # Allowing, choosing or asking a harness.
-        *("matching_update", "preparation_update", "profiles_get", "profiles_change"),
+        *("ai_update", "matching_update", "preparation_update"),
+        *("profiles_get", "profiles_change"),
         *("career_read_import", "search_proposal_preview", "search_proposal_start"),
         *("cv_preview", "cv_preview_wish", "cv_start", "cv_change"),
         *("chat_search", "chat_preview", "chat_send", "chat_recheck"),
