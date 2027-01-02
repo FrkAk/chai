@@ -79,7 +79,7 @@ def test_every_file_names_the_port_chai_starts_with():
         "CONTRIBUTING.md",
         "docs/start.md",
         "docs/your-harness.md",
-        "frontend/src/screens/settings/model.ts",
+        "frontend/src/screens/settings/shared.ts",
         "frontend/vite.config.ts",
     ):
         named.add(ROOT / name)
