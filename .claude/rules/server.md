@@ -54,6 +54,17 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
   restoring a backup (`test_owner_fields.py`, `test_parity.py`).
 - A refusal is a `DomainError` with a code and a sentence that says what to do next.
 
+## The door for a phone
+
+`web/phone.py` opens chai over HTTPS in the private networks the person confirmed, in the same
+process as the listener on 127.0.0.1. Every request through it is marked in its scope
+(`scope["phone"]`), and `phone.check` comes before everything else.
+
+- It serves only the page and `/api/v1`: no password, no key, no MCP. A phone signs in with a code.
+- Only the browser at the computer that is signed in with the password has the switch.
+- A network the person did not confirm stays closed. A restore and a copied database open none.
+- Try it only in a network namespace of its own or on 127.0.0.1 (`test_phone.py`).
+
 ## Applications
 
 - Circling a job and starting its application are one step, whichever of the two is called

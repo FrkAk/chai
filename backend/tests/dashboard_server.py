@@ -41,6 +41,7 @@ from contextlib import closing, suppress
 from datetime import date
 from pathlib import Path
 from time import time
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
@@ -59,7 +60,7 @@ from chai.jobs.judging import permission
 from chai.jobs.judging.person import still_so
 from chai.store import backups, events
 from chai.store.db import LOCK_NAME
-from chai.web import installation
+from chai.web import installation, phone
 from chai.web.app import create_app
 from chai.workspace import Workspace
 from isolated_folders import temporary_directory
@@ -72,6 +73,7 @@ COLLECT_PATH = "/__e2e__/collect"
 FAILED_CHECK_PATH = "/__e2e__/failed-check"
 HARNESS_PATH = "/__e2e__/harness"
 PASSWORD = "synthetic-browser-password"
+PHONE_URL = "https://192.168.50.20:24240"
 # Above this many jobs the workspace is seeded in bulk (large_fixtures.py).
 LARGE = 500
 ROOT = Path(__file__).resolve().parents[2]
@@ -482,6 +484,31 @@ def fake_login_entry(ws, url, on):
     return {"on": getattr(ws, "start_at_login", False)}
 
 
+def fake_qr_codes(ws, code, draw=phone.qr_codes):
+    """The codes that a door open at PHONE_URL draws."""
+    door = SimpleNamespace(listeners=[()], url=lambda: PHONE_URL)
+    return draw(SimpleNamespace(phone=door), code) if phone.confirmed(ws) else {}
+
+
+def fake_phone(ws, request):
+    """One invented home network. The switch works, and nothing listens."""
+    on = bool(phone.confirmed(ws))
+    return {
+        "on": on,
+        "problem": None,
+        "networks": [
+            {
+                "network": "192.168.50.0/24 02:00:5e:10:00:01",
+                "address": "192.168.50.20",
+                "interface": None,
+                "confirmed": on,
+                "url": PHONE_URL if on else None,
+                "problem": None,
+            }
+        ],
+    }
+
+
 def fake_release(check):
     """A new version on the first look, then a request to wait. Never reach GitHub."""
     if check.get("latest"):
@@ -493,6 +520,8 @@ def fake_release(check):
 
 # This server never starts, or asks for an account, the AI programs of the computer it runs on.
 @patch.object(installation, "login_entry", fake_login_entry)
+@patch.object(phone, "status", fake_phone)
+@patch.object(phone, "qr_codes", fake_qr_codes)
 @patch.object(updates, "_fetch", fake_release)
 @patch.object(detection, "find_cli", lambda name: None)
 @patch.object(sources, "DIRECTORY", TEST_DIRECTORY)

@@ -237,7 +237,8 @@ def devices_code(ws: WS) -> DeviceCode:
     delete jobs, applications, papers or chats for good, or change the password, keys, backups
     or harnesses.
     """
-    return ws.auth.new_device_code()
+    made = ws.auth.new_device_code()
+    return made | {"qr_codes": phone.qr_codes(ws, made["code"])}
 
 
 @operation("DELETE /devices/{device_id}", access=OWNER, tags=["owner"])

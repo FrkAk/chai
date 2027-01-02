@@ -31,6 +31,7 @@ export type Resource =
   | "jobs"
   | "matching"
   | "notes"
+  | "phone"
   | "preferences"
   | "preparation"
   | "profiles"
