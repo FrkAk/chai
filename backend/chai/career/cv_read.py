@@ -252,6 +252,12 @@ def check(text: str, raw: str, *, sent: str) -> Preview:
             if value := clean_line(value or ""):
                 if len(value) <= 300 and not _MARK.search(value):
                     row.values[key] = value
+                    # A name taken out right beside an employer can be a part of it, so always ask.
+                    cut = rf"\[name\][ &+-]*{re.escape(value)}|{re.escape(value)}[ &+-]*\[name\]"
+                    if key == "organization" and any(
+                        re.search(cut, lines[i]) for i in available.intersection(item.lines)
+                    ):
+                        row.marks.add("same_title_employer")
                 else:
                     row.marks.add("invalid_" + key)
         if item.kind == "experience" and item.employment != "not_a_job":

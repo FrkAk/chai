@@ -215,7 +215,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                         parts.append({"kind": "omitted"})
                     if isinstance(raw, dict):
                         text = "\n\n".join(
-                            chat_line(raw[k], private, links=True)
+                            chat_line(raw[k], private, links=True, organization=True)
                             for k in ("reply", "question")
                             if isinstance(raw.get(k), str)
                         )

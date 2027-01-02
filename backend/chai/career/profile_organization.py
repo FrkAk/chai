@@ -132,7 +132,7 @@ def checked(raw, preview, private):
 
     def words(value):
         """Apply the contact check used by the existing answer form."""
-        if value is not None and chat_line(value, private) != one_line(value):
+        if value is not None and chat_line(value, private, organization=True) != one_line(value):
             raise ValueError("Check the words for contact details.")
 
     for entry in proposal.entries:

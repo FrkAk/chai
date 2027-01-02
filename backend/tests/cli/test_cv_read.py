@@ -269,6 +269,16 @@ def test_size_and_contact_limits_keep_independent_facts_available():
     assert row.values["facts"] == [Proposal("Ran Kubernetes.", [2], False, "1.3")]
 
 
+@pytest.mark.parametrize("employer", ["& Finch Logistics", "Finch Logistics"])
+def test_an_employer_right_beside_a_name_taken_out_is_a_question(employer):
+    """The name can be a part of the employer, and one question too many does no harm."""
+    text = "Planner, Tallow & Finch Logistics"
+    [row] = read(text, [], sent="Planner, [name] & Finch Logistics", organization=employer).entries
+    assert row.values["organization"] == employer and row.marks == {"same_title_employer"}
+    [row] = read(text, [], organization="Tallow & Finch Logistics").entries
+    assert not row.marks
+
+
 @pytest.mark.parametrize(
     "phone,source",
     [
