@@ -1329,7 +1329,7 @@ def test_permission_can_be_withdrawn_with_damaged_history(ws, runner, broken):
     with pytest.raises(DomainError) as refused:
         take(ws, runner)
     assert refused.value.code == "matching_runtime"
-    assert "permission" in refused.value.message and "24 hours" in refused.value.message
+    assert "turn job checks on" in refused.value.message and "24 hours" in refused.value.message
     assert change(ws, allowed=False)["state"] == "off"
     assert not ws.get_settings("matching")["data"]["allowed"]
 

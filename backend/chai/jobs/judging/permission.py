@@ -176,7 +176,9 @@ def update(ws, request, body):
                 checks = checks | {"allowed": {}, "facts": [], "enabled": False}
                 cancel_handouts(conn)
             elif body.account:
-                checks = checks | {"allowed": for_checks(conn, old, body.provider, stamp)}
+                # A permission from before this version holds the ticked lines itself.
+                ticked = {"facts": old.get("facts", [])} | checks
+                checks = ticked | {"allowed": for_checks(conn, old, body.provider, stamp)}
             if checks["allowed"] != old:
                 conn.execute(SET_SETTING, ("matching", encode(checks), stamp))
         kind = "harness_allowed" if body.allowed else "harness_taken_back"

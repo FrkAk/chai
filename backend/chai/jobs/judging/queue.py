@@ -71,7 +71,7 @@ def _runner(conn, stamp):
         raise DomainError(
             409,
             "matching_runtime",
-            "The judging history is unreadable. The owner can grant permission again "
+            "The judging history is unreadable. The owner can turn job checks on again "
             "to reset the history and pause judging for 24 hours.",
         )
     seen = history["seen_at"]

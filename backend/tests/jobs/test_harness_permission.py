@@ -163,6 +163,30 @@ def test_a_yes_for_the_next_account_moves_the_checks(client, older, clis, token,
     assert not ws.get_settings("matching_runtime")["data"]["pending"]
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ticks_of_an_earlier_version_outlive_a_yes_for_the_next_account(
+    client,
+    older,
+    clis,  # noqa: F811
+    enabled,
+):
+    """That yes can be the first thing anybody does after the update."""
+    older(enabled=enabled)
+    clis("claude", {}, login=other(LOGIN))
+    see(client, "claude")
+    change(client, "claude").raise_for_status()
+    assert client.get(MATCHING).json()["account"] == "ben@example.org"
+    assert client.get("/api/v1/career/background").json()["facts"][0]["goes"]
+
+
+def test_an_earlier_yes_counts_only_in_its_own_workspace(client, older):
+    """A copy restored since then allows nothing."""
+    ws = older()
+    assert see(client, "claude")["permission"]["current"]
+    ws.set_settings("generation", {"value": 1})
+    assert see(client, "claude")["permission"] is None
+
+
 def test_after_another_sign_in_the_allowed_one_goes_on_with_try_again(client, older, token):
     """Nothing is asked when the allowed account is back. Only the sign-in is compared again."""
     ws = older()
