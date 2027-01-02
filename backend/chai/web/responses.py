@@ -1725,6 +1725,9 @@ class DeviceList(Out):
 class DeviceCode(Out):
     code: str
     expires_in: int = Field(description="Seconds until the code ends. It works once.")
+    qr_codes: dict[str, str] = Field(
+        description="A picture as a data URI for each url of GET /phone. Scanning it signs in."
+    )
 
 
 class PhoneNetwork(BaseModel):
@@ -1732,9 +1735,9 @@ class PhoneNetwork(BaseModel):
 
     network: str = Field(description="What to send to open chai in it.")
     address: str
-    by_address: bool = Field(
-        description="Chai knows this network only by the computer's address in it. Another "
-        "network that gives the computer the same address counts as this one."
+    interface: str | None = Field(
+        description="The name of a connection without a router, such as a VPN. Chai knows it only "
+        "by the address: another one that gives the computer this address counts as the same."
     )
     confirmed: bool
     url: str | None = Field(description="Where a phone opens chai, while it is open there.")

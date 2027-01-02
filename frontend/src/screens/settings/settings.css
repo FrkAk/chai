@@ -92,4 +92,18 @@
   .set .any {
     overflow-wrap: anywhere;
   }
+  /* The QR code with its words beside it, or below it on a phone. */
+  .scan {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s5);
+  }
+  .scan > img {
+    width: 222px;
+    height: 222px;
+    image-rendering: pixelated;
+  }
+  .scan > div {
+    flex: 1 1 320px;
+  }
 }

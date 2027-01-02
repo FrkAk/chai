@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import httpx
 import ifaddr
 import pytest
+import segno
 import uvicorn
 from cryptography import x509
 from starlette.requests import Request
@@ -159,7 +160,7 @@ def test_one_press_opens_chai_and_a_code_signs_the_phone_in(app, computer):
     assert not app.state.workspace.phone.file.exists()
 
     (network,) = choose(computer, network["network"])["networks"]
-    assert network["confirmed"] and not network["by_address"] and network["problem"] is None
+    assert network["confirmed"] and network["interface"] is None and network["problem"] is None
     with sign_in(computer, network["url"]) as browser:
         (cookie,) = browser.cookies.jar
         assert cookie.secure
@@ -210,7 +211,9 @@ def test_the_door_serves_the_page_and_nothing_else(
 
 def test_the_password_does_not_work_at_the_door(computer):
     url = choose(computer, HOME)["networks"][0]["url"]
+    assert computer.get("/auth/session").json()["code_only"] is False
     with through(url) as browser:
+        assert browser.get("/api/v1/auth/session").json()["code_only"] is True
         for path in ("login", "login/", "setup"):
             refused = browser.post(f"/api/v1/auth/{path}", json={"password": PASSWORD})
             assert refused.json()["error"]["code"] == "at_computer"
@@ -620,6 +623,22 @@ def test_strangers_cannot_use_up_what_chai_may_open(computer):
         assert computer.get("/jobs").status_code == 200
         first.close()
         until(lambda: reached(url))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="a Mac has only one loopback address")
+def test_a_code_comes_with_a_picture_for_each_open_address(computer, here, monkeypatch):
+    drawn, make = [], segno.make
+    monkeypatch.setattr(segno, "make", lambda text, **how: drawn.append(text) or make(text, **how))
+    assert computer.post("/devices/code").json()["qr_codes"] == {}
+
+    here.append(("127.0.0.2", "127.0.0.2", LOOPBACK))
+    first, second = choose(computer, HOME)["networks"]
+    assert second["interface"] == LOOPBACK and second["url"] is None
+    made = computer.post("/devices/code").json()
+    assert drawn == [f"{first['url']}/#code={made['code']}"]
+    assert made["qr_codes"][first["url"]].startswith("data:image/svg+xml")
+    urls = [one["url"] for one in choose(computer, second["network"])["networks"]]
+    assert sorted(computer.post("/devices/code").json()["qr_codes"]) == urls
 
 
 @pytest.mark.parametrize("reason", ["container", "CHAI_PUBLIC_URL", "CHAI_TRUSTED_PROXIES"])

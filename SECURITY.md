@@ -13,7 +13,7 @@ Only the newest version gets repairs.
 
 - **Your data.** It is in one file on your computer, with backups beside it. Chai gives parts of
   it to Claude Code, Codex or Antigravity only after you agree. The server listens on
-  that computer only, unless you change it.
+  that computer only, until you open chai on your phone or change its address.
 - **Sign-in.** Everything personal needs your password, a key or a device you signed in with a code.
   They are stored as hashes, keys expire, and repeated wrong passwords and codes are slowed down.
 - **Devices.** A code from Settings signs in one device, once, within two minutes. The device cannot delete
@@ -45,4 +45,9 @@ Only the newest version gets repairs.
   sites chai knows and follow companies there. The sites see the search words and the
   company's name, and an agent that is fooled chooses these. It may also open the page of an ad
   with its own browser. Chai cannot check that address or slow down those visits.
-- **An open port.** Before you open chai to other devices, put it behind HTTPS.
+- **The way to your phone.** With **Open chai on my phone**, chai also listens in the private networks you
+  opened it in, with HTTPS. Your password and keys do not work there, only a code from Settings. The
+  connection is encrypted, but chai makes its own certificate, so the phone cannot check whose computer
+  answers. Somebody in the same network could pretend to be yours. Use it only in a network you trust, go
+  on only if the warning names the address in Settings, and check the computer's name where you type the code.
+- **An open port.** If you open chai to other devices in any other way, put it behind HTTPS.

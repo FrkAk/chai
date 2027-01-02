@@ -4,10 +4,12 @@ import { api, call } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { Button, TextButton } from "../../ui/Button";
+import { PickOne } from "../../ui/Choice";
 import { isHere } from "../../ui/computer";
 import { ago, isoDay } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble } from "../../ui/Trouble";
+import { Phone, Scan, usePhone } from "./Phone";
 import { Row } from "./Row";
 
 /** How often the list is read while a code waits for its device. */
@@ -16,7 +18,7 @@ const WAIT_MS = 3000;
 /** The day of a moment, in words: "today", "3 days ago". */
 const day = (moment: string) => ago(isoDay(new Date(moment)));
 
-/** The devices signed in with a code, and a code for one more. */
+/** Opening chai on a phone, the devices signed in with a code, and a code for one more. */
 export function Devices() {
   const { say } = useSlip();
   const origin = useWorkspaceInfo().data?.origin;
@@ -56,18 +58,34 @@ export function Devices() {
     return () => clearTimeout(timer);
   }, [made, used, newest, reset, say]);
 
-  // Without an address of its own (CHAI_PUBLIC_URL) no other device reaches chai.
-  if (!origin || (isHere(new URL(origin).hostname) && !newest)) return null;
+  /** Make a code, and remember who is signed in before it is used. */
+  function newCode() {
+    if (!devices.data) return;
+    setBefore(devices.data.map(({ id }) => id));
+    code.mutate();
+  }
+  const open = (usePhone().data?.networks ?? []).flatMap(
+    ({ url, interface: name, address }) =>
+      url ? { value: url, label: name ?? address } : [],
+  );
+  const [picked, setPicked] = useState<string>();
+  const url = (open.find(({ value }) => value === picked) ?? open[0])?.value;
+  const picture = url && made?.qr_codes[url];
+  // An address of its own, which CHAI_PUBLIC_URL gives.
+  const own = origin && !isHere(new URL(origin).hostname);
   return (
     <section className="stack" aria-labelledby="devices">
       <h2 className="ch-sign" id="devices">
         Other devices
       </h2>
-      <p>
-        Sign in your phone with a code. It cannot delete jobs, applications,
-        papers or chats for good, or change your password, keys, backups or
-        harnesses. It stays signed in until 90 days after its last use.
-      </p>
+      <Phone onOpen={newCode} />
+      {(own || url || newest) && (
+        <p>
+          Sign in your phone with a code. It cannot delete jobs, applications,
+          papers or chats for good, or change your password, keys, backups or
+          harnesses. It stays signed in until 90 days after its last use.
+        </p>
+      )}
       {devices.isError ? (
         <Trouble
           title="Could not load your devices"
@@ -112,7 +130,16 @@ export function Devices() {
       {code.isError && (
         <Trouble short="There is no new code.">{code.error.message}</Trouble>
       )}
-      {made && (
+      {made && open.length > 1 && (
+        <PickOne
+          label="Network of the phone"
+          value={url}
+          onChange={setPicked}
+          options={open}
+        />
+      )}
+      {picture && <Scan url={url} code={made.code} picture={picture} />}
+      {made && own && (
         <div className="stack" role="status">
           <p>
             Open <strong className="any">{origin}</strong> on the other device
@@ -121,15 +148,9 @@ export function Devices() {
           <p className="ch-sign-page">{made.code}</p>
         </div>
       )}
-      {devices.data && (
+      {devices.data && (own || url) && (
         <div className="ch-acts">
-          <Button
-            busy={code.isPending && "Making it"}
-            onClick={() => {
-              setBefore(devices.data.map(({ id }) => id));
-              code.mutate();
-            }}
-          >
+          <Button busy={code.isPending && "Making it"} onClick={newCode}>
             New code
           </Button>
         </div>

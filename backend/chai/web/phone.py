@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 from subprocess import SubprocessError, run
 
+import segno
 import uvicorn
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -422,13 +423,24 @@ def status(ws, request):
             {
                 "network": network,
                 "address": address,
-                "by_address": network == address,
+                "interface": card if network == address else None,
                 "confirmed": network in chosen,
                 "url": door.url(address, card),
                 "problem": door.problems.get((address, card)),
             }
             for network, address, card in found
         ],
+    }
+
+
+def qr_codes(ws, code):
+    """A picture for each address where chai is open now, which signs in the phone that scans it."""
+    return {
+        url: segno.make(f"{url}/#code={code}", micro=False).svg_data_uri(
+            omitsize=True, light="#fff"
+        )
+        for place in (list(ws.phone.listeners) if ws.phone else [])
+        if (url := ws.phone.url(*place))
     }
 
 

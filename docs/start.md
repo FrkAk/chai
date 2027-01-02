@@ -46,7 +46,6 @@ Only your name is needed. **Go on tomorrow** keeps what you have.
 5. **Review.** Look over your profile, wishes and sites. **Check my facts** lets you correct a line.
    Automatic visits wait until you start. **Test it** looks at the sites you selected right away.
    For job checks, press **Start search and checks**.
-   With just a pasted ad, the last button is **Start job checks**, or **Read in Jobs** without AI.
    To search without checks, choose **Without AI**, then **Start looking**.
    **Go to Start** on **Street** takes you back.
 
@@ -61,6 +60,15 @@ Read the ads in **Jobs** and press **Circle it** on one you like.
 - Chrome (**Install** in the address bar) and Safari from macOS 14 (**File › Add to Dock**) can give the running
   chai its own window.
 - `uv run chai stop` stops it. `uv run chai status` says whether it runs.
+
+## On your phone
+
+In **Settings → Password and look**, turn on **Open chai on my phone** and scan the QR code. The phone must be in
+the same network. In another one chai stays closed until you open it there.
+
+The phone warns you first: the connection is encrypted, but it cannot check whose computer answers. Go on only in a
+network you trust, and if the warning names the address in Settings. Where you type the code, check the computer's
+name too.
 
 ## If something does not work
 

@@ -853,6 +853,14 @@ export const screens: Screen[] = [
   { name: "settings", route: "settings", wide: true },
   { name: "settings-account", route: "settings?section=account" },
   {
+    name: "settings-phone",
+    route: "settings?section=account",
+    open: async (page) => {
+      await page.getByRole("switch", { name: "Open chai on my phone" }).click();
+      await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
+    },
+  },
+  {
     name: "settings-agents",
     route: "settings?section=agents",
     // The address as an installation shows it, not the test server's port.

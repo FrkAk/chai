@@ -31,7 +31,7 @@ as they are. Afterwards:
 1. Look at your jobs and applications, then press **Go on with this data**.
 2. Turn your sources on, and confirm the reviewed sources again.
 3. Allow AI again.
-4. Make new keys for your harnesses and scripts.
+4. Make new keys for your harnesses and scripts, and open chai on your phone again.
 
 To move to another computer, download a backup, install chai there and restore it.
 

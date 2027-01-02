@@ -485,12 +485,235 @@ test("the password keeps every right on another device", async ({ page }) => {
   );
 });
 
-test("Settings speaks of other devices only where one can reach chai", async ({
+/** Settings at the computer itself, with what GET /phone answers in place of the fake server. */
+async function openPhone(page: Page, answer?: object, status = 200) {
+  if (answer)
+    await page.route("**/api/v1/phone", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status, json: answer })
+        : route.fallback(),
+    );
+  await go(page, "settings?section=account");
+  return page.getByRole("region", { name: "Other devices" });
+}
+
+/** A network as GET /phone names it. */
+const network = (more: object = {}) => ({
+  network: "192.168.50.0/24 02:00:5e:10:00:99",
+  address: "192.168.50.20",
+  interface: null,
+  confirmed: false,
+  url: null,
+  problem: null,
+  ...more,
+});
+
+test("one press opens chai for a phone and shows the code to scan", async ({
+  page,
+  browser,
+  server,
+}) => {
+  const part = await openPhone(page);
+  const press = part.getByRole("switch", { name: "Open chai on my phone" });
+  await expect(press).toHaveAttribute("aria-checked", "false");
+  await expect(part).toContainText(
+    "This network, 192.168.50.20. Turn it on only if you trust this network.",
+  );
+  await expect(part.getByRole("button", { name: "New code" })).toHaveCount(0);
+  const made = page.waitForResponse("**/api/v1/devices/code");
+  await press.click();
+  const { code, qr_codes } = await (await made).json();
+  await expect(press).toHaveAttribute("aria-checked", "true");
+
+  const url = "https://192.168.50.20:24240";
+  const picture = part.getByRole("img", { name: /QR code/ });
+  await expect(picture).toHaveAttribute("src", qr_codes[url]);
+  expect(
+    await picture.evaluate((image: HTMLImageElement) => image.naturalWidth),
+  ).toBeGreaterThan(0);
+  await expect(part).toContainText(url);
+  await expect(part).toContainText(code);
+  await expect(part).toContainText(
+    "Go on only if the warning names 192.168.50.20.",
+  );
+  for (const words of ["visit this website", "Proceed to 192.168.50.20"])
+    await expect(part).toContainText(words);
+  await expect(part).toContainText("must let port 24240 in");
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+
+  // The phone signs in: its name appears, and the used code goes.
+  const { page: phone } = await otherDevice(browser, server.url);
+  await phone.goto(`${PHONE}/#code=${code}`);
+  await expect(part.getByRole("list", { name: "Devices" })).toContainText(
+    "Android phone",
+  );
+  await phone.context().close();
+  await expect(picture).toHaveCount(0);
+  await expect(part.getByRole("button", { name: "New code" })).toBeVisible();
+
+  await press.click();
+  await expect(press).toHaveAttribute("aria-checked", "false");
+  await expect(part.getByRole("button", { name: "New code" })).toHaveCount(0);
+});
+
+test("the code to scan goes after its two minutes", async ({ page }) => {
+  await page.clock.install();
+  const part = await openPhone(page);
+  await part.getByRole("switch").click();
+  const picture = part.getByRole("img", { name: /QR code/ });
+  await expect(picture).toBeVisible();
+  await page.clock.runFor(121_000);
+  await expect(picture).toHaveCount(0);
+  await part.getByRole("button", { name: "New code" }).click();
+  await expect(picture).toBeVisible();
+});
+
+test("another network stays closed until a press of its own", async ({
   page,
 }) => {
-  await go(page, "settings?section=account");
-  await expect(page.getByText("In every browser where")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Other devices" }),
-  ).toHaveCount(0);
+  const vpn = network({
+    network: "100.101.102.103",
+    address: "100.101.102.103",
+    interface: "tailscale0",
+  });
+  const part = await openPhone(page, {
+    on: true,
+    // By cable and by Wi-Fi in the same network: it stands here once.
+    networks: [network(), network({ address: "192.168.50.21" }), vpn],
+  });
+  const closed = part.getByRole("button", { name: "Open it here too" });
+  await expect(closed).toHaveCount(2);
+  await expect(part).toContainText("This network, 192.168.50.20");
+  await expect(part).toContainText("tailscale0, 100.101.102.103");
+  await expect(part).toContainText("Tailscale or another VPN");
+  await expect(part.getByRole("button", { name: "New code" })).toHaveCount(0);
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+
+  const asked = page.waitForRequest((request) => request.method() === "PATCH");
+  await closed.last().click();
+  expect((await asked).postDataJSON()).toEqual({ network: "100.101.102.103" });
+});
+
+test("with two open networks the person chooses the one of the phone", async ({
+  page,
+}) => {
+  const home = "https://192.168.50.20:24240",
+    vpn = "https://100.101.102.103:24240";
+  await page.route("**/api/v1/devices/code", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        code: "ABCD-EFGH",
+        expires_in: 120,
+        qr_codes: {
+          [home]:
+            "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'/%3E",
+          [vpn]:
+            "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E",
+        },
+      },
+    });
+  });
+  const part = await openPhone(page, {
+    on: true,
+    networks: [
+      network({ confirmed: true, url: home }),
+      network({
+        network: "vpn",
+        interface: "tailscale0",
+        confirmed: true,
+        url: vpn,
+      }),
+    ],
+  });
+  await part.getByRole("button", { name: "New code" }).click();
+  await expect(part).toContainText(`Or open ${home} there`);
+  await part.getByRole("button", { name: "tailscale0" }).click();
+  await expect(part).toContainText(`Or open ${vpn} there`);
+  await expect(part.getByRole("img")).toHaveAttribute(
+    "src",
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/%3E",
+  );
+});
+
+test("Settings says why chai is not open for a phone", async ({ page }) => {
+  for (const [answer, status, words, switches] of [
+    [
+      { error: { code: "phone", message: "Chai runs in a container." } },
+      409,
+      "Chai runs in a container.",
+      0,
+    ],
+    [
+      { on: false, networks: [] },
+      200,
+      "This computer is in no private network. Connect it to your Wi-Fi first.",
+      0,
+    ],
+    [
+      { on: true, problem: "Chai could not look.", networks: [] },
+      200,
+      "Chai could not look.",
+      1,
+    ],
+    [
+      { on: true, networks: [] },
+      200,
+      "Chai opens again when it is back in one you opened it in.",
+      1,
+    ],
+    [
+      {
+        on: true,
+        networks: [
+          network({
+            confirmed: true,
+            problem: "Chai could not open this address. It tries again.",
+          }),
+        ],
+      },
+      200,
+      "Chai could not open this address. It tries again.",
+      1,
+    ],
+  ] as const) {
+    const part = await openPhone(page, answer, status);
+    await expect(part).toContainText(words);
+    await expect(part.getByRole("switch")).toHaveCount(switches);
+    await expect(
+      part.getByRole("button", { name: /Open it|New code/ }),
+    ).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.reload();
+  }
+});
+
+test("where chai takes only a code, the password is not offered", async ({
+  browser,
+  server,
+}) => {
+  const { page: phone } = await otherDevice(browser, server.url);
+  const password = phone.getByRole("button", { name: "Use your password" });
+  await phone.goto(PHONE);
+  await expect(password).toBeVisible();
+  await phone.route(`${PHONE}/api/v1/auth/session`, async (route) => {
+    const response = await route.fetch({
+      url: server.url + "/api/v1/auth/session",
+    });
+    await route.fulfill({
+      json: {
+        ...(await response.json()),
+        computer: "lina-laptop",
+        code_only: true,
+      },
+    });
+  });
+  await phone.reload();
+  await expect(heading(phone)).toHaveText("Chai on lina-laptop");
+  await expect(phone.getByLabel("Code")).toBeVisible();
+  await expect(password).toHaveCount(0);
+  await phone.context().close();
 });

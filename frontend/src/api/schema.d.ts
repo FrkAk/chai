@@ -493,7 +493,8 @@ export interface paths {
      * workspace tells the signed-in workspace apart from others at the same address.
      * demo is true in a disposable demo workspace (python -m chai demo). computer is the
      * name of the computer chai runs on, for the sign-in of a device. device is true for a
-     * browser signed in with a code, which may do less.
+     * browser signed in with a code, which may do less. code_only is true where chai takes
+     * no password.
      */
     get: operations["auth_session"];
     put?: never;
@@ -4392,6 +4393,10 @@ export interface components {
        * Seconds until the code ends. It works once.
        */
       expires_in: number;
+      /**
+       * A picture as a data URI for each url of GET /phone. Scanning it signs in.
+       */
+      qr_codes: Record<string, string>;
     } & Record<string, unknown>;
     DeviceInput: {
       /**
@@ -6287,11 +6292,11 @@ export interface components {
      */
     PhoneNetwork: {
       address: string;
-      /**
-       * Chai knows this network only by the computer's address in it. Another network that gives the computer the same address counts as this one.
-       */
-      by_address: boolean;
       confirmed: boolean;
+      /**
+       * The name of a connection without a router, such as a VPN. Chai knows it only by the address: another one that gives the computer this address counts as the same.
+       */
+      interface: string | null;
       /**
        * What to send to open chai in it.
        */
