@@ -3,7 +3,8 @@ import { test, expect, type Locator, type Page } from "./fixtures";
 import { match } from "../src/shell/routes";
 import { nearTime } from "../src/ui/format";
 import { arrive, PAGES } from "./areas/all";
-import { CHECKING, showChecks, showPlan } from "./matching";
+import type { Schema } from "../src/api/client";
+import { CHECKING, HELD, progress, showChecks, showPlan } from "./matching";
 import {
   answerAt,
   answersAgain,
@@ -301,7 +302,7 @@ test("the sheet below the pot opens and closes by key and by press", async ({
   await pot.focus();
   await page.keyboard.press("Enter");
   await expect(sheet).toBeFocused();
-  await expect(sheet).toContainText("12 are waiting");
+  await expect(sheet).toContainText("12 waiting");
   await expect(sheet).not.toContainText((await word(page).textContent())!);
   expect(await findings(page)).toEqual([]);
   const box = (await sheet.boundingBox())!;
@@ -345,6 +346,300 @@ test("the sheet below the pot opens and closes by key and by press", async ({
     needs.getByRole("link", { name: "Look at the account" }),
   ).toBeVisible();
 });
+
+/** Half past eleven at night, with 1,888 jobs for Codex and 82% of its week used. */
+const late = new Date(2026, 11, 22, 23, 30);
+const lateAt = (minutes: number) =>
+  new Date(+late + minutes * 60_000).toISOString();
+const busy = (
+  more: Partial<Schema<"CheckProgress">> = {},
+): Partial<Schema<"Matching">> => ({
+  ...CHECKING,
+  harness: "codex",
+  waiting: 1888,
+  progress: progress({
+    checked_today: 312,
+    goes_on: true,
+    ends_at: lateAt(6 * 60),
+    reading: [
+      {
+        job_id: "JOB-1",
+        title: "Night Dispatcher",
+        company: "Harbor Line",
+        since: lateAt(-0.3),
+      },
+    ],
+    ...more,
+  }),
+  plan: {
+    held_by: null,
+    short: null,
+    long: {
+      ...HELD.long!,
+      used_percent: 82,
+      until: new Date(2027, 0, 8, 2, 19).toISOString(),
+      step: 70,
+      asks: false,
+      stops_at: 85,
+      answer: "go_on",
+    },
+  },
+});
+
+test("the sheet says how far the checks are, and counts only while it is open", async ({
+  page,
+}) => {
+  await page.clock.install({ time: late });
+  const checks = await showChecks(page, "judging", busy());
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/matching")) reads += 1;
+  });
+  await page.reload();
+  await settled(page);
+  const header = await aiNow(page).innerText();
+  const before = reads;
+  await page.clock.runFor(20_000);
+  expect(reads).toBe(before);
+  expect(await aiNow(page).innerText()).toBe(header);
+
+  await aiNow(page).click();
+  const sheet = page.getByRole("dialog", {
+    name: "Codex is checking new jobs",
+  });
+  for (const text of [
+    "312 checked today",
+    "1,888 waiting",
+    "About 6 hours left, until tomorrow around 05:30, if the plan lasts.",
+    "Now: 1 agent, 1 job",
+    "Night Dispatcher, Harbor Line",
+    "Week: 82% used, until 8 January at 02:19",
+    "The checks stop at 85%.",
+  ])
+    await expect(sheet).toContainText(text);
+  await expect(sheet).not.toContainText("Beside it");
+  const seconds = sheet.getByText(/^\d+\ss$/);
+  const first = parseInt(await seconds.innerText());
+  const open = reads;
+  await page.clock.runFor(6_000);
+  await expect
+    .poll(async () => parseInt(await seconds.innerText()))
+    .toBeGreaterThanOrEqual(first + 5);
+  expect(reads).toBeGreaterThan(open);
+  expect(await findings(page)).toEqual([]);
+
+  // More agents need no other page.
+  const [job] = checks.progress.reading;
+  checks.progress.reading = [
+    job,
+    { ...job, job_id: "JOB-2", title: "Depot Planner", company: "" },
+  ];
+  await page.clock.runFor(6_000);
+  await expect(sheet).toContainText("Now: 2 agents, 1 job each");
+  await expect(sheet).toContainText("Depot Planner");
+});
+
+test("beside a CV the header and the sheet say that the checks go on", async ({
+  page,
+}) => {
+  await page.clock.install({ time: late });
+  const checks = await showChecks(page, "judging", busy());
+  checks.runs = [
+    { ...CHECKING.runs![0], purpose: "make_cv", program: "claude" },
+    { ...CHECKING.runs![0], program: "codex" },
+  ];
+  await page.reload();
+  const header = "Claude is making a CV";
+  await expect(aiNow(page)).toHaveAccessibleName(`${header}. The checks go on`);
+  await expect(word(page)).toHaveCount(0);
+  await aiNow(page).click();
+  const sheet = page.getByRole("dialog", { name: header });
+  for (const text of [
+    "The checks go on.312 checked today",
+    "Night Dispatcher, Harbor Line",
+    // The plan of the checks. The pots in the header are those of the CV.
+    "How much of the Codex plan is used",
+    "The checks stop at 85%.",
+  ])
+    await expect(sheet).toContainText(text);
+  await expect(sheet).not.toContainText("Beside it");
+
+  // Between two checks it is the same, and more than one can run beside them.
+  checks.runs.splice(1, 1, { ...checks.runs[0], purpose: "read_cv" });
+  checks.progress.reading = [];
+  await page.reload();
+  await aiNow(page).click();
+  await expect(sheet).toContainText("The checks go on.");
+  await expect(sheet).toContainText("Beside itClaude is reading a CV.");
+  await expect(sheet).not.toContainText("No check runs now");
+
+  // Without a CV the first line is about the checks already.
+  checks.runs = [];
+  await page.reload();
+  await aiNow(page).click();
+  const alone = page.getByRole("dialog", {
+    name: "Codex has 1,888 jobs to check",
+  });
+  await expect(alone).toContainText("About 6 hours left");
+  await expect(alone).not.toContainText("No check runs now");
+  await expect(alone).not.toContainText("The checks go on");
+});
+
+for (const [state, resume_at, line] of [
+  [
+    "pending_quota",
+    lateAt(10),
+    "The checks reached the Codex limit. They try again at 23:40.",
+  ],
+  [
+    "failed",
+    lateAt(5),
+    "The last check got no answer. The checks try again at 23:35.",
+  ],
+  [
+    "pending_login",
+    null,
+    "Codex does not check new jobs now. It is signed out.",
+  ],
+  ["settling", lateAt(5), "Jobs are checked again at 23:35."],
+  ["off", null, "Automatic checks are off."],
+] as const)
+  test(`beside an answer the sheet says why no job is checked: ${state}`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: late });
+    await showChecks(page, state, {
+      ...busy({ goes_on: false, ends_at: null, reading: [] }),
+      runs: [{ ...CHECKING.runs![0], purpose: "chat", program: "codex" }],
+      resume_at,
+    });
+    await page.reload();
+    const header = "Codex is answering you";
+    await expect(aiNow(page)).toHaveAccessibleName(new RegExp(`^${header}`));
+    await aiNow(page).click();
+    const sheet = page.getByRole("dialog", { name: header });
+    await expect(sheet.locator("strong:first-child + p")).toHaveText(line);
+    await expect(sheet).not.toContainText("The checks go on");
+    await expect(
+      sheet.getByRole("link", {
+        name: state === "pending_login" ? "See how to sign in" : "AI settings",
+      }),
+    ).toBeVisible();
+  });
+
+test("the sheet reads and counts no more once it is closed, whatever closed it", async ({
+  page,
+}) => {
+  await page.clock.install({ time: late });
+  await showChecks(page, "judging", busy());
+  await go(page, "jobs");
+  await go(page, "today");
+  await page.reload();
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/matching")) reads += 1;
+  });
+  const sheet = page.locator(".ai-sheet");
+  const link = sheet.getByRole("link", { name: "AI settings" });
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
+    () => link.click(),
+  ]) {
+    await aiNow(page).click();
+    await expect(link).toBeVisible();
+    await close();
+    await expect(sheet).toBeHidden();
+    await expect(link).toHaveCount(0);
+    await settled(page);
+    const before = reads;
+    // The header reads once in this time at most, an open sheet each time.
+    for (let time = 0; time < 4; time++) {
+      await page.clock.runFor(6_000);
+      await settled(page);
+    }
+    expect(reads - before).toBeLessThan(2);
+  }
+});
+
+for (const [when, state, more, texts, not] of [
+  [
+    "too few checks give a pace",
+    "judging",
+    busy({ ends_at: null }),
+    ["The time left is not known yet."],
+    "About",
+  ],
+  [
+    "the daily limit comes before the end",
+    "judging",
+    busy({ ends_at: lateAt(25), goes_on_at: lateAt(10 * 60), later: 1 }),
+    [
+      "The daily limit stops the checks around 23:55. They go on tomorrow at 09:30.",
+    ],
+    "About",
+  ],
+  [
+    "a job is tried again after the end",
+    "judging",
+    busy({ ends_at: lateAt(3), later: 1 }),
+    ["A few minutes left. 1 job is tried again later."],
+    "About",
+  ],
+  [
+    "the daily limit is reached",
+    "daily_limit",
+    {
+      // After midnight nothing is checked today yet.
+      ...busy({ goes_on: false, ends_at: null, reading: [], checked_today: 0 }),
+      runs: [],
+      used_today: 150,
+      resume_at: lateAt(10 * 60),
+    },
+    [
+      "0 checked today",
+      "The daily limit is reached: 150 checks in the last 24 hours. The checks go on tomorrow at 09:30.",
+    ],
+    "left,",
+  ],
+  [
+    "the last job of the day is read",
+    "daily_limit",
+    {
+      ...busy({ goes_on: false, ends_at: null }),
+      used_today: 150,
+      resume_at: lateAt(10 * 60),
+    },
+    ["150 checks in the last 24 hours. The checks go on tomorrow at 09:30."],
+    "left,",
+  ],
+  [
+    "nothing waits",
+    "nothing_waiting",
+    {
+      ...busy({ goes_on: false, ends_at: null, reading: [] }),
+      runs: [],
+      waiting: 0,
+    },
+    ["No new jobs to check", "312 checked today", "0 waiting"],
+    "left,",
+  ],
+] satisfies [
+  string,
+  Schema<"Matching">["state"],
+  Partial<Schema<"Matching">>,
+  string[],
+  string,
+][])
+  test(`the sheet names no end that cannot hold: ${when}`, async ({ page }) => {
+    await page.clock.install({ time: late });
+    await showChecks(page, state, more);
+    await page.reload();
+    await aiNow(page).click();
+    const sheet = page.locator(".ai-sheet");
+    for (const text of texts) await expect(sheet).toContainText(text);
+    await expect(sheet).not.toContainText(not);
+  });
 
 /** The film of the working pot, and where to put it in time. */
 const film = (page: Page, at?: number) =>
@@ -472,7 +767,9 @@ test("the pots show how much of the plan is left, and the sheet has the numbers"
   await expect(pot).toHaveAccessibleName(rests);
   expect(await columns()).toEqual([4, 4]);
   await pot.click();
-  await expect(sheet).toContainText("How much of the plan is used: not known");
+  await expect(sheet).toContainText(
+    "How much of the Claude plan is used: not known",
+  );
 
   // The pots are those of the program that works.
   checks.runs = [

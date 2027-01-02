@@ -8,6 +8,7 @@ import { TextButton } from "../ui/Button";
 import type Buttons from "./Answers";
 import { answers } from "./Broken";
 import {
+  answersTo,
   askedOf,
   dailyQuestion,
   dailyStop,
@@ -165,7 +166,14 @@ export function PlanLine() {
       quiet={!!asked && (asked === opened!.heard || used !== last.used)}
     >
       {said && (
-        <Suspense>
+        <Suspense
+          // The line measures itself when it is drawn, not when the code is there.
+          fallback={answersTo(now!).map(([answer, label]) => (
+            <TextButton key={answer} style={{ visibility: "hidden" }}>
+              {label}
+            </TextButton>
+          ))}
+        >
           <Answers
             checks={checks!}
             limit={limit!}

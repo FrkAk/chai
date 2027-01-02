@@ -3904,6 +3904,35 @@ export interface components {
     ChatStarted: { message_id: string; version: number };
     ChatSwitch: { expected_version: number; search: boolean };
     /**
+     * What a person sees of the work on all waiting jobs.
+     */
+    CheckProgress: {
+      /**
+       * Jobs that automatic checks answered since midnight, each counted once.
+       */
+      checked_today: number;
+      /**
+       * About when the waiting jobs are checked, or when the daily limit stops the checks before that. Null while they stand still or too few checks give a pace.
+       */
+      ends_at: string | null;
+      /**
+       * Whether the checks go on with waiting jobs by themselves.
+       */
+      goes_on: boolean;
+      /**
+       * When the checks go on, if the daily limit stops them at `ends_at`.
+       */
+      goes_on_at: string | null;
+      /**
+       * Waiting jobs left at `ends_at`: they are tried again later, or the daily limit stops them.
+       */
+      later: number;
+      /**
+       * The jobs being read now, one per agent.
+       */
+      reading: Array<components["schemas"]["JobRead"]>;
+    };
+    /**
      * The waiting jobs that have an answer from before a change.
      */
     CheckedAgain: {
@@ -5340,6 +5369,7 @@ export interface components {
        */
       items: Array<components["schemas"]["JobProject"]>;
     };
+    JobRead: { company: string; job_id: string; since: string; title: string };
     JobSignals: {
       computed: boolean;
       /**
@@ -5695,6 +5725,7 @@ export interface components {
        * How much of the allowed harness's plan is used, or null while not known.
        */
       plan: components["schemas"]["PlanLimits"] | null;
+      progress: components["schemas"]["CheckProgress"];
       recheck: components["schemas"]["ModelRecheck"] | null;
       resume_at: string | null;
       /**
@@ -5734,6 +5765,9 @@ export interface components {
         | "helper_failed"
         | "helper_busy"
         | "no_runner";
+      /**
+       * Checks that count against daily_limit: those of the last 24 hours.
+       */
       used_today: number;
       version: number;
       /**

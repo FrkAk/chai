@@ -103,6 +103,19 @@ export const CHECKING: Partial<Schema<"Matching">> = {
   ],
 };
 
+/** What `GET /matching` says of the work on all waiting jobs: by default the checks stand still. */
+export const progress = (
+  more: Partial<Schema<"CheckProgress">> = {},
+): Schema<"CheckProgress"> => ({
+  checked_today: 34,
+  reading: [],
+  goes_on: false,
+  ends_at: null,
+  goes_on_at: null,
+  later: 0,
+  ...more,
+});
+
 /** 30 percent of the 5 hours and 41 of the week are used, so the checks wait. */
 export const HELD: Schema<"PlanLimits"> = {
   held_by: "short",
@@ -175,6 +188,7 @@ export async function showChecks(
     again: { jobs: 0, now: 0, next_at: null, settling: false },
     asked: [],
     used_today: state === "off" ? 0 : state === "daily_limit" ? 150 : 34,
+    progress: progress(),
     runner: asked ? "chai" : null,
     checking: false,
     runs: [],

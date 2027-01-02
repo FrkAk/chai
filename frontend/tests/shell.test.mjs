@@ -197,6 +197,7 @@ const checks = (state, more = {}) => ({
   asked: [],
   enabled: state !== "off",
   harness: "claude",
+  progress: { goes_on: false },
   resume_at: null,
   runs: [],
   state,
@@ -279,6 +280,14 @@ test("what the AI does now is a sentence with its name and one more line", async
         [does, undefined, true],
         state,
       );
+  // Beside it the checks are not stopped, and the second line says so.
+  assert.deepEqual(
+    says("judging", {
+      runs: [run("chat"), run("check_job")],
+      progress: { goes_on: true },
+    }),
+    ["Claude is answering you", "The checks go on", true],
+  );
   assert.deepEqual(says("off"), [
     "Claude is off",
     "It checks no new jobs",
@@ -359,6 +368,161 @@ test("what the AI does now is a sentence with its name and one more line", async
   // Without an AI, and in a demo, there is nothing to say.
   assert.equal(says("off", { harness: null }), null);
   assert.equal(says("providers_closed"), null);
+});
+
+/** Every state of the job checks, and what the sheet says of them below its first line. */
+const SIX = { resume_at: later(6).toISOString() };
+const none = { goes_on: false, reading: [] };
+const reads = { goes_on: false, reading: [{ job_id: "JOB-1" }] };
+const on = { progress: { ...reads, goes_on: true } };
+const fuller = (used_percent) => ({
+  plan: { short: { used_percent, holds: true } },
+});
+const notNowSays = "Claude does not check new jobs now.";
+const LIMIT =
+  "The daily limit is reached: 150 checks in the last 24 hours. The checks go on at 18:00.";
+const SAYS = [
+  ["on", "judging", on, null],
+  [
+    "on, between two checks",
+    "judging",
+    { progress: { ...none, goes_on: true } },
+    null,
+  ],
+  ["waiting for the first one", "starting", {}, "No check runs now."],
+  ["off", "off", { enabled: false }, "Automatic checks are off."],
+  [
+    "off, one asked for is read",
+    "retry_later",
+    { enabled: false, progress: reads },
+    "Automatic checks are off.",
+  ],
+  ["nothing waits", "nothing_waiting", { waiting: 0 }, "No new jobs to check."],
+  ["rest after an edit", "settling", SIX, "Jobs are checked again at 18:00."],
+  ["daily limit", "daily_limit", SIX, LIMIT],
+  [
+    "daily limit, the last one is read",
+    "daily_limit",
+    { ...SIX, progress: reads },
+    LIMIT,
+  ],
+  [
+    "stopped by the plan",
+    "quota_reserved",
+    { ...SIX, ...fuller(30) },
+    "The checks leave the rest of the Claude limit for you.",
+  ],
+  [
+    "stopped by the plan, nothing left",
+    "quota_reserved",
+    { ...SIX, ...fuller(100) },
+    "The Claude limit is used up. No automatic checks before 18:00.",
+  ],
+  [
+    "limit reached",
+    "pending_quota",
+    SIX,
+    "The checks reached the Claude limit. They try again at 18:00.",
+  ],
+  [
+    "limit reached, its end is not known",
+    "pending_quota",
+    {},
+    "The checks reached the Claude limit. They try again soon.",
+  ],
+  [
+    "no answer",
+    "failed",
+    SIX,
+    "The last check got no answer. The checks try again at 18:00.",
+  ],
+  [
+    "some without an answer",
+    "retry_later",
+    SIX,
+    "Not all jobs could be checked. The checks try again at 18:00.",
+  ],
+  // The service waits for the one being read then, and nothing failed.
+  [
+    "nothing waits, one asked for is read",
+    "retry_later",
+    { ...SIX, waiting: 0, progress: reads },
+    null,
+  ],
+  [
+    "the last one is read shortly before the plan stop ends",
+    "retry_later",
+    { ...SIX, waiting: 1, progress: reads },
+    null,
+  ],
+  [
+    "nothing waits, one asked for is late",
+    "retry_later",
+    { ...SIX, waiting: 0 },
+    "No new jobs to check.",
+  ],
+  [
+    "another chai",
+    "helper_busy",
+    {},
+    "The checks wait: another chai is using Claude.",
+  ],
+  ["paused", "automation_paused", {}, `${notNowSays} Chai is paused.`],
+  ["signed out", "pending_login", {}, `${notNowSays} It is signed out.`],
+  [
+    "signed out, one asked for waits",
+    "pending_login",
+    { enabled: false },
+    `${notNowSays} It is signed out.`,
+  ],
+];
+
+test("the sheet says how the job checks stand, and nothing else that runs makes it false", async () => {
+  const { aiNow } = await import("../src/shell/aiWords.ts");
+  const { checksSay } = await import("../src/shell/progress.ts");
+  for (const [when, state, more, line] of SAYS) {
+    const data = checks(state, { used_today: 150, progress: none, ...more });
+    const check = data.progress.reading.map(() => run("check_job"));
+    assert.equal(checksSay({ ...data, runs: check }, NOON), line, when);
+    for (const [program, does] of [
+      ["claude", "Claude is answering you"],
+      ["codex", "Codex is answering you"],
+    ]) {
+      const beside = {
+        ...data,
+        runs: [{ purpose: "chat", program }, ...check],
+      };
+      assert.equal(aiNow(beside, NOON).does, does, when);
+      const said = checksSay(beside, NOON);
+      const goesOn = data.progress.goes_on ? "The checks go on." : null;
+      assert.equal(said, line ?? goesOn, `${when}, ${program}`);
+      // What the harness does stands in the first line only.
+      assert.doesNotMatch(
+        said ?? "",
+        /(Claude|Codex|It) (is (off|resting|paused)|did not answer)/,
+        when,
+      );
+    }
+  }
+});
+
+test("the time left is round and names the day when it is not today", async () => {
+  const { around, roughly } = await import("../src/shell/progress.ts");
+  const says = (minutes) => {
+    const at = later(minutes / 60).toISOString();
+    return [roughly(at, NOON), around(at, NOON)];
+  };
+  for (const [minutes, left, until] of [
+    [4, null, "around 12:05"],
+    [23, "25 minutes", "around 12:25"],
+    [104, "105 minutes", "around 13:45"],
+    [106, "2 hours", "around 14:00"],
+    [6 * 60 + 12, "6 hours", "around 18:00"],
+    [17.6 * 60, "18 hours", "tomorrow around 05:30"],
+    [70 * 60, "3 days", "Friday around 10:00"],
+    [30 * 24 * 60, "30 days", "21 January around 12:00"],
+  ])
+    assert.deepEqual(says(minutes), [left, until], `${minutes} minutes`);
 });
 
 test("the AI needs the person in every state that has a remedy, and says why", async () => {
