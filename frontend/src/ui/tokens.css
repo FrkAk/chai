@@ -74,10 +74,8 @@
     --size-lead: 19px;
     --size-panel: 32px; /* Jersey 15 */
     --size-page: 52px; /* Jersey 15 */
-    --size-ad: 40px; /* Schibsted Grotesk 800, -0.025em */
 
     /* shape */
-    --radius: 0;
     --line-panel: 3px solid var(--ink);
     --line-control: 2px solid var(--ink);
     --line-row: 1px solid var(--rule);
@@ -91,7 +89,6 @@
     --wide: 1376px; /* the widest a page gets: a window of 1440 without its edges */
 
     /* motion in answer to an action. For what moves by itself see .claude/rules/interface.md */
-    --press: 90ms;
     --stamp: 140ms;
   }
   /* Paper from the printer is white. Printing is always light: look.js sees to it */

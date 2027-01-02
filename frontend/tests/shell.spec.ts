@@ -235,6 +235,96 @@ for (const [activity, name, now] of [
     }
   });
 
+test("the header and its line stay in sight, and nothing hides below them", async ({
+  page,
+}) => {
+  await showChecks(page, "judging", CHECKING);
+  await page.route("**/api/v1/auth/session", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), demo: true },
+    });
+  });
+  await page.reload();
+  await go(page, "profile");
+  await settled(page);
+  const header = page.getByRole("banner");
+  const line = page.getByRole("status").filter({ hasText: "This is a demo" });
+  const top = async (part: Locator) => (await part.boundingBox())!.y;
+  const scroll = (to: number) => page.evaluate((to) => scrollTo(0, to), to);
+  await scroll(600);
+  if (isPhone(page)) {
+    await expect(header).not.toBeInViewport();
+    await expect(line).not.toBeInViewport();
+    return;
+  }
+  expect(await top(header)).toBe(0);
+  const parts = page.getByRole("navigation", { name: "Parts of my profile" });
+  const end = async () => {
+    const box = (await line.boundingBox())!;
+    return box.y + box.height;
+  };
+  expect(await top(line)).toBeCloseTo(64, 0);
+  expect(await top(parts)).toBeGreaterThan(await end());
+
+  // A jump, and a step back to what is above the window.
+  await parts.getByRole("link", { name: "Education" }).click();
+  const education = page.getByRole("heading", { name: "Education" });
+  await expect(education).toBeFocused();
+  expect(await top(education)).toBeGreaterThan(await end());
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  const before = main(page).locator(":focus");
+  expect(await top(before)).toBeGreaterThan(await end());
+  await expect(before).toBeInViewport({ ratio: 1 });
+
+  // The header is in sight already: what gets the focus there moves no page.
+  const at = () => page.evaluate(() => scrollY);
+  await scroll(600);
+  const add = header.getByRole("button", { name: "Add a job" });
+  await add.click();
+  await expect(page.getByRole("dialog", { name: "Add a job" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  expect(await at()).toBe(600);
+  await scroll(600);
+  await parts
+    .getByRole("link")
+    .first()
+    .evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(line.getByRole("button", { name: "Hide" })).toBeFocused();
+  expect(await at()).toBe(600);
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await expect(header.locator(":focus")).toBeVisible();
+  expect(await at()).toBe(600);
+
+  // The sheet of the pot opens below it, and stays there as the header does.
+  await aiNow(page).click();
+  expect(await at()).toBe(600);
+  const sheet = page.getByRole("dialog", {
+    name: "Claude is checking new jobs",
+  });
+  const pot = (await aiNow(page).boundingBox())!;
+  expect(await top(sheet)).toBeCloseTo(pot.y + pot.height + 4, 0);
+  await scroll(700);
+  expect(await top(sheet)).toBeCloseTo(pot.y + pot.height + 4, 0);
+  // In another window the pot can be elsewhere.
+  await page.setViewportSize({ width: 790, height: 1000 });
+  await expect(sheet).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // Without the line they stand right below the header.
+  const room = (await top(parts)) - (await end());
+  await line.getByRole("button", { name: "Hide" }).click();
+  await expect.poll(() => top(parts)).toBeCloseTo(64 + room, 0);
+
+  // A window as low as a phone on its side has no room for it.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await scroll(600);
+  await expect(header).not.toBeInViewport();
+});
+
 test("with larger letters and more room between them nothing in the header overlaps", async ({
   page,
 }) => {

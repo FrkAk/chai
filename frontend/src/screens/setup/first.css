@@ -79,7 +79,7 @@
      its buttons, and stays in sight. */
   .first .bar:has(.news:not(:empty)) {
     position: sticky;
-    top: 0;
+    top: var(--stuck);
     z-index: 1;
   }
   @container app (max-width: 699px) {
@@ -112,7 +112,7 @@
   /* What has the focus stays between that and the dock. The browser counts only
      the first line of a long field, so there is room for the rest. */
   :root:has(.first .news:not(:empty)) {
-    scroll-padding-block: 116px 128px;
+    scroll-padding-block: calc(var(--stuck) + 116px) 128px;
   }
   /* In the middle of the narrowest sheet, where it is wider than a line. */
   @container app (max-width: 359px) {

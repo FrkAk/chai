@@ -115,8 +115,15 @@ function Sheet({
         if (newState !== "open") return;
         const { bottom, right } =
           box.previousElementSibling!.getBoundingClientRect();
-        box.style.setProperty("--top", `${bottom + scrollY}px`);
+        const stays = getComputedStyle(box).position === "fixed";
+        box.style.setProperty(
+          "--top",
+          `${stays ? bottom : bottom + scrollY}px`,
+        );
         box.style.setProperty("--right", `${right}px`);
+        // Below 800px it would lie elsewhere on the page.
+        if (stays)
+          addEventListener("resize", () => box.hidePopover(), { once: true });
       }}
       onToggle={({ currentTarget, newState }) => {
         setOpen(newState === "open");

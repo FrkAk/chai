@@ -86,18 +86,6 @@
   .pen-red {
     fill: var(--pen-tip);
   }
-  .ring {
-    position: relative;
-    display: inline-block;
-  }
-  .ring > svg {
-    position: absolute;
-    left: -11px;
-    top: -6px;
-    width: calc(100% + 22px);
-    height: calc(100% + 12px);
-    overflow: visible;
-  }
   .lines {
     columns: 3;
     column-gap: 40px;

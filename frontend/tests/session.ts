@@ -406,8 +406,8 @@ export async function findings(page: Page) {
       continue;
     for (const node of violation.nodes) {
       const target = node.target.join(" ");
-      // On a phone a fixed action bar covers whatever reaches the edge of the
-      // content, which axe reads as a small target.
+      // The header, and on a phone a fixed action bar, covers whatever reaches
+      // the edge of the content, which axe reads as a small target.
       // Scroll the target to the middle and check its size and spacing again.
       const covered =
         violation.id === "target-size" &&
@@ -429,7 +429,12 @@ async function visibleTargetFits(page: Page, target: string) {
       const box = el.getBoundingClientRect();
       const dock = document.querySelector(".ch-dock")?.getBoundingClientRect();
       const bottom = dock?.height ? dock.top : innerHeight;
-      return (box.bottom > bottom || box.top < 0) && !el.closest(".ch-dock");
+      const head = document.querySelector(".ch-head")?.getBoundingClientRect();
+      const top = Math.max(0, head?.bottom ?? 0);
+      return (
+        (box.bottom > bottom || box.top < top) &&
+        !el.closest(".ch-dock, .ch-head")
+      );
     })
     .catch(() => false);
   if (!covered) return false;

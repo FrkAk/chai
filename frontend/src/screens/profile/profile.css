@@ -21,9 +21,10 @@
   .cv-lead {
     font-size: 19px;
   }
+  /* Room for the ring of the focus, which its edge would cut. */
   .cv-parts {
-    position: sticky;
-    top: 26px;
+    margin: -6px;
+    padding: 6px;
   }
   .cv-parts > .stack {
     margin-top: 28px;
@@ -212,7 +213,7 @@
   }
   .cv-add {
     position: sticky;
-    top: 0;
+    top: var(--stuck);
     z-index: 1;
     background: var(--paper);
     padding-block: 8px;
@@ -398,9 +399,9 @@
   }
   .cv > .profile-talk {
     position: sticky;
-    top: 16px;
-    height: calc(100dvh - 164px);
-    min-height: min(480px, 94dvh);
+    top: calc(var(--stuck) + 16px);
+    height: calc(100dvh - max(164px, var(--stuck) + 32px));
+    min-height: min(480px, 94dvh - var(--stuck));
   }
   .cv .profile-talk .bar .ch-acts {
     gap: 12px;

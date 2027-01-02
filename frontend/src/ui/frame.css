@@ -1,7 +1,34 @@
 /* Around every screen: header, dock, the line under the header, tabs, groups. */
 @layer ui {
+  /* The header (64px) and its lines (51px each) stay in sight. What sticks
+     below them adds --stuck. In the window of a phone, also on its side, or
+     zoomed in as far, they would take too much and go with the page. */
+  :root {
+    --stuck: 0px;
+  }
+  @media (min-width: 800px) and (min-height: 500px) {
+    :root {
+      --stuck: var(--head, 0px);
+      scroll-padding-top: calc(var(--stuck) + 8px);
+    }
+    .ch-head {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+    }
+    /* In sight already, so the focus moves no page. 116px: the most that a page
+       adds to the padding (first.css). The sheet of the pot scrolls by itself. */
+    .ch-head :not(.ai-sheet *) {
+      scroll-margin-top: calc(-116px - var(--stuck));
+    }
+    .ch-head .ch-menu.ai-sheet {
+      position: fixed;
+      max-height: calc(100dvh - var(--top) - 20px);
+    }
+  }
   /* header */
   .ch-top {
+    position: relative;
     min-height: 64px;
     display: flex;
     /* Larger letters, or more room between them, can need a second row. */
@@ -110,7 +137,7 @@
     width: calc(8 * var(--px));
     background-position-y: calc(-5 * var(--px));
   }
-  /* Below the pot, inside the window. It goes with the page. */
+  /* Below the pot, inside the window. It goes with the page where the header does. */
   .ch-menu.ai-sheet {
     --wide: min(380px, 100% - 32px);
     position: absolute;
@@ -172,9 +199,6 @@
   header.ch-top :focus-visible {
     outline-color: var(--lamp);
   }
-  .ch-top .end {
-    margin-left: auto;
-  }
   /* choices */
   .ch-tabs {
     display: flex;
@@ -231,25 +255,11 @@
   .ch-main {
     padding-inline: max(var(--s5), (100% - var(--wide)) / 2);
   }
-  .ch-main {
-    flex: 1;
-    padding-block: 26px 40px;
-  }
-  /* Its papers lie side by side and are read there. */
-  .ch-main.desk {
-    --wide: 1680px;
-    background: var(--dusk);
-    padding-block: var(--s4);
-  }
   /* The desk goes on behind the dock and past the end of the page. */
   :is(.ch, .ch-app):has(.ch-main.desk) {
     background: var(--dusk);
   }
   /* header, five places, and the dock on a phone */
-  .ch-top {
-    flex: none;
-    position: relative;
-  }
   [data-theme="dark"] .ch-top {
     box-shadow: 0 3px 0 var(--rule);
     z-index: 1;
@@ -263,6 +273,7 @@
     margin-left: 5px;
   }
   .ch-top .end {
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 22px;
@@ -344,12 +355,15 @@
     font-weight: 700;
   }
   .ch-main {
-    padding-bottom: max(176px, var(--picked-height, 0px));
+    flex: 1;
+    padding-block: 26px max(176px, var(--picked-height, 0px));
     background: var(--city-paper) repeat-x 0 100% / 960px 128px;
     image-rendering: pixelated;
   }
+  /* Its papers lie side by side and are read there. */
   .ch-main.desk {
-    padding-bottom: 256px;
+    --wide: 1680px;
+    padding-block: var(--s4) 256px;
     background: var(--desk);
   }
   /* A window: one sheet in the middle of the blue wall, for a page that asks one
