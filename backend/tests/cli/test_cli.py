@@ -793,6 +793,7 @@ def test_only_the_owner_can_detect_harnesses(server, owner_token, clis, tmp_path
             "models": None,
             "startup": None,
             "cleanup_warning": False,
+            "permission": None,
         }
         assert found["codex"] == {
             "version": "0.179.0",
@@ -806,6 +807,7 @@ def test_only_the_owner_can_detect_harnesses(server, owner_token, clis, tmp_path
             "models": None,
             "startup": None,
             "cleanup_warning": False,
+            "permission": None,
         }
         assert "Private synthetic" not in response.text
         clis("codex", {"login status": {"stderr": "API key configured - sk-synthetic"}})
