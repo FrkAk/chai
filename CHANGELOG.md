@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.1.5](https://github.com/FrkAk/chai/compare/v0.1.4...v0.1.5) (2027-01-02)
+
+
+### Features
+
+* **ai:** ask once before chai uses a harness in a chat ([#149](https://github.com/FrkAk/chai/issues/149)) ([ce2f8f3](https://github.com/FrkAk/chai/commit/ce2f8f31e206e6d2c54918bdd8c6a52e8eb74f4b))
+* **ai:** check jobs without asking again once a harness is allowed ([#163](https://github.com/FrkAk/chai/issues/163)) ([af6fd4e](https://github.com/FrkAk/chai/commit/af6fd4ebda172da140046ca837d418c1f3d043f8))
+* **dashboard:** keep the header in sight while the page scrolls ([#151](https://github.com/FrkAk/chai/issues/151)) ([78d720c](https://github.com/FrkAk/chai/commit/78d720cb21cd6d4ba4bf6455dfe7f8dcd88e451d))
+* **dashboard:** show how far the job checks are ([#150](https://github.com/FrkAk/chai/issues/150)) ([a4f59ec](https://github.com/FrkAk/chai/commit/a4f59ecd7b014d245b63158825673a7db5f243ac))
+* **dashboard:** show no line about the length of the street ([#143](https://github.com/FrkAk/chai/issues/143)) ([bac1cc8](https://github.com/FrkAk/chai/commit/bac1cc8d214e1ec5d469b971e0752fb3ac56d0fd))
+* **desk:** let the Desk chat continue one talk of the harness ([#175](https://github.com/FrkAk/chai/issues/175)) ([7193285](https://github.com/FrkAk/chai/commit/7193285af592b00c023f883e637aeb295010a269))
+* **desk:** make a CV at one press ([#156](https://github.com/FrkAk/chai/issues/156)) ([d9edc1e](https://github.com/FrkAk/chai/commit/d9edc1ec25ebf81e0c664db6f70400bbec7e3d0d))
+* **desk:** name a company once in a CV and put dates on the right ([#141](https://github.com/FrkAk/chai/issues/141)) ([c959789](https://github.com/FrkAk/chai/commit/c959789ff3d5b12ebbf25e0123f208ee11257484))
+* **devices:** show only what works on another device ([#161](https://github.com/FrkAk/chai/issues/161)) ([c3ad50b](https://github.com/FrkAk/chai/commit/c3ad50bafbc3f1149ecbf00e2203fe37c07ec6bf))
+* **devices:** sign in another device with a code ([#155](https://github.com/FrkAk/chai/issues/155)) ([fbf3917](https://github.com/FrkAk/chai/commit/fbf3917d863cf9daa7e6769b7599d93251718aff))
+* **employers:** look up the company when a job that fits is opened ([#165](https://github.com/FrkAk/chai/issues/165)) ([84cf87c](https://github.com/FrkAk/chai/commit/84cf87cee7aecf32f28a0eded0cb371ac69d40df))
+* **jobs:** check up to three jobs at once ([#157](https://github.com/FrkAk/chai/issues/157)) ([7929e1d](https://github.com/FrkAk/chai/commit/7929e1d13360a06bff0742274f89a962617222ee))
+* **phone:** open chai on a phone with a QR code ([#167](https://github.com/FrkAk/chai/issues/167)) ([db75df5](https://github.com/FrkAk/chai/commit/db75df5a8b3329e67798ec6b03334733ed9d3822))
+* **phone:** open chai to another device in a confirmed network ([#166](https://github.com/FrkAk/chai/issues/166)) ([b20be25](https://github.com/FrkAk/chai/commit/b20be2576b40bb41e8c6cf0736bd9cbee35bf261))
+* **phone:** use the chats, CVs and searches from a signed-in phone ([#168](https://github.com/FrkAk/chai/issues/168)) ([a813112](https://github.com/FrkAk/chai/commit/a81311293f521fba454a1437cad7de4487d4a6ed))
+* **profile:** let the Profile chat continue one talk of the harness ([#174](https://github.com/FrkAk/chai/issues/174)) ([c88044b](https://github.com/FrkAk/chai/commit/c88044b8116a0522eff8a4f41a5b0fcf5aee9c64))
+* **profile:** make one job of two entries when only the projects changed ([#139](https://github.com/FrkAk/chai/issues/139)) ([0be7aee](https://github.com/FrkAk/chai/commit/0be7aeecf3ac70b625161358049615bb4c313b9e))
+* **profile:** read an old CV from one page ([#162](https://github.com/FrkAk/chai/issues/162)) ([748f88d](https://github.com/FrkAk/chai/commit/748f88df4b4beb4ba1ea52d400003a30a297dfa5))
+* **settings:** give the phone a page of its own ([#181](https://github.com/FrkAk/chai/issues/181)) ([0fc1bd6](https://github.com/FrkAk/chai/commit/0fc1bd6adda128748f2c7cf70348530a8c726c05))
+* **settings:** keep the computer awake while it is plugged in ([#169](https://github.com/FrkAk/chai/issues/169)) ([d47dda6](https://github.com/FrkAk/chai/commit/d47dda6a6ffd2c4ac707b95a2a9fd7e6dd9940c8))
+
+
+### Bug Fixes
+
+* **ai:** count a run as timed out only by the clock ([#178](https://github.com/FrkAk/chai/issues/178)) ([53d1074](https://github.com/FrkAk/chai/commit/53d1074d222c7d82ca773febcfb5628326126c8e))
+* **ai:** end a harness's detached processes on a Mac too ([#176](https://github.com/FrkAk/chai/issues/176)) ([f78da92](https://github.com/FrkAk/chai/commit/f78da92cda52fe2cd26ab314fa9210806b8a82c5))
+* **ai:** send mentions in ads and old CVs to Claude Code as plain text ([#140](https://github.com/FrkAk/chai/issues/140)) ([af7e120](https://github.com/FrkAk/chai/commit/af7e12012e474db5aad96f7ecd31b5d82b2017a0))
+* **dashboard:** tell another device that chai cannot be reached ([#147](https://github.com/FrkAk/chai/issues/147)) ([1818632](https://github.com/FrkAk/chai/commit/181863272da2c67caa0f20ccd150890e2e8e9772))
+* **desk:** ask about doubtful sentences only in the chat ([#152](https://github.com/FrkAk/chai/issues/152)) ([cdd37a6](https://github.com/FrkAk/chai/commit/cdd37a6d74ec3f1e7cbdc2ee38076a7ac0b6d98f))
+* **desk:** keep core competencies apart in the text of a CV ([#144](https://github.com/FrkAk/chai/issues/144)) ([f6f5227](https://github.com/FrkAk/chai/commit/f6f52278bad11e7fba5efc52aedf74027e335a0c))
+* **desk:** keep the form question across messages in the chat ([#153](https://github.com/FrkAk/chai/issues/153)) ([0b6bef0](https://github.com/FrkAk/chai/commit/0b6bef05d7177f48f42deefddbee65222472ac85))
+* **desk:** print a CV on macOS without a Keychain window ([#137](https://github.com/FrkAk/chai/issues/137)) ([77a4287](https://github.com/FrkAk/chai/commit/77a42875a4477ead3ccb7f11e3997138775f1e7d))
+* **phone:** show chai's icon on the home screen of an iPhone ([#182](https://github.com/FrkAk/chai/issues/182)) ([4363fe1](https://github.com/FrkAk/chai/commit/4363fe142953cbc996162f374ffc57f0b7e29ff0))
+* **profile:** keep the whole name of an employer ([#173](https://github.com/FrkAk/chai/issues/173)) ([adc02f7](https://github.com/FrkAk/chai/commit/adc02f7f8d8a632fa4543d5982bad4fa1e5fc355))
+* **setup:** send no start after a reading that was cut off ([#164](https://github.com/FrkAk/chai/issues/164)) ([0856ff0](https://github.com/FrkAk/chai/commit/0856ff0759045a762ad5218aa35bbd8dd9026764))
+* **street:** keep a scrolled page still while the snow falls ([#158](https://github.com/FrkAk/chai/issues/158)) ([c45400a](https://github.com/FrkAk/chai/commit/c45400a7f1107dcdf4e65a5d15b51ce8d7504e20))
+* **street:** keep the scenery steady while a phone swipes the street ([#183](https://github.com/FrkAk/chai/issues/183)) ([f5d36d1](https://github.com/FrkAk/chai/commit/f5d36d1e1c32f7601fae15f2cdb954ed1ebd42e9))
+
+
+### Performance Improvements
+
+* **dashboard:** load less before the first page shows ([#154](https://github.com/FrkAk/chai/issues/154)) ([c5c39ba](https://github.com/FrkAk/chai/commit/c5c39ba90ad700a1e9f97d8d9cd63916b0a0cdd3))
+
+
+### Documentation
+
+* **readme:** show the Desk, a job and company lookups as they are now ([#172](https://github.com/FrkAk/chai/issues/172)) ([2172c70](https://github.com/FrkAk/chai/commit/2172c70fbaff038b94d75b535d32342b606016e4))
+
 ## [0.1.4](https://github.com/FrkAk/chai/compare/v0.1.3...v0.1.4) (2027-01-01)
 
 
