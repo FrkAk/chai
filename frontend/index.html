@@ -17,7 +17,13 @@
       type="image/png"
       sizes="32x32"
     />
-    <link rel="apple-touch-icon" href="/assets/art/brand/app-icon-192.png" />
+    <!-- The build puts this picture into the page, since iOS may not fetch it from
+         chai, whose certificate the person allowed only in Safari. Vite does that
+         only for a path that names the public folder. -->
+    <link
+      rel="apple-touch-icon"
+      href="/public/assets/art/brand/app-icon-192.png?inline"
+    />
     <!-- What a browser needs to install chai as an app. -->
     <link rel="manifest" href="/assets/chai.webmanifest" />
     <!-- The three fonts of every page, before the stylesheet asks for them. -->
