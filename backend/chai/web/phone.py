@@ -9,6 +9,7 @@ import re
 import socket
 import struct
 import sys
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -157,19 +158,29 @@ class Entrance(socket.socket):
     def __init__(self, address, port, card):
         """Take the address, or raise OSError."""
         super().__init__(socket.AF_INET, socket.SOCK_STREAM)
-        self.taken = []
+        self.card, self.taken = card, []
         try:
+            self.number = socket.if_nametoindex(card)
             # Without this, another network that the computer is in reaches the address too.
             if sys.platform == "darwin":
                 # IP_BOUND_IF, which Python does not name: answers leave only by this card.
-                self.setsockopt(socket.IPPROTO_IP, 25, socket.if_nametoindex(card))
+                self.setsockopt(socket.IPPROTO_IP, 25, self.number)
             else:
                 self.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
             self.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self.bind((address, port))
+            # Two programs can bind a port that is free. Only this refuses the second one.
+            self.listen()
         except OSError:
             self.close()
             raise
+
+    def lost(self):
+        """Whether its card is gone. One that comes back has the same name but another number."""
+        try:
+            return socket.if_nametoindex(self.card) != self.number
+        except OSError:
+            return True
 
     def accept(self):
         """Hang up at once while 64 others are open: chai may open only so many files.
@@ -188,7 +199,8 @@ class Entrance(socket.socket):
     def drop(self):
         """Let every connection end with a reset: the system forgets what still waits to be sent."""
         for one in self.taken:
-            if one.fileno() != -1:
+            # macOS refuses this for a connection that the phone has ended. Others still need it.
+            with suppress(OSError):
                 one.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
 
@@ -199,7 +211,7 @@ class Line(H11Protocol):
         """Take uvicorn's own options. What a phone asks for is not in the access log."""
         super().__init__(**options)
         self.access_log = False
-        self.seen, self.moved = None, 0
+        self.seen, self.moved, self.still = None, 0, 0
 
     def connection_made(self, transport):
         """Begin to look."""
@@ -222,7 +234,11 @@ class Line(H11Protocol):
         super().resume_writing()
 
     def _look(self):
-        """Hang up when the same thing waited for the phone all the time and under 20 kB moved."""
+        """Hang up when the same thing waited for the phone all the time and under 20 kB moved.
+
+        Of an answer chai sees only now and then that some 400 kB are gone, and not when the
+        last of it is. So a phone has six times as long to take one.
+        """
         cycle = self.cycle
         waits = (
             cycle is None
@@ -230,7 +246,9 @@ class Line(H11Protocol):
             or self.flow.write_paused
             or (cycle.more_body and not self.flow.read_paused)
         )
-        if waits and self.seen == (cycle,) and self.moved < 20_000:
+        same = waits and self.seen == (cycle,) and self.moved < 20_000
+        self.still = self.still + 1 if same else 0
+        if self.still >= (6 if cycle and cycle.response_started else 1):
             return self.transport.abort()
         self.seen, self.moved = (cycle,) if waits else None, 0
         self.timer = self.loop.call_later(PATIENCE, self._look)
@@ -292,8 +310,9 @@ class Door:
             }
             if self.watch.done():
                 wanted = set()
-            for place in self.listeners.keys() - wanted:
-                self._close(place)
+            for place, (_, entrance) in list(self.listeners.items()):
+                if place not in wanted or entrance.lost():
+                    self._close(place)
             problems = {}
             for place in wanted - self.listeners.keys():
                 try:
@@ -333,9 +352,16 @@ class Door:
             try:
                 entrance = Entrance(address, port, card)
                 listener = await self.loop.create_server(
-                    protocol, sock=entrance, ssl=config.ssl, ssl_handshake_timeout=PATIENCE
+                    protocol,
+                    sock=entrance,
+                    ssl=config.ssl,
+                    ssl_handshake_timeout=PATIENCE,
+                    ssl_shutdown_timeout=6 * PATIENCE,
+                    start_serving=False,
                 )
+                # Before the wait: a stop that comes during it closes what is in the list.
                 self.listeners[address, card] = listener, entrance
+                await listener.start_serving()
                 return
             except OSError as error:
                 if error.errno != errno.EADDRINUSE:
@@ -345,9 +371,11 @@ class Door:
     def _close(self, place):
         """Take no new connection and cut the open ones, also in the middle of a file."""
         listener, entrance = self.listeners.pop(place)
-        listener.close()
-        entrance.drop()
-        listener.abort_clients()
+        for step in (listener.close, entrance.drop, listener.abort_clients):
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001 - the next steps and places must still end
+                LOG.warning("Could not end all of the door for phones (%s).", reason(error))
 
     async def _app(self, scope, receive, send):
         """Mark the request as a phone's. Nothing a phone sends can set or remove the mark."""

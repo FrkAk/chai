@@ -10,7 +10,7 @@ import socket
 import ssl
 import sys
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import datetime, timedelta
 from ipaddress import ip_network
 from pathlib import Path
@@ -297,6 +297,18 @@ def test_the_door_answers_only_at_the_card_of_the_confirmed_network(app, compute
     until(lambda: not reached(url))
 
 
+def test_a_card_that_comes_back_opens_the_door_again(app, computer, monkeypatch):
+    url = choose(computer, HOME)["networks"][0]["url"]
+    door = app.state.workspace.phone
+    (before,) = door.listeners.values()
+    with line(url) as open_line:
+        # The system gives a card that comes back another number.
+        monkeypatch.setattr(before[1], "number", before[1].number + 1000)
+        until(lambda: list(door.listeners.values()) not in ([], [before]))
+        assert ended(open_line)
+    assert reached(url) and computer.get("/phone").json()["networks"][0]["url"] == url
+
+
 def test_a_system_that_refuses_the_card_keeps_the_door_closed(computer, here, caplog):
     here[:] = [(HOME, "127.0.0.1", "missing0")]
     (network,) = choose(computer, HOME)["networks"]
@@ -354,6 +366,33 @@ def test_switching_off_cuts_every_connection_and_forgets_every_network(app, comp
                 pass
     assert not reached(url)
     assert computer.get("/auth/session").json()["authenticated"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="a Mac has only one loopback address")
+@pytest.mark.parametrize("end", ["switch", "stop"])
+@pytest.mark.parametrize("fault", ["socket", "step"])
+def test_a_fault_while_closing_keeps_nothing_open(app, computer, here, monkeypatch, fault, end):
+    def refuse(*_):
+        """What macOS says for a connection that the phone has ended."""
+        raise OSError(errno.EINVAL, "Invalid argument")
+
+    here.append((HOME, "127.0.0.2", LOOPBACK))
+    urls = [one["url"] for one in choose(computer, HOME)["networks"]]
+    door = app.state.workspace.phone
+    with line(urls[0]) as first, line(urls[1]) as second:
+        for _, entrance in door.listeners.values():
+            entrance.taken.insert(0, SimpleNamespace(fileno=lambda: 1, setsockopt=refuse))
+        if fault == "step":
+            monkeypatch.setattr(phone.Entrance, "drop", refuse)
+        if end == "switch":
+            choose(computer, None)
+        else:
+            asyncio.run_coroutine_threadsafe(door.stop(), door.loop).result(timeout=5)
+        for one in (first, second):
+            # With a reset, unless that step is the one that fails.
+            with pytest.raises(ConnectionResetError) if fault == "socket" else nullcontext():
+                assert one.recv(1) == b""
+    assert not door.listeners and not any(reached(url) for url in urls)
 
 
 def test_a_restart_opens_the_same_networks_with_the_same_certificate(
@@ -446,6 +485,25 @@ def test_networks_that_cannot_be_read_close_the_door(computer, monkeypatch, capl
     until(lambda: computer.get("/phone").json()["networks"][0]["url"])
 
 
+def test_a_stop_while_the_door_opens_leaves_nothing_open(app, computer, monkeypatch):
+    door = app.state.workspace.phone
+    opened, serve = [], asyncio.base_events.Server._start_serving
+
+    def stop_now(listener):
+        """The stop comes when the listener has just begun to answer."""
+        serve(listener)
+        opened.append(listener)
+        door.watch.cancel()
+
+    monkeypatch.setattr(asyncio.base_events.Server, "_start_serving", stop_now)
+    with app.state.workspace.db.transaction() as conn:
+        value = phone.encode({"networks": [HOME]})
+        conn.execute(phone.SET_SETTING, ("phone", value, phone.now()))
+    until(door.watch.done)
+    assert opened and not door.listeners
+    assert not any(listener.is_serving() for listener in opened)
+
+
 def test_the_door_opens_nothing_after_its_end(app, computer):
     door = app.state.workspace.phone
     asyncio.run_coroutine_threadsafe(door.stop(), door.loop).result(timeout=5)
@@ -483,7 +541,7 @@ def test_who_sends_or_takes_nearly_nothing_is_cut_off(app, computer, monkeypatch
         path, headers = reserve(browser, size)
         stored = browser.put(path, content=bytes(size), headers=headers).raise_for_status().json()
         cookie = "; ".join(f"{one.name}={one.value}" for one in browser.cookies.jar)
-    monkeypatch.setattr(phone, "PATIENCE", 0.3)
+    monkeypatch.setattr(phone, "PATIENCE", 0.5)
     app.state.device_guard.per_client = 1000
     choose(computer, None)
     url = choose(computer, HOME)["networks"][0]["url"]
@@ -496,9 +554,11 @@ def test_who_sends_or_takes_nearly_nothing_is_cut_off(app, computer, monkeypatch
         reader.sendall(head(url, f"GET /api/v1/files/{stored['id']}/content", Cookie=cookie))
         for _ in range(14):
             held.enter_context(line(url)).sendall(half_sent(url))
+        # Who sends nothing leaves the places long before who takes nothing.
+        until(lambda: len(phones(app)[1]) <= 1, seconds=2.5)
         assert ended(silent) and ended(secured) and ended(begun)
         # They still hold their ends, and no place, no request and no connection is left.
-        until(lambda: not phones(app)[0] and not phones(app)[1], seconds=3)
+        until(lambda: not phones(app)[0] and not phones(app)[1], seconds=5)
         assert reached(url)
 
 
@@ -525,6 +585,27 @@ def test_a_slow_upload_and_a_long_answer_are_not_cut_off(app, computer, monkeypa
         assert browser.put(path, content=pieces(), headers=headers).status_code < 300
         monkeypatch.setattr(documents, "list_files", slowly)
         assert browser.get("/api/v1/files").status_code == 200
+
+
+def test_a_big_file_over_a_slow_wifi_comes_through_whole(app, computer, monkeypatch):
+    monkeypatch.setattr(phone, "PATIENCE", 0.3)
+    url = choose(computer, HOME)["networks"][0]["url"]
+    size = 1_500_000
+    with sign_in(computer, url) as browser:
+        path, headers = reserve(browser, size)
+        stored = browser.put(path, content=bytes(size), headers=headers).raise_for_status().json()
+        cookie = "; ".join(f"{one.name}={one.value}" for one in browser.cookies.jar)
+    for _, entrance in app.state.workspace.phone.listeners.values():
+        # Otherwise the system itself takes most of the file at once.
+        entrance.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+    with line(url, 4096) as reader:
+        reader.sendall(head(url, f"GET /api/v1/files/{stored['id']}/content", Cookie=cookie))
+        taken, began = 0, time.monotonic()
+        # As 18 kB a second with the real patience.
+        while taken < size and (piece := reader.recv(12_000)):
+            taken += len(piece)
+            time.sleep(max(0, began + taken / 600_000 - time.monotonic()))
+    assert taken >= size
 
 
 def test_strangers_cannot_use_up_what_chai_may_open(computer):
