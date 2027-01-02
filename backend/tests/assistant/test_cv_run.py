@@ -17,7 +17,7 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from assistant.test_helper import children, hanging, native, start, until
+from assistant.test_helper import hanging, native, start, until
 from assistant.test_preparation_harness import failed_turn, items, result, stream
 from chai.assistant import cv_run, helper
 from chai.cli import cv
@@ -37,8 +37,8 @@ from cli.test_match import (  # noqa: F401
     clis,
     codex,
     counted,
-    running,
 )
+from processes import children, running, started_with
 
 READ = "/api/v1/career/import/read"
 MARK = "SyntheticFir937"
@@ -481,9 +481,16 @@ def stopped(reader):
 @pytest.mark.parametrize("stop", ["logout", "restore", "timeout", "child", "database"])
 def test_stop(app, reader, owner_session, monkeypatch, stop):
     """A second call is refused immediately. Every stop tears down the first call."""
-    if stop == "timeout":
-        assert cv_run.CV_TIMEOUT == 900
-        monkeypatch.setattr(cv_run, "CV_TIMEOUT", 3)
+    limits, limited = [], asyncio.timeout
+
+    def remembered(delay):
+        """Keep the time limit of each request, to let it end later."""
+        limit = limited(delay)
+        if delay == 900:
+            limits.append((asyncio.get_running_loop(), limit))
+        return limit
+
+    monkeypatch.setattr(asyncio, "timeout", remembered)
     reader("claude", {"stubborn": True}, login=LOGIN)
     cookie, csrf = owner_session
     with (
@@ -492,7 +499,7 @@ def test_stop(app, reader, owner_session, monkeypatch, stop):
             base_url=url,
             cookies={app.state.auth.cookie: cookie},
             headers={"X-CSRF-Token": csrf},
-            timeout=8,
+            timeout=30,  # longer than ``hanging`` waits
         ) as http,
         ThreadPoolExecutor(1) as pool,
     ):
@@ -516,12 +523,11 @@ def test_stop(app, reader, owner_session, monkeypatch, stop):
 
             monkeypatch.setattr(cv_run, "check_owner", failed_check)
         elif stop == "child":
-            [pid] = [
-                pid
-                for pid in children(os.getpid())
-                if b"chai.cli.cv" in Path(f"/proc/{pid}/cmdline").read_bytes()
-            ]
+            [pid] = children(os.getpid(), "chai.cli.cv")
             os.kill(pid, signal.SIGKILL)
+        elif stop == "timeout":
+            loop, limit = limits[0]
+            loop.call_soon_threadsafe(limit.reschedule, loop.time())
         response = first.result(timeout=6)
         assert MARK not in response.text
         assert (
@@ -581,9 +587,8 @@ def test_service_lifetime(app, reader, owner_token, stop):
             )
             hanging(reader)
             [child] = children(process.pid)
-            for name in ("cmdline", "environ"):
-                raw = Path(f"/proc/{child}/{name}").read_bytes()
-                assert MARK.encode() not in raw and owner_token["token"].encode() not in raw
+            seen = started_with(child)
+            assert MARK.encode() not in seen and owner_token["token"].encode() not in seen
             if stop == "disconnect":
                 sock.close()
             else:

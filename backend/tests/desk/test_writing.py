@@ -7,7 +7,6 @@ import os
 import signal
 import sys
 import time
-from pathlib import Path
 
 import httpx
 import pytest
@@ -18,7 +17,6 @@ import measure_writing
 from assistant import test_cv_run
 from assistant.test_cv_run import ACCOUNT, stopped
 from assistant.test_helper import (
-    children,
     finish_during_read,
     hanging,
     native,
@@ -36,6 +34,7 @@ from chai.workspace import Workspace
 from cli.test_match import UNREPORTED, USED, antigravity, claude, clis, codex, counted  # noqa: F401
 from conftest import McpClient
 from preparation_fixtures import CONTACT_MARKERS, PROFILE, career_entry, highlight
+from processes import children
 
 LOGIN = test_cv_run.LOGIN | {"version": "2.1.0"}
 UNSEEN = test_cv_run.UNSEEN | {"version": "codex-cli 0.180.0"}
@@ -765,11 +764,7 @@ def test_stop_stubborn_writer(app, desk, clis, owner_token, monkeypatch, end):  
         elif end == "maintenance":
             app.state.workspace.maintenance = True
         else:
-            [pid] = [
-                p
-                for p in children(os.getpid())
-                if b"chai.cli.write" in Path(f"/proc/{p}/cmdline").read_bytes()
-            ]
+            [pid] = children(os.getpid(), "chai.cli.write")
             os.kill(pid, signal.SIGKILL)
         stopped(clis)
         app.state.workspace.maintenance = False

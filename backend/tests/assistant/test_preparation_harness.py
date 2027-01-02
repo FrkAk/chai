@@ -24,6 +24,7 @@ from chai.assistant.adapters.codex import runner as codex_runner
 from chai.cli import match
 from chai.desk.fresh import SCHEMA, Answer, Words
 from desk.test_fresh import answer
+from processes import clock_starts, given, running
 
 TOKEN = "chai-run-token-synthetic-0123456789"
 PROMPT = "Write a CV from the checked facts."
@@ -56,8 +57,6 @@ if "status" in sys.argv and not scenario["login_only"]:
     else:
         print("Logged in using ChatGPT", file=sys.stderr)
     sys.exit(0)
-record = {"argv": sys.argv, "env": dict(os.environ), "cwd": os.getcwd(), "stdin": sys.stdin.read()}
-here.with_suffix(".record").write_text(json.dumps(record))
 if scenario["hang"]:
     if scenario["hang"] in ("stubborn", "interrupt_twice"):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -81,6 +80,8 @@ if scenario["hang"]:
     if scenario["hang"] in ("interrupt_parent", "interrupt_twice"):
         os.kill(runner, signal.SIGINT)
     time.sleep(600)
+record = {"argv": sys.argv, "env": dict(os.environ), "cwd": os.getcwd(), "stdin": sys.stdin.read()}
+here.with_suffix(".record").write_text(json.dumps(record))
 if scenario["output"] is not None:
     Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(scenario["output"])
 sys.stdout.write("".join(line + "\\n" for line in scenario["stdout"]))
@@ -145,6 +146,12 @@ def places(tmp_path, monkeypatch):
 def start(name, places):
     """Run a synthetic prompt without tools."""
     return harness.run(name, prompt=PROMPT, **places)
+
+
+def both_up(fake):
+    """Whether a fake CLI that hangs has started its child."""
+    pids = fake.with_suffix(".pids")
+    return pids.exists() and len(pids.read_text().split()) == 2
 
 
 def recorded(fake):
@@ -240,7 +247,7 @@ def test_direct_claude_run(cli, places, model, effort, monkeypatch):
     assert seen["stdin"] == "Answer directly."
     # A chosen model is never quietly another one.
     kept = {"CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": "1"} if model else {}
-    assert seen["env"] == detection.environment("claude") | kept
+    assert given(seen["env"]) == detection.environment("claude") | kept
     assert seen["argv"] == [
         str(fake),
         "-p",
@@ -305,7 +312,7 @@ def test_direct_codex_run(cli, places, model, effort):
     seen = recorded(fake)
     assert seen["stdin"].endswith("Answer directly.")
     assert "Personal working instructions" in seen["stdin"]
-    assert seen["env"] == detection.environment("codex")
+    assert given(seen["env"]) == detection.environment("codex")
     assert "mcp_servers" not in codex_config(seen["argv"])
     assert seen["argv"] == [
         str(fake),
@@ -629,7 +636,7 @@ def test_codex_runs_under_chai_config_and_returns_its_last_message(cli, places):
         "--json",
         "-",
     ]
-    assert seen["env"] == {
+    assert given(seen["env"]) == {
         "HOME": home,
         "PATH": detection.search_path("codex"),
         "LANG": "C.UTF-8",
@@ -794,15 +801,6 @@ def test_a_run_that_ends_with_an_error_is_no_success(cli, places, name):
     assert (outcome.outcome, outcome.exit_code, outcome.proposal) == ("failed", 7, None)
 
 
-def alive(pid):
-    """Whether a process exists and is not a zombie."""
-    try:
-        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError, ProcessLookupError:  # gone, or being reaped while read
-        return False
-    return state != "Z"
-
-
 @pytest.mark.parametrize("name", ["claude", "codex"])
 def test_a_hanging_run_times_out_and_its_whole_process_group_is_killed(
     cli, places, monkeypatch, name, default_sigint
@@ -811,13 +809,14 @@ def test_a_hanging_run_times_out_and_its_whole_process_group_is_killed(
     monkeypatch.setattr(harness, "TIMEOUT", 2)
     monkeypatch.setattr(harness, "GRACE", 0.3)
     fake = cli(name, hang="stubborn")
+    clock_starts(monkeypatch, lambda: both_up(fake))
     outcome = start(name, places)
     assert (outcome.outcome, outcome.exit_code) == ("timeout", None)
     pids = [int(pid) for pid in fake.with_suffix(".pids").read_text().split()]
     deadline = time.monotonic() + 5
-    while any(map(alive, pids)) and time.monotonic() < deadline:
+    while any(map(running, pids)) and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert not any(map(alive, pids))
+    assert not any(map(running, pids))
 
 
 @pytest.mark.parametrize("hang", ["interrupt_parent", "interrupt_twice"])
@@ -829,9 +828,9 @@ def test_interrupt_stops_the_cli_and_its_child(cli, places, monkeypatch, hang, d
         start("claude", places)
     pids = [int(pid) for pid in fake.with_suffix(".pids").read_text().split()]
     deadline = time.monotonic() + 5
-    while any(map(alive, pids)) and time.monotonic() < deadline:
+    while any(map(running, pids)) and time.monotonic() < deadline:
         time.sleep(0.05)
-    if any(map(alive, pids)):
+    if any(map(running, pids)):
         os.killpg(pids[0], signal.SIGKILL)
         pytest.fail("The interrupted run left a process running.")
 
@@ -857,10 +856,10 @@ def test_a_timeout_interrupts_first(cli, places, monkeypatch, default_sigint):
     """SIGINT comes first, so Claude Code can end its turn before SIGTERM."""
     monkeypatch.setattr(harness, "TIMEOUT", 2)
     fake = cli("claude", hang="interruptible")
-    began = time.monotonic()
+    clock_starts(monkeypatch, lambda: both_up(fake))
     assert start("claude", places).outcome == "timeout"
     assert fake.with_suffix(".signal").read_text() == "SIGINT"
-    assert time.monotonic() - began < harness.TIMEOUT + harness.GRACE
+    assert time.time() - fake.with_suffix(".pids").stat().st_mtime < harness.TIMEOUT + harness.GRACE
 
 
 @pytest.mark.parametrize("trap", ["not empty", "in a git work tree"])
@@ -1130,12 +1129,14 @@ def test_an_npm_cli_can_find_its_interpreter_in_another_folder(places, tmp_path,
 def test_a_timed_out_sign_in_check_stops_its_children(cli, places, monkeypatch):
     """A slow launcher must not leave the login process alive after the page stops waiting."""
     fake = cli("codex", hang="stubborn", login_only=True)
+    clock_starts(monkeypatch, lambda: both_up(fake))
     execute = detection.execute
     limits = []
 
     def bounded(argv, env, cwd, prompt, timeout):
         """Keep the CLI's actual timeout for inspection, but wait only a second."""
         limits.append(timeout)
+        fake.with_suffix(".pids").unlink(missing_ok=True)
         if "--version" in argv:
             return None
         return execute(argv, env, cwd, prompt, 1)
@@ -1145,9 +1146,9 @@ def test_a_timed_out_sign_in_check_stops_its_children(cli, places, monkeypatch):
         assert detection.probe("codex", details=details)["state"] == "timeout"
         pids = list(map(int, fake.with_suffix(".pids").read_text().split()))
         deadline = time.monotonic() + 3
-        while any(map(alive, pids)) and time.monotonic() < deadline:
+        while any(map(running, pids)) and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert not any(map(alive, pids))
+        assert not any(map(running, pids))
     assert limits == [3, 5, 30]
 
 

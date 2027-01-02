@@ -37,6 +37,7 @@ from cli import test_chai_start
 from cli.test_cli import closed_port, serving
 from doubles import Clock
 from preparation_fixtures import career_entry
+from processes import given, running
 from score_judging import INJECTIONS, JUDGING, Posting, score
 
 # Answers by the first of its keys that the prompt holds; "" matches every prompt.
@@ -493,7 +494,7 @@ def test_each_answer_is_stored_as_the_jobs_verdict(
     folders = {tmp_path / "state/runs" / name for name in ("match", "match-2")}
     assert {Path(run["cwd"]) for run in runs} == folders
     for seen in runs:
-        assert seen["env"] == detection.environment(cli) | fixed
+        assert given(seen["env"]) == detection.environment(cli) | fixed
         assert not Path(seen["cwd"]).exists()
         flag = {"claude": "--model", "codex": "-m"}[cli]
         assert seen["argv"][seen["argv"].index(flag) + 1] == model
@@ -955,14 +956,6 @@ def test_postings_that_give_orders_stay_inside_the_block(search, clis, chai):
     for job in jobs:
         assert search.verdict(job) is None
         assert search.ws.get_job(job)["group"]["refusal"] == "tool_violation"
-
-
-def running(pid):
-    """Whether the process exists and has not ended."""
-    try:
-        return "Z" not in Path(f"/proc/{pid}/stat").read_text()
-    except FileNotFoundError, ProcessLookupError:
-        return False
 
 
 def gone(clis, command="claude"):
@@ -2122,7 +2115,7 @@ def test_a_notification_does_not_wait_for_a_stopped_service(search, clis, chai, 
     chai("--watch", "--notify")
     [shown] = clis.runs("notify-send")
     assert shown["argv"] == ["Chai: 1 new job fit your search when checked"]
-    assert shown["env"].keys() <= {
+    assert given(shown["env"]).keys() <= {
         "PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "LC_CTYPE",
     }  # fmt: skip
     assert shown["env"]["XDG_RUNTIME_DIR"] == "/run/user/synthetic"

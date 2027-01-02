@@ -34,6 +34,7 @@ from chai.store.db import SCHEMA_VERSION
 from chai.web import build
 from chai.web.responses import Page
 from cli import test_chai_start
+from processes import given
 
 # A fake harness records how it was started and answers as its test set.
 FAKE = """
@@ -334,7 +335,7 @@ def test_status_checks_the_sign_in_as_the_runner_would_and_calls_no_model(
     [seen] = records(fake)
     assert seen["argv"] == ["--restricted", "--safe-mode", "auth", "status", "--json"]
     assert Path(seen["cwd"]) == tmp_path / "state/runs"
-    assert seen["env"] == detection.environment("claude")
+    assert given(seen["env"]) == detection.environment("claude")
     assert not set(LEAKS).intersection(seen["env"])
 
 
@@ -570,6 +571,7 @@ def test_a_browser_gets_the_name_and_a_program_the_number(monkeypatch, capsys):
     monkeypatch.setattr(client, "DEFAULT_URL", f"http://127.0.0.1:{port}")
     number, name = f"http://127.0.0.1:{port}", f"http://chai.localhost:{port}"
     monkeypatch.delenv("CHAI_URL", raising=False)
+    monkeypatch.setattr(local_address.sys, "platform", "linux")
     assert (Client().url, Client().page()) == (number, name)
     monkeypatch.setenv("CHAI_URL", name + "/")
     assert (Client().url, Client().page()) == (number, name)

@@ -90,8 +90,9 @@ def service(app, owner_token, clis):  # noqa: F811
 
 
 @pytest.fixture
-def loopback(app, owner_token, monkeypatch):
+def loopback(app, owner_token, tmp_path, monkeypatch):
     """The same computer with Claude Code allowed. The tests run what was queued themselves."""
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))  # not this person's own AGENTS.md
     monkeypatch.setattr(lookups, "watch", AsyncMock(return_value=None))
 
     def signed_in(name, *, details):

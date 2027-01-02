@@ -90,8 +90,21 @@ jobs:
       - run: uv sync --locked
       - name: Print a CV with Chrome
         run: uv run pytest -q -m renderer 'backend/tests/desk/test_preparation_render.py::test_a_synthetic_cv_renders_to_one_a4_page_with_its_text[en-printed1]'
-      - name: Stop a harness and everything it started
-        run: uv run pytest -q backend/tests/assistant/test_process.py
+      - name: Start and stop harnesses, and update chai
+        run: >-
+          uv run pytest -q -n auto
+          backend/tests/assistant/test_process.py
+          backend/tests/assistant/test_helper.py
+          backend/tests/assistant/test_cv_run.py
+          backend/tests/assistant/test_search_run.py
+          backend/tests/assistant/test_preparation_harness.py
+          backend/tests/cli/test_cli.py
+          backend/tests/street/test_lookups.py
+          backend/tests/cli/test_match.py::test_each_answer_is_stored_as_the_jobs_verdict
+          backend/tests/cli/test_match.py::test_a_notification_does_not_wait_for_a_stopped_service
+          backend/tests/cli/test_match.py::test_a_killed_runner_leaves_no_cli
+          backend/tests/cli/test_update.py::test_uv_sync_before_a_refused_start_cannot_change_the_rollback
+          backend/tests/desk/test_writing.py::test_stop_stubborn_writer
       - name: Build and start the demo on first use
         run: |
           uv run --no-sync python - <<'PY'

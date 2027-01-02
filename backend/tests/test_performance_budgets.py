@@ -22,7 +22,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from chai.career import EntryCreate, HighlightCreate, TemplateCreate
+from chai.career import EntryCreate, HighlightCreate, TemplateCreate, background
 from chai.jobs.discovery.runs import source_failures
 from chai.web.app import create_app
 from conftest import BASE_URL
@@ -68,7 +68,6 @@ def client(tmp_path_factory):
     workspace, career = app.state.workspace, app.state.career
     seed_large(workspace, JOBS, APPLICATIONS, sources=SOURCES)
     seed_signals(workspace)
-    seed_verdicts(workspace)
     for index in range(20):
         entry = career.create_entry(
             EntryCreate(
@@ -86,6 +85,7 @@ def client(tmp_path_factory):
     career.create_template(
         TemplateCreate(name="Synthetic CV", tex="Synthetic TeX", is_default=True)
     )
+    seed_verdicts(workspace)
     with TestClient(app, base_url=BASE_URL) as client:
         client.post(
             "/api/v1/auth/setup",
@@ -218,6 +218,7 @@ def test_matching_next_stays_within_budget(client):
             "allowed": {
                 "provider": "claude",
                 "account": "reader@example.org",
+                "background": background.FORM,
                 "id": "a" * 32,
                 "generation": 0,
                 "at": "2026-01-01",

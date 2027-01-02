@@ -59,14 +59,20 @@ def seed_signals(workspace):
 
 
 def seed_verdicts(workspace):
-    """Judge four jobs in five, in every way a job can be, and stop listing every tenth job."""
+    """Judge four jobs in five, in every way a job can be, and stop listing every tenth job.
+
+    Half of the answers rest on the search and the background as they are now.
+    """
+    from chai.jobs.judging.person import still_so
+
     with workspace.db.transaction() as conn:
         conn.execute(
             "INSERT INTO job_verdicts(job_id,verdict,reason,content_version,looking_for_version,"
-            "ruled_out_version,judged_by,judged_at,kept_at) "
+            "ruled_out_version,judged_by,judged_at,kept_at,background) "
             "SELECT id,CASE rowid%5 WHEN 0 THEN 'fits' WHEN 1 THEN 'maybe' ELSE 'no_fit' END,"
             "'Synthetic reason.',content_version,rowid%2,0,'agent:Synthetic agent',created_at,"
-            "CASE rowid%5 WHEN 3 THEN created_at END FROM jobs WHERE rowid%5<4"
+            "CASE rowid%5 WHEN 3 THEN created_at END,iif(rowid%2,'',?) FROM jobs WHERE rowid%5<4",
+            (still_so(conn),),
         )
         conn.execute("UPDATE postings SET unlisted_at=last_seen_at WHERE rowid%10=9")
 

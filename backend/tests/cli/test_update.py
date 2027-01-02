@@ -549,6 +549,9 @@ def test_uv_sync_before_a_refused_start_cannot_change_the_rollback(clone, instal
     cli, env = installed
     cli("stop")
     env.update(UV_OFFLINE="1", UV_PYTHON=str(Path(sys.executable).resolve()))
+    # Some versions of uv write the path of the wheel relative to the lockfile.
+    beside = tmp_path / "beside the clone"
+    beside.mkdir()
 
     def release(version, api, parent):
         """Only the matching local wheel can import this version of chai."""
@@ -570,14 +573,14 @@ def test_uv_sync_before_a_refused_start_cannot_change_the_rollback(clone, instal
             f'[project]\nname = "example"\nversion = "{version}"\nrequires-python = ">=3.14"\n'
             f'dependencies = ["part @ {wheel.as_uri()}"]\n'
         )
-        (tmp_path / "pyproject.toml").write_text(project)
-        subprocess.run([UV, "lock"], cwd=tmp_path, env=env, check=True, timeout=15)
+        (beside / "pyproject.toml").write_text(project)
+        subprocess.run([UV, "lock"], cwd=beside, env=env, check=True, timeout=15)
         return publish(
             clone.source,
             version,
             {
                 "pyproject.toml": project,
-                "uv.lock": (tmp_path / "uv.lock").read_text(),
+                "uv.lock": (beside / "uv.lock").read_text(),
                 "backend/chai/__init__.py": f'from part import {api}\n__version__ = "{version}"\n',
                 "frontend/index.html": api,
             },
