@@ -2431,3 +2431,19 @@ def test_an_automatic_turn_is_not_told_of_a_check_the_owner_asks_for(ws, runner,
     settings.ask(ws, None, settings.MatchingAsk(job_id=job_id))
     assert take(ws, runner)["job"]["id"] == job_id
     assert ws.get_settings("matching_runtime")["data"]["turns"] == {}
+
+
+def test_each_agent_that_finds_another_account_gives_its_job_back(ws, runner, clock):
+    """Nobody read the jobs. Only the first report ends the permission."""
+    for number in range(3):
+        add(ws, f"Depot {number}")
+    jobs = [take(ws, runner)["job"]["id"] for _ in range(3)]
+    assert settings.read(ws, None)["used_today"] == 3
+    for job_id in jobs:
+        report(ws, runner, "account_changed", job_id)
+        version = ws.get_settings("matching")["version"]
+        if job_id == jobs[0]:
+            first = version
+    assert version == first
+    view = settings.read(ws, None)
+    assert (view["state"], view["used_today"]) == ("account_changed", 0)

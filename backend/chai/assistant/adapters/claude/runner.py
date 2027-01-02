@@ -201,7 +201,7 @@ def _claude_error(exit_code, events, results, stderr):
         return _pending_login("claude", _clip(text), exit_code)
     if status == 429 or retry == "rate_limit":
         # "You've hit your session limit", but not "temporarily limiting requests".
-        too_many = not _mentions(text, ("hit your", "limit reached"))
+        too_many = not _mentions(text, ("hit your", "usage limit reached"))
         return Result("pending_quota", _clip(text), exit_code=exit_code, too_many=too_many)
     refused = any(event.get("error") == "model_not_found" for event in events)
     refused = refused or _mentions(text, ("is not available with the claude",))

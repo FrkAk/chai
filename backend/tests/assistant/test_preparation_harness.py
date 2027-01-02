@@ -769,6 +769,8 @@ def test_a_forbidden_call_keeps_the_limit_that_stopped_the_run(
             "API Error: Server is temporarily limiting requests (not your usage limit)",
             True,
         ),
+        ("claude", "API Error: Rate limit reached", True),
+        ("claude", "Usage limit reached. Your limit resets at 3:45pm", False),
         ("codex", "You’ve hit your usage limit. Try again at 3:45 PM.", False),
         ("codex", "Quota exceeded. Check your plan and billing details.", False),
         ("codex", "exceeded retry limit, last status: 429 Too Many Requests", True),

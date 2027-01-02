@@ -40,7 +40,7 @@ class Interrupt:
         with self.lock:
             self.pending = True
             if self.life:
-                with contextlib.suppress(OSError):  # it has just ended
+                with contextlib.suppress(OSError, ValueError):  # it has just ended
                     self.life.write(b"s")
 
     @contextlib.contextmanager

@@ -26,7 +26,8 @@ import pytest
 import measure_judging
 from answers import agreed, answered, person_version
 from assistant.test_preparation_harness import failed_turn, items, result, stream, structured_output
-from chai.assistant import detection, harness, plan
+from chai.assistant import detection, harness, plan, talks as saved_talks
+from chai.assistant.adapters.antigravity import conversations
 from chai.cli import client, main, match
 from chai.cli.client import UNREACHABLE, USAGE, Client, Failure
 from chai.errors import DomainError
@@ -2605,6 +2606,7 @@ TOO_MANY = {
     "antigravity": "RESOURCE_EXHAUSTED",
 }
 HARNESSES = pytest.mark.parametrize("cli", ["claude", "codex", "antigravity"])
+TALK = "00000000-0000-4000-8000-"  # then the process of the stand-in for Antigravity
 NAMES = ("Ahorn", "Birke", "Ulme", "Eiche", "Linde", "Tanne", "Erle", "Weide", "Esche", "Buche")
 
 
@@ -2667,9 +2669,28 @@ def talks(tmp_path):
     return [talk.name for talk in (tmp_path / ".gemini/antigravity-cli/brain").iterdir()]
 
 
+def only_the_persons_talk(tmp_path, monkeypatch):
+    """No talk of chai is there, and no record of one once the service has swept.
+
+    The harness has one second to forget a talk. A busy computer can need longer, and then the
+    record stays for the sweep, which gets all the time here.
+    """
+    assert talks(tmp_path) == ["mine"]
+    execute = conversations.execute
+
+    def patient(argv, environment, cwd, prompt, _, **options):
+        """Wait for the stand-in however slow it is."""
+        return execute(argv, environment, cwd, prompt, 60, **options)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(conversations, "execute", patient)
+        saved_talks.sweep(set, "chai.sqlite")
+    return talks(tmp_path) == ["mine"] and not list((tmp_path / "state").glob("antigravity-*"))
+
+
 @HARNESSES
 def test_three_agents_read_three_jobs_at_the_same_time(
-    search, clis, chai, groups, posts, tmp_path, cli
+    search, clis, chai, groups, posts, tmp_path, monkeypatch, cli
 ):
     """Each answer lands at its own job, and the owner sees all three."""
     (tmp_path / ".gemini/antigravity-cli/brain/mine").mkdir(parents=True)
@@ -2695,7 +2716,7 @@ def test_three_agents_read_three_jobs_at_the_same_time(
     assert sorted(reports) == sorted(jobs.values())
     assert counted(search.ws, "check_job")[cli]["runs"] == 7
     assert list((tmp_path / "state/runs").iterdir()) == []
-    assert talks(tmp_path) == ["mine"] and not list((tmp_path / "state").glob("antigravity-*"))
+    assert only_the_persons_talk(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(("limit", "sizes"), [(2, [1, 1]), (3, [1, 2])])
@@ -2809,7 +2830,7 @@ def test_answers_of_three_agents_wait_for_the_service(search, clis, chai, groups
 
 
 @HARNESSES
-def test_stopping_ends_all_three_agents(search, clis, tmp_path, cli):
+def test_stopping_ends_all_three_agents(search, clis, tmp_path, monkeypatch, cli):
     """Ctrl+C reaches one thread only. No program, folder or talk is left, and nothing is stored."""
     clis(cli, ANSWER[cli](FITS) | {"after": 1})
     search.allow(cli)
@@ -2818,16 +2839,19 @@ def test_stopping_ends_all_three_agents(search, clis, tmp_path, cli):
     command = "agy" if cli == "antigravity" else cli
     pids, state = clis.folder / f"{command}.pids", tmp_path / "state"
     code = "import sys; from chai.cli import main; sys.exit(main(['match', '--watch']))"
+
+    def at_work():
+        """Whether three programs hang and chai knows the talk of each."""
+        started = pids.read_text().split()[::2] if pids.exists() else []
+        records = [state / f"antigravity-{TALK}{int(pid):012d}.pending" for pid in started]
+        return len(started) == 3 and (command != "agy" or all(path.exists() for path in records))
+
     with subprocess.Popen(
         [sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     ) as process:
         try:
             deadline = time.monotonic() + 60
-            while not (
-                pids.exists()
-                and len(pids.read_text().split()) == 6
-                and (command != "agy" or len(list(state.glob("antigravity-*.pending"))) == 3)
-            ):
+            while not at_work():
                 assert process.poll() is None, process.stderr.read()
                 assert time.monotonic() < deadline, "three agents did not start"
                 time.sleep(0.02)
@@ -2839,5 +2863,5 @@ def test_stopping_ends_all_three_agents(search, clis, tmp_path, cli):
     assert (process.returncode, err) == (130, "")
     gone(clis, command)
     assert list((state / "runs").iterdir()) == []
-    assert talks(tmp_path) == ["mine"] and not list(state.glob("antigravity-*"))
+    assert only_the_persons_talk(tmp_path, monkeypatch)
     assert sum(search.verdict(job) is not None for job in jobs) == 1

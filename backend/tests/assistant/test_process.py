@@ -303,3 +303,17 @@ def test_an_interrupt_ends_what_another_thread_runs(tmp_path):
         assert pool.submit(run, "exits").result(20) == "interrupted"
         assert not (tmp_path / "pids").exists()
         assert pool.submit(run, "exits").result(30) == (0, "done\n", "")
+
+
+def test_an_interrupt_can_meet_a_program_that_just_ended():
+    """The pipe to it is closed already. The thread still stops, and the next ones are told."""
+    interrupt, told = process.Interrupt(), False
+    with (
+        pytest.raises(KeyboardInterrupt),
+        open(os.devnull, "wb", buffering=0) as life,
+        interrupt.reaching(life),
+    ):
+        life.close()
+        interrupt.send()
+        told = True
+    assert told
