@@ -2,7 +2,6 @@
 // wrong. Pure: tests/profile-display.test.mjs.
 import type { Schema } from "../../api/client.ts";
 import {
-  CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
   DETAILS,
@@ -15,16 +14,12 @@ import {
 /** chai ended, or the page was loaded again, before the AI was done. */
 export const INTERRUPTED: Failure = {
   what: "Reading your CV was interrupted.",
-  help: "Your text is still here, and nothing was added to your profile. Press “Try again” when you want to go on. Chai asks you before it sends anything.",
+  help: "Your text is still here, and nothing was added to your profile. Press “Try again”, then “Read it”, when you want to go on.",
 };
 
 /** Why the AI did not read the CV, by the code of the service. */
 export function readRefused(
-  {
-    code,
-    details,
-    message,
-  }: { code?: string; details?: unknown; message?: string },
+  { code, details }: { code?: string; details?: unknown },
   provider: Provider,
   effort?: Uses["effort"],
 ): Failure {
@@ -66,13 +61,14 @@ export function readRefused(
     case "account_changed":
       if (provider === "antigravity") return DETAILS.antigravity.changed;
       return {
-        what: `${name} does not show the sign-in you allowed.`,
-        help: "Nothing was sent. Look at the account, then allow it again.",
+        what: `${name} does not show the same sign-in any more.`,
+        help: "Nothing was sent. Try again.",
       };
-    case "choice_changed":
-      return message
-        ? { what: message, help: "Nothing was sent." }
-        : CHOICE_CHANGED;
+    case "permission":
+      return {
+        what: `Chai may not use ${name} any more.`,
+        help: "Nothing was sent. Try again to allow it.",
+      };
     case "not_installed":
       return {
         what: `Chai did not find ${name}.`,

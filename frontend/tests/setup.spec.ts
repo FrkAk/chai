@@ -425,27 +425,23 @@ test("a template alone counts in setup without claiming it is in the profile", a
   );
 });
 
-test("an old CV goes to the page that asks before anything is read", async ({
-  page,
-}) => {
+test("an old CV goes to the page that reads it", async ({ page }) => {
   await offerReading(page, [{ kind: "experience", title: "Nurse" }]);
   await go(page, "setup?step=cv");
-  await press(page, "Read it");
+  await press(page, "Use this text");
   await expect(page.getByText("There is no text yet.")).toBeVisible();
   const field = page.getByLabel("Paste its text here");
   await field.fill("Nurse at Example Clinic. ".repeat(4_001).slice(0, 100_001));
-  await press(page, "Read it");
+  await press(page, "Use this text");
   await expect(page.getByText("This is too long.")).toBeVisible();
   await field.fill("Nurse at Example Clinic\n2021 to 2024");
   await expect(
     sheet(page).getByRole("link", { name: "Bring the file" }),
   ).toBeVisible();
-  await press(page, "Read it");
+  await press(page, "Use this text");
   await expect(heading(page)).toHaveText("Bring in an old CV");
-  await expect(
-    page.getByText(/May (Claude Code|Codex) read this once/),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await expect(page.getByText("Claude Code reads it.")).toBeVisible();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(
     page.getByRole("button", { name: /^Add \d+ entr/ }),
   ).toBeVisible();
@@ -1053,16 +1049,13 @@ test("the name field and the permission to read a CV are in sight above the dock
   await go(page, "profile/import");
   await page.getByLabel("The text of your CV").fill("Alex Morgan\nWard nurse");
   await page.getByRole("button", { name: "Go on" }).click();
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const allow = page.getByRole("button", { name: "Read it" });
   await expect(allow).toBeVisible();
   for (const size of sizes) {
     await page.setViewportSize(size);
     expect(await inSight(allow), String(size.width)).toBe(true);
   }
-  await expect(allow).toHaveAccessibleDescription(
-    /Claude Code.*reader@example.org/,
-  );
-  await page.getByText("Show all 2 lines").click();
+  await page.getByRole("button", { name: "See what goes" }).click();
   await page.getByRole("button", { name: /Ward nurse/ }).click();
   await expect(
     page.getByRole("button", { name: /Ward nurse stays here/ }),
@@ -1090,8 +1083,8 @@ test("the notice about the languages is seen before a second press counts", asyn
     await page
       .getByLabel("Paste its text here")
       .fill(`Languages\nGerman ${width}, English ${width}`);
-    await press(page, "Read it");
-    await page.getByRole("button", { name: "Allow and read once" }).click();
+    await press(page, "Use this text");
+    await page.getByRole("button", { name: "Read it" }).click();
     await page.getByRole("button", { name: /^Add \d+ entr/ }).click();
     await expect(heading(page)).toHaveText("Is this right?");
     await expect(page.getByText(/^Added \d+ entries/)).toBeVisible();
@@ -2950,8 +2943,8 @@ test.describe("a new workspace", () => {
       .fill(
         "Alex Example\nalex@example.org\n\nExperience\nWard Nurse, Fern Clinic\n2020 - Present\n\nLanguages\nGerman (native), English C1",
       );
-    await press(page, "Read it");
-    await page.getByRole("button", { name: "Allow and read once" }).click();
+    await press(page, "Use this text");
+    await page.getByRole("button", { name: "Read it" }).click();
     await page.getByRole("button", { name: /^Add \d/ }).click();
     await expect(heading(page)).toHaveText("Is this right?");
     await expect(page.getByLabel("Your name")).toHaveValue("Alex Example");
@@ -3004,8 +2997,8 @@ test.describe("a new workspace", () => {
         .fill(
           `Alex Example\nalex@example.org\n\nExperience\nGerman Teacher, Fern School\n2020 - Present\n\nLanguages\n${written}`,
         );
-      await press(page, "Read it");
-      await page.getByRole("button", { name: "Allow and read once" }).click();
+      await press(page, "Use this text");
+      await page.getByRole("button", { name: "Read it" }).click();
       await page.getByRole("button", { name: /^Add \d/ }).click();
       const named = sheet(page).getByRole("group", {
         name: "Your profile names these",
@@ -3048,8 +3041,8 @@ test.describe("a new workspace", () => {
         await page
           .getByLabel("Paste its text here")
           .fill("Experience\nWard Nurse, Fern Clinic\n2020 - Present");
-        await press(page, "Read it");
-        await page.getByRole("button", { name: "Allow and read once" }).click();
+        await press(page, "Use this text");
+        await page.getByRole("button", { name: "Read it" }).click();
         await page.getByRole("button", { name: /^Add \d/ }).click();
       },
     ],

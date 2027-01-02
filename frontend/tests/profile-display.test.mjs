@@ -425,7 +425,7 @@ test("every refusal of the reader is said in its own words", () => {
     "model_unavailable",
     "signed_out",
     "account_changed",
-    "choice_changed",
+    "permission",
     "not_installed",
     "update_required",
     "login_check_failed",

@@ -171,7 +171,7 @@ export const screens: Screen[] = [
   { name: "profile-facts", route: "profile/facts" },
   { name: "profile-questions", route: "profile/questions" },
   {
-    name: "profile-import-allow",
+    name: "profile-import-ready",
     route: "profile/import",
     workspace: "empty",
     prepare: async (page) => {
@@ -180,9 +180,7 @@ export const screens: Screen[] = [
     open: async (page) => {
       await page.getByLabel("The text of your CV").fill(SAMPLE_CV);
       await press(page, "Go on");
-      await expect(
-        page.getByRole("button", { name: "Allow and read once" }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Read it" })).toBeVisible();
     },
   },
   {
@@ -208,7 +206,7 @@ export const screens: Screen[] = [
     open: async (page) => {
       await page.getByLabel("The text of your CV").fill(SAMPLE_CV);
       await press(page, "Go on");
-      await press(page, "Allow and read once");
+      await press(page, "Read it");
       await expect(page.getByText("Nothing is kept until")).toBeVisible();
     },
   },

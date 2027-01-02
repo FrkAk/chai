@@ -47,9 +47,10 @@ async function refreshAi() {
   });
 }
 
-/** A refused sign-in may still be in the service's memory for half a minute. */
+/** A refused sign-in may still be in the service's memory for half a minute, a yes in this page's. */
 export function afterRefusal(code?: string | null) {
-  if (code === "account_changed") return refreshAi().catch(() => undefined);
+  if (code === "account_changed" || code === "permission")
+    return refreshAi().catch(() => undefined);
 }
 
 /** Look again now. With `resume`, waiting job checks look at the sign-in too. */

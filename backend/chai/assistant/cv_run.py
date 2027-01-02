@@ -4,10 +4,9 @@ import asyncio
 import fcntl
 import json
 import sqlite3
-from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from .. import ai_runs
 from ..access import check_owner
@@ -15,6 +14,7 @@ from ..actors import current_actor
 from ..common import encode
 from ..errors import DomainError
 from ..home import chai_home
+from ..jobs.judging import permission
 from ..local_address import NAME
 from ..models import Harness, Input
 from .cv_contacts import CVSource, approved
@@ -57,22 +57,6 @@ class RunLogin(Input):
 
 class CVRead(RunLogin, CVSource):
     sent: str = Field(min_length=1, max_length=800000)
-    model: str | None = Field(
-        max_length=60,
-        description="Model shown before allowing this run. Use the default from preparation if none was chosen.",
-    )
-    effort: ai_runs.Effort | None = Field(
-        description="Effort shown before allowing this run. Use the default from preparation if none was chosen."
-    )
-    allow_once: Literal[True]
-
-    @field_validator("allow_once", mode="before")
-    @classmethod
-    def explicit(cls, value):
-        """Refuse the integer 1, which compares equal to True."""
-        if value is not True:
-            raise ValueError("Allow this run once.")
-        return value
 
 
 def known_code(code):
@@ -104,9 +88,10 @@ def _allowed(ws, request):
 
 
 def _chosen(ws, body):
-    """The model and the effort the person allowed for reading this CV."""
+    """The model and the effort for reading this CV, if the owner's yes covers the sign-in."""
     with ws.db.connect() as conn:
-        return ai_runs.allowed(conn, "read_cv", body)
+        permission.check_yes(conn, ws, body)
+        return ai_runs.choice(conn, "read_cv", body.provider)
 
 
 async def exchange(child, check, helper, run, *, on_text=None, on_sent=None, on_talk=None):
@@ -160,7 +145,6 @@ async def exchange(child, check, helper, run, *, on_text=None, on_sent=None, on_
 
 async def _read(ws, request, body):
     """Stop promptly on disconnect, revocation, maintenance or cancellation."""
-    model, effort = await asyncio.to_thread(_chosen, ws, body)
     disconnected = asyncio.create_task(request.receive())
 
     async def check(ready):
@@ -169,11 +153,11 @@ async def _read(ws, request, body):
         if disconnected.done():
             raise _error("unavailable")
         if ready:
-            ws.ai.check_login(body)
+            await asyncio.to_thread(_chosen, ws, body)
 
     try:
         await asyncio.to_thread(ws.ai.read, False, ws.demo)
-        ws.ai.check_login(body)
+        model, effort = await asyncio.to_thread(_chosen, ws, body)
         data = {
             "provider": body.provider,
             "account": body.login_version,
@@ -195,7 +179,7 @@ async def _read(ws, request, body):
 
 
 async def read(ws, request, body):
-    """One reader per chai home, independent of job checks and their permissions."""
+    """One reader per chai home, independent of job checks."""
     require_local(request)
     try:
         async with asyncio.timeout(CV_TIMEOUT):

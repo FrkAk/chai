@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { ApiError, type Schema } from "../../api/client";
 import { useAi, useCheckAi } from "../../query/ai";
 import { useMatching } from "../../query/shell";
+import { onceGone } from "../../shell/Main";
 import { Button, TextButton } from "../../ui/Button";
 import { inert } from "../../ui/format";
 import { AllowHarness, Also } from "./AllowHarness";
@@ -96,7 +97,16 @@ export function NoHarness({
       <div className="ch-acts">
         <Button
           busy={check.isPending && "Looking"}
-          onClick={() => check.mutate(false)}
+          onClick={({ currentTarget }) => {
+            // The button goes with what was missing: reading goes on at the top.
+            const around = currentTarget.closest("dialog, main");
+            onceGone(currentTarget, () => {
+              const top = around?.querySelector<HTMLElement>(".in .ch-sign");
+              if (top) top.tabIndex = -1;
+              top?.focus();
+            });
+            check.mutate(false);
+          }}
         >
           Look again
         </Button>
@@ -113,7 +123,8 @@ export function WhatGoes({
   children,
 }: {
   harness: Harness;
-  text: string;
+  /** Left out where the page shows the text in its own way. */
+  text?: string;
   children?: ReactNode;
 }) {
   const { provider, program } = harness;
@@ -139,14 +150,16 @@ export function WhatGoes({
           <AskAnother harness={harness} />
         </div>
       )}
-      <div
-        className="sent"
-        tabIndex={0}
-        role="group"
-        aria-label="The text chai sends"
-      >
-        {inert(text)}
-      </div>
+      {text !== undefined && (
+        <div
+          className="sent"
+          tabIndex={0}
+          role="group"
+          aria-label="The text chai sends"
+        >
+          {inert(text)}
+        </div>
+      )}
     </>
   );
 }

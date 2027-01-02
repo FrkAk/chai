@@ -18,7 +18,7 @@ Without a supported sign-in, sort jobs yourself and add PDFs.
    [Codex](https://developers.openai.com/codex/cli) or
    [Antigravity's command line](https://antigravity.google/docs/getting-started/?tab=cli).
 2. Sign in, in a terminal: `claude auth login`, `codex login` or `agy login`.
-3. In **First steps**, choose one and press **Use**. Chats, new CVs and search suggestions ask
+3. In **First steps**, choose one and press **Use**. Chats, CVs and search suggestions ask
    again only after you change the harness or account, or restore a backup. **Take back** is in
    **Settings** under **AI**.
 4. For job checks, check the account under **See what goes** in **First steps** or **Settings**.
@@ -41,7 +41,7 @@ counts toward your daily limit because Codex may have received the ad.
 | Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once, until turned off |
 | Company search | Company name, city, careers address | Once, under **Company searches** in **Settings**, until stopped |
 | Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Once per harness and account |
-| Old CV | The lines you leave in the preview | Each reading |
+| Old CV | The lines you leave in | Once per harness and account |
 | New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Once per harness and account |
 | Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Once per harness and account |
 | Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per harness and account |

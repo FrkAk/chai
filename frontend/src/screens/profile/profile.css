@@ -338,28 +338,14 @@
       position: absolute;
       clip-path: inset(50%);
     }
-    /* Keep consent below the full copy until the person reaches it. */
-    .cv-consent:has(.main):not(.cv-after-copy) {
+    /* The button that reads the CV stays in sight. */
+    .cv-consent:has(.main) {
       position: sticky;
       bottom: 71px;
       z-index: 2;
-    }
-    .cv-consent:has(.main) {
       background: var(--paper);
       border-top: 3px solid var(--ink);
       padding-block: 10px;
-      gap: 8px;
-    }
-    .cv-consent > p {
-      flex-basis: 100%;
-    }
-    .cv-consent > button {
-      text-wrap: balance;
-    }
-    .cv-consent > .main {
-      text-align: center;
-      flex: 1.4;
-      padding-inline: 6px;
     }
     .cv-ask:has(.cv-consent) :is(input, button, summary) {
       scroll-margin-bottom: 150px;

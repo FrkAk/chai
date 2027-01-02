@@ -12,6 +12,7 @@ from ..career.outgoing import one_line, private_words, without
 from ..common import check_version, encode
 from ..dates import day_zone
 from ..errors import DomainError, conflict, missing
+from ..jobs.judging import permission
 from ..models import Question
 from ..store import chats
 from ..store.idempotency import fingerprint
@@ -234,7 +235,7 @@ def _reserve(ws, key, body, request, message_id):
         if shown["digest"] != body.digest:
             conflict("What goes changed. Try again.")
         if not shown["allowed"]:
-            raise answer.not_allowed()
+            raise permission.not_allowed()
         chats.save_settings(conn, key, setting)
         if body.message_id:
             parts = json.loads(
@@ -351,7 +352,7 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
         ):
             conflict("What goes changed. Try again.")
         if ready and sending and not answer.allowed(conn, run.program, account):
-            raise answer.not_allowed()
+            raise permission.not_allowed()
 
     def searching(conn, ready):
         """Switching off ends only the search. Even a quick off and on cancels this one."""

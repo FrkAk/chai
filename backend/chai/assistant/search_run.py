@@ -14,7 +14,7 @@ from ..common import encode, now
 from ..errors import DomainError
 from ..home import chai_home
 from ..jobs import search_proposal as proposal
-from .answer import check_yes
+from ..jobs.judging.permission import check_yes
 from .cv_run import TIMEOUT, exchange, known_code, require_local
 from .helper import owned_runs, reserving, run_child
 

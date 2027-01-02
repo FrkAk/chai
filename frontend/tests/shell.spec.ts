@@ -1934,7 +1934,7 @@ test("a page that asks one thing is a window in the middle of the wall", async (
   // The old CV beside what was found needs two columns.
   await page.getByLabel("The text of your CV").fill("Skills:\nPython");
   await page.getByRole("button", { name: "Go on" }).click();
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(main(page)).toContainText("In your old CV");
   await stands(480, "what was found");
 });
