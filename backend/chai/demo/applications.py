@@ -332,7 +332,7 @@ def _notice_talk(records, key, days):
         "marks": [],
     }
     digest = conversation.fingerprint({"question": "notice", "answer": answer})
-    kept = {digest: conversation.warning(reply, 0, draft)}
+    kept = {digest: {"message_id": reply, "part": 0}}
     words = f"<draft>{answer}</draft>"
     with records.workspace.db.transaction() as conn:
         conn.execute("INSERT INTO chats(application_id,kept) VALUES(?,?)", (key, encode(kept)))

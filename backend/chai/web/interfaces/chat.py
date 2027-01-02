@@ -53,7 +53,7 @@ class ChatKeep(Versioned):
 
 @operation(f"GET {CHAT}", access=OWNER, tags=["applications"])
 def chat_read(ws: WS, application_id: str, request: Request) -> Conversation:
-    """Read the conversation and the marks on answers kept on the form."""
+    """Read the conversation and which drafts are kept on the form."""
     return conversation.read(ws, application_id, request)
 
 

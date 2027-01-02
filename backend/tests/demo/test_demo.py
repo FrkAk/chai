@@ -72,9 +72,8 @@ def test_the_demo_fills_every_stage_with_fictional_names_only(app, client):
     result = client.get(f"/api/v1/applications/{talk['application_id']}/chat").json()
     assert result["read_only"]
     assert result["messages"][0]["delivered"]
-    assert result["kept"]["notice"]["looked"]
     answer = result["messages"][1]
-    assert result["kept"]["notice"]["message_id"] == answer["id"]
+    assert result["kept"]["notice"] == {"message_id": answer["id"], "part": 0}
     assert answer["parts"][0]["text"] == "One month to the end of a month."
     # Only invented companies and reserved example domains.
     assert {job["company"] for job in jobs} <= COMPANIES

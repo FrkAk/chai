@@ -138,8 +138,8 @@ export interface paths {
   "/api/v1/applications/{application_id}/chat": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
-     * Read the conversation and the marks on answers kept on the form.
-     * Read the conversation and the marks on answers kept on the form.
+     * Read the conversation and which drafts are kept on the form.
+     * Read the conversation and which drafts are kept on the form.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -5535,12 +5535,7 @@ export interface components {
       name: string;
       size_bytes: number;
     } & Record<string, unknown>;
-    KeptDraft: {
-      looked: boolean;
-      marks: Array<components["schemas"]["ChatMark"]>;
-      message_id: string;
-      part: number;
-    };
+    KeptDraft: { message_id: string; part: number };
     LeftOut: { hidden: number; no_dates: number; unchecked: number };
     /**
      * The same slug may belong to a different employer in Europe.

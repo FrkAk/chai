@@ -66,15 +66,15 @@ def test_restart_interrupts_only_the_second_look(app, talk):
 def test_export_keeps_the_conversation_without_its_permission(client, talk):
     """The owner can read both sides and the draft marks in the JSON file."""
     ws, key, _ = talk
-    span = {"start": 0, "end": 2, "reason": "unsaid", "why": "Check the number."}
+    mark = {"start": 0, "end": 2, "text": "37", "reason": "unsaid", "why": "Check the number."}
     draft = {
         "kind": "draft",
         "text": "37",
         "complete": True,
         "looked": True,
-        "marks": [span | {"text": "37"}],
+        "marks": [mark],
     }
-    kept = {"answer": conversation.warning("b", 0, draft)}
+    kept = {"answer": {"message_id": "b", "part": 0}}
     ws.db.execute("UPDATE chats SET kept=?", (encode(kept),))
     ws.db.execute(
         "UPDATE chat_messages SET state='complete',parts=? WHERE id='b'", (encode([draft]),)
@@ -82,7 +82,6 @@ def test_export_keeps_the_conversation_without_its_permission(client, talk):
 
     archive = client.get("/api/v1/export").json()
     assert archive["chats"] == [{"application_id": key, "version": 1, "kept": kept}]
-    assert archive["chats"][0]["kept"]["answer"]["marks"] == [span]
     person, answer = sorted(archive["chat_messages"], key=lambda row: row["number"])
     assert person["application_id"] == answer["application_id"] == key
     assert person["by"] == "person" and person["text"] == "Why?"
@@ -105,8 +104,7 @@ def test_restoring_a_talk_keeps_the_words_but_ends_the_permission(talk, tmp_path
     assert ws.db.one("SELECT permission FROM chats") == {"permission": None}
 
 
-@pytest.mark.parametrize("looked", [True, False])
-def test_only_a_finished_draft_can_replace_an_answer_and_undo_restores_the_marks(talk, looked):
+def test_only_a_finished_draft_can_replace_an_answer_and_undo_finds_it_again(talk):
     """Use the form's own version and validation for a new question and a replacement."""
     ws, key, request = talk
     keep = SimpleNamespace(
@@ -120,7 +118,7 @@ def test_only_a_finished_draft_can_replace_an_answer_and_undo_restores_the_marks
     with pytest.raises(DomainError, match="finished draft"):
         conversation.keep(ws, key, keep, request)
     marks = [{"start": 0, "end": 2, "text": "37", "reason": "unsaid", "why": "Check the number."}]
-    parts = [{"kind": "draft", "text": "37", "complete": True, "looked": looked, "marks": marks}]
+    parts = [{"kind": "draft", "text": "37", "complete": True, "looked": True, "marks": marks}]
     ws.db.execute(
         "UPDATE chat_messages SET state='complete',parts=? WHERE id='b'", (encode(parts),)
     )
@@ -150,10 +148,10 @@ def test_only_a_finished_draft_can_replace_an_answer_and_undo_restores_the_marks
             "questions": saved["questions"],
         },
     )
+    assert conversation.read(ws, key, request)["kept"] == {qid: {"message_id": "b", "part": 0}}
     conversation.clear(ws, key, 1, request)
     read = conversation.read(ws, key, request)
-    assert read["messages"] == [] and read["kept"][qid]["marks"] == marks
-    assert read["kept"][qid]["looked"] is looked
+    assert read["messages"] == [] and read["kept"] == {}
     assert ws.get_application(key)["answers"] == saved["answers"]
     with pytest.raises(DomainError, match="changed"):
         conversation.clear(ws, key, 1, request)

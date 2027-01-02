@@ -2020,10 +2020,8 @@ class ChatStarted(BaseModel):
 
 
 class KeptDraft(BaseModel):
-    looked: bool
     message_id: str
     part: int
-    marks: list[ChatMark]
 
 
 class Conversation(BaseModel):

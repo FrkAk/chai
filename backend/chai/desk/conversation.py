@@ -86,7 +86,7 @@ def message(row):
 
 
 def read(ws, key, request):
-    """Show a kept draft only while that exact answer stands on the form, including after Undo."""
+    """Name a kept draft only while that exact answer stands on the form, including after Undo."""
     with ws.db.connect() as conn:
         conn.execute("BEGIN")
         app = application(ws, conn, request, key)
@@ -96,9 +96,7 @@ def read(ws, key, request):
         for question, text in json.loads(app["answers"]).items():
             digest = fingerprint({"question": question, "answer": text})
             if item := kept.get(digest):
-                for mark in item["marks"]:
-                    mark["text"] = text[mark["start"] : mark["end"]]
-                answers[question] = item
+                answers[question] = {"message_id": item["message_id"], "part": item["part"]}
         return {
             "version": talk["version"],
             "search": settings(talk)["on"],
@@ -109,7 +107,7 @@ def read(ws, key, request):
 
 
 def clear(ws, key, version, request):
-    """Forget the talk, leaving the form and its warnings alone."""
+    """Forget the talk, leaving the answers on the form alone."""
     with ws.db.transaction() as conn:
         application(ws, conn, request, key, writing=True)
         chats.clear(conn, key, version)
@@ -130,18 +128,8 @@ def draft_at(row, index):
     return parts[index]
 
 
-def warning(message_id, index, draft):
-    """Undo can bring back an earlier answer. Retain its ranges without its words."""
-    return {
-        "message_id": message_id,
-        "part": index,
-        "looked": draft["looked"],
-        "marks": [{k: v for k, v in mark.items() if k != "text"} for mark in draft["marks"]],
-    }
-
-
 def keep(ws, key, body, request):
-    """Keep the stored words and their marks in the same versioned form change."""
+    """Put the stored words on the form and remember their draft in the same versioned change."""
     with ws.db.transaction() as conn:
         app = application(ws, conn, request, key, writing=True)
         check_version(app, body.expected_version)
@@ -170,6 +158,6 @@ def keep(ws, key, body, request):
         saved = ws.update_application(key, change, connection=conn)
         kept = json.loads(chats.current(conn, key)["kept"])
         digest = fingerprint({"question": question, "answer": draft["text"]})
-        kept[digest] = warning(body.message_id, body.part, draft)
+        kept[digest] = {"message_id": body.message_id, "part": body.part}
         conn.execute("UPDATE chats SET kept=? WHERE application_id=?", (encode(kept), key))
         return saved

@@ -5,11 +5,9 @@ import { Menu } from "../../ui/Menu";
 import { CopyButton } from "../../ui/Paper";
 import type { Application } from "../applications/data";
 import { AskChai } from "./talk";
-import { useTalk } from "../ai/talk";
 import { useChange } from "./data";
 import { sheet } from "./sheets";
 
-const Marked = sheet("Answer with chai", () => import("./Marked"));
 const EditQuestion = sheet("Their question", () => import("./EditQuestion"));
 const Answering = sheet("Your answer", () => import("./Answering"));
 
@@ -63,7 +61,6 @@ export function Answers({
   sent?: boolean;
 }) {
   const ask = useContext(AskChai);
-  const talk = useTalk(app.id, !!Object.keys(app.answers).length);
   const [writing, setWriting] = useState<Question | null>(null);
   const [editing, edit] = useState<{ question?: Question; app: Application }>();
   const add = useRef<HTMLButtonElement>(null);
@@ -84,11 +81,6 @@ export function Answers({
       <ul className="ch-rows desk-answers">
         {app.questions.map((question) => {
           const answer = answerText(kept(app, question));
-          const saved = talk.data?.kept;
-          const draft =
-            answer && saved && Object.hasOwn(saved, question.id)
-              ? saved[question.id]
-              : null;
           const canAsk = ask && (question.type ?? "text") === "text";
           const action = answer ? "Change" : "Write it";
           return (
@@ -96,25 +88,22 @@ export function Answers({
               <div className="grow">
                 <strong>{question.label}</strong>
                 <br />
-                {draft ? (
-                  <Marked
-                    text={answer}
-                    draft={draft}
-                    label={question.label}
-                    checking={
-                      talk.data?.messages.find((m) => m.id === draft.message_id)
-                        ?.parts[draft.part]?.checking
-                    }
-                  />
-                ) : (
-                  <span className="desk-words">
-                    {answer ||
-                      (question.required && !sent
-                        ? "No answer yet, and they need one"
-                        : "No answer yet")}
-                  </span>
-                )}
+                <span className="desk-words">
+                  {answer ||
+                    (question.required && !sent
+                      ? "No answer yet, and they need one"
+                      : "No answer yet")}
+                </span>
               </div>
+              {answer && (
+                <CopyButton text={answer}>
+                  Copy
+                  <span className="unseen">
+                    {" "}
+                    the answer to {question.label}
+                  </span>
+                </CopyButton>
+              )}
               {!sent && canAsk && (
                 <button
                   className={answer ? "ch-link" : "ch-btn"}
@@ -134,15 +123,6 @@ export function Answers({
                 >
                   {action}
                 </button>
-              )}
-              {answer && !draft && saved && (
-                <CopyButton text={answer}>
-                  Copy
-                  <span className="unseen">
-                    {" "}
-                    the answer to {question.label}
-                  </span>
-                </CopyButton>
               )}
               {!sent && (
                 <Menu
@@ -165,12 +145,6 @@ export function Answers({
           );
         })}
       </ul>
-      {talk.error && (
-        <p>
-          Could not read what to check.{" "}
-          <TextButton onClick={() => void talk.refetch()}>Try again</TextButton>
-        </p>
-      )}
       {!sent && (
         <TextButton ref={add} onClick={() => edit({ app })}>
           Add a question

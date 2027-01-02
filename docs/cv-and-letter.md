@@ -50,7 +50,8 @@ You find **Facts about me** on [How to write for me](profile.md#how-to-write-for
 For a draft, choose **Ask chai** or the **Chai** tab. **See what goes** shows the text chai sends.
 The globe switches **Search the web** on or off for this talk. Check sources yourself.
 On a keyboard, Enter sends and Shift+Enter starts a line.
-Check marked words. **Keep it** saves the answer. **Delete the talk** leaves saved answers intact.
+Check the underlined sentences. **Keep it** saves the answer.
+**Delete the talk** leaves saved answers intact.
 Copy answers into their form yourself.
 
 Record other requests with **Add a requirement** under **More**, then under **What they ask for**.

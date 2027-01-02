@@ -160,7 +160,7 @@ def test_one_yes_covers_every_message_and_contacts_stay_out(page):
     keep = {"message_id": answer["id"], "part": 1, "question_id": "routes", "expected_version": 1}
     saved = http.post(path + "/keep", json=keep).raise_for_status().json()
     assert saved["answers"] == {"routes": DRAFT} and saved["stage"] == "shortlisted"
-    assert http.get(path).json()["kept"]["routes"]["marks"] == draft["marks"]
+    assert http.get(path).json()["kept"] == {"routes": {"message_id": answer["id"], "part": 1}}
     previous, old_turn = press(page, text="Shorter?")
     assert previous["allowed"]
     http.patch(
@@ -446,8 +446,8 @@ def test_a_draft_without_a_second_look_keeps_its_warning(page, reason):
     saved = http.post(page.path + "/keep", json=keep).raise_for_status().json()
     qid = saved["questions"][-1]["id"]
     assert saved["answers"][qid] == text
-    kept = http.get(page.path).json()["kept"][qid]
-    assert not kept["looked"] and kept["marks"] == draft["marks"]
+    kept = http.get(page.path).json()["kept"]
+    assert kept == {qid: {"message_id": answer["id"], "part": 2}}
     if reason in ("too_long", "contacts", "address"):
         retry = {"expected_version": 1, "message_id": answer["id"], "part": 2, "provider": "claude"}
         assert http.post(page.path + "/preview", json=retry).status_code == 409
@@ -604,9 +604,8 @@ def test_quota_after_release_is_not_an_unsent_message(page):
     assert "I planned routes." in press(page, text="More?")[0]["sent"]
 
 
-@pytest.mark.parametrize("edited", [False, True])
-def test_look_again_checks_the_same_draft_and_only_a_matching_kept_answer(page, edited):
-    """A later edit cannot acquire marks belonging to an older answer."""
+def test_look_again_checks_a_kept_draft_and_an_edited_answer_is_no_longer_that_draft(page):
+    """Undo brings the link back, Look again reads that draft, and deleting the talk ends it."""
     http, path = page.http, page.path
     page.clis(
         "claude",
@@ -619,11 +618,14 @@ def test_look_again_checks_the_same_draft_and_only_a_matching_kept_answer(page, 
     msg = finished(page, url)
     keep = {"message_id": msg["id"], "part": 1, "question_id": "routes", "expected_version": 1}
     saved = http.post(path + "/keep", json=keep).raise_for_status().json()
-    assert not http.get(path).json()["kept"]["routes"]["looked"]
-    if edited:
-        page.ws.update_application(
-            page.key, {"answers": {"routes": "New words."}, "expected_version": saved["version"]}
-        )
+    kept = {"routes": {"message_id": msg["id"], "part": 1}}
+    assert http.get(path).json()["kept"] == kept
+    edit = {"answers": {"routes": "New words."}, "expected_version": saved["version"]}
+    edited = page.ws.update_application(page.key, edit)
+    assert not http.get(path).json()["kept"]
+    undo = {"answers": saved["answers"], "expected_version": edited["version"]}
+    page.ws.update_application(page.key, undo)
+    assert http.get(path).json()["kept"] == kept
     page.clis("claude", claude({"sentences": [said(1)]}), login=LOGIN)
     retry = {"message_id": msg["id"], "part": 1, "provider": "claude", "expected_version": 1}
     preview = http.post(path + "/preview", json=retry).raise_for_status().json()
@@ -638,11 +640,8 @@ def test_look_again_checks_the_same_draft_and_only_a_matching_kept_answer(page, 
     prompts = [r["prompt"] for r in page.clis.runs("claude") if r["prompt"]]
     assert len(prompts) == 3 and prompts[-1] == preview["second_look"]
     http.delete(path, params={"expected_version": 2}).raise_for_status()
-    if edited:
-        assert not http.get(path).json()["kept"]
-        page.ws.update_application(page.key, {"expected_version": 3, "answers": saved["answers"]})
-    kept = http.get(path).json()["kept"]["routes"]
-    assert kept["looked"] == (not edited)
+    assert not http.get(path).json()["kept"]
+    assert page.ws.get_application(page.key)["answers"] == saved["answers"]
 
 
 def test_look_again_names_the_checker_even_when_another_harness_wrote_the_draft(page):

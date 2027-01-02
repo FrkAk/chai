@@ -19,7 +19,7 @@ export function conversation(id?: string) {
       };
 }
 
-/** The same talk identifies sent desks with history and answers with marks. */
+/** The chat reads the talk. A sent desk needs it to know whether there is one. */
 export function useTalk(application_id: string, enabled = true) {
   return useQuery({
     enabled,
