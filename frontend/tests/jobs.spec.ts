@@ -718,7 +718,7 @@ test("a verdict made before a change says so, on the job and in its group", asyn
   await page.goto("about:blank");
   await go(page, address);
   const short = "Doesn’t fit, checked before a change";
-  await expect(note(page).locator(".ch-lead")).toHaveText(short);
+  await expect(note(page).getByText(short, { exact: true })).toBeVisible();
   await expect(
     page.getByRole("article").getByText("Checked before a change."),
   ).toBeVisible({ visible: isPhone(page) });
