@@ -378,7 +378,11 @@ test("the first steps send a device to no setting of the computer", async ({
   page,
 }) => {
   await asDevice(page);
-  await showAi(page, { claude: program() });
+  // A device cannot give the yes, so the page only reads it.
+  const ai = await showAi(page, {
+    claude: program("signed_in", { permission: null }),
+  });
+  ai.claude = program();
   await showChecks(page, "off", {
     before_start: { collection_version: 0, sources: {} },
   });
