@@ -9,8 +9,9 @@ import {
   heading,
   isPhone,
   settled,
+  syntheticPdf,
 } from "./session";
-import { program, showAi } from "./matching";
+import { HELD, program, showAi, showChecks } from "./matching";
 
 const PHONE = "http://chai.example.test";
 const HINT = /open Settings, then Password and look/;
@@ -263,8 +264,8 @@ test("a device leaves out what it may not do, or says where it works", async ({
   await expect(main.getByRole("link", { name: "Type my facts" })).toBeVisible();
 });
 
-test("no press of a device asks a harness", async ({ page }) => {
-  await page.goto("/");
+/** A new application without papers. */
+async function shortlisted(page: Page): Promise<string> {
   const job = await call(page, "/jobs", "POST", {
     title: "Example role",
     company: "Example Labs",
@@ -273,12 +274,18 @@ test("no press of a device asks a harness", async ({ page }) => {
   const { items } = await call(page, "/applications/batch", "POST", {
     items: [{ job_id: job.id }],
   });
+  return items[0].result.id;
+}
+
+test("no press of a device asks a harness", async ({ page }) => {
+  await page.goto("/");
+  const id = await shortlisted(page);
   await asDevice(page);
   await showAi(page, { claude: program() });
   const refused = refusals(page);
   const dialog = page.getByRole("dialog");
   for (const [address, press] of [
-    [`applications/${items[0].result.id}`, "Let chai put it together"],
+    [`applications/${id}`, "Let chai put it together"],
     ["profile", "Group skills"],
     ["profile", "See what goes to group skills"],
     ["sources/names", "Find names of my work"],
@@ -290,7 +297,120 @@ test("no press of a device asks a harness", async ({ page }) => {
     await dialog.getByRole("button", { name: "Close" }).last().click();
     await expect(dialog).toHaveCount(0);
   }
+  for (const [address, role, press] of [
+    ["profile", "button", "Chat with chai"],
+    [`applications/${id}`, "tab", "Chai"],
+  ] as const) {
+    await goThere(page, address);
+    await page.getByRole(role, { name: press, exact: true }).first().click();
+    await expect(page.getByText(AT_COMPUTER)).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: "Write to chai" }),
+    ).toHaveCount(0);
+  }
   expect(refused).toEqual([]);
+});
+
+test("a device can put the line about a plan limit away, without an answer", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date(2026, 11, 22, 9, 0) });
+  await asDevice(page);
+  await showChecks(page, "quota_reserved", { plan: HELD });
+  const refused = refusals(page);
+  const line = page.locator(".ch-line");
+  await goThere(page, "more");
+  await expect(line).toContainText(AT_COMPUTER);
+  await expect(line.getByRole("button")).toHaveText(["Close"]);
+  await line.getByRole("button").click();
+  await expect(line).toHaveCount(0);
+  await goThere(page, "jobs");
+  await settled(page);
+  await expect(line).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
+test("a paper stopped too late stays, and a device says where", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = await shortlisted(page);
+  await asDevice(page);
+  const refused = refusals(page);
+  let arrive = () => {};
+  const held = new Promise<void>((done) => (arrive = done));
+  await page.route("**/api/v1/documents", async (route) => {
+    if (route.request().method() === "POST") await held;
+    return route.fallback();
+  });
+  await goThere(page, `applications/${id}`);
+  await page.getByLabel("Your CV as a PDF", { exact: true }).setInputFiles({
+    name: "cv.pdf",
+    mimeType: "application/pdf",
+    buffer: syntheticPdf("CV"),
+  });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  arrive();
+  await expect(
+    page.getByText("The CV was added before it could be stopped."),
+  ).toBeVisible();
+  expect(refused).toEqual([]);
+});
+
+test("a device shows the photo and offers no other one", async ({ page }) => {
+  await asDevice(page);
+  await goThere(page, "profile");
+  await settled(page);
+  await expect(page.getByText("Add a photo")).toHaveCount(0);
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await page.route("**/api/v1/career/photo", (route) =>
+    route.fulfill({ json: { version: 1, png } }),
+  );
+  await page.reload();
+  await expect(page.locator('main img[src^="data:image/png"]')).toBeVisible();
+  await expect(page.getByText("Change photo")).toHaveCount(0);
+});
+
+test("the first steps send a device to no setting of the computer", async ({
+  page,
+}) => {
+  await asDevice(page);
+  await showAi(page, { claude: program() });
+  await showChecks(page, "off", {
+    before_start: { collection_version: 0, sources: {} },
+  });
+  const refused = refusals(page);
+  const main = page.getByRole("main");
+  await goThere(page, "setup?step=done");
+  await expect(heading(page)).toHaveText("Before chai starts");
+  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
+
+  await showChecks(page, "off", { harness: "claude" });
+  for (const [step, says] of [
+    ["ai", "for job checks"],
+    ["done", "checks no new jobs yet"],
+  ]) {
+    await goThere(page, "setup?step=" + step);
+    await page.reload();
+    await expect(main.getByText(says)).toBeVisible();
+    await expect(main.getByText("any time in")).toHaveCount(0);
+  }
+  expect(refused).toEqual([]);
+});
+
+test("another device learns where the setup code is", async ({ page }) => {
+  await page.goto("/");
+  await answerAt(page, PHONE);
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({
+      json: { configured: false, setup_code: true, authenticated: false },
+    }),
+  );
+  await page.goto(PHONE);
+  await expect(page.getByRole("main")).toContainText(
+    "On the computer chai runs on, type uv run chai again",
+  );
 });
 
 test("the password keeps every right on another device", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, call } from "../api/client";
-import { AWAKE, isHere, THERE, thisComputer } from "../ui/computer";
+import { AWAKE, isHere, thisComputer } from "../ui/computer";
 import { EnterCode } from "./EnterCode";
 import { Quiet } from "../screens/setup/Quiet";
 import { Button } from "../ui/Button";
@@ -161,8 +161,10 @@ function WithPassword({ configured, setupCode = false, onSuccess }: Props) {
                   </>
                 ) : (
                   <>
-                    Type <code>uv run chai dashboard</code>
-                    {THERE}. The code is in the terminal there.
+                    On the computer chai runs on, type <code>uv run chai</code>{" "}
+                    again: the page opens there without a code. If you started
+                    chai with <code>uv run chai dashboard</code>, the code is in
+                    that terminal.
                   </>
                 )
               }
