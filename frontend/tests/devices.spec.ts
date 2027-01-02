@@ -16,6 +16,11 @@ import { HELD, program, showAi, showChecks } from "./matching";
 const PHONE = "http://chai.example.test";
 const HINT = /open Settings, then Password and look/;
 
+// A picture may still be on its way when the last assertion passes.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 /** Settings as somebody sees them who opens chai at an address of its own. */
 async function openDevices(page: Page) {
   await page.route("**/api/v1/workspace", async (route) => {
@@ -107,6 +112,7 @@ test("a code from Settings signs a phone in, and Settings signs it out", async (
   for (const device of [phone, tablet]) {
     await device.reload();
     await expect(device.getByLabel("Code")).toBeVisible();
+    await device.unrouteAll({ behavior: "ignoreErrors" });
     await device.context().close();
   }
 });
@@ -142,8 +148,10 @@ test("an address with a code signs in at once and keeps the code to itself", asy
   await late.locator("input[name=password]").fill("synthetic-browser-password");
   await late.getByRole("button", { name: "Open the door" }).click();
   await expect(heading(late)).toHaveText("Street");
-  await phone.context().close();
-  await late.context().close();
+  for (const device of [phone, late]) {
+    await device.unrouteAll({ behavior: "ignoreErrors" });
+    await device.context().close();
+  }
 });
 
 /** What a device reads and a page with it, by the address of the page. */
@@ -281,9 +289,7 @@ test("no press of a device asks a harness", async ({ page }) => {
   await page.goto("/");
   const id = await shortlisted(page);
   await asDevice(page);
-  const shown = await showAi(page, { claude: program("signed_out") });
-  // Saving the yes as well would need the address of the computer.
-  shown.claude = program();
+  await showAi(page, { claude: program() });
   const refused = refusals(page);
   const dialog = page.getByRole("dialog");
   for (const [address, press] of [
@@ -462,7 +468,6 @@ test("the password keeps every right on another device", async ({ page }) => {
   await expect(main.getByRole("alert")).toContainText(
     "Is the computer that runs chai awake?",
   );
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("Settings speaks of other devices only where one can reach chai", async ({

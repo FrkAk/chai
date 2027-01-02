@@ -43,8 +43,10 @@ export async function allow(
     ...(account && { account }),
   });
   const address = `/__e2e__/harness?${query}`;
+  // Only the browser knows an invented address. The tests' own server answers for it.
+  const real = new URL(page.url()).hostname === "127.0.0.1";
   const saved = await page.request.post(
-    page.url().startsWith("http") ? new URL(address, page.url()).href : address,
+    real ? new URL(address, page.url()).href : address,
   );
   if (!saved.ok()) throw Error("Could not save the yes to the harness.");
 }
