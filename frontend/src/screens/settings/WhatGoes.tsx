@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, call, type Schema } from "../../api/client";
+import { api, call, onDevice, type Schema } from "../../api/client";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
+import { AT_COMPUTER } from "../../ui/computer";
 import { Check } from "../../ui/Field";
 import { named, plural } from "../../ui/format";
 import { Over } from "../../ui/Over";
@@ -364,11 +365,13 @@ export default function WhatGoes({
       ) : (
         <Waiting>Putting together what goes.</Waiting>
       )}
+      {changed && onDevice && <p>{AT_COMPUTER}</p>}
       <Held className="foot">
         <TextButton onClick={onClose}>Close</TextButton>
         {data && changed && (
           <Button
             main
+            atComputer
             busy={!!saving && "Saving"}
             onClick={() =>
               save({ lines: linesOf(data, out) }, onClose, () => void refetch())

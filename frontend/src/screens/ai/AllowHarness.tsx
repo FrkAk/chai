@@ -4,7 +4,6 @@ import { afterRefusal, programsKey, useCheckAi } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { queryClient } from "../../query/query";
 import { Button, TextButton } from "../../ui/Button";
-import { AT_COMPUTER } from "../../ui/computer";
 import { refusal } from "../applications/words";
 import { PROGRAMS, reported, type Provider } from "./programs";
 import { startsWith } from "./Startup";
@@ -86,6 +85,11 @@ export function AllowHarness({
     }
     onAllowed?.();
   }
+  /** A device reads whether the yes was given at the computer, and goes on with the same press. */
+  async function lookAgain() {
+    const found = await look.mutateAsync(false).catch(() => undefined);
+    if (onDevice && found?.[id].permission?.current) onAllowed?.();
+  }
   useEffect(() => {
     if (focus) heading.current?.focus();
   }, [focus]);
@@ -106,7 +110,13 @@ export function AllowHarness({
           </>
         )}
       </h2>
-      {unanswered ? null : permission && account ? (
+      {unanswered ? null : onDevice ? (
+        <p>
+          Do the same once on the computer chai runs on and allow{" "}
+          {permission && account ? "this account" : name} there, then look
+          again.
+        </p>
+      ) : permission && account ? (
         <p>May chai use this account?</p>
       ) : (
         <>
@@ -123,21 +133,19 @@ export function AllowHarness({
         </>
       )}
       {allow.error && <p role="alert">{refusal(allow.error)}</p>}
-      {onDevice && <p>{AT_COMPUTER}</p>}
       <div className="foot ch-acts">
         <TextButton onClick={onNotNow}>Not now</TextButton>
-        {unanswered ? (
+        {unanswered || onDevice ? (
           <Button
             main
             busy={look.isPending && "Looking"}
-            onClick={() => look.mutate(false)}
+            onClick={() => void lookAgain()}
           >
             Look again
           </Button>
         ) : (
           <Button
             main
-            atComputer
             busy={allow.isPending && "Saving"}
             onClick={(e) => {
               if (e.detail < 2) void allowIt();

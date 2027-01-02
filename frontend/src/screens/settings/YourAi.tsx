@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { onDevice } from "../../api/client";
 import { useMatching } from "../../query/shell";
 import { onceGone } from "../../shell/Main";
 import { part } from "../../shell/part";
 import { href, useRoute } from "../../shell/router";
+import { thisComputer } from "../../ui/computer";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { isDemo, PROGRAMS, PROVIDERS } from "../ai/programs";
 import { Ask } from "./Ask";
@@ -58,7 +60,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   // Which AI it is stands on the first page.
   const asks = !data.account || changing;
   const running = !!data.harness || data.enabled;
-  const model = (
+  const model = !onDevice && (
     <Model
       data={data}
       programs={ai.programs.data}
@@ -79,8 +81,8 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
       {PROVIDERS.filter((id) => ai.programs.data?.[id].cleanup_warning).map(
         (id) => (
           <p role="status" key={id}>
-            A conversation may still be in {PROGRAMS[id].name}’s history on this
-            computer.
+            A conversation may still be in {PROGRAMS[id].name}’s history on{" "}
+            {thisComputer()}.
           </p>
         ),
       )}
@@ -111,7 +113,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           }}
         />
       )}
-      {data.before_start && review && (
+      {data.before_start && review && !onDevice && (
         <a
           className="ch-link"
           href={href("setup", {}, { step: "ai", from: "review" })}
@@ -119,12 +121,12 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           Choose a harness for job checks
         </a>
       )}
-      {data.before_start && !review && (
+      {data.before_start && !review && !onDevice && (
         <a className="ch-link" href={href("setup", {}, { step: "done" })}>
           Start job checks in First steps
         </a>
       )}
-      {asks && !data.before_start && !recovery && (
+      {asks && !data.before_start && !recovery && !onDevice && (
         <Ask
           ai={ai}
           data={data}
@@ -146,14 +148,20 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           {used}
         </>
       )}
-      {ai.programs.data && (
+      {onDevice && (
+        <p>
+          You choose the harness, its model and the daily limit on the computer
+          chai runs on.
+        </p>
+      )}
+      {ai.programs.data && !onDevice && (
         <Allowed
           programs={ai.programs.data}
           asked={ai.chosen}
           onGone={() => top.current?.focus({ preventScroll: true })}
         />
       )}
-      {ai.programs.isFetched && !isDemo(ai.programs.data) && (
+      {ai.programs.isFetched && !isDemo(ai.programs.data) && !onDevice && (
         <Companies programs={ai.programs.data} />
       )}
     </div>

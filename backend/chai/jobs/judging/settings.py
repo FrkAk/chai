@@ -102,7 +102,8 @@ class MatchingUpdate(Choice):
     enabled: bool | None = Field(
         default=None,
         strict=True,
-        description="True needs the provider, and that it is allowed (PATCH /ai).",
+        description="True needs a provider that is allowed (PATCH /ai). Without one, the harness "
+        "that had the checks before goes on.",
     )
     daily_limit: int | None = Field(default=None, ge=1, le=5000, strict=True)
     lines: Lines | None = Field(
@@ -122,7 +123,7 @@ class MatchingUpdate(Choice):
 
     @model_validator(mode="after")
     def check_fields(self):
-        """Require the harness on every start, and calls of their own for what stands alone."""
+        """Require calls of their own for what stands alone."""
         fields = self.model_fields_set
         for field in fields:
             if getattr(self, field) is None:
@@ -137,8 +138,6 @@ class MatchingUpdate(Choice):
             raise ValueError("Ask to check jobs again in a separate call.")
         if self.start and not self.enabled and fields != {"expected_version", "start"}:
             raise ValueError("To start without job checks, send only start and expected_version.")
-        if self.enabled and not self.provider:
-            raise ValueError("Name the provider that checks the jobs.")
         return self
 
 
@@ -1002,6 +1001,7 @@ def update(workspace, request, value: MatchingUpdate):
             raise DomainError(409, "before_start", "Go to First steps to start job checks.")
         grant = data["allowed"]
         if value.enabled:
+            provider = provider or grant.get("provider")
             data["allowed"] = permission.for_checks(conn, grant, provider, stamp)
             if data["allowed"] is not grant:
                 fields.append("allowed")

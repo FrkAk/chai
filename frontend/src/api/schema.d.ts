@@ -1747,7 +1747,7 @@ export interface paths {
     head?: never;
     /**
      * Start looking, turn job checks on or off, or change their limit, model and lines.
-     * Send expected_version. First time, add start from before_start. Checks need enabled true and a provider that ai_update allowed. Send limit alone.
+     * Send expected_version. First time, add start from before_start. Checks need enabled true and, the first time, a provider that ai_update allowed. Send limit alone.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -6012,7 +6012,7 @@ export interface components {
        */
       effort?: "low" | "medium" | "high" | "" | null;
       /**
-       * True needs the provider, and that it is allowed (PATCH /ai).
+       * True needs a provider that is allowed (PATCH /ai). Without one, the harness that had the checks before goes on.
        */
       enabled?: boolean | null;
       /**

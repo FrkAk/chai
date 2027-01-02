@@ -138,8 +138,9 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
             </>
           ) : (
             <>
-              <strong>This sends nothing yet.</strong> Job checks start at the
-              end, when you press Start.
+              <strong>This sends nothing yet.</strong>
+              {!onDevice &&
+                " Job checks start at the end, when you press Start."}
             </>
           )}
         </p>

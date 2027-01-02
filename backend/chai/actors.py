@@ -33,8 +33,9 @@ class Actor:
     A token actor carries the token id, its name and its kind (``owner`` for full
     access, ``agent`` for a scoped token) at the time of the change, so the label
     stays readable after the token is renamed or revoked. An agent token's ``scope``
-    comes with each request and is never recorded. Nor is ``device``, the id of the
-    device whose sign-in by code makes the request: it is the owner with fewer rights.
+    comes with each request and is never recorded. ``device`` is the id of the device
+    whose sign-in by code makes the request: it is the owner with fewer rights, and
+    an event names it beside what changed.
     """
 
     kind: str

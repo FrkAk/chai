@@ -202,6 +202,7 @@ export default function Employer({ job }: { job: Job }) {
               <TextButton onClick={() => ask("look")}>See what goes</TextButton>
               {profile && (
                 <TextButton
+                  atComputer
                   disabled={write.isPending}
                   onClick={() =>
                     setForget({

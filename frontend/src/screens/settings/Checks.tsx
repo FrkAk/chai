@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { onDevice } from "../../api/client";
 import { useCollection } from "../../query/collection";
 import Answers from "../../shell/Answers";
 import { DailyMore } from "../../shell/DailyMore";
@@ -176,7 +177,9 @@ function Which({
         ) : (
           "."
         )}{" "}
-        <TextButton onClick={onChange}>Change</TextButton>
+        <TextButton atComputer onClick={onChange}>
+          Change
+        </TextButton>
       </p>
       {problem && (
         <div className="ch-rows">
@@ -371,7 +374,7 @@ export function Running({
   const [typed, setTyped] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   const limit = typed ?? String(data.daily_limit);
-  const limits = (
+  const limits = !onDevice && (
     <Limits
       used={stale ? undefined : data.used_today}
       form={form}
@@ -406,19 +409,25 @@ export function Running({
             ai={ai}
             data={data}
             saving={saving}
-            onTurnOn={async () => {
-              if (form.current?.reportValidity() === false) return;
-              await saving.turnOn({
-                provider: given,
-                daily_limit: Number(limit),
-              });
-              setTyped(undefined);
-            }}
+            onTurnOn={
+              onDevice
+                ? undefined
+                : async () => {
+                    if (form.current?.reportValidity() === false) return;
+                    await saving.turnOn({
+                      provider: given,
+                      daily_limit: Number(limit),
+                    });
+                    setTyped(undefined);
+                  }
+            }
           />
           <Which id={given} data={data} ai={ai} onChange={onChange} />
         </>
       )}
-      {harness && <StartLine needed={!asks && data.state === "no_runner"} />}
+      {harness && (
+        <StartLine needed={!onDevice && !asks && data.state === "no_runner"} />
+      )}
       {given && (
         <>
           {uses}

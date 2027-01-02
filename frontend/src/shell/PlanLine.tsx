@@ -1,7 +1,6 @@
 // The line under the header that says how much of the AI plan is used, and asks
 // whether job checks go on. chai keeps the answer, so every window knows it.
 import { lazy, Suspense, useState } from "react";
-import { onDevice } from "../api/client";
 import { useChecks } from "../query/shell";
 import { sectionOf } from "../screens/settings/shared";
 import { Line } from "../ui/Frame";
@@ -161,7 +160,6 @@ export function PlanLine() {
     );
   }
 
-  if (asked && asked === closed) return null;
   return (
     <Line
       status={then}
@@ -187,16 +185,6 @@ export function PlanLine() {
             onLost={focusPage}
           />
         </Suspense>
-      )}
-      {said && onDevice && (
-        <TextButton
-          onClick={() => {
-            close(asked);
-            focusPage();
-          }}
-        >
-          Close
-        </TextButton>
       )}
     </Line>
   );

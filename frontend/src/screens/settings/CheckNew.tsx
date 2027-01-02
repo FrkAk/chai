@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { onDevice } from "../../api/client";
 import { loaded } from "../../shell/Broken";
 import { Button, TextButton } from "../../ui/Button";
 import { Switch } from "../../ui/Choice";
@@ -18,7 +19,8 @@ export function CheckNew({
   ai,
   data,
   saving,
-  onTurnOn = () => saving.turnOn({ provider: id }),
+  // A device goes on with the harness that was chosen at the computer.
+  onTurnOn = () => saving.turnOn(onDevice ? {} : { provider: id }),
 }: {
   id: Provider;
   ai: Chosen;

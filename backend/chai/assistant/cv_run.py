@@ -212,7 +212,9 @@ async def read(ws, request, body):
 
 
 def require_local(request):
-    """Permit only requests from this computer to its own loopback address."""
+    """Permit this computer at its own loopback address, and a device signed in with a code."""
+    if current_actor().device:
+        return
     local = ("127.0.0.1", "::1", "localhost", NAME)
     # A reverse proxy on this computer may replace both the peer and Host.
     origin = request.headers.get("origin") if current_actor().kind == "owner" else None
