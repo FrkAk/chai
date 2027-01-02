@@ -481,9 +481,16 @@ def stopped(reader):
 @pytest.mark.parametrize("stop", ["logout", "restore", "timeout", "child", "database"])
 def test_stop(app, reader, owner_session, monkeypatch, stop):
     """A second call is refused immediately. Every stop tears down the first call."""
-    if stop == "timeout":
-        assert cv_run.CV_TIMEOUT == 900
-        monkeypatch.setattr(cv_run, "CV_TIMEOUT", 3)
+    limits, limited = [], asyncio.timeout
+
+    def remembered(delay):
+        """Keep the time limit of each request, to let it end later."""
+        limit = limited(delay)
+        if delay == 900:
+            limits.append((asyncio.get_running_loop(), limit))
+        return limit
+
+    monkeypatch.setattr(asyncio, "timeout", remembered)
     reader("claude", {"stubborn": True}, login=LOGIN)
     cookie, csrf = owner_session
     with (
@@ -492,7 +499,7 @@ def test_stop(app, reader, owner_session, monkeypatch, stop):
             base_url=url,
             cookies={app.state.auth.cookie: cookie},
             headers={"X-CSRF-Token": csrf},
-            timeout=8,
+            timeout=30,  # longer than ``hanging`` waits
         ) as http,
         ThreadPoolExecutor(1) as pool,
     ):
@@ -518,6 +525,9 @@ def test_stop(app, reader, owner_session, monkeypatch, stop):
         elif stop == "child":
             [pid] = children(os.getpid(), "chai.cli.cv")
             os.kill(pid, signal.SIGKILL)
+        elif stop == "timeout":
+            loop, limit = limits[0]
+            loop.call_soon_threadsafe(limit.reschedule, loop.time())
         response = first.result(timeout=6)
         assert MARK not in response.text
         assert (
