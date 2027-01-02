@@ -2015,6 +2015,16 @@ test.describe("a new workspace", () => {
       });
   }
 
+  /** What the page sends from here on to start the search or the checks. */
+  function starts(page: Page) {
+    const sent: unknown[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "PATCH" && r.url().endsWith("/matching"))
+        sent.push(r.postDataJSON());
+    });
+    return sent;
+  }
+
   /** Select a signed-in harness in First steps without allowing a check. */
   async function chooseHarness(page: Page) {
     const login = await page.request.get(server.url + "/api/v1/ai");
@@ -2102,12 +2112,8 @@ test.describe("a new workspace", () => {
     page,
   }) => {
     await developer(page);
-    const sent: unknown[] = [];
+    const sent = starts(page);
     const before = await call(page, "/matching");
-    page.on("request", (r) => {
-      if (r.method() === "PATCH" && r.url().endsWith("/matching"))
-        sent.push(r.postDataJSON());
-    });
     await chooseHarness(page);
     for (const word of [
       "Deniz Kaya, Backend developer",
@@ -2490,11 +2496,72 @@ test.describe("a new workspace", () => {
     last.name = "Red Elm";
     last.version++;
     checks.before_start!.sources[last.id] = last.version;
+    const { held, release } = hold();
+    await page.route(
+      "**/api/v1/automation",
+      async (route) => {
+        await held;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    const sent = starts(page);
     await press(page, "Start looking");
     await expect(sheet(page).getByRole("alert")).toContainText("sites changed");
+    // Start still reads: this look ends its read.
     await press(page, "Look again");
+    release();
     await press(page, "Show all 501 sites");
     await expect(sheet(page)).toContainText("Red Elm");
+    expect(sent).toEqual([]);
+  });
+
+  test("Start and a look for the signed-out harness wait for each other", async ({
+    page,
+  }) => {
+    await developer(page);
+    const shown = await chooseHarness(page);
+    shown.claude = program("signed_out");
+    await page.reload();
+    const sent = starts(page);
+    const again = sheet(page).getByRole("button", { name: "Look again" });
+    const looking = sheet(page).getByRole("button", { name: "Looking" });
+    const look = hold();
+    await page.route(
+      "**/api/v1/ai?refresh=true",
+      async (route) => {
+        await look.held;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await again.press("Enter");
+    await expect(looking).toHaveCount(2);
+    await looking.last().press("Enter");
+    shown.claude = program();
+    look.release();
+    await expect(
+      sheet(page).getByRole("button", { name: "Start search and checks" }),
+    ).toBeVisible();
+    expect(sent).toEqual([]);
+
+    shown.claude = program("signed_out");
+    await page.reload();
+    await expect(again).toBeEnabled();
+    const read = hold();
+    await page.route(
+      "**/api/v1/automation",
+      async (route) => {
+        await read.held;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await press(page, "Start looking");
+    await expect(again).toBeDisabled();
+    read.release();
+    await expect(page).toHaveURL(/#today$/);
+    expect(sent).toHaveLength(1);
   });
 
   test("leaving while Start checks the saved facts does not release a late request", async ({
@@ -2517,11 +2584,7 @@ test.describe("a new workspace", () => {
       },
       { times: 1 },
     );
-    const requests: unknown[] = [];
-    page.on("request", (r) => {
-      if (r.method() === "PATCH" && r.url().endsWith("/matching"))
-        requests.push(r.postDataJSON());
-    });
+    const requests = starts(page);
     const pending = page.waitForRequest("**/api/v1/career/profile");
     await press(page, "Start search and checks");
     await pending;

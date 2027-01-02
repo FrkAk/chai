@@ -469,7 +469,9 @@ def serve(snapshot, directory, port=0):
     listener.listen(128)
     # The worker that started this process reads the address from this line.
     print(f"Synthetic workspace at http://127.0.0.1:{listener.getsockname()[1]}", flush=True)
-    server = uvicorn.Server(uvicorn.Config(resettable(app, snapshot), log_level="error"))
+    # Playwright keeps its connections. One that ends here as it is used again fails the test.
+    config = uvicorn.Config(resettable(app, snapshot), log_level="error", timeout_keep_alive=3600)
+    server = uvicorn.Server(config)
     server.run(sockets=[listener])
 
 

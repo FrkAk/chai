@@ -200,6 +200,8 @@ function Choices({ restart }: { restart: () => void }) {
     if (
       !seen ||
       !latest.isSuccess ||
+      // Another look ends this read, which then gives the old answers as its own.
+      latest.dataUpdatedAt === review.dataUpdatedAt ||
       difference(seen, latest.data) ||
       address !== location.hash
     )
@@ -300,7 +302,11 @@ function Choices({ restart }: { restart: () => void }) {
                     program?.state === "signed_out" &&
                     "Sign in there, then look again."}{" "}
                   {!changed && (
-                    <Button onClick={lookAgain} busy={ai.looking && "Looking"}>
+                    <Button
+                      disabled={busy}
+                      onClick={lookAgain}
+                      busy={ai.looking && "Looking"}
+                    >
                       Look again
                     </Button>
                   )}
@@ -378,7 +384,7 @@ function Choices({ restart }: { restart: () => void }) {
               <Held>
                 <Button
                   main
-                  busy={busy && "Starting"}
+                  busy={ai.looking ? "Looking" : busy && "Starting"}
                   onClick={() =>
                     may ? press.press() : void begin().catch(() => {})
                   }
