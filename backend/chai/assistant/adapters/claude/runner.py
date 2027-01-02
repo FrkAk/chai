@@ -200,7 +200,9 @@ def _claude_error(exit_code, events, results, stderr):
     if status == 401 or retry == "authentication_failed" or "Please run /login" in text:
         return _pending_login("claude", _clip(text), exit_code)
     if status == 429 or retry == "rate_limit":
-        return Result("pending_quota", _clip(text), exit_code=exit_code)
+        # "You've hit your session limit", but not "temporarily limiting requests".
+        too_many = not _mentions(text, ("hit your", "usage limit reached"))
+        return Result("pending_quota", _clip(text), exit_code=exit_code, too_many=too_many)
     refused = any(event.get("error") == "model_not_found" for event in events)
     refused = refused or _mentions(text, ("is not available with the claude",))
     # An error of the service keeps this subtype. Other text can be the model's own.

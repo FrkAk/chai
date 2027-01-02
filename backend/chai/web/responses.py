@@ -1552,7 +1552,7 @@ class CheckedAgain(BaseModel):
     """The waiting jobs that have an answer from before a change."""
 
     jobs: int
-    now: int = Field(description="How many of them are read now or can be, one after another.")
+    now: int = Field(description="How many of them are read now or can be.")
     next_at: str | None = Field(
         description="The others are not read before this time. Null if there are none, or if "
         "that is not known."
@@ -1602,7 +1602,7 @@ class Matching(BaseModel):
     )
     checking: bool = Field(description="Whether the CLI is reading a job right now.")
     runs: list[AiRun] = Field(
-        description="What the harness works on right now for this chai, a job check last."
+        description="What the harness works on right now for this chai, job checks last."
     )
     since: str | None
     resume_at: str | None

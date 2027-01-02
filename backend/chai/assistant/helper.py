@@ -26,7 +26,7 @@ from ..access import GENERATION, HELPER
 from ..ai_runs import Usage, count
 from ..common import new_id, now
 from ..home import chai_home, run_folder
-from ..jobs.judging import BUSY
+from ..jobs.judging import BUSY, CHECK_FOLDERS
 from ..jobs.judging.settings import helper_stopped, helper_task
 from .browser import BROWSER_SETTINGS
 from .detection import environment
@@ -120,11 +120,12 @@ async def _reap_child(child):
 def clean_runs():
     """Remove a previous run only if no other service or matching command owns it."""
     home = chai_home(create=False)
-    for name in (*RUNS, "match"):
+    locks = {name: name for name in RUNS} | dict.fromkeys(CHECK_FOLDERS, "match")
+    for name, owner in locks.items():
         if not (home / "runs" / name).exists():
             continue
         try:
-            with (home / f"{name}.lock").open("a") as lock:
+            with (home / f"{owner}.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 with run_folder(name):
                     if name == "cv":

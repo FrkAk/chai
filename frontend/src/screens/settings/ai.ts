@@ -143,8 +143,13 @@ export function standing(
   const byItself = at ? `It goes on by itself ${at}.` : "It goes on by itself.";
   const goesOn = `${byItself} New jobs wait in Not checked.`;
   // The one the person asked for is next, also while the others wait for the plan.
-  if (data.checking || (state === "judging" && asksForOne(data)))
-    return { lead: "Checking a job now", text: counted(data) };
+  if (data.checking || (state === "judging" && asksForOne(data))) {
+    const read = data.progress.reading.length;
+    return {
+      lead: `Checking ${read > 1 ? plural(read, "job") : "a job"} now`,
+      text: counted(data),
+    };
+  }
   switch (state) {
     case "judging":
       return { lead: "Checking new jobs", text: counted(data) };

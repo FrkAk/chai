@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -273,3 +274,46 @@ def test_audit_sees_the_last_line_without_live_answer_limits(tmp_path, monkeypat
     )
     assert result == (0, "first\nlast", "")
     assert lines == [b"first", b"last"]
+
+
+def test_an_interrupt_ends_what_another_thread_runs(tmp_path):
+    """Ctrl+C reaches only the first thread. What the thread runs to clean up is not ended."""
+    interrupt = process.Interrupt()
+
+    def run(ending):
+        """What a thread with this interrupt gets from a program."""
+        process.current.interrupt = interrupt
+        argv = [sys.executable, "-c", CLI, str(tmp_path), ending]
+        try:
+            return process.execute(argv, dict(os.environ), tmp_path, "", 60, grace=0.1)
+        except KeyboardInterrupt:
+            return "interrupted"
+
+    with ThreadPoolExecutor(1) as pool:
+        running = pool.submit(run, "waits")
+        deadline = time.monotonic() + 30
+        while not (tmp_path / "pids").exists():
+            assert time.monotonic() < deadline, "the CLI did not start"
+            time.sleep(0.02)
+        interrupt.send()
+        assert running.result(20) == "interrupted" and left(tmp_path) == []
+        (tmp_path / "pids").unlink()
+        # Sent while nothing runs, it ends the next start and only that.
+        interrupt.send()
+        assert pool.submit(run, "exits").result(20) == "interrupted"
+        assert not (tmp_path / "pids").exists()
+        assert pool.submit(run, "exits").result(30) == (0, "done\n", "")
+
+
+def test_an_interrupt_can_meet_a_program_that_just_ended():
+    """The pipe to it is closed already. The thread still stops, and the next ones are told."""
+    interrupt, told = process.Interrupt(), False
+    with (
+        pytest.raises(KeyboardInterrupt),
+        open(os.devnull, "wb", buffering=0) as life,
+        interrupt.reaching(life),
+    ):
+        life.close()
+        interrupt.send()
+        told = True
+    assert told

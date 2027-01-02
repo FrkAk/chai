@@ -222,7 +222,9 @@ def test_every_event_in_every_state(
         pytest.skip("cannot happen")
     helper = token_actor(HELPER, "chai", "agent", "matching")
     off.db.execute("UPDATE api_tokens SET id=? WHERE id=?", (HELPER, runner.id))
-    child = SimpleNamespace(process=True, asked=int, retry=int, running={}, state="starting")
+    child = SimpleNamespace(
+        process=True, asked=int, retry=int, running={}, state="starting", cancelled=0
+    )
     monkeypatch.setattr(off, "helper", child)
     job = add(off, "Bakery")
     judge(off, job)

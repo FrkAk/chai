@@ -4003,7 +4003,7 @@ export interface components {
        */
       next_at: string | null;
       /**
-       * How many of them are read now or can be, one after another.
+       * How many of them are read now or can be.
        */
       now: number;
       /**
@@ -5816,7 +5816,7 @@ export interface components {
       runner: "chai" | "command" | null;
       runner_seen_at: string | null;
       /**
-       * What the harness works on right now for this chai, a job check last.
+       * What the harness works on right now for this chai, job checks last.
        */
       runs: Array<components["schemas"]["AiRun"]>;
       since: string | null;

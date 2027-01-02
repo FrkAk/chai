@@ -10,6 +10,8 @@ ANSWER_FORM = 1
 # How long the CLI may read one job. Shorter than the 10 minutes after which a runner that asks
 # for nothing counts as gone (settings.py, assistant/helper.py).
 CHECK_SECONDS = 300
+# The run folder of each agent. So many read a job at the same time, one job each.
+CHECK_FOLDERS = ("match", "match-2", "match-3")
 
 # The exit status of ``chai match`` while another one runs on this computer.
 BUSY = 5

@@ -523,9 +523,10 @@ test("the sheet says how far the checks are, and counts only while it is open", 
   checks.progress.reading = [
     job,
     { ...job, job_id: "JOB-2", title: "Depot Planner", company: "" },
+    { ...job, job_id: "JOB-3", title: "Night Dispatcher" },
   ];
   await page.clock.runFor(6_000);
-  await expect(sheet).toContainText("Now: 2 agents, 1 job each");
+  await expect(sheet).toContainText("Now: 3 agents, 1 job each");
   await expect(sheet).toContainText("Depot Planner");
 });
 

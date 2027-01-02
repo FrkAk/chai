@@ -233,10 +233,9 @@ def _codex_error(exit_code, events, stderr):
     text = "\n".join(failures) or stderr
     if _mentions(text, CODEX_LOGIN_TEXTS):
         return _pending_login("codex", _clip(text), exit_code)
-    if _mentions(
-        text, ("usage limit", "quota exceeded", "rate limit", "spend limit", "last status: 429")
-    ):
-        return Result("pending_quota", _clip(text), exit_code=exit_code)
+    used_up = _mentions(text, ("usage limit", "quota exceeded", "spend limit"))
+    if used_up or _mentions(text, ("rate limit", "last status: 429")):
+        return Result("pending_quota", _clip(text), exit_code=exit_code, too_many=not used_up)
     # Codex passes on the sentence of its service, without a code, and only in these events.
     refusal = (
         "model is not supported when using codex with a chatgpt account",

@@ -110,6 +110,7 @@ test("each state of the checks says what happens and what helps, once a job is r
     checking: false,
     asked: [],
     runs: [],
+    progress: { reading: [] },
     waiting: 12,
     used_today: 34,
     daily_limit: 150,
@@ -219,6 +220,11 @@ test("each state of the checks says what happens and what helps, once a job is r
       text: counts,
     });
   }
+  const progress = { reading: [{}, {}, {}] };
+  assert.equal(
+    standing({ ...data, progress, state: "judging", checking: true }, now).lead,
+    "Checking 3 jobs now",
+  );
   // One job the person asked for does not turn the checks on, but it can need them.
   const off = { ...data, enabled: false };
   for (const state of ["judging", "pending_quota", "failed"])

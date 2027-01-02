@@ -525,6 +525,12 @@ class Verdicts:
                 payload = {"verdict": item.verdict}
                 if current_actor().scope == "matching":
                     payload["automatic"] = True  # the label cannot say it: names can be the same
+                    (turn,) = conn.execute(
+                        "SELECT json_extract(data,?) FROM settings WHERE key='matching_runtime'",
+                        (f'$.turns."{item.job_id}"',),
+                    ).fetchone()
+                    if turn:
+                        payload["turn"] = turn
                 events.record(conn, "job_judged", payload=payload, job_id=item.job_id)
             return payload
 
