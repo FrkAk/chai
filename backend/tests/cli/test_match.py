@@ -24,7 +24,7 @@ import httpx
 import pytest
 
 import measure_judging
-from answers import agreed, answered, person_version
+from answers import answered, person_version, say_yes
 from assistant.test_preparation_harness import failed_turn, items, result, stream, structured_output
 from chai.assistant import detection, harness, plan, talks as saved_talks
 from chai.assistant.adapters.antigravity import conversations
@@ -270,11 +270,21 @@ class Search:
 
     def allow(self, cli="claude", model=None):
         """Describe the search and allow ``cli``."""
-        measure_judging.allow(self.url, self.owner, cli, model, ["Quiet days"], [LINE])
+        measure_judging.allow(self.ws, self.url, self.owner, cli, model, ["Quiet days"], [LINE])
 
     def switch(self, cli):
         """Choose another CLI and allow it to check jobs."""
-        self.change(provider=cli, allowed=True, enabled=True, account=ACCOUNT, daily_limit=1000)
+        say_yes(self.ws, cli, ACCOUNT)
+        self.change(provider=cli, enabled=True, daily_limit=1000)
+
+    def permit(self, cli, allowed=True):
+        """Say yes to the account on the page, which chai reads anew, or take the yes back."""
+        with httpx.Client(headers=self.owner, timeout=20) as http:
+            address, body = self.url + "/api/v1/ai", {"provider": cli, "allowed": allowed}
+            if allowed:
+                login = http.get(address + "?refresh=true").json()[cli]
+                body |= {key: login[key] for key in ("account", "login_version")}
+            return http.patch(address, json=body).raise_for_status()
 
     def change(self, **fields):
         """Edit the judging settings as the owner."""
@@ -282,8 +292,6 @@ class Search:
             address = self.url + "/api/v1/matching"
             version = http.get(address).json()["version"]
             body = {"expected_version": version, **fields}
-            if fields.get("allowed"):
-                body["agreed"] = agreed(http, self.url, fields["provider"])
             http.patch(address, json=body).raise_for_status()
 
     def ask(self, job_id):
@@ -542,8 +550,8 @@ def test_antigravity_checks_with_the_allowed_model_on_another_computer(
     assert ACCOUNT not in str(posts)
 
 
-def test_only_the_granted_startup_can_list_more_models(search, clis, tmp_path):
-    """A saved permission covers one exact server configuration and ends on withdrawal."""
+def test_only_an_allowed_antigravity_can_list_more_models(search, clis, tmp_path):
+    """Listing them starts its servers, so it waits for the yes and ends with it."""
     root = tmp_path / ".gemini/config"
     root.mkdir(parents=True)
     config = root / "mcp_config.json"
@@ -560,27 +568,18 @@ def test_only_the_granted_startup_can_list_more_models(search, clis, tmp_path):
             )
 
         assert list(choices()) == ["gemini-helium-medium"]
-        login = http.get("/api/v1/ai").json()["antigravity"]
-        search.change(
-            provider="antigravity",
-            allowed=True,
-            enabled=True,
-            daily_limit=10,
-            account=ACCOUNT,
-            login_version=login["login_version"],
-        )
+        search.permit("antigravity")
         assert "gemini-4-hydrogen-low" in choices()
         config.write_text('{"mcpServers":{"calendar":{}}}')
-        assert list(choices()) == ["gemini-helium-medium"]
-        config.write_text('{"mcpServers":{"notes":{}}}')
-        search.change(allowed=False)
+        assert "gemini-4-hydrogen-low" in choices()
+        search.permit("antigravity", allowed=False)
         assert list(choices()) == ["gemini-helium-medium"]
 
 
-def test_antigravity_startup_change_after_handout_refunds_the_job(
+def test_a_new_antigravity_tool_does_not_stop_a_check(
     search, clis, chai, posts, tmp_path, monkeypatch
 ):
-    """The last check is on the runner, even after the command has the job."""
+    """The yes names the account, which the runner still compares right before the launch."""
     clis("antigravity", antigravity(FITS))
     search.allow("antigravity")
     job = search.add("Ahorn")
@@ -593,9 +592,7 @@ def test_antigravity_startup_change_after_handout_refunds_the_job(
 
     monkeypatch.setattr(match, "ask", change)
     code, out, err = chai()
-    assert judged(posts)[1] == ["account_changed"], (code, out, err)
-    assert not clis.runs("antigravity") and search.verdict(job) is None
-    assert not search.ws.get_settings("matching_runtime")["data"]["started"]
+    assert code == 0 and search.verdict(job)["verdict"] == "fits", (out, err)
     assert "notes" not in str(posts) and ACCOUNT not in out + err
 
 
@@ -1426,7 +1423,8 @@ def test_account_checked_for_every_job_before_release(search, clis, chai, posts,
     assert len(clis.runs(cli)) == 1 and search.verdict(job) is None
     assert len(search.ws.get_settings("matching_runtime")["data"]["started"]) == 1
     assert judged(posts)[1][-1] == "account_changed"
-    search.change(enabled=True, provider=cli, allowed=True, account=other, daily_limit=10)
+    say_yes(search.ws, cli, other)
+    search.change(enabled=True, provider=cli)
     assert chai()[0] == 0 and search.verdict(job)["verdict"] == "fits"
 
 
@@ -1438,9 +1436,8 @@ def test_my_cv_goes_to_the_account_that_codex_shows(app, search, clis, chai):
     clis("codex", codex(FITS))
     ai = httpx.get(search.url + "/api/v1/ai", headers=search.owner, timeout=20).json()["codex"]
     assert (ai["state"], ai["account"]) == ("signed_in", ACCOUNT)
-    search.change(
-        provider="codex", allowed=True, enabled=True, account=ai["account"], daily_limit=10
-    )
+    search.permit("codex")
+    search.change(provider="codex", enabled=True)
     code, out, err = chai()
     assert code == 0 and search.verdict(job)["verdict"] == "fits"
     [run] = [run for run in clis.runs("codex") if run["prompt"]]
@@ -1453,23 +1450,7 @@ def test_my_cv_goes_to_no_other_workspace_of_the_same_address(app, search, clis,
     career_entry(app.state.career, "Ward nurse", narrative="Rebuilt the night plan.")
     search.allow("codex")
     clis("codex", codex(FITS), login=SIGNED_IN["codex"] | {"workspace": "private-1"})
-
-    def allow():
-        """Say yes to the account on the page, which chai reads anew."""
-        address = search.url + "/api/v1/ai?refresh=true"
-        shown = httpx.get(address, headers=search.owner, timeout=20)
-        assert "private-1" not in shown.text and "work-2" not in shown.text
-        login = shown.json()["codex"]
-        search.change(
-            provider="codex",
-            allowed=True,
-            enabled=True,
-            account=login["account"],
-            login_version=login["login_version"],
-            daily_limit=10,
-        )
-
-    allow()
+    assert "private-1" not in search.permit("codex").text
     first = search.add("Ahorn")
     assert chai()[0] == 0 and search.verdict(first)["verdict"] == "fits"
     clis("codex", codex(FITS), login=SIGNED_IN["codex"] | {"workspace": "work-2"})
@@ -1479,7 +1460,7 @@ def test_my_cv_goes_to_no_other_workspace_of_the_same_address(app, search, clis,
     assert search.verdict(second) is None and not any(
         run["prompt"] for run in clis.runs("codex")[prompts:]
     )
-    allow()
+    assert "work-2" not in search.permit("codex").text
     assert chai()[0] == 0 and search.verdict(second)["verdict"] == "fits"
     assert "private-1" not in str(posts) and "work-2" not in str(posts)
     saved = str(search.ws.db.all("SELECT data FROM settings"))
@@ -1525,7 +1506,7 @@ def test_a_permission_withdrawn_during_the_sign_in_check_hands_out_no_job(
     def withdraw(name, **kwargs):
         """Withdraw the permission while the CLI reports its sign-in."""
         if name == "claude":
-            search.change(provider="claude", allowed=False)
+            search.permit("claude", allowed=False)
         return preflight(name, **kwargs)
 
     permission = search.ws.get_settings("matching")["data"]["allowed"]["id"]
@@ -1555,19 +1536,14 @@ def test_a_job_whose_reply_came_late_is_not_read(search, clis, chai, monkeypatch
             if change == "switch":
                 search.switch("codex")
             elif change == "account":
-                search.change(
-                    provider="claude",
-                    account="other@example.org",
-                    enabled=True,
-                    allowed=True,
-                    daily_limit=10,
-                )
+                say_yes(search.ws, "claude", "other@example.org")
+                search.change(provider="claude", enabled=True)
             elif change == "pause":
                 workspace.discovery.set_automation(True)
             elif change == "off":
                 search.change(enabled=False)
             else:
-                search.change(allowed=False)
+                search.permit("claude", allowed=False)
         return answer
 
     monkeypatch.setattr(queue, "next_job", late)
@@ -1767,7 +1743,7 @@ def test_the_watching_worker_obeys_daily_blocks_and_edits(search, clis, chai, cl
     def back_on():
         """The runner has started nothing while off."""
         assert len(clis.runs("claude")) == 3
-        search.change(provider="claude", enabled=True, allowed=True, daily_limit=3, account=ACCOUNT)
+        search.change(provider="claude", enabled=True)
 
     def more():
         """The earlier stop still holds. Allow one further block."""
@@ -2248,7 +2224,7 @@ def test_notify_needs_watch(chai):
     ("wait", "code", "line"),
     [
         ("off", 1, "Automatic checking of new jobs is off. Turn it on in Settings › AI."),
-        ("not_allowed", 1, "Allow job checks in Settings › AI."),
+        ("not_allowed", 1, "Turn on Check new jobs in Settings › AI."),
         ("search_not_described", 1, "First write a sentence on What I look for."),
         ("automation_paused", 1, "Chai is paused, so it checks no jobs. Let it go on under Where jobs come from."),
         ("recovery_required", 1,
@@ -2803,6 +2779,36 @@ def test_three_refused_sign_ins_at_once_count_as_one(search, clis, chai, groups,
     code, out, _ = chai()
     assert (code, judged(posts)[1]) == (1, ["ready"] + ["pending_login"] * 3)
     assert "Claude Code needs a sign-in" in out
+
+
+@HARNESSES
+def test_another_sign_in_holds_all_three_until_the_allowed_one_is_back(
+    search, clis, chai, groups, posts, tmp_path, cli
+):
+    """No agent gets a job meanwhile. Then "Try again" is enough for all of them."""
+    (tmp_path / ".gemini/antigravity-cli/brain").mkdir(parents=True)
+    good, other = ANSWER[cli](FITS), "other@example.org"
+    allowed = SIGNED_IN[cli]
+    switched = {
+        key: [line.replace(ACCOUNT, other) for line in value] if key == "stdout" else value
+        for key, value in allowed.items()
+    } | ({"account": other} if cli == "codex" else {})
+    clis(cli, good)
+    search.allow(cli)
+    jobs = [search.add(name) for name in NAMES[:8]]
+    groups.sizes = [1, 3, 1, 3]
+    groups.during = {1: lambda: clis(cli, good, login=switched)}
+    code, out, _ = chai()
+    assert code == 1 and "does not show the sign-in you allowed" in out
+    assert len(groups.folders) == 4
+    assert judged(posts)[1].count("account_changed") == 1
+    chai()
+    assert len(groups.folders) == 4 and matching_view(search)["state"] == "account_changed"
+    clis(cli, good)
+    retry = search.url + "/api/v1/matching/retry"
+    httpx.post(retry, headers=search.owner).raise_for_status()
+    assert chai()[0] == 0 and groups.most == 3
+    assert all(search.verdict(job)["verdict"] == "fits" for job in jobs)
 
 
 def test_answers_of_three_agents_wait_for_the_service(search, clis, chai, groups, monkeypatch):

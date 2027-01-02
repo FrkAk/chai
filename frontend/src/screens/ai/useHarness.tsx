@@ -1,7 +1,7 @@
 // The harness for one task. It was chosen once, so no page lists them again just to send.
 import { useState, type ReactNode } from "react";
-import { ApiError, type Schema } from "../../api/client";
-import { useAi, useCheckAi } from "../../query/ai";
+import type { Schema } from "../../api/client";
+import { asksForHarness, useAi, useCheckAi } from "../../query/ai";
 import { useMatching } from "../../query/shell";
 import { onceGone } from "../../shell/Main";
 import { Button, TextButton } from "../../ui/Button";
@@ -169,7 +169,7 @@ export function WhatGoes({
  * on with the same press.
  */
 export function usePress(
-  { provider, program, check }: Harness,
+  { provider, program, check }: Pick<Harness, "provider" | "program" | "check">,
   start: (program: Schema<"AIProgram">) => Promise<unknown>,
   onNotNow: () => void,
 ) {
@@ -179,8 +179,7 @@ export function usePress(
     try {
       await start(now);
     } catch (error) {
-      const code = error instanceof ApiError && error.code;
-      if (code !== "permission" && code !== "account_changed") return;
+      if (!asksForHarness(error)) return;
       const fresh = await check.mutateAsync(false).catch(() => undefined);
       if (fresh && !fresh[provider].permission?.current) ask(provider);
     }

@@ -2,10 +2,9 @@ import { useRef, type ReactNode } from "react";
 import { THERE } from "../../ui/computer";
 import { Button } from "../../ui/Button";
 import { Code } from "../../ui/Paper";
-import { GoesAndStays } from "../../ui/Sheet";
 import { Get } from "../ai/Get";
-import { DETAILS, problemOf, PROGRAMS, type Provider } from "../ai/programs";
-import { addsInstructions, needsSignIn } from "./ai";
+import { problemOf, PROGRAMS, type Provider } from "../ai/programs";
+import { needsSignIn } from "./ai";
 import type { Chosen } from "./useYourAi";
 
 /**
@@ -99,29 +98,5 @@ export function ProgramProblem({
       <LookAgain ai={ai} />
       {state === "not_installed" && <Get id={id} />}
     </Problem>
-  );
-}
-
-/** What each new job sends, and what never leaves. */
-export function Sharing({ id, ai }: { id: Provider; ai: Chosen }) {
-  return (
-    <GoesAndStays
-      to={PROGRAMS[id].company}
-      goes={[
-        "Each ad it checks",
-        "What you look for and rule out, as you wrote it, and the languages you speak",
-        "What you have done, from your profile: your jobs, projects, skills, studies and languages",
-        "Up to 8 of your earlier decisions, with your reasons",
-        ...(DETAILS[id].instructions && addsInstructions(ai.programs.data?.[id])
-          ? [DETAILS[id].instructions]
-          : []),
-      ]}
-      stays={[
-        "Your name, email, phone and links from your profile. If your name is Will, even the verb can disappear. Other names and addresses can remain.",
-        "The fields with your employers and schools. A title, a line, a wish or a reason goes with the names in it.",
-        "Your papers",
-        "Your notes and applications",
-      ]}
-    />
   );
 }

@@ -72,8 +72,9 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
   only to lines the check received. Only `rules_out` names the words that break a line in
   the current form (`test_verdicts.py`).
 - An answer sorts new jobs and does nothing else. The person can overrule it.
-- The person allows automatic checks for one harness and one account. Both, and the daily limit,
-  are checked again before each ad is handed over (`test_matching_queue.py`).
+- The person allows a harness with one account once, for everything. Automatic checks have their
+  own switch. The harness, the account and the daily limit are checked again before each ad is
+  handed over (`test_matching_queue.py`).
 - Automatic checks leave most of the plan to the person: `judging/reserve.py` has the limits.
   What the person starts is never held, and a plan that cannot be read stops nothing
   (`test_plan_reserve.py`).

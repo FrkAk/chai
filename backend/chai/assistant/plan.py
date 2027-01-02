@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from ..common import now
 from ..home import chai_home, run_folder
-from ..jobs.judging import settings
+from ..jobs.judging import account_key, login_of, settings
 from ..jobs.judging.settings import Plan, Window
 from ..models import Harness
 from . import detection
@@ -100,7 +100,7 @@ def _read(ws, program, permission, deadline):
         missed = Plan(state="unknown", read_at=stamp, windows=[])
         entry = {
             "grant": allowed["id"],
-            "account": settings.account_key(allowed),
+            "account": account_key(allowed),
             "attempt": stamp.isoformat(),
             "state": "unknown",
         }
@@ -119,7 +119,7 @@ def _read(ws, program, permission, deadline):
         ):
             return missed
         login = detection.probe(
-            program, account=settings.login_of(allowed), timeout=min(5, deadline - time.monotonic())
+            program, account=login_of(allowed), timeout=min(5, deadline - time.monotonic())
         )
         if grant() != allowed:
             return unknown
@@ -131,14 +131,14 @@ def _read(ws, program, permission, deadline):
         elif login["state"] == "signed_in" and time.monotonic() < deadline:
             try:
                 if "model" in allowed:
-                    login.update(model=allowed["model"], workspace=allowed.get("workspace"))
+                    login["model"] = allowed["model"]
                 result = _ask(program, login, folder, deadline, stamp)
                 if program == "antigravity" and result and result.state == "known":
                     left = deadline - time.monotonic()
                     if left <= 0:
                         return missed
                     fresh = detection.probe(
-                        program, account=settings.login_of(allowed), timeout=min(5, left)
+                        program, account=login_of(allowed), timeout=min(5, left)
                     )
                     if fresh["state"] != "signed_in":
                         return missed

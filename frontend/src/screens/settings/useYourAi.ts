@@ -2,8 +2,10 @@
 // the checks.
 import { useEffect, useState, type MouseEvent } from "react";
 import type { Schema } from "../../api/client";
-import { useAi, useCheckAi } from "../../query/ai";
+import { asksForHarness, useAi, useCheckAi } from "../../query/ai";
 import { isConflict } from "../../query/mutation";
+import { queryClient } from "../../query/query";
+import { shellKeys } from "../../query/shell";
 import { useSlip } from "../../ui/Slip";
 import { forgetFirstAi } from "../ai/firstAi";
 import { chooseAi, type Provider } from "../ai/programs";
@@ -65,6 +67,7 @@ export function useChoice(
     same,
     pick,
     programs,
+    check: look,
     refresh: look.mutate,
     refreshed: look.isSuccess,
     /** The sign-in is read now, so nothing can be allowed yet. */
@@ -95,38 +98,54 @@ export type Chosen = ReturnType<typeof useChoice>;
 export function useSave(data: Checks, onSaved: (change: Change) => void) {
   const { say } = useSlip();
   const update = useUpdateMatching();
+  /** Say why nothing was saved. */
+  function refuse(error: Error, change: Change) {
+    say({
+      text: !isConflict(error)
+        ? "Chai did not answer. Look how it stands before you press again."
+        : error.code !== "conflict" || change.recheck
+          ? error.message
+          : change.enabled === false
+            ? "This changed in another window, so checking was not turned off. If it is still on, press it again."
+            : "This changed in another window, so nothing was saved. Look at it and try again.",
+      stays: "refused",
+    });
+  }
   return {
     saveChoice: update.mutateAsync,
     saving: update.isPending ? update.variables : undefined,
-    /** What was asked is not how it stands any more. */
-    refused: isConflict(update.error) ? update.error : null,
-    save(change: Change, done?: () => void) {
+    /** Turn checks on, or hand on that the harness has no yes for this account. */
+    async turnOn(chosen: Change) {
+      const change = { ...chosen, enabled: true };
+      try {
+        // The yes before it may have changed the version already.
+        const now = queryClient.getQueryData<Checks>(shellKeys.matching);
+        await update.mutateAsync(
+          { ...change, expected_version: (now ?? data).version },
+          {
+            onSuccess() {
+              forgetFirstAi();
+              onSaved(change);
+            },
+          },
+        );
+      } catch (error) {
+        if (!asksForHarness(error)) refuse(error as Error, change);
+        throw error;
+      }
+    },
+    save(change: Change, done?: () => void, refused?: () => void) {
       if (update.isPending) return;
       update.mutate(
         { ...change, expected_version: data.version },
         {
           onSuccess: () => {
-            if (change.allowed === false)
-              say({
-                text: "Permission for job checks is taken back. Company searches are separate.",
-              });
-            if (change.allowed !== undefined) forgetFirstAi();
             onSaved(change);
             done?.();
           },
           onError: (error) => {
-            if (isConflict(error) && error.code === "choice_changed") return;
-            say({
-              text: !isConflict(error)
-                ? "Chai did not answer. Look how it stands before you press again."
-                : change.recheck ||
-                    (change.start && error.code !== "person_changed")
-                  ? error.message
-                  : change.enabled === false && change.allowed === undefined
-                    ? "This changed in another window, so checking was not turned off. If it is still on, press Turn off again."
-                    : "This changed in another window, so nothing was saved. Look at it and try again.",
-              stays: "refused",
-            });
+            refuse(error, change);
+            refused?.();
           },
         },
       );

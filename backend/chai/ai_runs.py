@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from .common import encode, now
 from .dates import local_day
-from .errors import DomainError
 from .models import Harness, Input
 
 Purpose = Literal["check_job", "read_cv", "propose_searches", "make_cv", "chat", "web_search"]
@@ -130,16 +129,6 @@ def effective(data, program: Harness, defaults: RunDefaults) -> tuple[str, Effor
     if program == "antigravity":
         return model, None
     return model, chosen["efforts"][program] or defaults.effort
-
-
-def check_shown(permission, chosen):
-    """Refuse an old page before sending anything or saving its permission."""
-    if (permission.model, permission.effort) != chosen:
-        raise DomainError(
-            409,
-            "choice_changed",
-            "The model or effort changed. Load the page again before you allow it.",
-        )
 
 
 class Usage(Input):

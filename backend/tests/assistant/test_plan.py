@@ -8,7 +8,7 @@ from threading import Barrier
 
 import pytest
 
-from answers import agreed
+from answers import say_yes
 from chai.assistant import plan
 from chai.jobs.judging import settings
 from doubles import Clock
@@ -117,18 +117,16 @@ def local(tmp_path, monkeypatch):
 
 
 def allow(client, name, account=ACCOUNT):
-    """Grant permission for one account through the owner operation."""
+    """Turn on checks with one account."""
+    say_yes(client.app.state.workspace, name, account)
     version = client.get(MATCHING).json()["version"]
     response = client.patch(
         MATCHING,
         json={
-            "allowed": True,
             "enabled": True,
             "provider": name,
-            "account": account,
             "daily_limit": 5,
             "expected_version": version,
-            "agreed": agreed(client, provider=name),
         },
     )
     assert response.status_code == 200, response.text

@@ -45,7 +45,7 @@ Only your name is needed. **Go on tomorrow** keeps what you have.
    press **Read it**. Check the details and press **Keep it**. The job appears in **Review**.
 5. **Review.** Look over your profile, wishes and sites. **Check my facts** lets you correct a line.
    Automatic visits wait until you start. **Test it** looks at the sites you selected right away.
-   For job checks, choose **See what goes**, **Back to review**, then **Start search and checks**.
+   For job checks, press **Start search and checks**.
    With just a pasted ad, the last button is **Start job checks**, or **Read in Jobs** without AI.
    To search without checks, choose **Without AI**, then **Start looking**.
    **Go to Start** on **Street** takes you back.

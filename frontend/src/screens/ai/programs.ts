@@ -40,22 +40,21 @@ export const DETAILS = {
     searchHelp: "choose another model in the Claude Code table.",
     companySearch: "",
     chatSearch: "",
-    instructions: "",
+    adds: "Claude Code adds the email address of your account.",
   },
   codex: {
     work: "CVs, skills, chat and search suggestions",
     searchHelp: "stop company searches and choose another harness.",
     companySearch: ". Chai asks Codex to use saved pages only.",
     chatSearch: "Codex uses saved pages.",
-    instructions:
-      "Your own instructions for Codex (AGENTS.md), if you have any",
+    adds: "Codex also sends your own AGENTS.md, if you have one.",
   },
   antigravity: {
     work: "CVs, skills, chat, company searches and search suggestions",
     searchHelp: "choose another model in the Antigravity table.",
     companySearch: "",
     chatSearch: "",
-    instructions: "",
+    adds: "",
     privacy:
       "Google stores what Antigravity gets and uses it to improve its products. People who work for Google may read it. You can change the use in Antigravity's settings.",
     unknown:
@@ -65,8 +64,7 @@ export const DETAILS = {
       help: "Check what starts with each run, then allow it again.",
     },
     starts: "Antigravity may start each run with",
-    moreModels:
-      "Other models may appear after you allow Antigravity to check jobs or look up companies.",
+    moreModels: "Other models may appear after you allow Antigravity.",
   },
 } satisfies Record<Provider, object>;
 

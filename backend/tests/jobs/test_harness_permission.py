@@ -1,6 +1,8 @@
 """One yes for a harness and its account covers all that chai asks it."""
 
-from answers import agreed
+import pytest
+
+from answers import say_yes
 from assistant.test_answer import APPROVED
 from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN
 from chai.assistant import answer
@@ -10,6 +12,7 @@ from cli.test_match import UNSEEN, clis  # noqa: F401
 from jobs.test_verdicts import LOOKING_FOR, add_job, describe
 
 PATH = "/api/v1/ai"
+MATCHING = "/api/v1/matching"
 TOOLS = '{"mcpServers":{"notes":{}}}'
 
 
@@ -82,28 +85,120 @@ def test_new_antigravity_tools_keep_the_yes(client, clis, tmp_path):  # noqa: F8
     assert login["startup"]["servers"] == ["notes"] and login["permission"]["current"]
 
 
-def test_a_yes_to_job_checks_covers_the_rest(client, clis, token):  # noqa: F811
-    """Nobody who allowed job checks is asked again. Taking the yes back ends them too."""
+@pytest.fixture
+def older(client, clis):  # noqa: F811
+    """A workspace of 0.1.4 that allowed job checks with one ticked line, for other text."""
     clis("claude", {}, login=LOGIN)
     ws = client.app.state.workspace
     describe(ws.preferences, "looking_for", 0, LOOKING_FOR)
+    describe(ws.preferences, "facts", 0, ["I need a work permit."])
+    (fact,) = client.get("/api/v1/career/background").json()["facts"]
+    grant = {"provider": "claude", "account": ACCOUNT, "id": "a" * 32, "generation": 0}
+    grant |= {"at": "2026-12-30T00:00:00+00:00", "background": 0, "facts": [fact["id"]]}
+
+    def save(**fields):
+        """Store what 0.1.4 saved."""
+        ws.set_settings("matching", {"enabled": True, "allowed": grant} | fields)
+        return ws
+
+    return save
+
+
+def matching(client, **fields):
+    """Change the job checks as they are now."""
+    version = client.get(MATCHING).json()["version"]
+    return client.patch(MATCHING, json={"expected_version": version, **fields})
+
+
+def hand_out(client, token):
+    """What the next job check gets."""
+    ready = {"ready": client.app.state.workspace.get_settings("matching")["data"]["allowed"]["id"]}
+    runner = token(scope="matching")["headers"]
+    return client.post(MATCHING + "/next", headers=runner, json=ready).raise_for_status().json()
+
+
+def test_checks_of_an_earlier_version_go_on(client, older, token):
+    """Nobody who allowed job checks is asked again, whatever text stood there. Taking the yes
+    back ends them with the ticked lines."""
+    ws = older()
     job = add_job(ws)["id"]
-    checks = {"provider": "claude", "enabled": True, "allowed": True, "daily_limit": 150}
-    checks |= {"expected_version": 0, "account": ACCOUNT, "agreed": agreed(client)}
-    client.patch("/api/v1/matching", json=checks).raise_for_status()
     seen = see(client, "claude")["permission"]
     assert seen["account"] == ACCOUNT and seen["current"] and seen["at"]
-    ready = {"ready": ws.get_settings("matching")["data"]["allowed"]["id"]}
-    runner = token(scope="matching")["headers"]
-    taken = client.post("/api/v1/matching/next", headers=runner, json=ready).raise_for_status()
-    assert taken.json()["job"]["id"] == job
-    clis("claude", {}, login=other(LOGIN))
-    assert not see(client, "claude")["permission"]["current"]
+    task = hand_out(client, token)
+    assert task["job"]["id"] == job and "I need a work permit." in task["looking_for"]
+    matching(client, daily_limit=20).raise_for_status()
+    assert client.get("/api/v1/career/background").json()["facts"][0]["goes"]
     change(client, "claude", allowed=False).raise_for_status()
     assert see(client, "claude")["permission"] is None
-    view = client.get("/api/v1/matching").json()
+    view = client.get(MATCHING).json()
     assert view["harness"] is None and not view["enabled"]
     assert not ws.get_settings("matching_runtime")["data"]["pending"]
+    assert not client.get("/api/v1/career/background").json()["facts"][0]["goes"]
+
+
+def test_checks_that_were_off_stay_off_until_the_person_turns_them_on(client, older):
+    """The older yes is enough for it. Another harness needs its own, and the first one keeps."""
+    older(enabled=False)
+    assert client.get(MATCHING).json()["state"] == "off"
+    refused = matching(client, enabled=True, provider="codex")
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "permission"
+    assert matching(client, enabled=True, provider="claude").json()["state"] != "off"
+    say_yes(client.app.state.workspace, "codex", ACCOUNT)
+    assert matching(client, enabled=True, provider="codex").json()["harness"] == "codex"
+    assert allowed(client, "claude", ACCOUNT)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_a_yes_for_the_next_account_moves_the_checks(client, older, clis, token, enabled):  # noqa: F811
+    """They go on as they were, on or off, and what went to the account before ends."""
+    ws = older()
+    add_job(ws)
+    assert hand_out(client, token)["job"]
+    matching(client, provider="claude", enabled=enabled).raise_for_status()
+    clis("claude", {}, login=other(LOGIN))
+    assert not see(client, "claude")["permission"]["current"]
+    change(client, "claude").raise_for_status()
+    view = client.get(MATCHING).json()
+    assert (view["account"], view["enabled"]) == ("ben@example.org", enabled)
+    assert not ws.get_settings("matching_runtime")["data"]["pending"]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ticks_of_an_earlier_version_outlive_a_yes_for_the_next_account(
+    client,
+    older,
+    clis,  # noqa: F811
+    enabled,
+):
+    """That yes can be the first thing anybody does after the update."""
+    older(enabled=enabled)
+    clis("claude", {}, login=other(LOGIN))
+    see(client, "claude")
+    change(client, "claude").raise_for_status()
+    assert client.get(MATCHING).json()["account"] == "ben@example.org"
+    assert client.get("/api/v1/career/background").json()["facts"][0]["goes"]
+
+
+def test_an_earlier_yes_counts_only_in_its_own_workspace(client, older):
+    """A copy restored since then allows nothing."""
+    ws = older()
+    assert see(client, "claude")["permission"]["current"]
+    ws.set_settings("generation", {"value": 1})
+    assert see(client, "claude")["permission"] is None
+
+
+def test_after_another_sign_in_the_allowed_one_goes_on_with_try_again(client, older, token):
+    """Nothing is asked when the allowed account is back. Only the sign-in is compared again."""
+    ws = older()
+    add_job(ws)
+    runner = token(scope="matching")["headers"]
+    report = {"harness": "claude", "state": "account_changed", "permission": "a" * 32}
+    client.post(MATCHING + "/report", headers=runner, json=report).raise_for_status()
+    assert client.get(MATCHING).json()["state"] == "account_changed"
+    client.post(MATCHING + "/retry").raise_for_status()
+    assert client.get(MATCHING).json()["state"] != "account_changed"
+    asked = client.post(MATCHING + "/next", headers=runner, json={}).json()
+    assert asked["wait"] == "check_cli" and asked["account_digest"]
 
 
 def test_a_yes_to_company_searches_is_none_for_the_harness(client, clis):  # noqa: F811

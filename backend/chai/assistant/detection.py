@@ -10,7 +10,7 @@ from threading import Lock
 from ..actors import require_owner
 from ..errors import DomainError
 from ..home import chai_home
-from ..jobs.judging import login_id, login_version, matches_login, settings
+from ..jobs.judging import login_version, matches_login, permission as harnesses
 from ..models import Harness
 from .adapters import SERVICES, service
 from .process import execute
@@ -180,7 +180,7 @@ def probe(
             login,
             account,
             permission,
-            exact=exact or (name == "antigravity" and permission is not None),
+            exact=exact,
         )
     ):
         return {"state": "account_changed"}
@@ -217,18 +217,9 @@ class Detection:
         """Only grants for programs with a notice must record its explicit absence."""
         return service(program).NOTICE_ERROR
 
-    @staticmethod
-    def exact_workspace(program):
-        """Whether permissions require a fresh version for a known workspace."""
-        return service(program).EXACT_WORKSPACE
-
-    def workspace(self, program, account):
-        """The digest of the workspace in which the owner last saw this account, if chai knows it."""
-        seen = self.programs.get(program, {})
-        return seen.get("workspace") if account and seen.get("account") == account else None
-
     def _allowed_models(self, login):
-        """A saved job or company grant may cover the servers a model listing starts."""
+        """The yes for the harness, or an older one to company searches, covers the servers that a
+        model listing starts."""
         ws = self.ws
         if not ws or ws.maintenance or login["state"] != "signed_in" or not login.get("workspace"):
             return
@@ -238,18 +229,15 @@ class Detection:
         with ws.db.connect() as conn:
             if ws.discovery.providers.hold(connection=conn):
                 return
-            jobs = settings.plan_grant(ws, conn, "antigravity", None)
+            yes = harnesses.read(conn, "antigravity", login)
         companies = ws.get_settings("lookups")["data"]
         grant = companies.get("grant", {})
-        job_login = jobs and settings.login_of(jobs) == login_id(
-            login["account"], login["workspace"]
-        )
         company_login = (
             grant.get("provider") == "antigravity"
             and companies.get("code") != "account_changed"
             and login_version(grant["permission"], login) == grant["account"]
         )
-        if not (job_login or company_login):
+        if not ((yes and yes["current"]) or company_login):
             return
         if executable := find_cli("antigravity"):
             service("antigravity").load_models(

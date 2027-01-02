@@ -4,6 +4,8 @@ import hashlib
 from datetime import datetime, timedelta
 from typing import Literal
 
+from ...common import encode
+
 DAY = 24 * 60
 MAX_AD_AGE_DAYS = 14
 ANSWER_FORM = 1
@@ -57,6 +59,21 @@ def account_digest(permission: str, account: str) -> str:
 def login_id(account: str, workspace: str | None) -> str:
     """What is compared of a login: the address, with the digest of its workspace if chai knows it."""
     return f"{account}\n{workspace}" if workspace else account
+
+
+def login_of(grant):
+    """The sign-in of a job check permission, as a check compares it."""
+    # For Antigravity this field of an older permission names what starts with it, no account.
+    place = None if grant["provider"] == "antigravity" else grant.get("workspace")
+    return login_id(grant["account"], place)
+
+
+def account_key(grant, plan=None):
+    """Tell the accounts of a program apart without keeping a name beyond its permission."""
+    key = login_of(grant)
+    if plan and plan.group:
+        key = encode([key, plan.group])
+    return account_digest(grant["provider"], key)
 
 
 def login_version(permission, login):

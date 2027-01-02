@@ -20,7 +20,8 @@ server answers `POST /__e2e__/reset`, which restores its copy (the database and
 the backup files beside it) to the snapshot between tests, and `POST
 /__e2e__/collect`, which runs the queued checks against a fake provider: each
 board lists one synthetic job, and nothing leaves the machine. `POST
-/__e2e__/failed-check` records a refused answer for the newest job.
+/__e2e__/failed-check` records a refused answer for the newest job. `POST
+/__e2e__/harness` saves or ends the yes to a harness that the page only pretends to find.
 None of these routes exist in the product.
 
 $CHAI_E2E_JOBS and $CHAI_E2E_APPLICATIONS set the size of the default workspace
@@ -41,6 +42,7 @@ from datetime import date
 from pathlib import Path
 from time import time
 from unittest.mock import patch
+from urllib.parse import parse_qs
 
 import uvicorn
 from fastapi.testclient import TestClient
@@ -53,6 +55,7 @@ from chai.career.models import CareerReview
 from chai.demo import seed_demo
 from chai.jobs.discovery import sources, tasks
 from chai.jobs.discovery.directory import checked_directory, site_terms
+from chai.jobs.judging import permission
 from chai.jobs.judging.person import still_so
 from chai.store import backups, events
 from chai.store.db import LOCK_NAME
@@ -67,6 +70,7 @@ from street_fixtures import seed_street
 RESET_PATH = "/__e2e__/reset"
 COLLECT_PATH = "/__e2e__/collect"
 FAILED_CHECK_PATH = "/__e2e__/failed-check"
+HARNESS_PATH = "/__e2e__/harness"
 PASSWORD = "synthetic-browser-password"
 # Above this many jobs the workspace is seeded in bulk (large_fixtures.py).
 LARGE = 500
@@ -179,6 +183,7 @@ def resettable(app, snapshot):
             RESET_PATH: reset,
             COLLECT_PATH: lambda: collect_queued(app),
             FAILED_CHECK_PATH: failed_check,
+            HARNESS_PATH: lambda: allow_harness(app, parse_qs(scope["query_string"].decode())),
         }
         if scope["type"] != "http" or scope["path"] not in routes:
             return await app(scope, receive, send)
@@ -190,6 +195,20 @@ def resettable(app, snapshot):
         await send({"type": "http.response.body", "body": b""})
 
     return serve
+
+
+def allow_harness(app, query):
+    """Let the service save what the owner answered about a sign-in that it cannot see here."""
+    ws, fields = app.state.workspace, {key: value for key, (value,) in query.items()}
+    fields["allowed"] = fields["allowed"] == "true"
+    body = permission.HarnessPermission(**{"account": None, "login_version": None} | fields)
+    login = {"account_unanswered": False}
+    with (
+        patch.object(permission, "check_owner"),
+        patch.object(ws.ai, "read"),
+        patch.object(ws.ai, "check_login", return_value=login),
+    ):
+        permission.update(ws, None, body)
 
 
 def seed_library(app, agent):

@@ -78,7 +78,7 @@ function Table({ program, work, total }: Schema<"ProgramUsage">) {
 }
 
 /** Only the work chai asked for, whether or not checks are on now. */
-export function Used() {
+export default function Used() {
   const { data, isPending, isError, refetch, isFetching } = useUsage();
   return (
     <section className="stack" aria-labelledby="used">

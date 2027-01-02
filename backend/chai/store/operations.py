@@ -225,6 +225,7 @@ def enter_recovery(conn, cause, *, backup=False):
     if matching:
         data = json.loads(matching[0])
         data.pop("allowed", None)
+        data.pop("facts", None)
         if cause not in COLLECTING:
             # A restored copy has its own recovery decision. Its sites are switched off below.
             data.pop("before_start", None)

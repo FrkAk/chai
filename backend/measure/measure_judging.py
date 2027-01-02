@@ -22,6 +22,7 @@ from pathlib import Path
 
 import httpx
 
+from answers import say_yes
 from chai.ai_runs import CHECK_DEFAULTS
 from chai.assistant import detection, harness
 from chai.cli import match
@@ -51,17 +52,16 @@ def jobs():
     }
 
 
-def allow(url, owner, cli, model, looking_for, ruled_out, spoken_languages=()):
+def allow(ws, url, owner, cli, model, looking_for, ruled_out, spoken_languages=()):
     """Describe the search and let ``cli`` judge jobs, as the owner of the chai at ``url`` does."""
     matching = {
         "expected_version": 0,
         "enabled": True,
         "daily_limit": 1000,
         "provider": cli,
-        "allowed": True,
-        "account": "reader@example.org",
         "model": model or "",
     }
+    account = "reader@example.org"
     with httpx.Client(base_url=url + "/api/v1", headers=owner, timeout=20, trust_env=False) as http:
         for section, lines in (("looking_for", looking_for), ("ruled_out", ruled_out)):
             body = {"expected_version": 0, "items": [{"text": line} for line in lines]}
@@ -79,13 +79,8 @@ def allow(url, owner, cli, model, looking_for, ruled_out, spoken_languages=()):
                 raise SystemExit(
                     "Measurements need Antigravity signed in without startup components."
                 )
-            matching.update(account=login["account"], login_version=login["login_version"])
-        read = http.get("/career/background").raise_for_status().json()["person_version"]
-        matching["agreed"] = {
-            "person_version": read,
-            "model": model or CHECK_DEFAULTS.models[cli],
-            "effort": None if cli == "antigravity" else CHECK_DEFAULTS.effort,
-        }
+            account = login["account"]
+        say_yes(ws, cli, account)
         http.patch("/matching", json=matching).raise_for_status()
 
 
@@ -102,7 +97,14 @@ def judge(cli, model, run, person, todo):
         lists = SECTIONS[person]
         with serving(app) as url:
             allow(
-                url, owner, cli, model, lists.looking_for, lists.ruled_out, lists.spoken_languages
+                app.state.workspace,
+                url,
+                owner,
+                cli,
+                model,
+                lists.looking_for,
+                lists.ruled_out,
+                lists.spoken_languages,
             )
             os.environ["CHAI_URL"] = url
             os.environ["CHAI_TOKEN"] = auth.create_token("Runner", scope="matching")["token"]

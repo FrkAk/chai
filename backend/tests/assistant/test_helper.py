@@ -25,7 +25,6 @@ from chai import __main__ as entrypoint
 from chai.access import HELPER
 from chai.assistant import helper as module, search_run
 from chai.assistant.helper import Helper
-from chai.career import background
 from chai.desk import writing
 from chai.home import chai_home
 from chai.jobs.judging import queue
@@ -208,8 +207,6 @@ def test_a_new_job_is_judged_without_a_second_command(served, clis, caplog):  # 
 def test_changed_login_stops_native_checks_until_a_new_grant(served, clis):  # noqa: F811
     """No posting goes to the replacement login before the owner explicitly allows it."""
     served.allow()
-    decision = {"provider": "claude", "enabled": True, "allowed": True, "daily_limit": 5}
-    served.change(**decision, account="reader@example.org")
     clis(
         "claude",
         claude(FITS),
@@ -218,15 +215,13 @@ def test_changed_login_stops_native_checks_until_a_new_grant(served, clis):  # n
     job = served.add("Birke")
     served.sees("account_changed", "chai")
     assert served.view()["used_today"] == 0 and not clis.runs("claude")
-    served.change(**decision, account="other@example.org")
+    served.permit("claude")
     until(lambda: served.verdict(job))
     assert len(clis.runs("claude")) == 1
 
 
-@pytest.mark.parametrize(
-    "change", [{"enabled": False}, {"provider": "claude", "allowed": False}], ids=["off", "revoked"]
-)
-def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # noqa: F811
+@pytest.mark.parametrize("revoke", [False, True], ids=["off", "revoked"])
+def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, revoke):  # noqa: F811
     """The CLI, the helper and its token are gone."""
     clis("claude", {"hang": True})
     served.allow()
@@ -234,7 +229,7 @@ def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # 
     hanging(clis)
     assert served.view()["checking"] is True
     pid = served.helper.process.pid
-    served.change(**change)
+    served.permit("claude", allowed=False) if revoke else served.change(enabled=False)
     gone(clis)
     until(lambda: not running(pid) and not served.tokens())
     view = served.view()
@@ -242,7 +237,7 @@ def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # 
     assert served.verdict(job) is None
 
 
-@pytest.mark.parametrize("change", ["off", "pause"])
+@pytest.mark.parametrize("change", ["off", "pause", "taken back"])
 def test_the_owner_ends_what_three_agents_read(served, clis, change):  # noqa: F811
     """All three are shown, and none of their programs goes on or has its answer stored."""
     clis("claude", claude(FITS) | {"after": 1})
@@ -254,12 +249,28 @@ def test_the_owner_ends_what_three_agents_read(served, clis, change):  # noqa: F
     assert len(reading) == 3 and {run["subject"] for run in view["runs"]} == reading
     if change == "off":
         served.change(enabled=False)
-    else:
+    elif change == "pause":
         served.ws.discovery.set_automation(True)
+    else:
+        served.permit("claude", allowed=False)
     gone(clis)
     until(lambda: served.helper.process is None)
     assert not list((chai_home() / "runs").iterdir()) and not served.view()["checking"]
     assert sum(served.verdict(job) is not None for job in jobs) == 1
+
+
+def test_a_yes_for_another_account_ends_what_three_agents_read(served, clis):  # noqa: F811
+    """Their jobs go to the new account, in new runs."""
+    clis("claude", claude(FITS) | {"after": 1})
+    jobs = [served.add(name) for name in ("Ahorn", "Birke", "Ulme", "Eiche")]
+    served.allow()
+    hanging(clis, 3)
+    login = {"stdout": ['{"authMethod":"claude.ai","email":"other@example.org"}']}
+    clis("claude", claude(FITS), login=login)
+    served.permit("claude")
+    gone(clis)
+    until(lambda: all(served.verdict(job) for job in jobs))
+    assert len(clis.runs("claude")) == 7 and served.view()["account"] == "other@example.org"
 
 
 def test_one_asked_job_starts_the_helper_and_ends_it_again(served, clis):  # noqa: F811
@@ -567,7 +578,6 @@ def ready(app, owner_token, clis):  # noqa: F811
     grant = {
         "provider": "claude",
         "account": "reader@example.org",
-        "background": background.FORM,
         "id": "a" * 32,
         "generation": 0,
         "at": "2026-01-01T00:00:00+00:00",

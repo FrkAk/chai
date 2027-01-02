@@ -1,7 +1,6 @@
-import { useIsFetching, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call, type Schema } from "../../api/client";
-import { shellKeys } from "../../query/shell";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Check } from "../../ui/Field";
@@ -9,41 +8,17 @@ import { named, plural } from "../../ui/format";
 import { Over } from "../../ui/Over";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { Startup } from "../ai/Startup";
-import {
-  PROGRAMS,
-  reported,
-  usesOf,
-  usesWords,
-  type Provider,
-} from "../ai/programs";
+import { DETAILS, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { StaysOut } from "../profile/StaysOut";
 import { EMPLOYMENTS, LEVELS, type About } from "../profile/entry";
 import { periodOf } from "../profile/display";
 import { placeOf, type Entry } from "../profile/data";
 import { groups, type Dates } from "../profile/model";
-import { Held, LookAgain, Sharing } from "./AiParts";
-import { permission } from "./queries";
-import type { Checks, Chosen, Saving } from "./useYourAi";
+import { Held } from "./AiParts";
+import { linesOf } from "./queries";
+import { useSave, type Checks } from "./useYourAi";
 
 type Text = Schema<"Background">;
-
-/** Start alone grants permission. The preview keeps only the lines chosen here. */
-interface ReviewText {
-  text: Text;
-  out: Set<string>;
-  tick: (id: string, checked: boolean) => void;
-  accept: () => void;
-}
-
-/** Settings saves here. First steps can only take the selection back. */
-type Decision =
-  | {
-      saving: Saving;
-      review?: never;
-      onTick: (key: string, checked: boolean) => void;
-      onAgain: (read?: string[], keepTicks?: boolean) => void;
-    }
-  | { saving?: never; review: ReviewText; onTick?: never; onAgain?: never };
 
 /** A line of Profile without its number and dash. */
 const bare = (text: string) => text.replace(/^\d+ (- )?/, "");
@@ -98,32 +73,6 @@ function wishesOf({ looking_for, ruled_out, examples }: Text["beside"]) {
   };
 }
 
-/** What stands in the text since the person read it, before they can allow it. */
-function New({ now, before }: { now: string[]; before: string[] }) {
-  const added = now.filter((text) => !before.includes(text));
-  if (!added.length)
-    return (
-      before.some((text) => !now.includes(text)) && (
-        <p>
-          <strong>Some lines are gone since you read this.</strong> Nothing new
-          goes.
-        </p>
-      )
-    );
-  return (
-    <div className="ch-note">
-      <strong>New since you read this</strong>
-      <ul>
-        {added.map((text) => (
-          <li className="any" key={text}>
-            {text}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** The wishes and decisions beside the ad, with a way back after editing. */
 function Wishes({
   wanted,
@@ -171,31 +120,6 @@ function Wishes({
   );
 }
 
-/** What the permission for the job checks lets go, and what it uses. */
-function Terms({ id, ai, data }: { id: Provider; ai: Chosen; data: Checks }) {
-  const { name } = PROGRAMS[id];
-  return (
-    <>
-      <Startup id={id} program={ai.programs.data?.[id]} />
-      <Sharing id={id} ai={ai} />
-      <p>
-        Each check uses{" "}
-        {usesWords(id, usesOf(data, id), ai.programs.data?.[id])} and counts
-        toward your plan limit. By itself, chai starts at most{" "}
-        {plural(data.daily_limit, "check")} a day. A job you ask for on its page
-        is checked past that too. Chai also asks {name} how much of your plan
-        you have used.
-      </p>
-      {ai.unsure && !ai.reading && (
-        <p>
-          <strong>Chai could not look how it stands now.</strong> Look again
-          before you allow it.
-        </p>
-      )}
-    </>
-  );
-}
-
 /** So many entries that are no jobs are shown at once. */
 const FEW = 3;
 
@@ -220,21 +144,17 @@ function Said({ entry }: { entry: Entry }) {
 function Told({
   data,
   from,
-  all,
-  onAll,
   out,
   onChange,
   onReviewed,
 }: {
   data: Text;
   from?: string;
-  /** Show everything that waits for a check, not only the jobs. */
-  all?: boolean;
-  onAll: () => void;
   onReviewed?: () => void;
   out: Set<string>;
   onChange: (id: string, text: string, checked: boolean) => void;
 }) {
+  const [all, showAll] = useState(false);
   const byJob = groups(
     data.waiting,
     ({ entry }) => entry.kind === "experience",
@@ -291,7 +211,9 @@ function Told({
             <p>
               Job checks can use {named(others.map(({ entry }) => entry.title))}
               , or lines in them, only after you check them.{" "}
-              <TextButton onClick={onAll}>Show all {others.length}</TextButton>
+              <TextButton onClick={() => showAll(true)}>
+                Show all {others.length}
+              </TextButton>
             </p>
           )}
         </div>
@@ -301,13 +223,14 @@ function Told({
       ) : (
         <>
           <p>
-            This is the exact text. Chai leaves out your name, your contacts and
-            the fields with your employers and schools. A title or a line goes
-            as you wrote it, <strong>also with a name in it</strong>, and a rare
-            job can tell who you are too.{" "}
-            <strong>Untick what should not go.</strong> It stays in your
-            profile, and an agent or script you connect with a key of its own
-            still reads it there. A title you can only change in {profileLink}.
+            This is the text chai sends. Chai leaves out the name and contacts
+            from your profile, and the fields with your employers and schools. A
+            title or a line goes as you wrote it,{" "}
+            <strong>also with a name in it</strong>, and a rare job can tell who
+            you are too. <strong>Untick what should not go.</strong> It stays in
+            your profile, and an agent or script you connect with a key of its
+            own still reads it there. A title you can only change in{" "}
+            {profileLink}.
           </p>
           <Lines lines={data.lines} out={out} onChange={onChange} />
         </>
@@ -343,130 +266,74 @@ function Told({
 }
 
 /**
- * All that goes with a check, who gets it, and the yes to exactly this. Nothing in
- * it changes while it is open: what changed meanwhile is read again first.
+ * The text chai sends with each ad, and which lines stay out of it. Nothing in it changes
+ * while it is open.
  */
 export default function WhatGoes({
   id,
-  now,
-  ai,
-  saving: change,
-  review,
-  round = 1,
-  before,
-  ticks,
-  onTick,
-  all,
-  onAll,
-  onAgain,
+  account,
+  program,
+  data: checks,
+  from,
+  onSaved,
   onClose,
 }: {
   id: Provider;
-  /** The permission as it stands now. */
-  now: Checks;
-  /** The AI that asks for its permission. Without it, the person has given it. */
-  ai?: Chosen;
-  /** How often it was read since it opened. */
-  round?: number;
-  /** What the person read then. */
-  before?: string[];
-  ticks?: Map<string, boolean>;
-  all?: boolean;
-  onAll: () => void;
+  account: string | null;
+  program?: Schema<"AIProgram">;
+  data: Checks;
+  from?: string;
+  onSaved?: () => void;
   onClose: () => void;
-} & Decision) {
+}) {
   const { name, company } = PROGRAMS[id];
-  // After a conflict the next reading must start with the refreshed settings.
-  const refreshing = useIsFetching({ queryKey: shellKeys.matching });
-  const [checks] = useState(now);
-  const [account] = useState(ai ? ai.account : now.account);
-  const [loginVersion] = useState(ai?.loginVersion);
-  const [pressed, press] = useState(false);
-  const {
-    data: fetched,
-    isError,
-    isFetching,
-    refetch,
-  } = useQuery({
-    enabled: !review,
-    queryKey: ["background", round],
+  const { saving, save } = useSave(checks, () => onSaved?.());
+  const [ticks, tick] = useState(new Map<string, boolean>());
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ["background"],
     staleTime: Infinity,
     gcTime: 0,
     queryFn: ({ signal }) =>
       call(api.GET("/api/v1/career/background", { signal })),
   });
-  const data = review?.text ?? fetched;
-  const from = review ? "review" : undefined;
-  const { saving, refused } = change ?? {};
-  const lost = pressed && refused;
-  const reload = lost && refused.code === "choice_changed";
-  const old =
-    lost ||
-    (!saving && now.version !== checks.version) ||
-    (!!ai &&
-      !ai.reading &&
-      (ai.account !== account || ai.loginVersion !== loginVersion));
-  // A job check can change line numbers. Keep a tick only for the same
-  // record and the same words, including when a new line needs a fresh yes.
-  const out = review?.out ?? new Set<string>();
+  /** A job check can change line numbers. Keep a tick only for the same words. */
+  const keyOf = (id: string, text: string) => `${id}:${bare(text)}`;
+  const out = new Set<string>();
   let changed = false;
-  if (!review && data)
-    for (const line of [...data.lines, ...data.facts]) {
-      const { id, text, goes } = line;
-      if (!id) continue;
-      const profile = data.lines.includes(line);
-      const tick =
-        ticks?.get(profile ? id + ":" + bare(text) : id) ??
-        (goes && (profile || !ai));
-      if (!tick) out.add(id);
-      if (tick !== goes) changed = true;
-    }
-  const agreed = !review && data && permission(data, out);
-  const wishes = data && wishesOf(data.beside);
-  const read = wishes && [
-    ...Object.values(wishes).flat(),
-    ...data.facts.map(({ text }) => text),
-    ...data.lines.flatMap(({ text }) => bare(text) || []),
-  ];
+  for (const { id, text, goes } of data ? [...data.lines, ...data.facts] : []) {
+    if (!id) continue;
+    const ticked = ticks.get(keyOf(id, text)) ?? goes;
+    if (!ticked) out.add(id);
+    if (ticked !== goes) changed = true;
+  }
+  const onChange = (id: string, text: string, checked: boolean) =>
+    tick((last) => new Map(last).set(keyOf(id, text), checked));
   return (
     <Over title={`What ${name} gets for each ad`} size="wide" onClose={onClose}>
       <p>
         <strong>
-          {ai ? "If you allow it, this goes" : "It goes"} to {company}, as{" "}
-          <bdi>{reported(account)}</bdi>,
+          It goes to {company}, as <bdi>{reported(account)}</bdi>,
         </strong>{" "}
-        with each ad that {name} checks. To end that, take back your permission
-        in Settings.
+        with each ad that {name} checks. {DETAILS[id].adds} Your employer may
+        see what goes through a work account.
       </p>
-      {checks.before_start && (
-        <p>
-          Your employer may see what goes through a work account.{" "}
-          {checks.before_start.reviewed ||
-          Object.keys(checks.before_start.sources).length
-            ? "Start turns on the sites in Review."
-            : "When you start, chai checks the jobs you have and new ones as they come."}
-        </p>
-      )}
-      {ai && <Terms id={id} ai={ai} data={checks} />}
-      {wishes ? (
+      <Startup id={id} program={program} />
+      {data ? (
         <>
-          {before && <New now={read!} before={before} />}
-          <Wishes {...wishes} from={from} />
+          <Wishes {...wishesOf(data.beside)} from={from} />
           {data.facts.length ? (
             <>
               <h2 className="ch-sign">Facts about me</h2>
               <p>
                 Tick your work permit and lowest pay so the agent can spot an ad
                 that rules you out. Only ticked lines go. If you change or
-                remove one, it stays out until you allow it again.
+                remove one, it stays out until you tick it again.
               </p>
               {data.facts.map(({ id, text }) => (
                 <Check
                   key={id}
                   checked={!out.has(id)}
-                  onChange={({ target: { checked } }) =>
-                    review ? review.tick(id, checked) : onTick(id, checked)
-                  }
+                  onChange={({ target }) => onChange(id, text, target.checked)}
                 >
                   <span className="any">{text}</span>
                 </Check>
@@ -482,16 +349,8 @@ export default function WhatGoes({
             data={data}
             from={from}
             out={out}
-            all={all}
-            onAll={onAll}
-            onChange={(id, text, checked) =>
-              review
-                ? review.tick(id, checked)
-                : onTick(id + ":" + text, checked)
-            }
-            onReviewed={
-              review || old || saving ? undefined : () => onAgain(read, true)
-            }
+            onChange={onChange}
+            onReviewed={from || saving ? undefined : () => void refetch()}
           />
         </>
       ) : isError ? (
@@ -500,94 +359,23 @@ export default function WhatGoes({
           onRetry={() => void refetch()}
           trying={isFetching}
         >
-          Chai did not answer. Read the text before you allow it.
+          Chai did not answer.
         </Trouble>
       ) : (
         <Waiting>Putting together what goes.</Waiting>
       )}
-      {reload ? (
-        <p role="alert">{refused.message}</p>
-      ) : old ? (
-        <p role="alert">
-          <strong>
-            {lost
-              ? "Your change was not saved."
-              : "Something changed while you read."}
-          </strong>{" "}
-          {now.background
-            ? "Job checks still have permission to use your background."
-            : "Nothing is sent until you allow it."}{" "}
-          Read it again first.
-        </p>
-      ) : (
-        !ai &&
-        changed && <p>Your ticks count when you press Allow this text.</p>
-      )}
       <Held className="foot">
-        <TextButton onClick={onClose}>{ai ? "Not now" : "Close"}</TextButton>
-        {review ? (
-          <Button main onClick={review.accept}>
-            Back to review
-          </Button>
-        ) : reload ? (
-          <Button main onClick={() => location.reload()}>
-            Load again
-          </Button>
-        ) : old ? (
+        <TextButton onClick={onClose}>Close</TextButton>
+        {data && changed && (
           <Button
             main
-            key="again"
-            busy={!!lost && refreshing > 0 && "Reading settings"}
-            onClick={() => onAgain(read ?? before)}
+            busy={!!saving && "Saving"}
+            onClick={() =>
+              save({ lines: linesOf(data, out) }, onClose, () => void refetch())
+            }
           >
-            Read it again
+            Save
           </Button>
-        ) : ai ? (
-          ai.unsure && !ai.reading ? (
-            <LookAgain ai={ai} />
-          ) : (
-            agreed && (
-              <Button
-                main
-                busy={
-                  saving?.allowed
-                    ? "Turning on"
-                    : ai.reading && "Looking who it is"
-                }
-                onClick={() => {
-                  press(true);
-                  change.save(
-                    {
-                      enabled: true,
-                      allowed: true,
-                      provider: id,
-                      account,
-                      login_version: loginVersion,
-                      daily_limit: checks.daily_limit,
-                      agreed: { ...agreed, ...usesOf(checks, id) },
-                    },
-                    onClose,
-                  );
-                }}
-              >
-                Allow and turn on
-              </Button>
-            )
-          )
-        ) : (
-          agreed &&
-          changed && (
-            <Button
-              main
-              busy={!!saving?.agreed && "Saving"}
-              onClick={() => {
-                press(true);
-                change.save({ agreed }, onClose);
-              }}
-            >
-              Allow this text
-            </Button>
-          )
         )}
       </Held>
     </Over>

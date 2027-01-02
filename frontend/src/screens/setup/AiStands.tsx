@@ -6,7 +6,7 @@ import { href } from "../../shell/router";
 import { firstAi } from "../ai/firstAi";
 import { PROGRAMS, PROVIDERS } from "../ai/programs";
 import { goesOnAlone, standing } from "../settings/ai";
-import { AllowChecks } from "../settings/Background";
+import { CheckNew } from "../settings/CheckNew";
 import { useAutomation } from "../settings/gate";
 import { useChoice, useSave, type Checks } from "../settings/useYourAi";
 
@@ -72,7 +72,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
           </>
         )}
       </div>
-      {allows && <AllowChecks id={id} ai={ai} data={data} saving={saving} />}
+      {allows && <CheckNew id={id} ai={ai} data={data} saving={saving} />}
     </>
   );
 }

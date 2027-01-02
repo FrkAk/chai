@@ -4,11 +4,12 @@ import { goTimed, job } from "./ads";
 import { showKeys } from "./keys";
 import {
   antigravity,
-  allowChecks,
-  agreed,
+  allow,
+  checkNew,
   HELD,
   program,
   readWhatGoes,
+  turnOn,
   showAi,
   showChecks,
   showPlan,
@@ -775,16 +776,14 @@ test("Your data: a backup that did not work says why", async ({ page }) => {
 /** The page itself: the checks, which AI, and what it gets. */
 const checksOf = (page: Page) => page.getByRole("main");
 const yourAi = (page: Page) => page.getByRole("radiogroup");
-/** How the checks stand, in the box with Turn off. */
+/** How the checks stand, in the box above the switch. */
 const statusOf = (page: Page) =>
   page.locator(".ch-trouble").getByRole("status");
 
-test("AI: one signed-in program is used, and only the click allows it", async ({
+test("AI: one signed-in program is used, and only the yes turns checks on", async ({
   page,
 }) => {
-  await showAi(page, {
-    codex: program("signed_in", { adds_global_instructions: true }),
-  });
+  await showAi(page, { codex: program("signed_in", { permission: null }) });
   await go(page, "settings?section=preparation");
   const checks = checksOf(page);
   await expect(page.getByRole("radio", { name: /^Codex/ })).toBeChecked();
@@ -797,26 +796,21 @@ test("AI: one signed-in program is used, and only the click allows it", async ({
   ).toBeVisible();
   await expect(checks).toContainText("It never applies");
   await expect(checks).toContainText("an account from your employer");
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
-  await expect(sheet).toContainText("Goes to OpenAI");
-  await expect(sheet).toContainText("What you have done, from your profile");
-  await expect(sheet).toContainText("AGENTS.md");
+  const sheet = await readWhatGoes(page);
   await expect(sheet).toContainText(
-    "If your name is Will, even the verb can disappear.",
+    "It goes to OpenAI, as reader@example.org,",
   );
-  await expect(sheet).toContainText(
-    "Up to 8 of your earlier decisions, with your reasons",
-  );
-  await expect(sheet).toContainText("at most 150 checks a day");
-  await expect(sheet).toContainText(
-    "Each check uses Terra with medium effort and counts toward your plan limit.",
-  );
-  for (const part of [checks, sheet])
-    await expect(part).not.toContainText(/token|terminal|\bCLI\b/i);
-  await expect(allow).toBeVisible();
+  await expect(sheet).toContainText("Codex also sends your own AGENTS.md");
+  await expect(sheet).toContainText("This is the text chai sends.");
+  await expect(sheet).not.toContainText(/token|terminal|\bCLI\b/i);
+  await expect(sheet.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await checkNew(page).click();
+  const question = checks.getByRole("region", { name: "May chai use Codex?" });
+  await expect(question.getByRole("heading")).toBeFocused();
+  await expect(checks).not.toContainText(/token|terminal|\bCLI\b/i);
   await settled(page);
-  // Looking and showing changed nothing.
+  // Looking and asking changed nothing.
   expect((await call(page, "/preparation")).harness).toBeNull();
   expect(await call(page, "/matching")).toMatchObject({
     version: 0,
@@ -827,16 +821,15 @@ test("AI: one signed-in program is used, and only the click allows it", async ({
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
 
-  await allow.press("Enter");
-  await expect(
-    checks.getByRole("button", { name: "Turn off", exact: true }),
-  ).toBeFocused();
+  await question.getByRole("button", { name: "Use Codex" }).press("Enter");
+  await expect(checkNew(page)).toBeChecked();
+  await expect(checkNew(page)).toBeFocused();
+  await expect(question).toHaveCount(0);
   expect((await call(page, "/preparation")).harness).toBeNull();
   const saved = await call(page, "/matching");
   expect(saved).toMatchObject({
     enabled: true,
     harness: "codex",
-    background: true,
     models: { codex: null },
     efforts: { codex: null },
   });
@@ -846,19 +839,18 @@ test("AI: one signed-in program is used, and only the click allows it", async ({
 test("AI: no AI is an answer too, and Not now sends nothing", async ({
   page,
 }) => {
-  await showAi(page, { claude: program() });
+  await showAi(page, { claude: program("signed_in", { permission: null }) });
   await go(page, "settings?section=preparation");
   const none = page.getByRole("radio", { name: /^No AI for now/ });
   await expect(none).not.toBeChecked();
-  await page.getByRole("button", { name: "Not now" }).click();
-  await expect(none).toBeChecked();
-  const see = page.getByRole("button", { name: "See what goes" });
-  await expect(see).toHaveCount(0);
+  await none.check();
+  await expect(checkNew(page)).toHaveCount(0);
   await page.getByRole("radio", { name: /^Claude Code/ }).check();
-  await see.click();
-  await expect(whatGoes(page)).toContainText("Goes to Anthropic");
-  await whatGoes(page).getByRole("button", { name: "Not now" }).click();
-  await expect(see).toBeFocused();
+  await checkNew(page).click();
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await notNow.click();
+  await expect(notNow).toHaveCount(0);
+  await expect(checkNew(page)).not.toBeChecked();
   expect((await call(page, "/matching")).version).toBe(0);
 });
 
@@ -925,63 +917,30 @@ test("AI: each yes stands with its account, another account is asked for and Tak
 const grant = {
   expected_version: 0,
   enabled: true,
-  allowed: true,
   provider: "claude",
-  account: "reader@example.org",
   daily_limit: 150,
 };
 
-test("AI: a refused model asks for a reload before checks can start", async ({
-  page,
-}) => {
-  await showAi(page, { codex: program() });
-  await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  const message =
-    "The model or effort changed. Load the page again before you allow it.";
-  await page.route("**/api/v1/matching", (route) => {
-    if (route.request().method() !== "PATCH") return route.fallback();
-    const body = route.request().postDataJSON();
-    expect(body.agreed).toMatchObject({
-      model: "gpt-6.1-terra",
-      effort: "medium",
-    });
-    delete body.agreed.effort;
-    return route.continue({ postData: JSON.stringify(body) });
-  });
-  await allow.click();
-  await expect(whatGoes(page).getByRole("alert")).toHaveText(message);
-  await expect(allow).toHaveCount(0);
-  await whatGoes(page).getByRole("button", { name: "Load again" }).click();
-  await expect(
-    page.getByRole("button", { name: "See what goes" }),
-  ).toBeVisible();
-  expect((await call(page, "/matching")).enabled).toBe(false);
-});
-
-test("AI: a choice stays local and one press replaces one grant", async ({
+test("AI: a choice stays local, and one press moves the checks to it", async ({
   page,
 }) => {
   await showAi(page, {
-    claude: program("signed_in", { account: "work@example.org" }),
+    claude: program("signed_in", {
+      account: "work@example.org",
+      permission: null,
+    }),
     codex: program(),
   });
   await go(page, "settings?section=preparation");
-  const allow = page.getByRole("button", { name: "See what goes" });
   const claude = page.getByRole("radio", { name: /^Claude Code/ });
   await expect(claude).toHaveAccessibleName(/work@example\.org/);
-  await expect(allow).toHaveCount(0);
+  await expect(checkNew(page)).toHaveCount(0);
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await expect(allow).toBeVisible();
+  await expect(checkNew(page)).not.toBeChecked();
   expect((await call(page, "/preparation")).harness).toBeNull();
   expect((await call(page, "/matching")).version).toBe(0);
-  await allow.click();
-  await expect(whatGoes(page)).toContainText("Goes to OpenAI");
-  await expect(whatGoes(page)).not.toContainText("AGENTS.md");
-  await page.keyboard.press("Escape");
-  await allowChecks(page);
-  const stop = page.getByRole("button", { name: "Turn off", exact: true });
-  await expect(stop).toBeEnabled();
+  // Codex has its yes, so nothing is asked.
+  await turnOn(page);
   await page.getByLabel("Checks a day").fill("900");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(
@@ -989,234 +948,162 @@ test("AI: a choice stays local and one press replaces one grant", async ({
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Change" }).click();
   await claude.check();
-  await allow.click();
-  await expect(whatGoes(page)).toContainText("Goes to Anthropic");
-  await expect(whatGoes(page)).toContainText("900 checks a day");
-  await page.keyboard.press("Escape");
-  // The checks go on with what was allowed until the other is.
-  await expect(stop).toBeVisible();
+  const move = page.getByRole("button", { name: "Use Claude Code" });
+  await expect(move).toBeVisible();
+  // The checks go on with the one before until the other is chosen.
   expect(await call(page, "/matching")).toMatchObject({
     version: 2,
     harness: "codex",
     account: "reader@example.org",
   });
-  await page.getByRole("button", { name: "Not now" }).click();
-  await expect(allow).toHaveCount(0);
-  await expect(checksOf(page)).toContainText("Goes to OpenAI");
+  await page.getByRole("button", { name: "Leave it as it is" }).click();
+  await expect(checkNew(page)).toBeChecked();
   await page.getByRole("button", { name: "Change" }).click();
   await claude.check();
-  await allowChecks(page);
-  await expect(allow).toHaveCount(0);
+  await move.click();
+  await page
+    .getByRole("region", { name: "May chai use Claude Code?" })
+    .getByRole("button", { name: "Use Claude Code" })
+    .click();
+  await expect(checkNew(page)).toBeChecked();
   expect(await call(page, "/matching")).toMatchObject({
     version: 3,
     harness: "claude",
     account: "work@example.org",
     daily_limit: 900,
   });
-  await page.getByRole("button", { name: "Take back permission" }).click();
+  await page
+    .getByRole("region", { name: "What chai may use" })
+    .getByRole("button", { name: "Take back" })
+    .first()
+    .click();
   await expect(slip(page)).toContainText(
-    "Permission for job checks is taken back. Company searches are separate.",
+    "Job checks and company searches with it are off.",
   );
-  await expect(stop).toHaveCount(0);
-  expect(await call(page, "/matching")).toMatchObject({
-    enabled: false,
-    harness: null,
-    account: null,
-  });
+  await expect
+    .poll(() => call(page, "/matching"))
+    .toMatchObject({ enabled: false, harness: null, account: null });
 });
 
-test("AI: holding Space on Turn off while another tab stops cannot restart", async ({
+test("AI: holding Space on the switch while another tab stops cannot restart", async ({
   page,
 }) => {
   await page.clock.install();
   await showAi(page, { claude: program() });
   await page.goto("/#settings?section=preparation");
-  await allowChecks(page);
-  const stop = page.getByRole("button", { name: "Turn off", exact: true });
-  await expect(stop).toBeEnabled();
-  await stop.focus();
+  await turnOn(page);
+  await expect(checkNew(page)).toBeFocused();
   await page.keyboard.down("Space");
   await call(page, "/matching", "PATCH", {
     enabled: false,
     expected_version: 1,
   });
   await poll(page);
-  await expect(
-    page.getByRole("button", { name: "Turn on", exact: true }),
-  ).toBeVisible();
+  await expect(checkNew(page)).not.toBeChecked();
   await page.keyboard.up("Space");
   await settled(page);
   expect((await call(page, "/matching")).enabled).toBe(false);
 });
 
-test("AI: a provider switch under the pointer cancels the press", async ({
+test("AI: a change in another tab cancels a press under the pointer", async ({
   page,
 }) => {
   await page.clock.install();
   await showAi(page);
   await page.goto("/health");
-  await call(page, "/matching", "PATCH", {
-    ...grant,
-    agreed: await agreed(page),
-    account: "first@example.org",
-  });
+  await call(page, "/matching", "PATCH", grant);
   await call(page, "/matching", "PATCH", {
     expected_version: 1,
     enabled: false,
   });
   await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await expect(whatGoes(page)).toContainText("Goes to Anthropic");
-  await allow.scrollIntoViewIfNeeded();
-  const box = await allow.boundingBox();
-  await page.mouse.move(box!.x + 15, box!.y + 10);
+  await checkNew(page).hover();
   await page.mouse.down();
   await call(page, "/matching", "PATCH", {
-    ...grant,
-    agreed: await agreed(page, "codex"),
     expected_version: 2,
-    provider: "codex",
-    account: "other@example.org",
-  });
-  await call(page, "/matching", "PATCH", {
-    expected_version: 3,
-    enabled: false,
+    daily_limit: 20,
   });
   await poll(page);
-  await expect(whatGoes(page).getByRole("alert")).toContainText(
-    "Something changed while you read.",
-  );
+  await expect(page.getByLabel("Checks a day")).toHaveValue("20");
   await page.mouse.up();
   await settled(page);
   expect(await call(page, "/matching")).toMatchObject({
-    version: 4,
+    version: 3,
     enabled: false,
-    harness: "codex",
-    account: "other@example.org",
   });
 });
 
-test("AI: Enter waits for release on the same permission", async ({ page }) => {
-  await page.clock.install();
-  const shown = await showAi(page, { claude: program() });
+test("AI: Enter turns checks on when it is let go", async ({ page }) => {
+  await showAi(page, { claude: program() });
   await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await allow.focus();
+  await checkNew(page).focus();
   await page.keyboard.down("Enter");
   await settled(page);
   expect((await call(page, "/matching")).version).toBe(0);
-  shown.claude.account = "second@example.org";
-  await comeBack(page);
-  await expect(whatGoes(page).getByRole("alert")).toBeVisible();
   await page.keyboard.up("Enter");
-  await settled(page);
-  expect((await call(page, "/matching")).version).toBe(0);
+  await expect(checkNew(page)).toBeChecked();
 });
 
-test("AI: a changed account cancels a held pointer press", async ({ page }) => {
-  await page.clock.install();
-  const shown = await showAi(page, { claude: program() });
-  await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await allow.scrollIntoViewIfNeeded();
-  const box = await allow.boundingBox();
-  await page.mouse.move(box!.x + 15, box!.y + 10);
-  await page.mouse.down();
-  shown.claude.account = "second@example.org";
-  await comeBack(page);
-  await expect(whatGoes(page).getByRole("alert")).toBeVisible();
-  await page.mouse.up();
-  await settled(page);
-  expect((await call(page, "/matching")).version).toBe(0);
-});
-
-test("Turn on cannot move job checks to another workspace under the same email", async ({
+test("AI: another workspace under the same email needs its own yes", async ({
   page,
 }) => {
-  const shown = await showAi(page, {
-    codex: program("signed_in", { login_version: "a".repeat(64) }),
+  const shown = await showAi(page, { codex: program() });
+  await page.goto("/health");
+  await call(page, "/matching", "PATCH", { ...grant, provider: "codex" });
+  await call(page, "/matching", "PATCH", {
+    expected_version: 1,
+    enabled: false,
   });
-  await showChecks(page, "off", {
-    harness: "codex",
-    account: shown.codex.account,
-    background: true,
-  });
-  await goTimed(page, "settings?section=preparation");
-  const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
-  await expect(turnOn).toBeEnabled();
-  shown.codex.login_version = "b".repeat(64);
-  await comeBack(page);
-  await expect(turnOn).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "See what goes" }),
-  ).toBeVisible();
-});
-
-test("a workspace change under the same email requires another look", async ({
-  page,
-}) => {
-  await page.clock.install();
-  const shown = await showAi(page, {
-    codex: program("signed_in", { login_version: "a".repeat(64) }),
-  });
+  shown.codex.permission!.current = false;
   await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await expect(allow).toBeVisible();
-  shown.codex.login_version = "b".repeat(64);
-  await comeBack(page);
-  await expect(whatGoes(page).getByRole("alert")).toContainText(
-    "Something changed while you read.",
-  );
-  await expect(allow).toHaveCount(0);
-  expect((await call(page, "/matching")).version).toBe(0);
+  await checkNew(page).click();
+  const question = page.getByRole("region", {
+    name: "Codex is now signed in to another workspace, as reader@example.org",
+  });
+  await expect(question).toHaveCount(1);
+  await settled(page);
+  expect((await call(page, "/matching")).enabled).toBe(false);
+  await question.getByRole("button", { name: "Use this account" }).click();
+  await expect(checkNew(page)).toBeChecked();
+  await expect(question).toHaveCount(0);
 });
 
-test("AI: a confirmed grant survives a failed read and withdrawal needs no detection", async ({
+test("AI: checks stay on after a failed read, and turning them off needs no detection", async ({
   page,
 }) => {
   await page.clock.install();
   await showAi(page, { claude: program() });
   await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await expect(allow).toBeVisible();
+  await expect(checkNew(page)).toBeVisible();
   await page.route("**/api/v1/matching", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ status: 403, json: {} })
       : route.continue(),
   );
-  await allow.click();
-  await expect(
-    page.getByRole("button", { name: "Turn off", exact: true }),
-  ).toBeEnabled();
+  await turnOn(page);
   await poll(page);
   await expect(checksOf(page).getByRole("alert")).toContainText(
     "Could not load how it stands now",
   );
-  await expect(
-    page.getByRole("button", { name: "Turn off", exact: true }),
-  ).toBeEnabled();
+  await expect(checkNew(page)).toBeEnabled();
   await page.unroute("**/api/v1/matching");
   await page.route(/\/api\/v1\/ai(\?|$)/, (route) =>
     route.fulfill({ status: 403, json: {} }),
   );
   await page.reload();
   await expect(checksOf(page)).toContainText("Could not look for Claude Code");
-  await page.getByRole("button", { name: "Take back permission" }).click();
-  await settled(page);
-  expect(await call(page, "/matching")).toMatchObject({
-    enabled: false,
-    harness: null,
-  });
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
+  expect((await call(page, "/matching")).enabled).toBe(false);
 });
 
-test("AI: lost write and read replies offer a retry, lost Turn off and Withdraw reconcile", async ({
+test("AI: lost write and read replies offer a retry, and lost presses reconcile", async ({
   page,
 }) => {
   await showAi(page, { claude: program() });
   await go(page, "settings?section=preparation");
   const checks = checksOf(page);
-  const allow = await readWhatGoes(page);
-  await expect(allow).toBeVisible();
+  await expect(checkNew(page)).toBeVisible();
   let unreadable = true;
   await page.route("**/api/v1/matching", async (route) => {
     if (route.request().method() === "PATCH") {
@@ -1227,24 +1114,17 @@ test("AI: lost write and read replies offer a retry, lost Turn off and Withdraw 
       ? route.fulfill({ status: 403, json: {} })
       : route.continue();
   });
-  await allow.click();
+  await checkNew(page).click();
   await expect(checks.getByRole("alert")).toBeAttached();
-  await expect(allow).toHaveCount(0);
-  await page.keyboard.press("Escape");
   unreadable = false;
   await checks.getByRole("button", { name: "Try again" }).click();
-  await checks.getByRole("button", { name: "Turn off", exact: true }).click();
-  await expect(
-    checks.getByRole("button", { name: "Turn on", exact: true }),
-  ).toBeVisible();
-  await checks.getByRole("button", { name: "Take back permission" }).click();
-  await expect(
-    checks.getByRole("button", { name: "See what goes" }),
-  ).toBeVisible();
+  await expect(checkNew(page)).toBeChecked();
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
   expect(await call(page, "/matching")).toMatchObject({
-    version: 3,
+    version: 2,
     enabled: false,
-    harness: null,
+    harness: "claude",
   });
 });
 
@@ -1276,9 +1156,7 @@ for (const state of Object.keys(problems) as (keyof typeof problems)[]) {
     await expect(page.getByText("claude auth login")).toHaveCount(
       state === "signed_out" || state === "unsupported_login" ? 1 : 0,
     );
-    const allow = checksOf(page).getByRole("button", {
-      name: "See what goes",
-    });
+    const allow = checkNew(page);
     await settled(page);
     await expect(allow).toHaveCount(0);
     await fitsViewport(page);
@@ -1314,30 +1192,6 @@ test("AI: a program that is missing looks different from one that is signed out"
   await expect(page.getByRole("link", { name: /^Get/ })).toHaveCount(2);
 });
 
-test("AI: the permission stays in its place while the sign-in is read again", async ({
-  page,
-}) => {
-  await page.clock.install();
-  await showAi(page, { claude: program() });
-  await go(page, "settings?section=preparation");
-  const allow = await readWhatGoes(page);
-  await expect(allow).toBeVisible();
-  let answer = () => {};
-  const waiting = new Promise<void>((done) => (answer = done));
-  await page.route(/\/api\/v1\/ai(\?|$)/, async (route) => {
-    await waiting;
-    await route.fallback();
-  });
-  await comeBack(page);
-  const busy = page.getByRole("button", { name: "Looking who it is" });
-  await expect(busy).toHaveAttribute("aria-disabled", "true");
-  await expect(whatGoes(page)).toContainText("Goes to Anthropic");
-  await busy.dispatchEvent("click");
-  answer();
-  await expect(allow).toBeVisible();
-  expect((await call(page, "/matching")).version).toBe(0);
-});
-
 test("AI: another account is read again before it can be allowed", async ({
   page,
 }) => {
@@ -1354,6 +1208,7 @@ test("AI: another account is read again before it can be allowed", async ({
     refreshed += 1;
     await waiting;
     shown.claude.account = "new@example.org";
+    shown.claude.permission!.current = false;
     await route.fallback();
   });
   await page.clock.install();
@@ -1367,20 +1222,18 @@ test("AI: another account is read again before it can be allowed", async ({
     "Claude Code does not show the sign-in you allowed",
   );
   await expect(statusOf(page)).toContainText("only for old@example.org");
-  // Who it is now is read before the yes to it.
-  await page.getByRole("button", { name: "See what goes" }).click();
   await expect(
-    page.getByRole("button", { name: "Looking who it is" }),
-  ).toHaveAttribute("aria-disabled", "true");
+    page.getByRole("button", { name: "Use this account" }),
+  ).toHaveCount(0);
   answer();
-  await expect(whatGoes(page).getByRole("alert")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(yourAi(page)).toContainText("Signed in as new@example.org");
+  const question = page.getByRole("region", {
+    name: "Claude Code is now signed in as new@example.org",
+  });
+  await expect(question).toHaveCount(1);
   const sent = page.waitForRequest(
-    (request) =>
-      request.url().endsWith("/matching") && request.method() === "PATCH",
+    (request) => request.url().endsWith("/ai") && request.method() === "PATCH",
   );
-  await (await readWhatGoes(page)).click();
+  await question.getByRole("button", { name: "Use this account" }).click();
   expect((await sent).postDataJSON()).toMatchObject({
     account: "new@example.org",
     allowed: true,
@@ -1400,7 +1253,7 @@ test("AI: none here names all three harnesses, and says what a chai on a server 
     "Get Codex",
     "Get Antigravity",
   ]);
-  const allow = checks.getByRole("button", { name: "See what goes" });
+  const allow = checkNew(page);
   await expect(allow).toHaveCount(0);
   await expect(checks.getByRole("radio")).toHaveCount(0);
   await expect(checks).toContainText("If chai runs on a server");
@@ -1435,14 +1288,12 @@ for (const late of [false, true])
     );
   });
 
-test("AI: a slow or failed look never blocks a real Turn off", async ({
+test("AI: a slow or failed look never blocks turning checks off", async ({
   page,
 }) => {
   await page.goto("/health");
-  await call(page, "/matching", "PATCH", {
-    ...grant,
-    agreed: await agreed(page),
-  });
+  await allow(page, "claude");
+  await call(page, "/matching", "PATCH", grant);
   let answer = () => {};
   const waiting = new Promise<void>((done) => (answer = done));
   await page.route(/\/api\/v1\/ai(\?|$)/, async (route) => {
@@ -1450,20 +1301,14 @@ test("AI: a slow or failed look never blocks a real Turn off", async ({
     await route.fulfill({ status: 403, json: {} });
   });
   await page.goto("/#settings?section=preparation");
-  const stop = checksOf(page).getByRole("button", {
-    name: "Turn off",
-    exact: true,
-  });
-  await stop.click();
-  await expect(stop).toHaveCount(0);
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
   await expect
     .poll(async () => (await call(page, "/matching")).enabled)
     .toBe(false);
   answer();
   await expect(checksOf(page)).toContainText("Could not look for Claude Code");
-  await expect(
-    checksOf(page).getByRole("button", { name: /turn on/i }),
-  ).toHaveCount(0);
+  await expect(checkNew(page)).toBeDisabled();
 });
 
 test("AI: an account name cannot reorder or break the line around it", async ({
@@ -1518,7 +1363,7 @@ test("AI: after a backup was put back, one button goes on and the next steps fol
   await expect(box).toContainText("AI checks nothing.");
   // Nothing sends a person to a document or a terminal.
   await expect(checksOf(page)).not.toContainText(/docs|terminal|recovery/i);
-  const allow = page.getByRole("button", { name: "See what goes" });
+  const allow = checkNew(page);
   await expect(allow).toHaveCount(0);
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
@@ -1844,7 +1689,7 @@ test("AI checks: allow separately, copy the line once, stop and take back", asyn
     checks.getByRole("button", { name, exact: true });
   await page.getByRole("radio", { name: /^Codex/ }).check();
   await expect(button("Make the line")).toHaveCount(0);
-  await allowChecks(page);
+  await turnOn(page);
   const limit = checks.getByLabel("Checks a day");
   await expect(limit).toHaveValue("150");
   await limit.fill("75");
@@ -1885,68 +1730,13 @@ test("AI checks: allow separately, copy the line once, stop and take back", asyn
   expect(
     Date.parse(token.expires_at) - Date.parse(token.created_at),
   ).toBeCloseTo(90 * 86400000, -3);
-  await button("Turn off").click();
-  await expect(button("Turn on")).toBeVisible();
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
   expect((await call(page, "/matching")).enabled).toBe(false);
-  await button("Take back permission").click();
-  await expect(button("Take back permission")).toHaveCount(0);
-  await expect
-    .poll(async () => (await call(page, "/matching")).harness)
-    .toBeNull();
-});
-
-test("AI checks: read again after a version conflict and a lost reply", async ({
-  page,
-}) => {
-  await showAi(page);
-  await go(page, "settings?section=preparation");
-  await page.getByRole("radio", { name: /^Claude Code/ }).check();
-  const allow = await readWhatGoes(page);
-  await expect(allow).toBeVisible();
-  await call(page, "/matching", "PATCH", {
-    expected_version: 0,
-    daily_limit: 25,
-  });
-  const held = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  await page.route("**/api/v1/matching", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    held.resolve();
-    await release.promise;
-    await route.fulfill({ response });
-  });
-  await allow.focus();
-  await page.keyboard.press("Enter");
-  await expect(slip(page)).toContainText("This changed in another window");
-  const sheet = whatGoes(page);
-  const reading = sheet.getByRole("button", { name: "Reading settings" });
-  await held.promise;
-  await page.keyboard.press("Tab");
-  await expect(reading).toBeVisible();
-  await expect(reading).toBeFocused();
-  await expect(reading).toBeDisabled();
-  await page.keyboard.press("Enter");
-  await expect(reading).toBeFocused();
-  release.resolve();
-  const again = sheet.getByRole("button", { name: "Read it again" });
-  await expect(again).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(sheet).toContainText("25 checks a day");
-  await page.route("**/api/v1/matching", async (route) => {
-    if (route.request().method() !== "PATCH") return route.continue();
-    await route.fetch();
-    await route.abort();
-  });
-  await allow.click();
-  await expect(slip(page)).toContainText("Chai did not answer");
-  await expect(
-    page.getByRole("button", { name: "Turn off", exact: true }),
-  ).toBeVisible();
 });
 
 const states = {
-  off: "Let it check new jobs",
+  off: "Check new jobs",
   account_changed: "Claude Code does not show the sign-in you allowed",
   not_allowed: "Checking waits for your permission",
   providers_closed: "This is a demo",
@@ -1986,9 +1776,8 @@ for (const state of Object.keys(states) as (keyof typeof states)[]) {
     );
     await settled(page);
     await expect(box).toHaveCount(state === "off" ? 0 : 1);
-    await expect(
-      checks.getByRole("button", { name: "Turn off", exact: true }),
-    ).toHaveCount(state === "off" ? 0 : 1);
+    const isOn = state !== "off" && state !== "not_allowed";
+    await expect(checkNew(page)).toBeChecked({ checked: isOn });
     // The line and its secret belong to a chai that cannot check by itself.
     await expect(
       checks.getByRole("button", { name: "Make the line" }),
@@ -2019,7 +1808,6 @@ test("AI checks wait after a Codex warning until Try again", async ({
   await call(page, "/matching", "PATCH", {
     ...grant,
     provider: "codex",
-    agreed: await agreed(page, "codex"),
   });
   const { token } = await call(page, "/tokens", "POST", {
     kind: "agent",
@@ -2132,14 +1920,14 @@ test("AI checks refresh only while the page is visible", async ({ page }) => {
   await expect(status).toContainText("3 are waiting");
 });
 
-test("AI checks: a failed refresh keeps the line that is shown once, and Turn off", async ({
+test("AI checks: a failed refresh keeps the line that is shown once, and the switch", async ({
   page,
 }) => {
   await page.clock.install();
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await allowChecks(page);
+  await turnOn(page);
   await page.getByRole("button", { name: "Make the line" }).click();
   const line = page.getByText("CHAI_TOKEN=");
   await expect(line).toBeVisible();
@@ -2152,9 +1940,7 @@ test("AI checks: a failed refresh keeps the line that is shown once, and Turn of
   });
   await expect(statusOf(page)).toHaveText("How it stands now is not known");
   await expect(line).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Turn off", exact: true }),
-  ).toBeVisible();
+  await expect(checkNew(page)).toBeChecked();
 });
 
 test("AI checks: turn on with the displayed limit, keep what is typed, and the focus", async ({
@@ -2166,67 +1952,58 @@ test("AI checks: turn on with the displayed limit, keep what is typed, and the f
   const checks = checksOf(page);
   const button = (name: string) =>
     checks.getByRole("button", { name, exact: true });
-  await allowChecks(page);
-  await expect(button("Turn off")).toBeFocused();
+  await turnOn(page);
+  await expect(checkNew(page)).toBeFocused();
   const limit = checks.getByLabel("Checks a day");
   await limit.fill("25");
-  await button("Turn off").press("Enter");
-  await expect(button("Turn on")).toBeEnabled();
-  await expect(statusOf(page)).toBeFocused();
+  await checkNew(page).press("Enter");
+  await expect(checkNew(page)).not.toBeChecked();
+  await expect(checkNew(page)).toBeFocused();
   await expect(statusOf(page)).toContainText("Checking is off");
   await expect(limit).toHaveValue("25");
-  await button("Turn on").press("Enter");
-  await expect(button("Turn off")).toBeFocused();
+  await turnOn(page);
+  await expect(checkNew(page)).toBeFocused();
   expect((await call(page, "/matching")).daily_limit).toBe(25);
   await expect(button("Save")).toHaveCount(0);
-  await button("Take back permission").press("Enter");
-  await expect(button("Take back permission")).toHaveCount(0);
-  await page.keyboard.press("Enter");
-  await settled(page);
-  expect((await call(page, "/matching")).harness).toBeNull();
 });
 
-test("AI checks: a conflict says Turn off did not take effect and keeps a draft", async ({
+test("AI checks: a conflict says that they are not off yet and keeps a draft", async ({
   page,
 }) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Claude Code/ }).check();
-  await allowChecks(page);
-  const stop = page.getByRole("button", { name: "Turn off", exact: true });
+  await turnOn(page);
+  const stop = checkNew(page);
   await expect(stop).toBeVisible();
   await page.getByLabel("Checks a day").fill("20");
   await call(page, "/matching", "PATCH", {
     expected_version: 1,
     daily_limit: 75,
   });
-  // A newer version of the checks gets a new button.
+  // A newer version of the checks gets a new switch.
   await stop.evaluate((button) => button.setAttribute("data-old", ""));
   await stop.click();
   await expect(slip(page)).toContainText(
-    "checking was not turned off. If it is still on, press Turn off again.",
+    "checking was not turned off. If it is still on, press it again.",
   );
   await expect(page.locator("[data-old]")).toHaveCount(0);
   await expect(stop).toBeVisible();
   await expect(page.getByLabel("Checks a day")).toHaveValue("20");
   await settled(page);
   await stop.click();
-  await expect(
-    page.getByRole("button", { name: "Turn on", exact: true }),
-  ).toBeVisible();
+  await expect(stop).not.toBeChecked();
   expect((await call(page, "/matching")).enabled).toBe(false);
 });
 
-test("AI checks: a model whose name cannot be right is not saved, and never blocks Turn off", async ({
+test("AI checks: a model whose name cannot be right is not saved, and never blocks the switch", async ({
   page,
 }) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await allowChecks(page);
+  await turnOn(page);
   const checks = checksOf(page);
-  const stop = checks.getByRole("button", { name: "Turn off", exact: true });
-  await expect(stop).toBeVisible();
   await checks
     .getByLabel("Model for Checking new jobs, Codex")
     .selectOption("Another one…");
@@ -2237,22 +2014,20 @@ test("AI checks: a model whose name cannot be right is not saved, and never bloc
     await expect(model).toBeFocused();
   }
   expect((await call(page, "/matching")).models.codex).toBeNull();
-  await stop.click();
-  await expect(
-    checks.getByRole("button", { name: "Turn on", exact: true }),
-  ).toBeVisible();
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
   await expect(model).toHaveValue("bad name");
 });
 
-test("AI checks: offline Turn off is reported and never queued", async ({
+test("AI checks: a press while offline is reported and never queued", async ({
   page,
   context,
 }) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await allowChecks(page);
-  const stop = page.getByRole("button", { name: "Turn off", exact: true });
+  await turnOn(page);
+  const stop = checkNew(page);
   await expect(stop).toBeEnabled();
   await settled(page);
   await context.setOffline(true);
@@ -2273,16 +2048,14 @@ test("AI checks: a stale tab cannot replace another account or the limit", async
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
+  await allow(page, "claude", "other@example.org");
   await call(page, "/matching", "PATCH", {
     ...grant,
-    agreed: await agreed(page),
-    account: "other@example.org",
     daily_limit: 10,
   });
-  await (await readWhatGoes(page)).click();
+  await checkNew(page).click();
   await expect(slip(page)).toContainText("This changed in another window");
   await expect(checksOf(page)).toContainText("other@example.org");
-  await expect(page.getByRole("radio", { name: /^Codex/ })).toBeChecked();
   expect(await call(page, "/matching")).toMatchObject({
     version: 1,
     harness: "claude",
@@ -2311,9 +2084,7 @@ test("AI checks: without an account nothing can be allowed, and once it shows ch
     "So it checks no jobs with it. Update Codex or sign in again, then look again.",
   );
   await expect(checks).toContainText("codex login");
-  await expect(
-    checks.getByRole("button", { name: "See what goes" }),
-  ).toHaveCount(0);
+  await expect(checkNew(page)).toHaveCount(0);
   expect(await findings(page)).toEqual([]);
   // It may only be slow this time: then signing in again would not help.
   shown.codex.account_unanswered = true;
@@ -2326,10 +2097,12 @@ test("AI checks: without an account nothing can be allowed, and once it shows ch
   Object.assign(shown.codex, {
     account: "reader@example.org",
     account_unanswered: false,
+    permission: null,
   });
   await comeBack(page);
-  await allowChecks(page);
-  await expect(checks).toContainText("Codex knows your background");
+  await checkNew(page).click();
+  await checks.getByRole("button", { name: "Use Codex" }).click();
+  await expect(checkNew(page)).toBeChecked();
   expect((await call(page, "/matching")).account).toBe("reader@example.org");
 });
 
@@ -2353,7 +2126,6 @@ test("AI offers to check jobs with the saved model until I ask once", async ({
     ...grant,
     daily_limit: 1,
     provider: "codex",
-    agreed: await agreed(page, "codex"),
   });
   await page.reload();
   const models = page.getByRole("region", { name: "Model and effort" });
@@ -2433,9 +2205,7 @@ test("choices for new jobs survive reload without allowing a harness", async ({
     efforts: { codex: "low" },
   });
   await page.getByRole("radio", { name: /^Claude Code/ }).check();
-  const allow = await readWhatGoes(page);
-  await expect(whatGoes(page)).toContainText("Opus");
-  await allow.click();
+  await turnOn(page);
   await expect(checks.getByLabel("Checks a day")).toBeVisible();
   await expect(model).toHaveValue("opus");
 });
@@ -2447,7 +2217,7 @@ test("AI checks: another AI keeps the limit but not the model", async ({
   await go(page, "settings?section=preparation");
   const checks = checksOf(page);
   await page.getByRole("radio", { name: /^Claude Code/ }).check();
-  await allowChecks(page);
+  await turnOn(page);
   await checks.getByLabel("Checks a day").fill("20");
   await checks.getByRole("button", { name: "Save" }).click();
   await checks
@@ -2459,10 +2229,8 @@ test("AI checks: another AI keeps the limit but not the model", async ({
   );
   await checks.getByRole("button", { name: "Change" }).click();
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await readWhatGoes(page);
-  await expect(whatGoes(page)).toContainText("20 checks a day");
-  await page.keyboard.press("Escape");
-  await allowChecks(page);
+  await page.getByRole("button", { name: "Use Codex" }).click();
+  await expect(checkNew(page)).toBeChecked();
   await expect(checks.getByLabel("Checks a day")).toHaveValue("20");
   const terra = checks.getByLabel("Model for Checking new jobs, Codex");
   await expect(terra).toHaveValue("");
@@ -2485,10 +2253,7 @@ test("AI: a model and an effort are kept for each kind of work", async ({
 }) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
-  await call(page, "/matching", "PATCH", {
-    ...grant,
-    agreed: await agreed(page),
-  });
+  await call(page, "/matching", "PATCH", grant);
   await page.reload();
   const checks = checksOf(page);
   const choice = (name: string) => checks.getByRole("combobox", { name });
@@ -2564,10 +2329,7 @@ test("AI: what is chosen and not saved stays while another AI is looked at, and 
 }) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
-  await call(page, "/matching", "PATCH", {
-    ...grant,
-    agreed: await agreed(page),
-  });
+  await call(page, "/matching", "PATCH", grant);
   await page.reload();
   const checks = checksOf(page);
   await checks
@@ -2579,14 +2341,11 @@ test("AI: what is chosen and not saved stays while another AI is looked at, and 
   await effort.selectOption("High");
   await checks.getByRole("button", { name: "Change" }).click();
   await expect(effort).toHaveValue("high");
-  await checks.getByRole("button", { name: "Not now" }).click();
+  await checks.getByRole("button", { name: "Leave it as it is" }).click();
   await expect(effort).toHaveValue("high");
-  await checks.getByRole("button", { name: "Take back permission" }).click();
+  await checks.getByRole("button", { name: "Take back" }).first().click();
   // Save cannot be pressed until this is kept.
-  await expect(slip(page)).toContainText("Permission for job checks is taken");
-  await expect(
-    checks.getByRole("heading", { name: "Let it check new jobs" }),
-  ).toHaveCount(0);
+  await expect(slip(page)).toContainText("Chai does not use Claude Code");
   await expect(
     checks.getByLabel("Effort for Everything else, Codex"),
   ).toHaveValue("high");
@@ -2620,10 +2379,7 @@ for (const [what, status, words] of [
   }) => {
     await showAi(page);
     await go(page, "settings?section=preparation");
-    await call(page, "/matching", "PATCH", {
-      ...grant,
-      agreed: await agreed(page),
-    });
+    await call(page, "/matching", "PATCH", grant);
     await page.reload();
     await page.route("**/api/v1/preparation", (route) =>
       route.request().method() === "PATCH"
@@ -2680,19 +2436,20 @@ test("AI: a choice of model is taken back, and kept when it changed elsewhere", 
     .toBe("fable");
 });
 
-test("AI checks: a double click cannot undo Turn off", async ({ page }) => {
+test("AI checks: a double click cannot undo turning them off", async ({
+  page,
+}) => {
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await allowChecks(page);
-  await page.getByRole("button", { name: "Turn off", exact: true }).click();
-  const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
-  await expect(turnOn).toBeEnabled();
-  // Deliver the second click after the first write has changed the button.
-  await turnOn.dispatchEvent("click", { detail: 2 });
+  await turnOn(page);
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
+  // Deliver the second click after the first write has changed the switch.
+  await checkNew(page).dispatchEvent("click", { detail: 2 });
   await settled(page);
   expect((await call(page, "/matching")).enabled).toBe(false);
-  await expect(turnOn).toBeEnabled();
+  await expect(checkNew(page)).toBeEnabled();
 });
 
 test("AI checks: remote HTTP offers the local dashboard instead of a command", async ({
@@ -2702,7 +2459,7 @@ test("AI checks: remote HTTP offers the local dashboard instead of a command", a
   await showAi(page);
   await go(page, "settings?section=preparation");
   await page.getByRole("radio", { name: /^Codex/ }).check();
-  await allowChecks(page);
+  await turnOn(page);
   await expect(
     page.getByRole("button", { name: "Make the line" }),
   ).toBeVisible();
@@ -2955,14 +2712,12 @@ test("how full the plan is: nobody is asked before job checks are allowed", asyn
   const reads = await showPlan(page, windows);
   await go(page, "settings?section=preparation");
   await expect(planOf(page)).toContainText(
-    "Chai asks for this once you allow job checks.",
+    "Chai asks for this once job checks are on.",
   );
   expect(reads).toEqual([]);
 });
 
-test("Antigravity names what starts with each job check before the owner allows it", async ({
-  page,
-}) => {
+test("See what goes names what starts with Antigravity", async ({ page }) => {
   await showAi(page, {
     claude: program(),
     codex: program("signed_in", { cleanup_warning: true }),
@@ -2976,57 +2731,27 @@ test("Antigravity names what starts with each job check before the owner allows 
   ]);
   await page.getByRole("radio", { name: /^Codex/ }).press("ArrowDown");
   await expect(page.getByRole("radio", { name: /^Antigravity/ })).toBeChecked();
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
-  await expect(sheet).toContainText("Goes to Google");
+  const sheet = await readWhatGoes(page);
+  await expect(sheet).toContainText("It goes to Google");
   await expect(
     sheet.getByText(/Google stores what Antigravity gets/),
   ).toHaveCount(1);
   await expect(sheet).toContainText(
     "hook “BeforeTool”, tool server “Notes” and plugin “Calendar”",
   );
-  await expect(sheet).toContainText(
-    "Each check uses Gemini Helium (Medium) and counts",
-  );
   await fitsViewport(page);
+  await page.keyboard.press("Escape");
   const sent = page.waitForRequest(
     (r) => r.method() === "PATCH" && r.url().endsWith("/matching"),
   );
   await page.route("**/api/v1/matching", (route) =>
     route.request().method() === "PATCH" ? route.abort() : route.fallback(),
   );
-  await allow.press("Enter");
-  expect((await sent).postDataJSON()).toMatchObject({
+  await checkNew(page).press("Enter");
+  expect((await sent).postDataJSON()).toEqual({
+    enabled: true,
+    expected_version: 0,
     provider: "antigravity",
-    login_version: "a".repeat(64),
-    agreed: { model: "gemini-helium-medium", effort: null },
-  });
-});
-
-test("Turn on shows what starts with Antigravity even when the email is unchanged", async ({
-  page,
-}) => {
-  const current = antigravity({
-    login_version: "b".repeat(64),
-    startup: { hooks: ["AfterTool"], servers: [], plugins: [] },
-  });
-  await showAi(page, { antigravity: current });
-  await showChecks(page, "off", {
-    harness: "antigravity",
-    account: current.account,
-    background: true,
-  });
-  await go(page, "settings?section=preparation");
-  const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
-  await expect(turnOn).toBeEnabled();
-  await expect(page.getByText(/hook “AfterTool”/)).toBeVisible();
-  const sent = page.waitForRequest(
-    (r) => r.method() === "PATCH" && r.url().endsWith("/matching"),
-  );
-  await turnOn.press("Enter");
-  expect((await sent).postDataJSON()).toMatchObject({
-    allowed: true,
-    login_version: current.login_version,
   });
 });
 
@@ -3091,9 +2816,7 @@ test("Antigravity explains how to sign in and when more models may appear", asyn
   });
   await page.getByRole("button", { name: "Look again" }).press("Enter");
   await expect(
-    page.getByText(
-      /Other models may appear after you allow Antigravity to check jobs or look up companies/,
-    ),
+    page.getByText(/Other models may appear after you allow Antigravity/),
   ).toBeVisible();
   await readWhatGoes(page);
   await expect(whatGoes(page)).toContainText(

@@ -11,6 +11,7 @@ from contextlib import closing
 import pytest
 from fastapi.testclient import TestClient
 
+from answers import say_yes
 from chai.errors import DomainError
 from chai.jobs.collectors.policy import ProviderPatch
 from chai.jobs.discovery import SourceCreate
@@ -259,13 +260,15 @@ def test_raw_snapshot_before_crash(path, monkeypatch, tmp_path, withdraw):
     client.cookies.set(auth.cookie, cookie)
     client.headers["X-CSRF-Token"] = session["csrf"]
     token = auth.create_token("Synthetic")
+    say_yes(client.app.state.workspace)
     assert client.patch(PATH, json=GRANT | {"expected_version": 0}).status_code == 200
     copy = tmp_path / "copy.sqlite"
     client.app.state.workspace.db.backup(copy)
     if withdraw == "token":
         auth.revoke_token(token["id"])
     if withdraw == "permission":
-        assert client.patch(PATH, json={"expected_version": 1, "allowed": False}).status_code == 200
+        body = {"provider": "claude", "allowed": False}
+        assert client.patch("/api/v1/ai", json=body).status_code == 200
     killed(monkeypatch)
     with pytest.raises(Killed):
         client.__exit__(None, None, None)
@@ -276,7 +279,7 @@ def test_raw_snapshot_before_crash(path, monkeypatch, tmp_path, withdraw):
         kept = withdraw == "neither"
         assert held(client)[2] == (None if kept else "marker_mismatch")
         assert (client.get("/api/v1/jobs", headers=bearer(token)).status_code == 200) == kept
-        assert ("allowed" in client.app.state.workspace.get_settings("matching")["data"]) == kept
+        assert bool(client.app.state.workspace.get_settings("harnesses")["data"]) == kept
 
 
 def test_an_unproven_stop_holds_all_but_collection(path, monkeypatch, tmp_path):

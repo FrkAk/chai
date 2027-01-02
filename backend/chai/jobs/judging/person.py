@@ -1,7 +1,7 @@
 """All that a job check gets of the person, and the one version that names it.
 
-The owner allows a version and a run is started with it, so both compare all of it. An answer
-is compared only in what can make it wrong. Whatever else goes one day belongs into ``person``.
+An answer is compared only in what can make it wrong. Whatever else goes one day belongs into
+``person``.
 """
 
 import hashlib
@@ -62,7 +62,7 @@ def _inputs(conn, preview):
     if facts:
         from .settings import _load
 
-        selected = _load(conn)[0]["allowed"].get("facts", [])
+        selected = _load(conn)[0]["facts"]
     allowed = [text for key, text in facts.items() if key in selected]
     told = {
         "looking_for": preference_lines(sections["looking_for"], private),
@@ -130,19 +130,6 @@ def _changed():
         'Call workspace_context with include ["background"] for the text and its '
         "person_version. Then judge again the jobs that were not saved, from that text.",
     )
-
-
-def check_yes(conn, read: str) -> set[str]:
-    """Refuse a yes to anything else than all that is true now."""
-    seen = person(conn, preview=True)
-    if seen["person_version"] != read:
-        raise DomainError(
-            409,
-            "person_changed",
-            "Your profile, wishes or decisions changed. Read what goes again.",
-        )
-
-    return {fact["id"] for fact in seen["facts"]}
 
 
 def check_answer(conn, read: str, numbered: bool):

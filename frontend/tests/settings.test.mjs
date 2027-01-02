@@ -135,11 +135,11 @@ test("each state of the checks says what happens and what helps, once a job is r
     off: ["Checking is off", "12 jobs wait for a check."],
     account_changed: [
       "Codex does not show the sign-in you allowed",
-      "You allowed it only for reader@example.org. It can show another account or workspace now, or none. Nothing is sent until you allow it again.",
+      "You allowed it only for reader@example.org. It can show another account or workspace now, or none. Nothing is sent until you allow it.",
     ],
     not_allowed: [
       "Checking waits for your permission",
-      "What goes about you has changed. Nothing is sent until you allow it.",
+      "Turn on Check new jobs to go on. Nothing is sent before.",
     ],
     providers_closed: ["This is a demo", "It asks no AI."],
     recovery_required: [
@@ -303,11 +303,10 @@ test("each state of the checks says what happens and what helps, once a job is r
       now,
     ).text;
   assert.equal(failed("antigravity", null, null), retry("Antigravity"));
-  const changed = { ...data, harness: "antigravity", state: "account_changed" };
-  assert.match(standing(changed, now).lead, /what starts with Antigravity/);
-  assert.deepEqual(settings.aboutPlan(changed, undefined, undefined, []), [
-    "Chai asks for this again once you renew permission for job checks.",
-  ]);
+  // The allowed account is signed in again: nothing has to be allowed.
+  const changed = { ...data, state: "account_changed" };
+  const back = { permission: { current: true } };
+  assert.equal(standing(changed, now, back).step, "retry");
   assert.equal(
     failed("claude", "sonet"),
     `You chose the model “sonet”. Look at its name, or take Sonnet again. ${goesOn}`,
@@ -447,24 +446,10 @@ test("a plan reads as a plan", () => {
   assert.equal(planWords(null), "");
 });
 
-test("the note on global instructions shows when they exist or cannot be seen", () => {
-  const { addsInstructions } = settings;
-  const program = (state, adds_global_instructions) => ({
-    state,
-    adds_global_instructions,
-  });
-  assert.equal(addsInstructions(program("signed_in", true)), true);
-  assert.equal(addsInstructions(program("signed_in", false)), false);
-  // Codex runs on another computer, so nobody could look.
-  assert.equal(addsInstructions(program("not_installed", false)), true);
-  assert.equal(addsInstructions(undefined), true);
-});
-
 test("the program and raw account must both match the permission", () => {
   const saved = {
     harness: "claude",
     account: "reader@example.org",
-    background: true,
     state: "off",
   };
   const programs = {
@@ -481,9 +466,6 @@ test("the program and raw account must both match the permission", () => {
     ).same,
     false,
   );
-  // An earlier yes did not cover the background.
-  const earlier = { ...saved, background: false };
-  assert.equal(settings.permissionFor(earlier, "claude", programs).same, false);
   // A sign-in that cannot be read now changes nothing, but allows nothing new.
   const unread = { claude: { account: null }, codex: { account: null } };
   assert.deepEqual(settings.permissionFor(saved, "claude", unread), {
@@ -734,7 +716,7 @@ test("what is said beside the limits of the plan is true in every state", () => 
     assert.deepEqual(says(more), [text]);
   const nobody = { enabled: false, harness: null, plan: null, state: "off" };
   assert.deepEqual(settings.aboutPlan(nobody, undefined, undefined, []), [
-    "Chai asks for this once you allow job checks.",
+    "Chai asks for this once job checks are on.",
   ]);
   const old = { state: "update_required", read_at, windows: [] };
   const checks = { ...nobody, harness: "codex" };

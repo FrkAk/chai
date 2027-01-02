@@ -281,7 +281,9 @@ test("no press of a device asks a harness", async ({ page }) => {
   await page.goto("/");
   const id = await shortlisted(page);
   await asDevice(page);
-  await showAi(page, { claude: program() });
+  const shown = await showAi(page, { claude: program("signed_out") });
+  // Saving the yes as well would need the address of the computer.
+  shown.claude = program();
   const refused = refusals(page);
   const dialog = page.getByRole("dialog");
   for (const [address, press] of [
@@ -376,7 +378,11 @@ test("the first steps send a device to no setting of the computer", async ({
   page,
 }) => {
   await asDevice(page);
-  await showAi(page, { claude: program() });
+  // A device cannot give the yes, so the page only reads it.
+  const ai = await showAi(page, {
+    claude: program("signed_in", { permission: null }),
+  });
+  ai.claude = program();
   await showChecks(page, "off", {
     before_start: { collection_version: 0, sources: {} },
   });
