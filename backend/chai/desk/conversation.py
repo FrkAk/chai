@@ -13,6 +13,7 @@ from ..store import chats, events
 from ..store.idempotency import fingerprint
 from ..web_lines import source_url
 from . import chat
+from .saved_talk import new_talk
 
 
 def application(ws, conn, request, key, *, writing=False):
@@ -91,6 +92,7 @@ def read(ws, key, request):
         conn.execute("BEGIN")
         app = application(ws, conn, request, key)
         talk = chats.current(conn, key)
+        rows = chats.messages(conn, key)
         kept = json.loads(talk["kept"])
         answers = {}
         for question, text in json.loads(app["answers"]).items():
@@ -101,7 +103,8 @@ def read(ws, key, request):
             "version": talk["version"],
             "search": settings(talk)["on"],
             "read_only": bool(app["applied_at"]),
-            "messages": [message(row) for row in chats.messages(conn, key)],
+            "messages": [message(row) for row in rows],
+            "new_talk": new_talk(settings(talk).get("talk"), rows),
             "kept": answers,
         }
 

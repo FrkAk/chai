@@ -110,11 +110,12 @@ chai, also after a crash. Other desktops have no switch. Never run the real prog
   It sends no prompt in any of these.
 - A run gets an empty folder outside Git and no password or token from chai. Claude Code
   and Codex save no session, and the conversation of Antigravity is deleted after the run.
-  Only a run with a `talk` saves one, as in Profile chat. It ends once the person hides,
-  deletes or sets to ask first something that went with it. What they take back in the chat
-  itself stays in the talk, and the newest profile goes along without it (`test_profile_chat.py`,
-  `test_profile_decisions.py`). Delete only what chai started, by its exact ID and once no chat
-  names it, never by folder or pattern (`assistant/talks.py`, `test_talks.py`). Warn the owner if the ID is missing or deletion fails.
+  Only a run with a `talk` saves one, as in both chats (`desk/saved_talk.py`). It ends once the
+  person hides, deletes or sets to ask first a fact that went with it, and the one of an application
+  also with the stamp Applied. Changed or deleted Writing rules and form questions only go along as
+  new. What they take back in Profile chat stays in its own talk, and the newest profile goes along
+  without it (`test_profile_chat.py`, `test_profile_decisions.py`, `test_chat_talk.py`). Delete only what
+  chai started, by its exact ID and once no chat names it, never by folder or pattern (`assistant/talks.py`, `test_talks.py`). Warn the owner if the ID is missing or deletion fails.
   For a separate public question, allow web search only. Local tools must not
   read or write files, start programs or reach the network. chai gives that run no personal
   data or connection to chai. Codex may add its own global instructions, so the question

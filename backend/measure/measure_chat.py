@@ -12,6 +12,9 @@ A talk runs as in chai: plain text through ``assistant/answer.py``, in a workspa
 away. ``first_words`` is the time until the first of them. Without ``--model`` and ``--effort`` the
 measurement uses chai’s chat defaults.
 
+chai sends the earlier messages of a case this way only if it starts a talk again. Otherwise the
+harness has them.
+
 The talks measure the instructions: what an answer must not say, and which numbers a draft may
 have, is written by hand for each. An invention that nobody thought of is found by reading. The
 drafts measure the second look: they are written by hand too, with a list of what is invented in

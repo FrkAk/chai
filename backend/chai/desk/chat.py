@@ -1,8 +1,9 @@
 """The talk with chai about one application: what goes to the AI program, and what its answer holds.
 
-The instructions are ``cli/chat.prompt.txt``. An answer is ordinary text, and the text for a field
-of the employer's form stands in it between ``<draft>`` and ``</draft>``. Code counts its length.
-Whether it says something the person never said is for the second look (``second_look.py``).
+The instructions are ``cli/chat.prompt.txt``. The harness keeps the talk, so a later message takes
+only what is new, in ``cli/chat_later.prompt.txt``. An answer is ordinary text, and the text for a
+field of the employer's form stands in it between ``<draft>`` and ``</draft>``. Code counts its
+length. Whether it says something the person never said is for the second look (``second_look.py``).
 """
 
 import re
@@ -15,13 +16,15 @@ from typing import Literal, NamedTuple
 
 from ..career.counted import Time, span_of, time_of
 from ..career.outgoing import without
-from ..common import comparable, visible_text, visible_values
+from ..common import comparable, filled, visible_text, visible_values
 from ..errors import DomainError
 from ..models import Question
+from ..store.idempotency import fingerprint
 from .choosing import _KINDS, regular_time, work_length
 from .snapshot import Entry, Facts
 
 QUESTION = Path(__file__).parent.parent / "cli" / "chat.prompt.txt"
+LATER = QUESTION.with_name("chat_later.prompt.txt")
 # The most characters that go, about 15,000 tokens, and what a long ad keeps of its beginning.
 MOST = 60_000
 SEARCH = "<search/>"
@@ -73,7 +76,6 @@ class Sent(NamedTuple):
     """The text that goes, and what was too much for it."""
 
     text: str
-    left_out: int  # messages, of both sides
     ad_cut: bool
 
 
@@ -206,16 +208,6 @@ def talk_language(talk: Talk) -> str:
     )
 
 
-def _answer_again(text: str) -> str:
-    """An earlier answer of chai as it goes along, with each draft closed."""
-    return "\n".join(
-        part.text
-        if part.kind == "talk"
-        else f"<draft>\n{part.text}\n</draft>" + "\n(not finished)" * (not part.complete)
-        for part in parts(text)
-    )
-
-
 def too_long() -> DomainError:
     """What the person hears when even the parts that always stay are too much."""
     return DomainError(
@@ -227,79 +219,110 @@ def too_long() -> DomainError:
 
 
 def question(talk: Talk, marker: str) -> Sent:
-    """The whole text for the last message, each part behind a line with the ``marker``.
+    """The whole text for the first message of a talk, each part behind a line with the ``marker``.
 
-    Whatever comes from the person or from chai loses their contacts here, also "In short".
-
-    If it is too long, chai's own earlier answers go first, the oldest before the others, then the
-    end of the ad, then the person's oldest messages, then chai's last answer. Rules, facts and the
-    last message always stay.
+    Messages before the last one go along too. Whatever comes from the person loses their contacts
+    here, also "In short".
     """
-    places = {one.id: number for number, one in enumerate(talk.questions, 1)}
-    told = {}
-    for number, one in enumerate(talk.messages, 1):
-        head = f"{marker} message {number}, "
+    number, told = 0, []
+    for one in talk.messages:
         if one.by == "chai":
-            again = as_sent(_answer_again(one.text), talk.private, reply=True)
-            told[number] = f"{head}chai, no source\n{again}"
-            continue
-        head += "the person"
-        if one.question_id in places:
-            head += f", to question {places[one.question_id]} on the form"
-        told[number] = f"{head}\n{as_sent(one.text, talk.private) or '(only the question)'}"
-    last = len(talk.messages)
-    ours = [number for number in told if talk.messages[number - 1].by == "chai"]
-    said = [number for number in told if number not in ours and number != last]
-    may_go = [*ours[:-1], "ad", *said, *ours[-1:]]
-    ad, gone = talk.job["text"], []
-    while True:
-        cut = "ad" in gone and len(ad) > _AD_KEEPS
-        left_out = [number for number in gone if number != "ad"]
-        posting = f"{ad[:_AD_KEEPS]}\n(the end of the ad is left out)" if cut else ad
-        messages = [text for number, text in told.items() if number not in left_out]
-        if left_out:
-            messages.insert(0, f"{marker} {len(left_out)} earlier messages are left out")
-        text = _compiled(talk, marker, posting, messages)
-        if len(text) <= MOST:
-            return Sent(text, len(left_out), cut)
-        if not may_go:
-            raise too_long()
-        gone.append(may_go.pop(0))
+            again = visible_text(as_sent(one.text, talk.private, reply=True))
+            told.append(f"{marker} chai, no source\n{again}")
+        else:
+            number += 1
+            told.append(_message(talk, one, marker, number))
+
+    def compiled(words):
+        """The instructions with everything filled in."""
+        lines = f"{marker} lines about the company, from a web search\n{words['company']}\n"
+        words["rules"] = ("\n" if talk.rules else "") + words["rules"]
+        words["search"] = SEARCH_RULE if talk.search else ""
+        return QUESTION.read_text("utf-8").format(
+            **words,
+            marker=marker,
+            company_lines=lines if talk.company_lines else "",
+            messages="\n".join(told),
+            number=number,
+        )
+
+    return _fitting(talk, compiled)
 
 
-def company_text(lines, marker):
-    """The same marked section for saved company facts and a fresh search."""
-    company = [f"- {line['text']} ({line['site']}, {line['date'] or 'no date'})" for line in lines]
-    if company:
-        head = f"{marker} lines about the company, from a web search"
-        company = [head, *company, ""]
-    return "\n".join(company)
+def later(talk: Talk, marker: str, number: int, known: dict, doubts: Sequence[str]) -> Sent:
+    """Only the last message and what the harness does not know of yet: the sections that differ
+    from ``known``, and the ``doubts`` of a second look.
+    """
+    changed = {name for name, mark in state_of(talk).items() if known.get(name) != mark}
+
+    def compiled(words):
+        """Leave out each section that is as it was."""
+        return filled(
+            LATER.read_text("utf-8"),
+            **{name: text if name in changed else None for name, text in words.items()},
+            doubts="\n".join(doubts) or None,
+            marker=marker,
+            messages=_message(talk, talk.messages[-1], marker, number),
+            number=number,
+        )
+
+    return _fitting(talk, compiled)
 
 
-def _compiled(talk, marker, posting, messages):
-    """The instructions with everything filled in."""
+def state_of(talk: Talk) -> dict[str, str]:
+    """A mark for each section, to notice any change of it."""
+    sections = _sections(talk, talk.job["text"])
+    return {name: fingerprint({name: text}) for name, text in sections.items()}
+
+
+def _fitting(talk, compiled):
+    """Leave out the end of a long ad if the text is too long with it. The rest always stays."""
+    ad = talk.job["text"]
+    text = compiled(_sections(talk, ad))
+    cut = len(text) > MOST and len(ad) > _AD_KEEPS
+    if cut:
+        text = compiled(_sections(talk, f"{ad[:_AD_KEEPS]}\n(the end of the ad is left out)"))
+    if len(text) > MOST:
+        raise too_long()
+    return Sent(text, cut)
+
+
+def _message(talk, one, marker, number):
+    """A message of the person, with the question of the form that they put above it."""
+    places = {one.id: place for place, one in enumerate(talk.questions, 1)}
+    head = f"{marker} message {number}, the person"
+    if one.question_id in places:
+        head += f", to question {places[one.question_id]} on the form"
+    return f"{head}\n{visible_text(as_sent(one.text, talk.private)) or '(only the question)'}"
+
+
+def company_text(lines):
+    """Saved company facts and those of a fresh search, each with its site."""
+    return "\n".join(
+        f"- {line['text']} ({line['site']}, {line['date'] or 'no date'})" for line in lines
+    )
+
+
+def _sections(talk, posting):
+    """What a talk rests on. None is empty, so that a later message can also say what is gone."""
     form = [
         f'{number} "{" ".join(one.label.split())}"'
         + (f", at most {one.max_length} characters" if one.max_length else "")
         + (f", one of: {'; '.join(one.options)}" if one.options else "")
         for number, one in enumerate(talk.questions, 1)
     ]
-    values = {
-        "marker": marker,
-        "title": talk.job["title"],
-        "company": talk.job["company"],
-        "location": talk.job["location"] or "not given",
-        "posting": posting,
-        "company_lines": company_text(talk.company_lines, marker),
-        "search": SEARCH_RULE if talk.search else "",
-        "rules": "".join(f"\n- {rule}" for rule in talk.rules) or "(none written)",
-        "questions": "\n".join(form) or "(none saved yet)",
-        "facts": facts_of(talk),
-        "messages": "\n".join(messages),
-        "number": str(len(talk.messages)),
-        "language": talk_language(talk),
-    }
-    return QUESTION.read_text("utf-8").format(**visible_values(values))
+    return visible_values(
+        {
+            "ad": f"Title: {talk.job['title']}\nCompany: {talk.job['company']}\n"
+            f"Location: {talk.job['location'] or 'not given'}\n\n{posting}",
+            "company": company_text(talk.company_lines) or "(none)",
+            "questions": "\n".join(form) or "(none saved yet)",
+            "facts": facts_of(talk),
+            "rules": "\n".join(f"- {rule}" for rule in talk.rules) or "(none written)",
+            "search": SEARCH_RULE.strip() if talk.search else "The person switched it off.",
+            "language": talk_language(talk),
+        }
+    )
 
 
 def parts(text: str) -> list[Part]:

@@ -370,7 +370,7 @@ class PreferencesService:
             if section == RULES and actor.is_agent:
                 return _propose_rules(conn, section_record(row), items, actor)
             if section in ("looking_for", "ruled_out") and not actor.is_agent:
-                check_list_removal(conn, row["items"], items)
+                check_list_removal(conn, row["items"], items, desk=False)
             return self._save_section(conn, row, items, value.decision)
 
     @staticmethod

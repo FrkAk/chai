@@ -53,10 +53,40 @@ export function words(text: string) {
   ));
 }
 
-/** Render the person’s own message without interpreting formatting. */
-export function MyWords({ children }: { children: ReactNode }) {
-  return <div className="chat-me stack s">{children}</div>;
+/** The person’s own message without interpreting formatting. A new talk of the harness begins at it. */
+export function MyWords({
+  first,
+  children,
+}: {
+  first: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {first && (
+        <p className="ch-soft">
+          New talk. The harness does not know the messages above.
+        </p>
+      )}
+      <div className="chat-me stack s">{children}</div>
+    </>
+  );
 }
+
+/** Where the talk lies, unless a device reads this, and why a later message shows so little. */
+export const Kept = ({ shown }: { shown?: Preview }) => (
+  <>
+    {!onDevice && (
+      <p>
+        The harness keeps this talk on this computer, so that it can go on. Chai
+        deletes it there when you delete the talk.
+      </p>
+    )}
+    {shown?.continues && (
+      <p>The harness already has the rest. This is what is new.</p>
+    )}
+  </>
+);
 
 /** Say the same thing on the page and in the final announcement. */
 export function interruption(m: Message) {
@@ -287,8 +317,6 @@ export function ChatSheet({
   const writing = state.stream.answering?.id;
   const [clearing, clear] = useState<number>();
   const changed = state.profile && clearing !== talk.data?.version;
-  const full =
-    messages.filter((m) => m.by === "person" && m.delivered).length >= 30;
   const offline = useOffline() && state.profile;
   const unavailable = choosing || !!missing || tooLong || !ai.data || offline;
   /** The yes sends the words that stand in the field, so they stay as they are until then. */
@@ -412,7 +440,6 @@ export function ChatSheet({
                   <div className="ch-acts">
                     {(!preview || preview.code) &&
                       !writing &&
-                      !full &&
                       !unavailable &&
                       (!state.profile || text.trim()) && (
                         <Button
@@ -457,9 +484,7 @@ export function ChatSheet({
                       </p>
                     )}
                     <p>
-                      {state.profile
-                        ? "Chai deletes it here and in the harness. Your saved profile changes stay."
-                        : "Your kept answers stay."}
+                      {`Chai deletes it here and in the harness. Your ${state.profile ? "saved profile changes" : "kept answers"} stay.`}
                     </p>
                     <div className="foot">
                       <TextButton data-focus onClick={() => clear(undefined)}>
@@ -500,7 +525,7 @@ export function ChatSheet({
             {!sent && !writing && (missing || ai.error) && (
               <NoHarness harness={state} others={!more} />
             )}
-            {!sent && !more && !full && reminder && (
+            {!sent && !more && reminder && (
               <p className="ch-soft chat-reminder">{reminder}</p>
             )}
           </div>
@@ -539,13 +564,6 @@ export function ChatSheet({
             {sent ? (
               <p>
                 You can still read this talk. Chai writes nothing more in it.
-              </p>
-            ) : full && !writing ? (
-              <p>
-                You wrote 30 messages. To ask another question, choose{" "}
-                <strong>See what goes</strong>, then{" "}
-                <strong>Delete the talk</strong>
-                {onDevice && " on the computer chai runs on"}.
               </p>
             ) : (
               <>

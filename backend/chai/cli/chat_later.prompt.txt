@@ -1,0 +1,20 @@
+{marker} the ad now
+{ad}
+{marker} lines about the company now, from a web search
+{company}
+{marker} questions on the form now
+{questions}
+{marker} facts about the person now, checked by them. They replace all earlier ones.
+{facts}
+{marker} how they want to be written about now
+{rules}
+{marker} searching the web from now on
+{search}
+{marker} sentences in your drafts that a second reader doubts. Only the person can confirm them.
+{doubts}
+{marker} the language to talk in
+{language}
+{messages}
+{marker} end
+
+Answer message {number}.

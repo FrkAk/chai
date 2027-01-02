@@ -2015,8 +2015,10 @@ class ChatPreview(BaseModel):
     second_look: str | None = Field(
         description="An answer for the form is read a second time. This shows what goes with the draft."
     )
+    continues: bool = Field(
+        description="The harness has the earlier part of this talk, so only what is new goes."
+    )
     ad_cut: bool
-    left_out: int
     allowed: bool = Field(description="The owner allowed this harness with this account.")
 
 
@@ -2070,4 +2072,7 @@ class Conversation(BaseModel):
     version: int
     read_only: bool
     messages: list[ChatMessage]
+    new_talk: int | None = Field(
+        description="The number of the message that began the harness's talk, if others stand above."
+    )
     kept: dict[str, KeptDraft]

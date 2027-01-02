@@ -95,8 +95,8 @@ own = here.with_name(Path.cwd().name + ".answer")
 if not login and own.exists():
     answer = json.loads(own.read_text())
 if here.name == "agy" and not login:
-    talk = f"00000000-0000-4000-8000-{os.getpid():012d}"
-    (talks / talk).mkdir(parents=True)
+    talk = after.get("--conversation") or f"00000000-0000-4000-8000-{os.getpid():012d}"
+    (talks / talk).mkdir(parents=True, exist_ok=True)
     answer["stdout"] = [line.replace("TALK", talk) for line in answer.get("stdout", [])]
 if "after" in answer and not login:
     # The first run answers, and only the others hang.

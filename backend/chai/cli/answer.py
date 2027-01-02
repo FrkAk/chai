@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from ..assistant.cv_run import TIMEOUT
+from ..assistant.execution import answer_text
 from ..assistant.harness import runner_for
 from ..home import chai_home
 from .cv import ask, receive
@@ -40,6 +41,9 @@ def main():
         schema = SCHEMA
     folder = chai_home() / "runs" / "answer"
     chat = getattr(runner_for(body["provider"]), "chat", None)
+    if chat and "talk" in body and not schema:
+        # Codex saves only talks of its ordinary run, which shows an answer once it is complete.
+        schema = Path(__file__).with_name("text.schema.json")
     if chat and "talk" not in body:
         result = chat(body, ready, folder, send, schema)
     else:
@@ -48,4 +52,11 @@ def main():
         result = {"proposal": None}
     elif body.get("profile_chat") and "proposal" in result:
         result["proposal"] = _unpack(result["proposal"])
+    elif (
+        "proposal" in result
+        and not body.get("checking")
+        and not answer_text(result["proposal"]["text"])
+    ):
+        # A streamed answer is checked by its runner, but not one that came in a form.
+        result = {"code": "unusable_answer"}
     print(json.dumps(result), flush=True)

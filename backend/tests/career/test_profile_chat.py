@@ -249,7 +249,7 @@ def test_contacts_are_removed_again_from_both_sides_of_the_talk(app):
     markers = re.findall(r"^PROFILE-[a-f0-9]{32}", first.sent, re.MULTILINE)
     assert len(markers) == 4 and len(set(markers)) == 1
     with career.db.transaction() as conn:
-        chats.end_profile_talk(conn)
+        chats.end_talks(conn)
     assert markers[0] not in shown(app).sent
     with pytest.raises(DomainError, match="without contact"):
         shown(app, "lea@example.org")

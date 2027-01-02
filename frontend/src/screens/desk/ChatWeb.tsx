@@ -5,7 +5,7 @@ import { inert } from "../../ui/format";
 import { hostOf } from "../../ui/host";
 import { GoesAndStays } from "../../ui/Sheet";
 import { SiteLink } from "../../ui/SiteLink";
-import { ChatAccount } from "../ai/ChatSheet";
+import { ChatAccount, Kept } from "../ai/ChatSheet";
 import { DETAILS, PROGRAMS, usesWords, type Provider } from "../ai/programs";
 
 /** Only reported pages get links. The answer itself is always plain text. */
@@ -87,7 +87,7 @@ export function Disclosure({
   busy: boolean;
   provider: Provider;
 }) {
-  const { sent, second_look, ad_cut, left_out } = shown;
+  const { second_look } = shown;
   const { company, name } = PROGRAMS[provider];
   return (
     <>
@@ -132,9 +132,10 @@ export function Disclosure({
         ]}
         stays={["Hidden facts", "Notes and salary settings"]}
       />
+      {shown.code !== "sent" && <Kept shown={shown} />}
       <Fold title="Show the text chai sends" key={shown.digest}>
         <div className="desk-words">
-          {inert(sent)}
+          {inert(shown.sent)}
           {second_look && "\n\n" + inert(second_look)}
         </div>
       </Fold>
@@ -147,8 +148,7 @@ export function Disclosure({
       {second_look && (
         <p>Chai may send the last complete draft for a second read.</p>
       )}
-      {ad_cut && <p>The end of the ad stays here.</p>}
-      {!!left_out && <p>Earlier messages left out: {left_out}.</p>}
+      {shown.ad_cut && <p>The end of the ad stays here.</p>}
     </>
   );
 }
