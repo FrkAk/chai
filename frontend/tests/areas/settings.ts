@@ -503,14 +503,10 @@ export const screens: Screen[] = [
     prepare: async (page) => {
       await companySearch(page);
     },
-    open: async (page) => {
-      const section = page.getByRole("region", { name: "Company searches" });
-      await section.getByText("Choose a harness").click();
-      await section.getByRole("radio", { name: /^Codex/ }).check();
-      await section
-        .getByRole("button", { name: "Allow company searches" })
-        .waitFor();
-    },
+    open: (page) =>
+      page
+        .getByRole("switch", { name: "Look up companies" })
+        .scrollIntoViewIfNeeded(),
   },
   { name: "sign-in", route: "today", signedOut: true },
   firstOwner(true),

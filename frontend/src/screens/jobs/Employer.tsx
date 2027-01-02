@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, call, type Schema } from "../../api/client";
 import { POLL_MS } from "../../query/query";
+import { part } from "../../shell/part";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Fold } from "../../ui/Fold";
@@ -16,13 +17,15 @@ import {
   STAGE_NAMES,
   type StageKey,
 } from "../applications/words";
-import { PreviewText, useLookup } from "../ai/CompanySearch";
+import { searchLine, useLookup } from "../ai/CompanySearch";
 import { PROGRAMS } from "../ai/programNames";
+import { useHarness } from "../ai/useHarness";
 import { jobLink } from "./link";
 import type { Job } from "./model";
 import { Checks, Reason } from "./Checks";
 import { actorPhrase, checksOf, dayText } from "./summary";
 
+const LookUp = part(() => import("./LookUp"), null);
 const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 17 });
 
 /** Keep fractional rates and one-sided offers as the ad gives them. */
@@ -115,15 +118,12 @@ function Notes({ job, employer }: { job: Job; employer: Schema<"Employer"> }) {
 
 /** A read of its own so that the ad never waits for the employer. */
 export default function Employer({ job }: { job: Job }) {
-  const {
-    data: preview,
-    write,
-    trouble,
-    maySearch,
-    checkLogin,
-  } = useLookup({ job_id: job.id });
+  const { data: preview, write, trouble } = useLookup(job.id);
+  const { program, provider } = useHarness(!!preview?.due);
   const running = useRef(false);
+  const started = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const [asking, ask] = useState<"press" | "look">();
   const [forget, setForget] = useState<Schema<"LookupChange">>();
   const { data, isError, refetch } = useQuery({
     queryKey: ["jobs", "employer", job.id, job.company],
@@ -142,6 +142,21 @@ export default function Employer({ job }: { job: Job }) {
     if (running.current && !preview?.running) void refetch();
     running.current = !!preview?.running;
   }, [preview?.running, refetch]);
+  const { mutate } = write;
+  // Opening a job marked Fits is enough, once. Without a yes nothing starts and nothing is asked.
+  useEffect(() => {
+    if (!preview?.due || started.current || !program?.permission?.current)
+      return;
+    started.current = true;
+    mutate({
+      action: "open",
+      job_id: job.id,
+      digest: preview.digest,
+      provider,
+      account: program.account,
+      login_version: program.login_version ?? null,
+    });
+  }, [preview, program, provider, job.id, mutate]);
   if (isError)
     return (
       <Trouble short="Could not read the saved ads for this employer.">
@@ -151,16 +166,9 @@ export default function Employer({ job }: { job: Job }) {
   if (!data) return null;
   const { profile, employer } = data;
   const local = employer?.names.includes(job.company) && employer;
-  if (
-    !local &&
-    !profile &&
-    !(
-      preview?.companies &&
-      (preview.available || preview.running === "waiting")
-    ) &&
-    !trouble
-  )
-    return null;
+  const search = preview?.sent && preview.code !== "demo" ? preview : undefined;
+  if (!local && !profile && !search && !trouble) return null;
+  const line = search && searchLine(search);
   return (
     <section className="stack any" aria-labelledby="employer">
       <h2 id="employer" ref={title} tabIndex={-1} className="ch-lead">
@@ -168,46 +176,21 @@ export default function Employer({ job }: { job: Job }) {
       </h2>
       {profile && <WebLines profile={profile} />}
       {trouble ||
-        (preview && preview.companies > 0 && (
+        (search && (
           <div className="stack s">
-            {preview.code !== "demo" && (
-              <PreviewText data={preview} job={profile ? "saved" : "new"} />
-            )}
-            {(!maySearch || checkLogin) && preview.code !== "demo" && (
-              <a
-                className="ch-link"
-                href={href(
-                  "settings",
-                  {},
-                  { section: "preparation", companies: "1" },
-                )}
-              >
-                {maySearch
-                  ? "Check the harness in Settings"
-                  : "Allow company searches in Settings"}
-              </a>
-            )}
+            {line && <p role="status">{line}</p>}
             <div className="ch-acts">
-              {maySearch && preview.available && (
-                <Button
-                  key={job.id}
-                  busy={
-                    preview.running === "company"
-                      ? "Searching"
-                      : (preview.running || write.isPending) && "Please wait"
-                  }
-                  onClick={() =>
-                    write.mutate({
-                      action: "check",
-                      job_id: job.id,
-                      digest: preview.digest,
-                      expected_version: profile?.version ?? 0,
-                    })
-                  }
-                >
-                  {profile ? "Look again" : "Look up this company"}
-                </Button>
-              )}
+              <Button
+                busy={
+                  search.running === "company"
+                    ? "Searching"
+                    : (search.running || write.isPending) && "Please wait"
+                }
+                onClick={() => ask("press")}
+              >
+                {profile ? "Look again" : "Look up this company"}
+              </Button>
+              <TextButton onClick={() => ask("look")}>See what goes</TextButton>
               {profile && (
                 <TextButton
                   disabled={write.isPending}
@@ -215,7 +198,7 @@ export default function Employer({ job }: { job: Job }) {
                     setForget({
                       action: "delete",
                       job_id: job.id,
-                      digest: preview.digest,
+                      digest: search.digest,
                       expected_version: profile.version,
                     })
                   }
@@ -224,6 +207,14 @@ export default function Employer({ job }: { job: Job }) {
                 </TextButton>
               )}
             </div>
+            {asking && (
+              <LookUp
+                job_id={job.id}
+                look={asking === "look"}
+                send={write.mutateAsync}
+                onClose={() => ask(undefined)}
+              />
+            )}
             {forget && (
               <Over
                 title="Forget a company search"
@@ -240,7 +231,7 @@ export default function Employer({ job }: { job: Job }) {
                   <Button
                     onClick={() => {
                       setForget(undefined);
-                      write.mutate(forget, {
+                      mutate(forget, {
                         onSuccess: () => title.current?.focus(),
                       });
                     }}

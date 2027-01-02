@@ -905,7 +905,7 @@ test("AI: each yes stands with its account, another account is asked for and Tak
   ).toHaveCount(0);
   await allowed.getByRole("button", { name: "Take back" }).first().click();
   await expect(page.locator(".ch-slip")).toContainText(
-    "Job checks and company searches with it are off.",
+    "Job checks with it are off.",
   );
   await expect(allowed).not.toContainText("Claude Code");
   expect(shown.claude.permission).toBeNull();
@@ -977,9 +977,7 @@ test("AI: a choice stays local, and one press moves the checks to it", async ({
     .getByRole("button", { name: "Take back" })
     .first()
     .click();
-  await expect(slip(page)).toContainText(
-    "Job checks and company searches with it are off.",
-  );
+  await expect(slip(page)).toContainText("Job checks with it are off.");
   await expect
     .poll(() => call(page, "/matching"))
     .toMatchObject({ enabled: false, harness: null, account: null });

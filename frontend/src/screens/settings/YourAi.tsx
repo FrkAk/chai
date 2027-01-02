@@ -153,9 +153,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
           onGone={() => top.current?.focus({ preventScroll: true })}
         />
       )}
-      {ai.programs.isFetched && !isDemo(ai.programs.data) && (
-        <Companies ai={ai} />
-      )}
+      {ai.programs.isFetched && !isDemo(ai.programs.data) && <Companies />}
     </div>
   );
 }

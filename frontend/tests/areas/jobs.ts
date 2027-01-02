@@ -225,9 +225,7 @@ export const screens: Screen[] = [
   {
     name: "jobs-employer",
     route: async (page) => {
-      const state = await companySearch(page);
-      state.data.allowed = "claude";
-      state.data.model = "sonnet";
+      await companySearch(page);
       const company = "Example Meadow";
       const current = await job(page, "Platform engineer", {
         company: company + " GmbH",

@@ -214,7 +214,14 @@ def enter_recovery(conn, cause, *, backup=False):
     generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0] + 1
     conn.execute(SET_SETTING, ("generation", encode({"value": generation}), stamp))
     conn.execute("DELETE FROM transfer_grants")
-    conn.execute("DELETE FROM settings WHERE key IN ('lookups','harnesses')")
+    conn.execute("DELETE FROM settings WHERE key='harnesses'")
+    searches = conn.execute("SELECT data FROM settings WHERE key='lookups'").fetchone()
+    if searches:
+        data = json.loads(searches[0])
+        # Only the switch stays. Before there was one, a permission stood for it.
+        conn.execute(
+            SET_SETTING, ("lookups", encode({"on": data.get("on", "grant" in data)}), stamp)
+        )
     conn.execute("""UPDATE chats SET permission=CASE WHEN application_id IS NOT NULL AND json_valid(permission)
         AND json_extract(permission,'$.on')=0 THEN '{"on":false}' END""")
     conn.execute(STOP_CHAT)

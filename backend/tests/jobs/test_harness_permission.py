@@ -210,9 +210,6 @@ def test_a_yes_to_company_searches_is_none_for_the_harness(client, clis):  # noq
     ws.set_settings("lookups", {"grant": grant})
     assert see(client, "claude")["permission"] is None
     assert not allowed(client, "claude", ACCOUNT)
-    change(client, "claude").raise_for_status()
-    change(client, "claude", allowed=False).raise_for_status()
-    assert ws.get_settings("lookups")["data"] == {}
 
 
 def test_only_the_owner_can_say_yes_and_only_to_the_sign_in_shown(client, clis, agent_token):  # noqa: F811

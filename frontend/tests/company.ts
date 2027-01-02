@@ -1,93 +1,65 @@
 import type { Schema } from "../src/api/client";
+import { job } from "./ads";
 import type { Page } from "./fixtures";
 import { program, showAi } from "./matching";
+import { go } from "./session";
 
-export const notice =
-  "Your own instructions for Codex (AGENTS.md) go too, but chai never sends your CV, wishes or applications with a web search.";
-
-/** A company search with a controllable permission and result. */
+/** What the server tells of a company search, and the changes a page sends. */
 export async function companySearch(page: Page) {
   const programs = await showAi(page, {
-    codex: program("signed_in", {
-      adds_global_instructions: true,
-      login_version: "c".repeat(64),
-    }),
-    claude: program("signed_in", { account: "other@example.org" }),
+    codex: program("signed_in", { login_version: "c".repeat(64) }),
   });
   const data: Schema<"LookupPreview"> = {
-    allowed: null,
-    allowed_account: null,
-    available: true,
+    on: true,
     code: null,
-    companies: 1,
     digest: "a".repeat(64),
-    effort: null,
-    model: "gpt-6-luna",
-    notice: null,
-    provider: null,
+    due: false,
     remaining: 9,
     running: null,
-    sent: 'Search the web for these companies.\nCompanies:\n[{"name":"Example Meadow","city":"Munich","careers":"https://example.org/careers"}]',
+    sent: 'Search the web for this company.\n{"name":"Example Meadow","city":"Munich","careers":"https://example.org/careers"}',
   };
   const writes: Schema<"LookupChange">[] = [];
   const state = {
     programs,
     data,
     writes,
-    refuse: false,
     profile: null as Schema<"CompanyProfile"> | null,
   };
   await page.route("**/api/v1/profiles**", (route) => {
-    const req = route.request();
-    if (req.method() === "POST") {
-      const body = req.postDataJSON();
+    if (route.request().method() === "POST") {
+      const body: Schema<"LookupChange"> = route.request().postDataJSON();
       writes.push(body);
-      if (state.refuse) {
-        state.refuse = false;
-        data.digest = "b".repeat(64);
-        return route.fulfill({
-          status: 409,
-          json: {
-            error: {
-              status: 409,
-              code: "conflict",
-              message: "Read the company search again.",
-            },
-          },
-        });
-      }
-      if (body.action === "allow") {
-        data.allowed = body.provider;
-        data.code = null;
-      }
-      if (body.action === "stop") {
-        data.allowed = data.provider = data.code = null;
-      }
+      if (body.action === "on" || body.action === "off")
+        data.on = body.action === "on";
       if (body.action === "delete") state.profile = null;
-      if (body.action === "check") {
+      if (body.action === "open" || body.action === "check") {
         data.running = "company";
-        data.digest = "c".repeat(64);
+        data.code = null;
+        data.due = false;
+        data.digest = "b".repeat(64);
       }
     }
-    const provider =
-      new URL(req.url()).searchParams.get("provider") ??
-      data.allowed ??
-      data.provider;
-    return route.fulfill({
-      json: {
-        ...data,
-        provider,
-        model:
-          provider === "claude" && data.provider !== "claude"
-            ? "opus"
-            : data.model,
-        effort: provider === "claude" ? "medium" : data.effort,
-        allowed_account: data.allowed && programs[data.allowed].account,
-        notice: provider === "codex" ? notice : null,
-      },
-    });
+    return route.fulfill({ json: data });
   });
   return state;
+}
+
+/** An ad whose employer facts and company search are supplied by the test. */
+export async function companyAd(page: Page) {
+  const state = await companySearch(page);
+  await go(page, "today");
+  const { id } = await job(page, "Data engineer", {
+    company: "Example Meadow",
+  });
+  await page.route(`**/jobs/${id}/employer`, (route) =>
+    route.fulfill({ json: { employer: null, profile: state.profile } }),
+  );
+  return {
+    ...state,
+    state,
+    id,
+    section: page.getByRole("region", { name: "At this employer" }),
+  };
 }
 
 /** Two facts share a page. Another page has no date. */

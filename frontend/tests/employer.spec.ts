@@ -128,9 +128,9 @@ test("a late employer read cannot fill the next job's empty space", async ({
   await expect(page.locator("h1")).toHaveText("Another job");
   waiting.release();
   await settled(page);
-  await expect(
-    page.getByRole("heading", { name: "At this employer" }),
-  ).toHaveCount(0);
+  const section = page.getByRole("region", { name: "At this employer" });
+  await expect(section).toBeVisible();
+  await expect(section).not.toContainText(/Example Systems|saved ad/);
 });
 
 test("a refused employer read can be tried again beside the ad", async ({
@@ -306,12 +306,11 @@ test("closed lists draw no ads or notes before their first opening", async ({
   await go(page, `jobs?job=${first.id}`);
   const section = page.getByRole("region", { name: "At this employer" });
   await expect(section.locator("details:not([open]) summary")).toHaveText([
-    "What chai would send",
     "1 other saved ad",
     "1 note",
   ]);
   expect(await section.textContent()).not.toMatch(
-    /Drafting technician|Discuss part time|Search the web for these companies/,
+    /Drafting technician|Discuss part time/,
   );
   await section.getByText("1 note").click();
   await expect(section.getByText("Discuss part time.")).toBeVisible();

@@ -6,98 +6,75 @@ from typing import Literal
 from fastapi import Request
 from pydantic import BaseModel, Field, model_validator
 
-from ...ai_runs import Effort
 from ...assistant.cv_run import require_local
-from ...errors import DomainError
 from ...models import Harness, Identifier, Input
 from ...street import lookups
 from .operation import OWNER, WS, operation
 
 
 class LookupPreview(BaseModel):
-    """The next question. An empty company list means nothing is due."""
+    """The switch. For a job whose company chai can look up, also the exact question."""
 
-    sent: str
-    notice: str | None = Field(
-        description="Show beside the question and again when asking permission."
+    on: bool = Field(description="Whether opening a job marked Fits can start a search.")
+    remaining: int = Field(description="Searches left in these 24 hours that start that way.")
+    sent: str | None = None
+    digest: str | None = None
+    due: bool = Field(
+        default=False,
+        description="Opening this job starts a search, if its harness is allowed and has plan left.",
     )
-    digest: str
-    provider: Harness | None
-    model: str | None
-    effort: Effort | None
-    allowed: Harness | None
-    allowed_account: str | None = Field(
-        description="Only in Settings, when the last sign-in check matches the permission."
-    )
-    remaining: int
-    available: bool
-    companies: int
     running: Literal["company", "another", "waiting", "another_waiting", "busy"] | None = Field(
-        description="company or waiting: this employer, or any in Settings. "
-        "busy: a chat searches the web."
+        default=None,
+        description="company or waiting: this employer. busy: a chat searches the web.",
     )
-    code: str | None
+    code: str | None = Field(
+        default=None, description="Why the last search for this employer found nothing."
+    )
 
 
 class LookupChange(Input):
-    """Only allow needs a harness and the account seen at sign-in."""
+    """Turn the switch without a job. The rest is for one company, with the preview of its job."""
 
-    action: Literal["allow", "stop", "check", "delete"]
-    digest: str = Field(pattern=r"^[a-f0-9]{64}\.[a-f0-9]{64}$")
-    provider: Harness | None = None
-    notice: str | None = Field(
-        default=None,
-        max_length=200,
-        description="For allow, return the notice shown with this preview.",
-    )
-    account: str | None = Field(
-        default=None,
-        max_length=500,
-        pattern=r"\S",
-        description="Required for allow. Explicit null means the harness showed no account.",
-    )
-    login_version: str | None = Field(
-        default=None,
-        pattern="^[0-9a-f]{64}$",
-        description="Required for allow. Send the login_version shown with the account, or null.",
-    )
+    action: Literal["on", "off", "open", "check", "delete"]
     job_id: Identifier | None = None
+    digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     expected_version: int | None = Field(default=None, ge=0)
+    provider: Harness | None = Field(default=None, description="Required for open and check.")
+    account: str | None = Field(default=None, max_length=500, pattern=r"\S")
+    login_version: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def check_target(self):
-        """Require one job for a check or deletion and an explicit account decision for a grant."""
-        if (self.action in ("check", "delete")) != bool(self.job_id):
-            raise ValueError("Choose a job for a check or deletion.")
-        if self.action == "allow" and not (self.provider and "account" in self.model_fields_set):
-            raise ValueError("Choose a harness and give the account shown, or null if unnamed.")
-        if self.action == "allow" and "login_version" not in self.model_fields_set:
-            raise DomainError(422, "validation", "Reload the page and check the sign-in again.")
+        """Require what each action needs. An account left out is a mistake, null is not."""
+        if (self.action not in ("on", "off")) != bool(self.job_id and self.digest):
+            raise ValueError("Send a job and its digest, except to turn the searches on or off.")
+        if self.action in ("open", "check") and not (
+            self.provider and {"account", "login_version"} <= self.model_fields_set
+        ):
+            raise ValueError("Send the harness, its account and its login_version.")
         return self
 
 
 @operation("GET /profiles", access=OWNER, tags=["owner"])
-def profiles_get(
-    ws: WS, request: Request, provider: Harness | None = None, job_id: Identifier | None = None
-) -> LookupPreview:
+def profiles_get(ws: WS, request: Request, job_id: Identifier | None = None) -> LookupPreview:
     """Preview company searches.
 
-    Choose a provider before allowing automatic searches. Name a job for one company.
-    The harness uses its search service and may pass search words to other sites.
+    Name a job for the question about its company. The harness uses its search service and may
+    pass search words to other sites.
     """
-    return lookups.preview(ws, request, provider, job_id)
+    return lookups.preview(ws, request, job_id)
 
 
 @operation("POST /profiles", access=OWNER, tags=["owner"])
 async def profiles_change(ws: WS, request: Request, body: LookupChange) -> LookupPreview:
-    """Allow, stop, check or delete.
+    """Look up a company, forget it, or turn these searches on or off.
 
-    Allow covers future fits, ten companies per day. Stop withdraws permission.
-    Check asks once outside that limit. Delete removes results for this name across
-    all cities and boards and stops automatic searches for that name.
+    Open, for a job the owner opened, starts only what the preview calls due: ten companies in 24
+    hours. Check asks outside that limit. Both need the yes for the harness. Off also ends a
+    search. After delete none for this name starts by itself.
     """
-    if body.action in ("allow", "check"):
+    if body.action in ("open", "check"):
         require_local(request)
     await asyncio.to_thread(lookups.change, ws, request, body)
     ws.lookup_wake.set()
-    return await asyncio.to_thread(lookups.preview, ws, request, None, body.job_id)
+    return await asyncio.to_thread(lookups.preview, ws, request, body.job_id)

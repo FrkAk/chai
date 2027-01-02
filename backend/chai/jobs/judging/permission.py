@@ -165,8 +165,6 @@ def update(ws, request, body):
             saved[body.provider] = {"account": body.account, "workspace": place, "at": stamp}
         else:
             saved.pop(body.provider, None)
-            if _setting(conn, "lookups").get("grant", {}).get("provider") == body.provider:
-                conn.execute(SET_SETTING, ("lookups", "{}", stamp))
         conn.execute(SET_SETTING, ("harnesses", encode(saved), stamp))
         checks = _setting(conn, "matching")
         old = checks.get("allowed", {})

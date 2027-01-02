@@ -31,7 +31,7 @@ export function usePreparation() {
 
 export function useUpdatePreparation() {
   return useApiMutation({
-    touches: ["preparation", "profiles"],
+    touches: ["preparation"],
     mutationFn: (body: Schema<"PreparationInput">) =>
       call(api.PATCH("/api/v1/preparation", { body })),
   });

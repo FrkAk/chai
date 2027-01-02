@@ -14,7 +14,6 @@ import { Fold } from "../../ui/Fold";
 import { capital, plural } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { Trouble } from "../../ui/Trouble";
-import { useLookup } from "../ai/CompanySearch";
 import { firstAi } from "../ai/firstAi";
 import {
   DETAILS,
@@ -174,8 +173,6 @@ export default function Model({
   const heading = useRef<HTMLHeadingElement>(null);
   const busy = update.isPending || !!saving;
   const here = PROVIDERS.filter((id) => programs?.[id].state === "signed_in");
-  const company = useLookup({});
-  const companyHarness = company.data?.provider;
 
   /** The row of a program, with what is chosen in it now. */
   function rowOf(
@@ -200,21 +197,19 @@ export default function Model({
   }
   const first = data.before_start ? firstAi()?.provider : null;
   const checking = PROVIDERS.find((id) => id === first) ?? data.harness;
-  const providers = company.isFetched || !checking ? PROVIDERS : [checking];
-  const rows: Row[] = providers.flatMap((id) => [
+  const rows: Row[] = PROVIDERS.flatMap((id) => [
     ...(id === checking || (!checking && here.includes(id))
       ? [rowOf(id, "checks", data)]
       : []),
-    ...(rest.data &&
-    (id === checking || id === companyHarness || here.includes(id))
+    ...(rest.data && (id === checking || here.includes(id))
       ? [rowOf(id, "rest", rest.data)]
       : []),
   ]);
   const visible: Provider[] = checking ? [checking] : [];
   const folded: Provider[] = [];
-  for (const id of providers) {
+  for (const id of PROVIDERS) {
     if (id === checking || !rows.some((row) => row.id === id)) continue;
-    (!checking || id === companyHarness ? visible : folded).push(id);
+    (checking ? folded : visible).push(id);
   }
   const changed = rows.filter(isChanged);
   const foldedChanges = changed.some((row) => folded.includes(row.id));
@@ -271,10 +266,7 @@ export default function Model({
     }
   }
   const { harness, recheck } = data;
-  const unread =
-    (!!checking || !!companyHarness || here.length > 0) &&
-    !rest.data &&
-    rest.isError;
+  const unread = (!!checking || here.length > 0) && !rest.data && rest.isError;
   const antigravity = programs?.antigravity;
   const startup = antigravity?.startup;
   const limited =

@@ -92,7 +92,6 @@ def run(
     login: Result | None = None,
     stream_only: bool = False,
     web: bool = False,
-    companies: int = 1,
     searches: int | None = None,
     notice: str | None = None,
     on_text=None,
@@ -135,7 +134,7 @@ def run(
         login = preflight(harness)
     if login.outcome != "success":
         return login
-    audit = WebEvents(runner, companies, searches) if web else None
+    audit = WebEvents(runner, searches) if web else None
     if web or talk:
         stream_only = True
     if web:

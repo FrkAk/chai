@@ -478,7 +478,7 @@ def test_a_finished_answer_survives_the_requested_budget(cli, places):  # noqa: 
     cli("codex", stdout=items(search, pages, final))
     assert harness.run("codex", prompt="?", web=True, **places).outcome == "success"
     cli("codex", stdout=items(search, pages, search, pages, final))
-    assert harness.run("codex", prompt="?", web=True, companies=2, **places).outcome == "success"
+    assert harness.run("codex", prompt="?", web=True, searches=20, **places).outcome == "success"
     call, response = hits()
     notice = json.loads(response)
     notice["tool_use_result"] = {"searchCount": 0, "results": []}

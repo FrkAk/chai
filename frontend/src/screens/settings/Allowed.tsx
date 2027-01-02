@@ -54,7 +54,7 @@ export default function Allowed({
                           onSuccess: () => {
                             onceGone(currentTarget, onGone);
                             say({
-                              text: `Chai does not use ${PROGRAMS[id].name} any more. Job checks and company searches with it are off.`,
+                              text: `Chai does not use ${PROGRAMS[id].name} any more. Job checks with it are off.`,
                             });
                           },
                           onError: (error) =>

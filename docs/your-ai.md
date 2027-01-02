@@ -8,7 +8,6 @@ Claude Code starts with Sonnet for job checks and Opus for the rest. Effort star
 To use less of your plan, choose Luna or Haiku for job checks in Settings.
 For Antigravity, chai starts with Gemini Helium at medium effort. Other models may appear after you allow
 Antigravity.
-If the model or effort changes, chai asks again before the next company search.
 
 Without a supported sign-in, sort jobs yourself and add PDFs.
 
@@ -38,14 +37,14 @@ counts toward your daily limit because Codex may have received the ad.
 | When | What goes to Anthropic, OpenAI or Google | When chai asks you |
 |---|---|---|
 | Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once for each harness and account |
-| Company search | Company name, city, careers address | Once, under **Company searches** in **Settings**, until stopped |
+| Company search | Company name, city, careers address | Once per harness and account |
 | Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Once per harness and account |
 | Old CV | The lines you leave in | Once per harness and account |
 | New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Once per harness and account |
 | Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Once per harness and account |
 | Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per harness and account |
 
-The last five allow switching harnesses.
+The last six allow switching harnesses.
 
 Desk chat search starts on. Your yes to the harness includes searches with company, title, attached question and current message. Search words can reach other sites.
 
@@ -86,8 +85,7 @@ Under **AI** in **Settings**, you can see how many checks count against your lim
 and change the model, effort and daily limit. If your plan does not include
 a model, choose another there. If the harness does not recognize the effort option, update it.
 
-The harness you chose for job checks is shown first. A harness allowed to run company searches
-also stays in view. Open **Other harnesses on this computer** for the rest.
+The harness you chose for job checks is shown first. Open **Other harnesses on this computer** for the rest.
 
 **Model and effort** offers to check jobs again when you change the model or chai changes its
 default. Press
