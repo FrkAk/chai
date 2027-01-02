@@ -119,14 +119,20 @@ def plain_text(payload: dict) -> str:
             else:
                 fields = (item["role"], item["context"], item["location"], item["dates"])
             if employer := item.get("employer"):
-                lines.append(printed(employer))
+                lines.append(entry(employer))
             lines.append(entry(fields))
             lines.extend("• " + printed(line) for line in item["bullets"])
+            if item.get("projects"):
+                lines.append("  " + printed(payload["sections"]["projects"]))
             for project in item.get("projects", []):
                 lines.append("  " + entry((project["name"], project["badge"])))
                 lines.extend("  • " + printed(line) for line in project["bullets"])
         section(key, lines)
-    section("other", [printed(line) for row in payload.get("other", []) for line in row])
+    lines = []
+    for item in payload.get("other", []):
+        lines.append(entry((item["title"], item["org"], item["dates"])))
+        lines.extend(map(printed, item["lines"]))
+    section("other", lines)
     for key in ("education", "certifications", "interests", "awards"):
         if key == "interests":
             lines = [printed(line) for row in payload.get(key, []) for line in row.splitlines()]

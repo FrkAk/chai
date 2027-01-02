@@ -3,7 +3,6 @@ header { display: flex; align-items: center; gap: 14pt; break-inside: avoid; }
 header > div { flex: 1; min-width: 0; }
 header img { width: 65pt; height: 65pt; object-fit: cover; }
 article .contact-row { margin-top: 3pt; }
-article .period { white-space: normal; }
 
 /* Modern */
 .modern { color: #1b323a; }
@@ -18,14 +17,16 @@ article .period { white-space: normal; }
   display: flex; align-items: center; gap: 10pt;
 }
 .modern .section-title::after { content: ""; flex: 1; border-top: 0.8pt solid #93bdb7; }
-.modern .competency-tag::before { background: #00816f; border-radius: 50%; }
+.modern .competency-tag::before { color: #00816f; }
 .modern li::marker { color: #00816f; }
-.modern .period { font-weight: normal; color: #42565d; }
+.modern .period { color: #42565d; }
 
 /* Executive */
 .executive {
   font: 11pt/1.26 "Liberation Serif", "Times New Roman", Times, serif;
   font-variant-ligatures: none;
+  /* Kerning narrows some spaces so much that text readers join the words. */
+  font-kerning: none;
   color: #252326;
 }
 .executive header { text-align: center; border-bottom: 2.5pt double #65543e; padding-bottom: 9pt; }
@@ -36,7 +37,7 @@ article .period { white-space: normal; }
 .executive .section-title {
   color: #634925; font-size: 12pt; text-align: center; border-color: #b19d80;
 }
-.executive .period { font-style: italic; font-weight: normal; }
+.executive .period { font-style: italic; }
 
 /* Leadership */
 .leadership { color: #192e45; }
@@ -48,8 +49,7 @@ article .period { white-space: normal; }
 .leadership .section-title { border: 0; font-size: 12pt; padding: 0 0 0 8pt; border-left: 3pt solid #267687; }
 .leadership .section:has(.phrases) { background: #edf4f6; padding: 10pt 14pt; }
 .leadership .section:has(.phrases) .section-title { padding: 0; border: 0; color: #205a6a; }
-.leadership .competency-tag::before { background: #267687; }
-.leadership .period { font-weight: normal; }
+.leadership .competency-tag::before { color: #267687; }
 
 /* Compact */
 @page compact { margin: 12mm 15mm; }
@@ -61,5 +61,5 @@ article .period { white-space: normal; }
 .compact .section { margin-top: 8pt; }
 .compact .section-title { background: #ebedef; padding: 1.5pt 5pt; border: 0; margin-bottom: 3pt; font-size: 10pt; }
 .compact .phrases { gap: 1pt 10pt; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.compact .job + .job, .compact .project + .project { margin-top: 5pt; }
+.compact :is(.job, .project) ~ :is(.job, .project, .employer):not(.nested, .title) { margin-top: 5pt; }
 .compact li, .compact .row + .row { margin-top: 0.75pt; }
