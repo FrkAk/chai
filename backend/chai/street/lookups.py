@@ -91,7 +91,9 @@ def _due(conn, job_id, recent):
 def _plan_left(ws, conn, report, provider):
     """Whether neither the plan nor the last failure of this harness holds what starts by itself."""
     stamp = now()
-    if report.get("provider") == provider and report["at"] <= stamp:
+    # With another model the refusal of the last one says nothing.
+    same = report.get("model") in (None, choice(conn, "web_search", provider)[0])
+    if report.get("provider") == provider and report["at"] <= stamp and same:
         settings.learn_report_reset(ws, conn, provider, report, stamp)
         if settings.reported_wait(report, stamp)[0]:
             return False
@@ -270,7 +272,8 @@ def _finish(ws, search, found, code):
             return
         provider, job_id = search.wanted["provider"], search.wanted["job_id"]
         if search.key and not _current(ws, conn, search):
-            found, code = None, "interrupted"
+            forgotten = _versions(conn, search.key) != search.versions
+            found, code = None, None if forgotten else "interrupted"
         job = conn.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone()
         if found and job and profiles.company(conn, job_id) == (search.key, search.clues):
             lines, dropped = found
@@ -279,7 +282,8 @@ def _finish(ws, search, found, code):
         data = {"on": data["on"], "code": code, "searched": search.key}
         # A report of a missing sign-in never ends. Each search looks at the sign-in anyway.
         if code and code != "pending_login":
-            data["report"] = {"state": code, "at": stamp, "provider": provider}
+            model = choice(conn, "web_search", provider)[0] if code == "model_unavailable" else None
+            data["report"] = {"state": code, "at": stamp, "provider": provider, "model": model}
             settings.learn_report_reset(ws, conn, provider, data["report"], stamp)
         conn.execute(SET_SETTING, ("lookups", encode(data), stamp))
 

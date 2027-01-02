@@ -357,6 +357,33 @@ def test_what_changes_during_the_login_check_stops_the_release(app, loopback, ch
         assert not lookups._recent(conn)
 
 
+@pytest.mark.parametrize("released", [False, True])
+def test_a_corrected_company_gets_no_answer_about_the_one_before(app, loopback, released):
+    """Its name can change before the search is released or while it runs."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    press(loopback, "check", job)
+    work, _ = lookups._next(ws)
+    if released:
+        lookups._check(ws, work, True)
+    ws.update_job(job, {"company": "Meadow", "expected_version": ws.get_job(job)["version"]})
+    if released:
+        lookups._finish(ws, work, FOUND, None)
+    else:
+        with pytest.raises(DomainError):
+            lookups._check(ws, work, True)
+    assert not profiles.profile(ws.db, job)
+    assert not profiles.profile(ws.db, fit(ws, "River", location="Bonn"))
+
+
+def test_a_released_search_is_not_asked_for_again(app, loopback):
+    """After a restart in the middle of it nothing searches by itself."""
+    ws = app.state.workspace
+    press(loopback, "check", fit(ws, "River"))
+    lookups._check(ws, lookups._next(ws)[0], True)
+    assert lookups._next(ws) is None
+
+
 def test_a_queued_search_goes_with_the_yes_or_its_job(app, loopback):
     """It is dropped before the harness starts, and nothing says it failed."""
     ws = app.state.workspace
@@ -668,6 +695,42 @@ async def test_a_shorter_refresh_keeps_the_old_lines_if_any_were_dropped(
     assert updated["attempted_at"] is None and len(updated["lines"]) == 1
 
 
+async def test_an_empty_refresh_waits_another_90_days(app, loopback, monkeypatch):
+    """The days count from the last try, also while the earlier lines stay."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    stamp = first = now()
+    for module in (lookups, profiles):
+        monkeypatch.setattr(module, "now", lambda: stamp)
+    with ws.db.transaction() as conn:
+        profiles.save(conn, profiles.company(conn, job)[0], "claude", FOUND[0])
+    stamp = after(first, 91 * DAY)
+    press(loopback, "open", job)
+    await lookups.run(ws, nothing)
+    assert profiles.profile(ws.db, job)["lines"]
+    stamp = after(first, 180 * DAY)
+    assert not see(loopback, job)["due"]
+    stamp = after(first, 181 * DAY)
+    assert see(loopback, job)["due"]
+
+
+async def test_another_model_ends_the_wait_after_a_refused_one(app, loopback):
+    """The page says to choose another, so that has to help every company."""
+    ws = app.state.workspace
+    job, other = fit(ws, "River"), fit(ws, "Meadow")
+
+    async def refused(helper, grant, sent, schema, check):
+        """The plan has no such model."""
+        await check(True)
+        return {"code": "model_unavailable"}
+
+    press(loopback, "open", job)
+    await lookups.run(ws, refused)
+    assert opened(loopback, other).status_code == 409
+    ws.set_settings("preparation", {"models": {"claude": "sonnet"}})
+    assert opened(loopback, other).is_success
+
+
 def test_delete_cannot_erase_newer_lines(app, loopback):
     """The preview and the displayed profile can refresh at different times."""
     ws = app.state.workspace
@@ -701,6 +764,18 @@ def test_deleting_one_company_keeps_the_other_search(app, loopback, released):
     lookups._finish(ws, work, FOUND, None)
     assert profiles.profile(ws.db, clover)["lines"]
     assert profiles.profile(ws.db, birch) is None
+
+
+def test_forgetting_during_another_look_says_nothing_of_a_failure(app, loopback):
+    """The person ended it, so there is nothing to try again."""
+    ws = app.state.workspace
+    job = fit(ws, "Birch")
+    press(loopback, "check", job)
+    work, _ = lookups._next(ws)
+    lookups._check(ws, work, True)
+    press(loopback, "delete", job)
+    lookups._finish(ws, work, FOUND, None)
+    assert not profiles.profile(ws.db, job) and see(loopback, job)["code"] is None
 
 
 def test_delete_cancels_the_matching_request_across_cities(app, loopback):

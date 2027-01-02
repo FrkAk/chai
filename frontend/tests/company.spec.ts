@@ -1,16 +1,22 @@
-import { goTimed, job, slip } from "./ads";
+import { goTimed, hold, job, slip } from "./ads";
 import { companyAd, companySearch, webProfile } from "./company";
 import { expect, test } from "./fixtures";
-import { allow, program } from "./matching";
+import { allow, program, showChecks } from "./matching";
 import { findings, fitsViewport, go, settled } from "./session";
 
-test("opening a job marked Fits looks its company up once, without a question", async ({
+test("reading a job marked Fits looks its company up once, without a question", async ({
   page,
 }) => {
   const { state, data, writes, id, section } = await companyAd(page);
   data.due = true;
   const { digest } = data;
   await goTimed(page, `jobs?job=${id}`);
+  await expect(
+    section.getByRole("button", { name: "Look up this company" }),
+  ).toBeVisible();
+  await expect(section.getByRole("status")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await page.clock.fastForward(5_000);
   await expect(section.getByRole("status")).toHaveText(
     "A company search is running.",
   );
@@ -43,13 +49,61 @@ test("opening a job marked Fits looks its company up once, without a question", 
   expect(writes).toHaveLength(1);
 });
 
+test("a job left before five seconds starts no company search", async ({
+  page,
+}) => {
+  const { data, writes, id, section } = await companyAd(page);
+  const next = await job(page, "Data analyst", { company: "Example Hills" });
+  data.due = true;
+  await goTimed(page, `jobs?job=${id}`);
+  const look = section.getByRole("button", { name: "Look up this company" });
+  await expect(look).toBeVisible();
+  await page.clock.fastForward(3_000);
+  await go(page, `jobs?job=${next.id}`);
+  await expect(page.locator("h1")).toHaveText("Data analyst");
+  await expect(look).toBeVisible();
+  await page.clock.fastForward(3_000);
+  await settled(page);
+  expect(writes).toEqual([]);
+  await page.clock.fastForward(3_000);
+  await expect
+    .poll(() => writes.map(({ action, job_id }) => [action, job_id]))
+    .toEqual([["open", next.id]]);
+});
+
+test("a company search waits until the harness of the job checks is known", async ({
+  page,
+}) => {
+  const { programs, data, writes, id, section } = await companyAd(page);
+  programs.claude = program("signed_in", { account: "other@example.org" });
+  await showChecks(page, "judging", { harness: "codex" });
+  const known = hold();
+  await page.route("**/api/v1/matching", async (route) => {
+    await known.held;
+    await route.fallback();
+  });
+  data.due = true;
+  await page.clock.install();
+  await page.goto("about:blank");
+  const read = page.waitForResponse(/\/api\/v1\/ai(\?|$)/);
+  await go(page, `jobs?job=${id}`);
+  await read;
+  await expect(section).toBeVisible();
+  await page.clock.fastForward(6_000);
+  await expect(section.getByRole("status")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  known.release();
+  await expect.poll(() => writes).toMatchObject([{ provider: "codex" }]);
+});
+
 test("opening a job starts nothing and asks nothing without a yes, or when nothing is due", async ({
   page,
 }) => {
   const { programs, data, writes, id, section } = await companyAd(page);
   const look = section.getByRole("button", { name: "Look up this company" });
-  await go(page, `jobs?job=${id}`);
+  await goTimed(page, `jobs?job=${id}`);
   await expect(look).toBeVisible();
+  await page.clock.fastForward(6_000);
   await settled(page);
   expect(writes).toEqual([]);
   data.due = true;
@@ -59,6 +113,7 @@ test("opening a job starts nothing and asks nothing without a yes, or when nothi
   await page.reload();
   await read;
   await expect(look).toBeVisible();
+  await page.clock.fastForward(6_000);
   await settled(page);
   expect(writes).toEqual([]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -67,10 +122,11 @@ test("opening a job starts nothing and asks nothing without a yes, or when nothi
 test("a press asks for the harness once, then looks the company up", async ({
   page,
 }) => {
-  const { programs, writes, id, section } = await companyAd(page);
+  const { programs, data, writes, id, section } = await companyAd(page);
+  data.due = true;
   programs.codex.permission = null;
   await allow(page, "codex", null, false);
-  await go(page, `jobs?job=${id}`);
+  await goTimed(page, `jobs?job=${id}`);
   const look = section.getByRole("button", { name: "Look up this company" });
   await look.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -78,6 +134,7 @@ test("a press asks for the harness once, then looks the company up", async ({
   await expect(dialog).toHaveCount(0);
   expect(writes).toEqual([]);
   await look.press("Enter");
+  await page.clock.fastForward(6_000);
   await dialog.getByRole("button", { name: "Use Codex" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
@@ -298,8 +355,15 @@ test("a source number stays beside the last word and keeps the lines even", asyn
 test("one switch in Settings turns company searches off and on", async ({
   page,
 }) => {
-  const { data, writes } = await companySearch(page);
+  const { programs, data, writes } = await companySearch(page);
+  const { permission } = programs.codex;
+  programs.codex.permission = null;
   await go(page, "settings?section=preparation");
+  const promise = page.getByText(/a job marked Fits stays open for 5 seconds/);
+  await expect(promise).toContainText("Once you allow a harness and a job");
+  programs.codex.permission = permission;
+  await page.reload();
+  await expect(promise).toContainText("When a job marked Fits");
   const control = page.getByRole("switch", { name: "Look up companies" });
   await expect(control).toBeChecked();
   await expect(page.getByText("(9 left)")).toBeVisible();

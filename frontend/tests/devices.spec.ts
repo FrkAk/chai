@@ -427,8 +427,10 @@ test("opening a job on a device looks no company up", async ({ page }) => {
   data.due = true;
   await asDevice(page);
   const refused = refusals(page);
+  await page.clock.install();
   await goThere(page, `jobs?job=${id}`);
   await settled(page);
+  await page.clock.fastForward(6_000);
   await expect(section).toHaveCount(0);
   expect(writes).toEqual([]);
   expect(refused).toEqual([]);

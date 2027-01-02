@@ -26,6 +26,8 @@ import { Checks, Reason } from "./Checks";
 import { actorPhrase, checksOf, dayText } from "./summary";
 
 const LookUp = part(() => import("./LookUp"), null);
+/** How long a job is open before chai looks its company up. */
+const READ_MS = 5_000;
 const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 17 });
 
 /** Keep fractional rates and one-sided offers as the ad gives them. */
@@ -119,7 +121,8 @@ function Notes({ job, employer }: { job: Job; employer: Schema<"Employer"> }) {
 /** A read of its own so that the ad never waits for the employer. */
 export default function Employer({ job }: { job: Job }) {
   const { data: preview, write, trouble } = useLookup(job.id);
-  const { program, provider } = useHarness(!!preview?.due);
+  const { program, provider, choosing } = useHarness(!!preview?.due);
+  const [stayed, setStayed] = useState(false);
   const running = useRef(false);
   const started = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -142,11 +145,17 @@ export default function Employer({ job }: { job: Job }) {
     if (running.current && !preview?.running) void refetch();
     running.current = !!preview?.running;
   }, [preview?.running, refetch]);
-  const { mutate } = write;
-  // Opening a job marked Fits is enough, once. Without a yes nothing starts and nothing is asked.
   useEffect(() => {
-    if (!preview?.due || started.current || !program?.permission?.current)
-      return;
+    const timer = setTimeout(() => setStayed(true), READ_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const { mutate } = write;
+  // Reading a job marked Fits is enough, once. Without a yes nothing starts and nothing is asked.
+  useEffect(() => {
+    // Who pressed a button here decides there.
+    if (asking) started.current = true;
+    if (!stayed || !preview?.due || started.current) return;
+    if (choosing || !program?.permission?.current) return;
     started.current = true;
     mutate({
       action: "open",
@@ -156,7 +165,7 @@ export default function Employer({ job }: { job: Job }) {
       account: program.account,
       login_version: program.login_version ?? null,
     });
-  }, [preview, program, provider, job.id, mutate]);
+  }, [stayed, asking, preview, choosing, program, provider, job.id, mutate]);
   if (isError)
     return (
       <Trouble short="Could not read the saved ads for this employer.">
