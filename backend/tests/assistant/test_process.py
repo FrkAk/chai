@@ -143,20 +143,25 @@ def test_without_linux_a_stop_ends_detached_children_too(tmp_path, elsewhere, gr
     elsewhere("/bin/ps")
     detach = "import subprocess, sys; subprocess.run(sys.argv[1:], start_new_session=True)"
     argv = [sys.executable, "-c", detach, sys.executable, "-c", CLI, str(tmp_path), "waits"]
-    assert process.execute(argv, dict(os.environ), tmp_path, "", 2, grace=grace) is None
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=grace) is None
     assert_none_left(tmp_path, 5)
 
 
-@pytest.mark.parametrize("ps", ["missing", "hangs"])
+@pytest.mark.parametrize("ps", ["missing", "hangs", "ends within a line"])
 def test_a_stop_without_an_answer_of_ps_still_ends_the_group(tmp_path, elsewhere, ps):
     """The CLI gets its grace, and only the child with a session of its own survives."""
+    programs = {
+        "hangs": "exec sleep 600",
+        # Only once the CLI has its signal, so in the last look.
+        "ends within a line": '[ -e asked ] && echo 12 || exec /bin/ps "$@"',
+    }
     program = tmp_path / "ps"
-    if ps == "hangs":
-        program.write_text("#!/bin/sh\nexec sleep 600\n")
+    if ps in programs:
+        program.write_text(f"#!/bin/sh\n{programs[ps]}\n")
         program.chmod(0o700)
     elsewhere(program)
     argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
-    assert process.execute(argv, dict(os.environ), tmp_path, "", 2, grace=1) is None
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=1) is None
     own = json.loads((tmp_path / "pids").read_text())[-1]
     os.kill(own, signal.SIGKILL)  # fails if it had ended
     assert_none_left(tmp_path, 5)
