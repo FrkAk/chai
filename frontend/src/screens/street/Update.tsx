@@ -2,6 +2,7 @@ import { ApiError, type Schema } from "../../api/client";
 import { useUpdateVersion } from "../../query/updates";
 import { focusPage, onceGone } from "../../shell/Main";
 import { Button, TextButton } from "../../ui/Button";
+import { THERE } from "../../ui/computer";
 import { keepAgain, someUnkept } from "../../ui/drafts";
 import { useOffline } from "../../ui/Frame";
 import { SiteLink } from "../../ui/SiteLink";
@@ -67,7 +68,7 @@ export function releaseWords(data: Release, streetVersion?: string) {
     <>
       <strong id="update-failed">Could not update to {data.available}.</strong>{" "}
       Chai {data.running} is still running. To try again and see why, run{" "}
-      <code>uv run chai update</code> in the chai folder.
+      <code>uv run chai update</code> in the chai folder{THERE}.
     </>
   ) : (
     <>

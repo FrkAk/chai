@@ -7,6 +7,7 @@ import { Main, focusPage } from "../../shell/Main";
 import { href, navigate, useRoute } from "../../shell/router";
 import { isConflict, useApiMutation } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
+import { TRY_AGAIN } from "../../ui/computer";
 import { useDraft } from "../../ui/drafts";
 import { Field, Textarea } from "../../ui/Field";
 import { Over } from "../../ui/Over";
@@ -128,7 +129,7 @@ export default function Facts() {
             </Checking>
           ) : failed ? (
             <Trouble page title="Chai could not read your facts" {...again}>
-              Check that chai is still running, then try again.
+              {TRY_AGAIN}
             </Trouble>
           ) : (
             <Waiting>Reading your facts</Waiting>
@@ -472,6 +473,7 @@ function One({
                 Change it
               </Button>
               <Button
+                atComputer={!line}
                 aria-disabled={busy}
                 onClick={press(() =>
                   line

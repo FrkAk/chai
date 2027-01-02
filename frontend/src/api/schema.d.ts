@@ -492,7 +492,8 @@ export interface paths {
      *
      * workspace tells the signed-in workspace apart from others at the same address.
      * demo is true in a disposable demo workspace (python -m chai demo). computer is the
-     * name of the computer chai runs on, for the sign-in of a device.
+     * name of the computer chai runs on, for the sign-in of a device. device is true for a
+     * browser signed in with a code, which may do less.
      */
     get: operations["auth_session"];
     put?: never;

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { onDevice } from "../api/client";
 import { useWorkspaceInfo } from "../query/workspace";
 import { DEMO_DURATION } from "../ui/computer";
 import { TextButton } from "../ui/Button";
@@ -84,7 +85,7 @@ export function Lines({ demo }: { demo: boolean }) {
           invented. {DEMO_DURATION}
         </HiddenLine>
       )}
-      {notice && (
+      {notice && !onDevice && (
         <HiddenLine
           key={notice.fix}
           store={() => localStorage}

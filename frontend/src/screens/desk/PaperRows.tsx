@@ -151,6 +151,7 @@ export function PaperRow({
       {
         label: `Remove version ${all[0]?.revision_number}`,
         last: true,
+        atComputer: true,
         run: () => setVersions({ is: "remove", version: all[0] }),
       },
     ];

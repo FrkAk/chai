@@ -332,6 +332,7 @@ function Callouts({
             {reasonsLine(reasons) && <span>{reasonsLine(reasons)}</span>}
             <div className="ch-acts">
               <Button
+                atComputer
                 disabled={offline}
                 onClick={() => void find.merge(job, other)}
               >
@@ -520,6 +521,7 @@ function Opened({
                     {
                       label: "Merge with another job",
                       disabled: offline,
+                      atComputer: true,
                       run: () => open({ kind: "merge", job }),
                     },
                     {
@@ -537,6 +539,7 @@ function Opened({
                         : "With its notes.",
                       disabled: offline,
                       last: true,
+                      atComputer: true,
                       run: () => open({ kind: "forget", jobs: [job] }),
                     },
                   ]}

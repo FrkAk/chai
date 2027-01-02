@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, call } from "../api/client";
+import { api, call, onDevice } from "../api/client";
 import { useSetup } from "../query/setup";
 import { Button } from "../ui/Button";
 import { PickOne } from "../ui/Choice";
@@ -22,6 +22,7 @@ export default function More() {
   const { now: ai } = useAiNow();
   const backups = useQuery({
     queryKey: ["backups", "list"],
+    enabled: !onDevice,
     queryFn: ({ signal }) => call(api.GET("/api/v1/backups", { signal })),
   });
   const last = backups.data?.schedule.last_at;
@@ -46,13 +47,19 @@ export default function More() {
       now: setup.loaded && plural(setup.facts.sources, "source"),
     },
     page("preferences"),
-    {
-      name: "Your data",
-      to: settings("data"),
-      now:
-        backups.data &&
-        (last ? `Last backup ${ago(isoDay(new Date(last)))}` : "No backup yet"),
-    },
+    ...(onDevice
+      ? []
+      : [
+          {
+            name: "Your data",
+            to: settings("data"),
+            now:
+              backups.data &&
+              (last
+                ? `Last backup ${ago(isoDay(new Date(last)))}`
+                : "No backup yet"),
+          },
+        ]),
     {
       ...page("setup"),
       now: setup.loaded && `${setup.done} of ${setup.total} done`,

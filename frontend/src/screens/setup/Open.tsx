@@ -1,9 +1,11 @@
 import { lazy, Suspense, type ReactNode } from "react";
+import { onDevice } from "../../api/client";
 import { useMatching } from "../../query/shell";
 import { loaded } from "../../shell/Broken";
 import { part } from "../../shell/part";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button } from "../../ui/Button";
+import { AT_COMPUTER, TRY_AGAIN } from "../../ui/computer";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { useSources } from "../sources/queries";
 import { Looking } from "./Looking";
@@ -42,7 +44,7 @@ export default function Open() {
         title="Could not read your settings"
         onRetry={() => void checks.refetch()}
       >
-        Check that chai is running.
+        {TRY_AGAIN}
       </Trouble>
     ) : (
       <Waiting>Opening your choices.</Waiting>
@@ -50,7 +52,18 @@ export default function Open() {
   return (
     <>
       {id && <AddedJob id={id} />}
-      {checks.data.before_start ? <Review /> : <Started />}
+      {!checks.data.before_start ? (
+        <Started />
+      ) : onDevice ? (
+        <>
+          <h1 className="ch-sign" tabIndex={-1}>
+            Before chai starts
+          </h1>
+          <p>{AT_COMPUTER}</p>
+        </>
+      ) : (
+        <Review />
+      )}
     </>
   );
 }

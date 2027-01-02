@@ -9,6 +9,7 @@ import { Main } from "../../shell/Main";
 import { OldData } from "../../shell/OldData";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button } from "../../ui/Button";
+import { TRY_AGAIN } from "../../ui/computer";
 import { cx } from "../../ui/cx";
 import { Menu, type MenuItem } from "../../ui/Menu";
 import { Over } from "../../ui/Over";
@@ -79,7 +80,7 @@ export default function Papers() {
               onRetry={() => void list.refetch()}
               trying={list.isFetching}
             >
-              Nothing is lost. Check that chai is still running, then try again.
+              Nothing is lost. {TRY_AGAIN}
             </Trouble>
           ) : !list.data ? (
             <Waiting>Reading your looks</Waiting>
@@ -259,7 +260,7 @@ function Card({
       label: "Open the code",
       run: () => navigate(href("look", { id: look.id })),
     },
-    { label: "Delete", last: true, run: does.remove },
+    { label: "Delete", last: true, atComputer: true, run: does.remove },
   ];
   return (
     <article

@@ -47,6 +47,7 @@ export function MoreOf({
             label: "Delete for good",
             hint: "With its papers, notes and history. The job stays.",
             last: true,
+            atComputer: true,
             run: () => onOpen("delete"),
           },
         ]}

@@ -15,6 +15,7 @@ export interface Session {
   /** A new installation asks for the one-time code printed to its log. */
   setup_code?: boolean;
   authenticated: boolean;
+  device?: boolean;
   csrf_token?: string;
   /** Which workspace is signed in, told apart from others at this address. */
   workspace?: string | null;
@@ -152,11 +153,20 @@ function WithPassword({ configured, setupCode = false, onSuccess }: Props) {
               label="Setup code"
               error={wrong.setup_code}
               hint={
-                <>
-                  Type <code>uv run chai</code> again to open this page without
-                  a code. With <code>uv run chai dashboard</code>, the code is
-                  in the terminal.
-                </>
+                isHere() ? (
+                  <>
+                    Type <code>uv run chai</code> again to open this page
+                    without a code. With <code>uv run chai dashboard</code>, the
+                    code is in the terminal.
+                  </>
+                ) : (
+                  <>
+                    On the computer chai runs on, type <code>uv run chai</code>{" "}
+                    again: the page opens there without a code. If you started
+                    chai with <code>uv run chai dashboard</code>, the code is in
+                    that terminal.
+                  </>
+                )
               }
             >
               <Input

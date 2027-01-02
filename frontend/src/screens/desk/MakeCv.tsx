@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { ApiError, type Schema } from "../../api/client";
+import { ApiError, onDevice, type Schema } from "../../api/client";
 import { usePreviewText } from "../../query/ai";
 import { href, navigate } from "../../shell/router";
+import { AtComputer } from "../../ui/AtComputer";
 import { Button, TextButton } from "../../ui/Button";
 import { dropSent, peekDraft } from "../../ui/drafts";
 import { Check, Field, Input, Textarea } from "../../ui/Field";
@@ -27,14 +28,20 @@ const wordsOf = ({ title, organization, lines }: Schema<"CVAsk">) =>
 
 const WISH_MAX = 500;
 
+type Props = { app: Application; onClose: () => void };
+const TITLE = "Let chai put the CV together";
+
+/** The sheet that makes a CV. */
+export default function MakeCv(props: Props) {
+  return onDevice ? (
+    <AtComputer title={TITLE} onClose={props.onClose} />
+  ) : (
+    <Make {...props} />
+  );
+}
+
 /** What the CV is made with, chosen already, and one press that makes it. */
-export default function MakeCv({
-  app,
-  onClose,
-}: {
-  app: Application;
-  onClose: () => void;
-}) {
+function Make({ app, onClose }: Props) {
   const harness = useHarness();
   const { ai, provider, missing } = harness;
   const { name } = PROGRAMS[provider];
@@ -269,7 +276,7 @@ export default function MakeCv({
     );
   }
   return (
-    <Over title="Let chai put the CV together" onClose={leave}>
+    <Over title={TITLE} onClose={leave}>
       <Fields busy={start.isPending || !!question}>
         <Field
           group

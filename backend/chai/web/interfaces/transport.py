@@ -96,7 +96,8 @@ def register_transport(app, router, public_url):
 
         workspace tells the signed-in workspace apart from others at the same address.
         demo is true in a disposable demo workspace (python -m chai demo). computer is the
-        name of the computer chai runs on, for the sign-in of a device.
+        name of the computer chai runs on, for the sign-in of a device. device is true for a
+        browser signed in with a code, which may do less.
         """
         state = auth.session(request)
         configured = auth.configured()
@@ -107,10 +108,11 @@ def register_transport(app, router, public_url):
             "csrf_token": state["csrf"] if state else None,
             "workspace": auth.workspace_id if state else None,
             "demo": workspace.demo,
+            "device": bool(state and state.get("device")),
             # In a container the name is a random number.
             "computer": None if in_container() else platform.node().split(".")[0],
         }
-        if state and state.get("device"):
+        if body["device"]:
             return with_device(request, JSONResponse(body), request.cookies[auth.cookie])
         return body
 

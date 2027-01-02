@@ -10,6 +10,7 @@ import { OldData } from "../../shell/OldData";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { PickOne } from "../../ui/Choice";
+import { TRY_AGAIN } from "../../ui/computer";
 import { today } from "../../ui/days";
 import { Field, Input, OneOf, Select } from "../../ui/Field";
 import { formatNumber, plural } from "../../ui/format";
@@ -452,8 +453,7 @@ export default function Applications() {
                 onRetry={() => void list.refetch()}
                 trying={list.isFetching}
               >
-                Chai did not answer. Nothing is lost. Check that chai is still
-                running, then try again.
+                Chai did not answer. Nothing is lost. {TRY_AGAIN}
               </Trouble>
             ) : (
               <Waiting>Reading your applications</Waiting>

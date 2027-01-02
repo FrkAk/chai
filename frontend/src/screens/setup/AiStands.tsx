@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { onDevice } from "../../api/client";
 import { useMatching } from "../../query/shell";
 import { onceGone } from "../../shell/Main";
 import { href } from "../../shell/router";
@@ -37,8 +38,8 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
   if (!id)
     return (
       <div>
-        <strong>Without an AI</strong> you sort new jobs yourself. You can add
-        one any time in {settings("Settings")}.
+        <strong>Without an AI</strong> you sort new jobs yourself.
+        {!onDevice && <> You can add one any time in {settings("Settings")}.</>}
       </div>
     );
   const { name } = PROGRAMS[id];
@@ -46,6 +47,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
     !data.enabled || ["not_allowed", "account_changed"].includes(data.state);
   const allows =
     asks &&
+    !onDevice &&
     ai.ready &&
     !ai.elsewhere &&
     !automation?.paused &&
@@ -57,7 +59,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
         {asks ? (
           <>
             checks no new jobs yet.
-            {!allows && (
+            {!allows && !onDevice && (
               <> You can turn that on any time in {settings("Settings")}.</>
             )}
           </>
@@ -65,7 +67,8 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
           "reads new ads and says why each one fits or not. You decide."
         ) : (
           <>
-            checks no ads yet. {standing(data).lead}. {settings("Put it right")}
+            checks no ads yet. {standing(data).lead}.{" "}
+            {!onDevice && settings("Put it right")}
           </>
         )}
       </div>

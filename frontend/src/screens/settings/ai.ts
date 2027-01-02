@@ -8,6 +8,7 @@ import {
 } from "../../shell/limit.ts";
 import { asksForOne } from "../../shell/needs.ts";
 import type { Pot } from "../../shell/plan.ts";
+import { THERE } from "../../ui/computer.ts";
 import {
   duration,
   named,
@@ -251,7 +252,7 @@ export function standing(
     case "pending_login":
       return {
         lead: `${name} is signed out`,
-        text: "Open a terminal, paste this line and sign in. Then come back.",
+        text: `Open a terminal${THERE}, paste this line and sign in. Then come back.`,
         step: "sign_in",
       };
     case "codex_warning":

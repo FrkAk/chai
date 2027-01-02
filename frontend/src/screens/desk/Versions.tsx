@@ -233,7 +233,10 @@ export default function Versions({
       <One version={version} kind={kind} sent={app.applied_at}>
         {back}
         {!fixed && (
-          <TextButton onClick={() => onView({ is: "remove", version })}>
+          <TextButton
+            atComputer
+            onClick={() => onView({ is: "remove", version })}
+          >
             Remove it
           </TextButton>
         )}

@@ -10,6 +10,7 @@ import { queryClient } from "../../query/query";
 import { Main } from "../../shell/Main";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
+import { TRY_AGAIN } from "../../ui/computer";
 import { cx } from "../../ui/cx";
 import { Drop } from "../../ui/Drop";
 import { Check, Field, Input, Textarea } from "../../ui/Field";
@@ -104,7 +105,7 @@ export default function Import() {
         onRetry={retry}
         trying={trying}
       >
-        Nothing is lost. Check that chai is still running, then try again.
+        Nothing is lost. {TRY_AGAIN}
       </Trouble>
     ) : (
       <Waiting>Opening your profile</Waiting>

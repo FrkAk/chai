@@ -253,6 +253,7 @@ function Changes({ app, run, read, current, onChanged, onWaiting }: Work) {
     <>
       {pdfMade ? (
         <TextButton
+          atComputer
           disabled={!paper || taking}
           onClick={() => setThrowing(true)}
         >

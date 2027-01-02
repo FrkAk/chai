@@ -121,7 +121,7 @@ function MyStreet() {
     !demo &&
     !elapsed &&
     !empty &&
-    (applications.isPending || updates.isPending);
+    (applications.isPending || updates.isLoading);
   const first = next && empty;
   if (next)
     things.push({

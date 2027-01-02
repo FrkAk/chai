@@ -194,6 +194,7 @@ def test_a_device_sends_no_action_that_deletes(pair, client, path, final):
 
 def test_a_device_puts_a_job_aside_and_changes_count_as_the_owners(app, pair):
     device, workspace = pair(), app.state.workspace
+    assert device.get("/api/v1/auth/session").json()["device"] is True
     job = workspace.ingest_job({"title": "Synthetic analyst", "posting": "Model data."})
     body = {"action": "dismissed", "items": [{"id": job["id"], "expected_version": job["version"]}]}
     answer = device.post("/api/v1/jobs/bulk", json=body).json()

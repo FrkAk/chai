@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api, ApiError, call } from "../../api/client";
+import { api, call } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import { useWorkspaceInfo } from "../../query/workspace";
 import { Button, TextButton } from "../../ui/Button";
@@ -56,10 +56,7 @@ export function Devices() {
     return () => clearTimeout(timer);
   }, [made, used, newest, reset, say]);
 
-  // A device cannot see this list. And without an address of its own
-  // (CHAI_PUBLIC_URL) no other device reaches chai.
-  if (devices.error instanceof ApiError && devices.error.status === 403)
-    return null;
+  // Without an address of its own (CHAI_PUBLIC_URL) no other device reaches chai.
   if (!origin || (isHere(new URL(origin).hostname) && !newest)) return null;
   return (
     <section className="stack" aria-labelledby="devices">

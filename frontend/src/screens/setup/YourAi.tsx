@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type MouseEvent } from "react";
+import { onDevice } from "../../api/client";
 import { usePreparation } from "../../query/ai";
 import { useMatching } from "../../query/shell";
 import { onceGone } from "../../shell/Main";
@@ -109,8 +110,8 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
               {!sameModel &&
                 rest.data &&
                 `For everything else it uses ${usesWords(id, usesOf(rest.data, id), found[id])}. `}
-              You can change the model{id !== "antigravity" && " and effort"}{" "}
-              any time in Settings under AI.
+              {!onDevice &&
+                `You can change the model${id === "antigravity" ? "" : " and effort"} any time in Settings under AI.`}
             </p>
           )}
           {tried && !ai.none && !ai.chosen && (

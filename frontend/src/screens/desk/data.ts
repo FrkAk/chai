@@ -1,7 +1,7 @@
 // The reads and writes of the desk that no other page has.
 import { createContext, useContext, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { ApiError, api, call, type Schema } from "../../api/client";
+import { ApiError, api, call, onDevice, type Schema } from "../../api/client";
 import { once, useApiMutation } from "../../query/mutation";
 import { invalidate } from "../../query/query";
 import { navigate, href } from "../../shell/router";
@@ -219,6 +219,8 @@ export function useAdding(
             return say({ text: `Added the ${wordOf(kind)}.` });
           // Stopped while it was on its way: a version of its own goes again.
           if (added) {
+            // A device may not delete it: the message below says where it is.
+            if (onDevice) throw Error("at_computer");
             const { version } = await readRevision(added.id);
             await remove.mutateAsync({ id: added.id, version });
           }

@@ -188,6 +188,7 @@ export default function Draft({
     draft.complete &&
     !draft.checking && (
       <TextButton
+        atComputer
         disabled={checkingDisabled}
         onClick={() => {
           lookedAgain.change(true);

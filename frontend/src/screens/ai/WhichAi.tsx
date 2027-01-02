@@ -1,6 +1,6 @@
 // Which AI gets a text this one time, for the pages that ask before they send one.
 import { useRef, useState, type ReactNode } from "react";
-import { ApiError, type Schema } from "../../api/client";
+import { ApiError, onDevice, type Schema } from "../../api/client";
 import {
   afterRefusal,
   useAi,
@@ -12,7 +12,7 @@ import { onceGone } from "../../shell/Main";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Choice } from "../../ui/Choice";
-import { thisComputer } from "../../ui/computer";
+import { AT_COMPUTER, thisComputer } from "../../ui/computer";
 import { firstAi } from "./firstAi";
 import { Get } from "./Get";
 import { Startup } from "./Startup";
@@ -151,7 +151,8 @@ export function useWhichAi() {
   const known =
     !checking && looked && checks.data && chosenFor.data && !ai.error;
   const programs = known ? ai.data : undefined;
-  const usable = programs ? readyOf(programs) : [];
+  // A device asks none of them (`Missing` says so).
+  const usable = programs && !onDevice ? readyOf(programs) : [];
   const harness = checks.data?.harness ?? null;
   const answer = firstAi();
   const first = PROVIDERS.find((id) => id === answer?.provider);
@@ -241,6 +242,7 @@ export function Missing({
 }: {
   ai: Which;
 }) {
+  if (onDevice) return <p>{AT_COMPUTER}</p>;
   if (!programs)
     return (
       <p>
@@ -397,6 +399,7 @@ export const LookAgain = ({ ai }: { ai: Which }) =>
   ai.missing.length > 0 &&
   ai.moved !== "account" && (
     <Button
+      atComputer
       busy={ai.looking && "Looking"}
       onClick={({ currentTarget }) => {
         // The button goes with what was missing: reading goes on at the question.

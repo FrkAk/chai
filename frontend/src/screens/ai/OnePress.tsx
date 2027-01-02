@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Schema } from "../../api/client";
+import { onDevice, type Schema } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import type { Resource } from "../../query/query";
 import { aiAsked } from "../../query/shell";
+import { AtComputer } from "../../ui/AtComputer";
 import { Button, TextButton } from "../../ui/Button";
 import { Over } from "../../ui/Over";
 import { Trouble, Waiting } from "../../ui/Trouble";
@@ -53,7 +54,7 @@ export function OnePress<Text extends { sent: string }>({
   const known = !choosing && !!ai.data;
   const text = useQuery({
     queryKey: ["one-press", id, provider],
-    enabled: known && !missing,
+    enabled: known && !missing && !onDevice,
     // What is shown is what goes: never an older one.
     gcTime: 0,
     staleTime: Infinity,
@@ -83,6 +84,7 @@ export function OnePress<Text extends { sent: string }>({
     press();
   });
 
+  if (onDevice) return <AtComputer title={title} onClose={onClose} />;
   let inside;
   if (question) inside = question;
   else if (ai.error || missing)

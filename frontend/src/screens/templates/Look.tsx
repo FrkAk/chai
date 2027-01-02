@@ -15,6 +15,7 @@ import { Main } from "../../shell/Main";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Field, Input, Textarea, useChooser } from "../../ui/Field";
+import { TRY_AGAIN } from "../../ui/computer";
 import { plural } from "../../ui/format";
 import { isModKey } from "../../ui/keys";
 import { useSlip } from "../../ui/Slip";
@@ -102,7 +103,7 @@ export default function Look() {
           onRetry={() => void look.refetch()}
           trying={look.isFetching}
         >
-          Nothing is lost. Check that chai is still running, then try again.
+          Nothing is lost. {TRY_AGAIN}
         </Trouble>
       ) : (
         <Waiting>Opening the code</Waiting>
@@ -192,7 +193,9 @@ function Expert({
             </Button>
             <Button onClick={does.rename}>Rename</Button>
             <Button onClick={does.download}>Download</Button>
-            <TextButton onClick={does.remove}>Delete</TextButton>
+            <TextButton atComputer onClick={does.remove}>
+              Delete
+            </TextButton>
           </div>
         </div>
         <div
@@ -366,6 +369,7 @@ function Files({ look }: { look: Template }) {
                 </div>
                 {file === sample && (
                   <TextButton
+                    atComputer
                     aria-label={`Change ${file.name}`}
                     onClick={other.open}
                   >
@@ -374,6 +378,7 @@ function Files({ look }: { look: Template }) {
                 )}
                 {file !== sample && (
                   <TextButton
+                    atComputer
                     aria-label={`Remove ${file.name}`}
                     onClick={() => setRemoving(file)}
                   >
