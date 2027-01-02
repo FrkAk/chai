@@ -1388,6 +1388,28 @@ test("a page that does not load says why, and comes back", async ({
   pageErrors.splice(0);
 });
 
+test("another device asks whether the computer is awake, and comes back", async ({
+  page,
+}) => {
+  const origin = "http://chai.example.test";
+  await page.goto("/");
+  await answerAt(page, origin);
+  await page.goto(`${origin}/#templates`);
+  await expect(heading(page)).toHaveText("How my papers look");
+
+  const silent = /\/(health|api\/v1\/.*)$/;
+  await page.route(silent, (route) => route.abort());
+  await page.reload();
+  await expect(heading(page)).toHaveText("Chai cannot be reached");
+  await expect(page.getByRole("main")).toContainText(
+    "Is the computer that runs chai awake? Is this device in the same network?",
+  );
+  await expect(page.getByRole("main")).not.toContainText("terminal");
+  await page.unroute(silent);
+  await expect(heading(page)).toHaveText("How my papers look");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 /** The longest line of a text on this page, in characters. */
 const longestLine = (page: Page) =>
   main(page).evaluate((box) => {

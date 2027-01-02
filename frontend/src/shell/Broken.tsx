@@ -1,5 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Button } from "../ui/Button";
+import { AWAKE, isHere } from "../ui/computer";
 import { LostPage } from "../ui/Trouble";
 import { Main } from "./Main";
 
@@ -15,6 +16,7 @@ export const answers = () =>
 
 /** chai does not answer. It is asked again until it does. */
 export function NotRunning({ onBack }: { onBack: () => void }) {
+  const here = isHere();
   const [trying, setTrying] = useState(false);
   useEffect(() => {
     let timer = setTimeout(ask, ASK_MS);
@@ -33,7 +35,7 @@ export function NotRunning({ onBack }: { onBack: () => void }) {
   }, [onBack]);
   return (
     <LostPage
-      title="Chai is not running"
+      title={here ? "Chai is not running" : "Chai cannot be reached"}
       action={
         <Button
           main
@@ -49,8 +51,15 @@ export function NotRunning({ onBack }: { onBack: () => void }) {
         </Button>
       }
     >
-      Open a terminal in the folder of chai, type <strong>uv run chai</strong>{" "}
-      and press Enter. This page comes back by itself. Nothing is lost.
+      {here ? (
+        <>
+          Open a terminal in the folder of chai, type{" "}
+          <strong>uv run chai</strong> and press Enter.
+        </>
+      ) : (
+        AWAKE
+      )}{" "}
+      This page comes back by itself. Nothing is lost.
     </LostPage>
   );
 }
