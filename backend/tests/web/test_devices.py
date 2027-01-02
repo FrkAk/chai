@@ -29,7 +29,7 @@ AT_COMPUTER = frozenset(
         *("workspace_backup", "backups_list", "backups_delete", "recovery_complete"),
         *("backup_download", "backup_restore", "backups_download", "export_download"),
         *("updates_get", "updates_choose", "updates_look", "updates_dismiss", "updates_now"),
-        *("at_login_get", "at_login_choose"),
+        *("at_login_get", "at_login_choose", "phone_get", "phone_choose"),
         # Allowing, choosing or asking a harness.
         *("ai_update", "matching_update", "preparation_update"),
         *("profiles_get", "profiles_change"),

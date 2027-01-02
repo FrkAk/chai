@@ -68,6 +68,7 @@ def page(app, owner_session, clis):  # noqa: F811
     ws.helper = Helper(ws)
     closed = asyncio.Event()
     request = SimpleNamespace(
+        scope={},
         client=SimpleNamespace(host="127.0.0.1"),
         url=SimpleNamespace(hostname="localhost"),
         headers={},

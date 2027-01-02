@@ -224,7 +224,10 @@ class Auth:
         return self.serializer(data).dumps(session), session
 
     def session(self, request):
-        """The sign-in of this browser, or None. That of a device names it in ``device``."""
+        """The sign-in of this browser, or None. That of a device names it in ``device``.
+
+        At the door for phones no other one counts.
+        """
         data = self.workspace.get_settings("auth")["data"]
         value = request.cookies.get(cookie_name(data))
         if not value or not data.get("password_hash"):
@@ -234,6 +237,8 @@ class Auth:
             # Derived from the secret, so nothing that works as a sign-in is stored.
             csrf = hashlib.sha256(f"csrf:{value}".encode()).hexdigest()
             return {"csrf": csrf, "device": device["id"]}
+        if request.scope.get("phone"):
+            return None
         try:
             session = self.serializer(data).loads(value, max_age=MAX_AGE)
         except BadSignature, SignatureExpired:

@@ -222,7 +222,7 @@ def test_recovery_clears_even_a_grant_for_the_next_generation(owner, token, tmp_
 def test_owner_is_rechecked_after_authentication(app, owner_token, owner_session, change):
     """A stale session or token cannot grant permission even after a hold lifts."""
     ws = app.state.workspace
-    request = SimpleNamespace(cookies={ws.auth.cookie: owner_session[0]})
+    request = SimpleNamespace(scope={}, cookies={ws.auth.cookie: owner_session[0]})
     actor = token_actor(owner_token["id"], owner_token["name"])
     if change == "session":
         actor = OWNER

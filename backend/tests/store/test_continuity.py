@@ -197,7 +197,7 @@ def test_failed_withdrawal_marker_requires_recovery(path, monkeypatch):
                 """Simulate a full disk."""
                 raise OSError("full")
 
-            patch.setattr(operations, "_write_marker", full)
+            patch.setattr(operations, "write_private", full)
             with pytest.raises(OSError):
                 auth.revoke_token(token["id"])
         assert auth.list_tokens()["total"] == 0
@@ -208,7 +208,7 @@ def test_failed_withdrawal_marker_requires_recovery(path, monkeypatch):
 @pytest.mark.parametrize("write", [1, 2])
 def test_failed_clean_stop_resumes(path, monkeypatch, write):
     """A full disk at a clean stop withdraws nothing, so the pair in place still matches."""
-    original, calls = operations._write_marker, []
+    original, calls = operations.write_private, []
 
     def full(*args):
         """Fail before staging the new value, or before retiring the old one."""
@@ -220,7 +220,7 @@ def test_failed_clean_stop_resumes(path, monkeypatch, write):
     client = serve(path).__enter__()
     token = client.app.state.auth.create_token("Synthetic")
     with monkeypatch.context() as patch:
-        patch.setattr(operations, "_write_marker", full)
+        patch.setattr(operations, "write_private", full)
         with pytest.raises(OSError):
             client.__exit__(None, None, None)
     with serve(path) as client:

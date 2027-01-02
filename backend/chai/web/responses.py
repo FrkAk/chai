@@ -1727,6 +1727,26 @@ class DeviceCode(Out):
     expires_in: int = Field(description="Seconds until the code ends. It works once.")
 
 
+class PhoneNetwork(BaseModel):
+    """A private network this computer is in now."""
+
+    network: str = Field(description="What to send to open chai in it.")
+    address: str
+    by_address: bool = Field(
+        description="Chai knows this network only by the computer's address in it. Another "
+        "network that gives the computer the same address counts as this one."
+    )
+    confirmed: bool
+    url: str | None = Field(description="Where a phone opens chai, while it is open there.")
+    problem: str | None = Field(description="Why it is not open in a confirmed network.")
+
+
+class PhoneStatus(BaseModel):
+    on: bool
+    problem: str | None = Field(description="Why chai knows no network and is closed.")
+    networks: list[PhoneNetwork]
+
+
 class KeptBackup(Out):
     name: str
     kind: str = Field(description="scheduled or pre_upgrade.")

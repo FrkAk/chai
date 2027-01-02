@@ -43,13 +43,15 @@ RUNNER = {
 HELPER = "assistant/helper.py"
 PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}
 # The look whether the port is free on ::1, the CLI's REST client, the server listener and
-# its local control socket, and the separate request for chai's latest release.
+# its local control socket, the listeners for phones, and the separate request for chai's
+# latest release.
 TRANSPORT = {
     "updates.py": {"httpx"},
     "local_address.py": {"socket"},
     "cli/client.py": {"httpx"},
     "cli/start.py": {"socket"},
     "web/background.py": {"socket"},
+    "web/phone.py": {"socket"},
 }
 
 
@@ -151,6 +153,13 @@ def runtime_uses(name, tree):
             and member in {"Popen", "run", "DEVNULL", "STDOUT", "SubprocessError"}
         ):
             continue
+        # How a Mac tells its router. The test below pins the commands.
+        if (
+            name == "web/phone.py"
+            and module == "subprocess"
+            and member in {"run", "SubprocessError"}
+        ):
+            continue
         if within(module, banned):
             found.append((name, module))
     for node in ast.walk(tree):
@@ -241,6 +250,26 @@ def test_installation_only_checks_git_and_starts_the_update_command():
     ]
 
 
+def test_the_phone_door_only_reads_the_network_tables_of_a_mac():
+    """Both commands are fixed, and nothing from a request reaches them."""
+    tree = ast.parse((PACKAGE / "web/phone.py").read_text())
+    [call] = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "run"
+    ]
+    assert ast.unparse(call.args[0]) == "command"
+    commands = [
+        ast.literal_eval(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.List) and node.elts and ast.unparse(node).startswith("['/")
+    ]
+    assert commands == [
+        ["/usr/sbin/netstat", "-rn", "-f", "inet"],
+        ["/usr/sbin/arp", "-an"],
+    ]
+
+
 def test_only_the_runner_imports_its_own_modules():
     """A service module importing one would run it inside the service process."""
     runner = {"chai." + name.removesuffix(".py").strip("/").replace("/", ".") for name in RUNNER}
@@ -280,7 +309,12 @@ def test_local_sockets_only_listen_or_connect_over_unix():
             if not isinstance(node, ast.Call):
                 continue
             function = ast.unparse(node.func)
-            if not function.startswith("socket.") or function == "socket.create_server":
+            if name == "web/phone.py":
+                assert not function.endswith(("connect", "connect_ex", "connection")), name
+            if not function.startswith("socket.") or function in {
+                "socket.create_server",
+                "socket.if_nametoindex",
+            }:
                 continue
             assert function == "socket.socket", name
             assert (node.args and ast.unparse(node.args[0]) == "socket.AF_UNIX") or any(
