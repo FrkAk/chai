@@ -66,6 +66,18 @@ def read(conn, provider, login):
     return {"account": yes["account"], "at": yes["at"], "current": covers}
 
 
+def not_allowed():
+    """The same refusal for each run and chat, before its start and before its text goes."""
+    return DomainError(409, "permission", "Allow this harness with this account first.")
+
+
+def check_yes(conn, ws, body):
+    """Refuse a run if the sign-in changed or the owner's one yes does not cover it."""
+    yes = read(conn, body.provider, ws.ai.check_login(body))
+    if not yes or not yes["current"]:
+        raise not_allowed()
+
+
 def update(ws, request, body):
     """Save the yes for the account in the question, or take it back with all that rests on it."""
     if body.allowed:

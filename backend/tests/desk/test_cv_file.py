@@ -135,13 +135,11 @@ def test_pdf_columns_and_scan(app, client, caplog):
         "footer",
     ],
 )
-def test_a_first_cv_shows_any_name_still_in_the_copy(client, file, expected):
-    """The reader can put the name on either side of the title or outside the body."""
+def test_a_name_is_taken_out_wherever_the_file_holds_it(client, file, expected):
+    """At once if chai finds it, and otherwise after the person corrected the name."""
     text = client.post(URL, content=file).raise_for_status().json()["text"]
     prepare = "/api/v1/career/import/prepare"
     preview = client.post(prepare, json={"text": text}).raise_for_status().json()
-    lines = preview["sent"].split("\n")
-    assert preview["review"] == [number for number, line in enumerate(lines, 1) if line]
     if preview["name"].title() == "Mira Linden":
         assert preview["sent"] == expected
     corrected = client.post(prepare, json={"text": text, "name": "Mira Linden"})

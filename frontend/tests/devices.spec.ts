@@ -413,6 +413,34 @@ test("another device learns where the setup code is", async ({ page }) => {
   );
 });
 
+test("a CV pasted before stays on a device, and nothing reads it there", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await answerAt(page, PHONE);
+  await showAi(page, { claude: program() });
+  await goThere(page, "profile/import");
+  const text = page.getByLabel("The text of your CV");
+  await text.fill("Alex Morgan\nWard nurse");
+  const goOn = page.getByRole("button", { name: "Go on" });
+  await goOn.click();
+  const readIt = page.getByRole("button", { name: "Read it" });
+  await expect(readIt).toBeVisible();
+
+  await asDevice(page);
+  const refused = refusals(page);
+  await goThere(page, "profile/import");
+  const main = page.getByRole("main");
+  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
+  await main.getByRole("button", { name: "Change the text" }).click();
+  await expect(text).toHaveValue("Alex Morgan\nWard nurse");
+  await goOn.click();
+  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
+  await expect(readIt).toHaveCount(0);
+  await expect(main.getByText("Compare")).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
 test("the password keeps every right on another device", async ({ page }) => {
   await page.goto("/");
   await answerAt(page, PHONE);

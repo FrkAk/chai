@@ -44,7 +44,7 @@ export default function OldCv({
     setTried(true);
     if (!begun) {
       if (!text.trim() || text.length > MOST) return;
-      bring({ step: "allow", failure: null });
+      bring({ step: "allow", failure: null, file: undefined });
     }
     navigate(reader);
   }
@@ -105,8 +105,8 @@ export default function OldCv({
       )}
       {!begun && (
         <p>
-          Before you allow a harness to read it, chai shows what would go
-          without the name and contact details it finds. You can leave out more.
+          Chai takes out the name and contact details it finds. You can leave
+          out more.
         </p>
       )}
       {!begun && (
@@ -133,7 +133,7 @@ export default function OldCv({
             {has ? "Go on" : "Later"}
           </TextButton>
           <Button main type="submit">
-            {begun ? "Look at it" : "Read it"}
+            {begun ? "Look at it" : "Use this text"}
           </Button>
         </span>
       </div>

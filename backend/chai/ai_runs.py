@@ -142,13 +142,6 @@ def check_shown(permission, chosen):
         )
 
 
-def allowed(conn, purpose: Purpose, permission) -> tuple[str | None, Effort | None]:
-    """The model and the effort of a run allowed once, unless the person was shown others."""
-    chosen = choice(conn, purpose, permission.provider)
-    check_shown(permission, chosen)
-    return chosen
-
-
 class Usage(Input):
     """The tokens of one run. The cached ones are part of ``input_tokens``."""
 

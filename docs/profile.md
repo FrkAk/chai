@@ -15,10 +15,9 @@ your computer. A scan has no text, so paste that one.
 
 A connected harness can read your CV and write a separate fact for each thing you did.
 It can also suggest skills for your jobs.
-Chai looks for your name, street, email, phone and links on your computer. If your profile
-has no name or chai cannot find it in the CV, chai shows the whole copy. If your name still
-appears, press **Change the name** and type it in **Name to take out**.
-Press any line to leave it out before you allow Anthropic, OpenAI or Google to read the rest once.
+Chai looks for your name, street, email, phone and links on your computer. If the name
+in **Name to take out** is wrong, correct it. Under **See what goes**, press any line to leave it out.
+**Read it** sends the rest to Anthropic, OpenAI or Google.
 This takes up to 15 minutes. You can keep using chai. Reloading stops the reading.
 Your text stays here.
 

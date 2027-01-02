@@ -9,21 +9,12 @@ import {
   slip,
   told,
 } from "./cv";
-import {
-  antigravity,
-  allowMeanwhile,
-  MEANWHILE,
-  program,
-  showAi,
-  showChecks,
-} from "./matching";
+import { program, showAi, showChecks } from "./matching";
 import { call, findings, fitsViewport, go, settled } from "./session";
 
-// Bring in an old CV (#profile/import): bring, allow, read, check. The AI is
+// Bring in an old CV (#profile/import): bring, read, check. The AI is
 // invented: the tests answer for it, and no program is started.
 
-const choiceChanged =
-  "The model or effort changed. Load the page again before you allow it.";
 const READ = "**/api/v1/career/import/read";
 const PREPARE = "**/api/v1/career/import/prepare";
 const count = async (page: Page) =>
@@ -41,11 +32,11 @@ const found = (page: Page, name: string) =>
     .locator(".cv-found")
     .filter({ has: page.getByRole("checkbox", { name, exact: true }) });
 
-/** A preview after the owner allows a reading. */
+/** What a reading found. */
 async function read(page: Page, entries: Schema<"CVEntry">[]) {
   await offerReading(page, entries);
   await paste(page, entries.map((e) => e.title).join("\n"));
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
 }
 const ward = {
   kind: "experience" as const,
@@ -237,7 +228,7 @@ for (const back of [false, true])
     if (back) {
       await page.getByRole("button", { name: /^Change the text/ }).click();
       await page.getByRole("button", { name: "Go on" }).click();
-      await page.getByRole("button", { name: "Allow and read once" }).click();
+      await page.getByRole("button", { name: "Read it" }).click();
       // It is there already, so nothing is ticked.
       await expect(
         page.getByText(/may be in your profile already/),
@@ -361,7 +352,7 @@ test("each skill of an old CV stands on Profile once", async ({ page }) => {
   await expect(list.getByRole("link")).toHaveCount(0);
 });
 
-test("an AI reads the text only after the question was answered", async ({
+test("one press reads the text, without the lines that were left out", async ({
   page,
 }) => {
   await showAi(page, {
@@ -377,48 +368,33 @@ test("an AI reads the text only after the question was answered", async ({
     return route.fulfill({ json: ANSWER });
   });
   await paste(page, "Someone Else, someone@example.org\nWard nurse");
-  // Two are signed in and none was chosen yet, so nothing can be sent.
-  const question = page.getByRole("group", { name: "Allow" });
-  await expect(question).toContainText("Which AI may chai ask?");
-  const allow = page.getByRole("button", { name: "Allow and read once" });
-  await expect(allow).toHaveCount(0);
-  const claude = question.getByRole("radio", {
-    name: "Claude Code, by Anthropic Signed in as reader@example.org, Example plan",
-  });
-  const codex = question.getByRole("radio", {
-    name: "Codex, by OpenAI Signed in as work@example.org, Example plan",
-  });
-  await expect(claude).not.toBeChecked();
-  await expect(codex).not.toBeChecked();
-  expect(await findings(page)).toEqual([]);
-  await claude.click();
-  await expect(claude).toBeFocused();
-  await expect(claude).toBeChecked();
-  await expect(question).toContainText(
-    /May (Claude Code|Codex) read this once/,
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Claude Code reads it.");
+  await expect(ready).not.toContainText("May chai use");
+  await expect(ready).toContainText("A postal address");
+  const text = ready.getByRole("group", { name: "The text chai sends" });
+  await expect(text).toHaveCount(0);
+  await ready.getByLabel("Name to take out").fill("Someone Else");
+  const see = ready.getByRole("button", { name: "See what goes" });
+  await expect(see).toHaveAttribute("aria-expanded", "false");
+  await see.click();
+  await expect(ready).toContainText(
+    "It goes to Anthropic, as reader@example.org",
   );
-  await expect(question).toContainText(
-    "goes to Anthropic, as reader@example.org",
-  );
-  await question.getByLabel("Name to take out").fill("Someone Else");
-  await expect(question).toContainText("[name], [email]");
-  await expect(question).toContainText("A postal address");
+  await expect(text).toContainText("1: [name], [email]");
+  await text.getByRole("button", { name: /Ward nurse/ }).click();
   await expect(
-    question.getByRole("button", { name: /Ward nurse/ }),
-  ).toHaveCount(0);
-  await question.getByText("Show all 2 lines").click();
-  await question.getByRole("button", { name: /Ward nurse/ }).click();
-  await expect(
-    question.getByRole("button", { name: /Ward nurse stays here/ }),
+    text.getByRole("button", { name: /Ward nurse stays here/ }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(question.locator("s")).toHaveText("Ward nurse");
-  await expect(question).toContainText("2: [removed]");
-  await expect(question).toContainText("an account from your employer");
+  await expect(text.locator("s")).toHaveText("Ward nurse");
+  await expect(text).toContainText("2: [removed]");
+  // The other harness gets it when it is asked.
+  await ready.getByRole("button", { name: "Ask Codex" }).click();
+  await expect(ready).toContainText("Codex reads it.");
+  await expect(ready).toContainText("It goes to OpenAI, as work@example.org");
+  expect(await findings(page)).toEqual([]);
   expect(asked).toBeNull();
-  // The other program gets it when it is chosen.
-  await codex.click();
-  await expect(question).toContainText("goes to OpenAI, as work@example.org");
-  await allow.click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(
     page.getByText("3 entries found, 1 needs a look."),
   ).toBeVisible();
@@ -429,9 +405,6 @@ test("an AI reads the text only after the question was answered", async ({
     provider: "codex",
     account: "work@example.org",
     login_version: "a".repeat(64),
-    model: "gpt-6.2-sol",
-    effort: "medium",
-    allow_once: true,
   });
   // The name that is there already stays.
   await expect(
@@ -451,6 +424,42 @@ test("an AI reads the text only after the question was answered", async ({
   ).toMatchObject({ kind: "other" });
 });
 
+for (const [what, permission, heading, yes] of [
+  ["a first yes", null, "May chai use Codex?", "Use Codex"],
+  [
+    "another account",
+    { account: "old@example.org", at: "2026-12-01", current: false },
+    "Codex is now signed in as reader@example.org",
+    "Use this account",
+  ],
+] as const)
+  test(`the press asks for ${what} once and then goes on`, async ({ page }) => {
+    await showAi(page, { codex: program("signed_in", { permission }) });
+    const sent: unknown[] = [];
+    await page.route(READ, (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: ANSWER });
+    });
+    await paste(page, "Alex Morgan\nWard nurse\nPrivate note");
+    await page.getByRole("button", { name: "See what goes" }).click();
+    await page.getByRole("button", { name: /Private note/ }).click();
+    const readIt = page.getByRole("button", { name: "Read it" });
+    await readIt.click();
+    const question = page.getByRole("heading", { name: heading });
+    await expect(question).toBeFocused();
+    await expect(readIt).toHaveCount(0);
+    expect(await findings(page)).toEqual([]);
+    await page.getByRole("button", { name: "Not now" }).click();
+    await expect(readIt).toBeFocused();
+    expect(sent).toEqual([]);
+    await readIt.click();
+    await page.getByRole("button", { name: yes }).click();
+    await expect(page.getByText("3 entries found")).toBeVisible();
+    expect(sent).toMatchObject([
+      { provider: "codex", sent: "[name]\nWard nurse\n[removed]" },
+    ]);
+  });
+
 test("an old CV goes to the AI that checks jobs, and to no other one unasked", async ({
   page,
 }) => {
@@ -460,38 +469,36 @@ test("an old CV goes to the AI that checks jobs, and to no other one unasked", a
   });
   await showChecks(page, "off", { harness: "codex" });
   await paste(page, "Ward nurse");
-  const question = page.getByRole("group", { name: "Allow" });
-  await expect(question).toContainText("goes to OpenAI, as reader@example.org");
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Codex reads it.");
 
   // It is signed out now, and the other one is not taken in its place.
   const { codex } = shown;
   shown.codex = program("signed_out");
   await page.reload();
-  await expect(question).toContainText("Codex is signed out.");
-  await expect(question).toContainText("You chose Codex for the job checks.");
-  const allow = page.getByRole("button", { name: "Allow and read once" });
-  await expect(allow).toHaveCount(0);
-  await question.getByRole("radio", { name: /^Claude Code/ }).click();
-  await expect(question).toContainText(
-    "goes to Anthropic, as work@example.org",
-  );
-  await expect(allow).toBeVisible();
+  await expect(ready).toContainText("Codex is signed out.");
+  const readIt = page.getByRole("button", { name: "Read it" });
+  await expect(readIt).toHaveCount(0);
+  await ready.getByRole("button", { name: "Ask Claude Code" }).click();
+  await expect(ready).toContainText("Claude Code reads it.");
+  await expect(readIt).toBeVisible();
 
   await page.reload();
-  await expect(question).toContainText("Codex is signed out.");
+  await expect(ready).toContainText("Codex is signed out.");
   shown.codex = codex;
-  await question.getByRole("button", { name: "Look again" }).click();
-  await expect(question).toContainText("goes to OpenAI, as reader@example.org");
+  await ready.getByRole("button", { name: "Look again" }).press("Enter");
+  await expect(ready).toContainText("Codex reads it.");
+  // The button is gone, and reading goes on at the top.
+  await expect(ready.getByRole("heading", { name: "Your text" })).toBeFocused();
 });
 
-test("the question names the model and the effort that will read it", async ({
+test("a reading that took too long says that a lower effort is faster", async ({
   page,
 }) => {
-  await showAi(page);
+  await showAi(page, { codex: program() });
   await go(page, "today");
   await call(page, "/preparation", "PATCH", {
     provider: "codex",
-    model: "example-model",
     effort: "high",
   });
   await page.route(READ, (route) =>
@@ -501,85 +508,10 @@ test("the question names the model and the effort that will read it", async ({
     }),
   );
   await paste(page, "Ward nurse");
-  const question = page.getByRole("group", { name: "Allow" });
-  await expect(question).not.toContainText("It uses");
-  await question.getByRole("radio", { name: /^Claude Code/ }).click();
-  await expect(question).toContainText("It uses Opus with medium effort.");
-  await question.getByRole("radio", { name: /^Codex/ }).click();
-  await expect(question).toContainText(
-    "It uses example-model with high effort.",
-  );
-  await expect(
-    question.getByRole("link", { name: "Change it in Settings" }),
-  ).toHaveAttribute("href", "#settings?section=preparation");
-  await question.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(alarm(page)).toContainText(
     "It took longer than 15 minutes. A lower effort is faster.",
   );
-});
-
-test("a model chosen after the question was read has to be allowed anew", async ({
-  page,
-}) => {
-  await showAi(page, { claude: program() });
-  const asked: unknown[] = [];
-  await page.route(READ, (route) => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill(
-      asked.length > 1
-        ? { json: ANSWER }
-        : {
-            status: 409,
-            json: { error: { code: "choice_changed", message: choiceChanged } },
-          },
-    );
-  });
-  await paste(page, "Ward nurse");
-  const question = page.getByRole("group", { name: "Allow" });
-  const allow = question.getByRole("button", { name: "Allow and read once" });
-  await expect(question).toContainText("It uses Opus with medium effort");
-  await call(page, "/preparation", "PATCH", {
-    provider: "claude",
-    model: "opus",
-    effort: "high",
-  });
-  await allow.click();
-  await expect(alarm(page)).toContainText(
-    "Load the page again before you allow it.",
-  );
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(question).toContainText("It uses Opus with high effort.");
-  await allow.click();
-  await expect(page.getByText("3 entries found")).toBeVisible();
-  expect(asked).toMatchObject([
-    { model: "opus", effort: "medium" },
-    { model: "opus", effort: "high" },
-  ]);
-});
-
-test("Look again keeps its place when only the choice of model could not be read", async ({
-  page,
-}) => {
-  await showAi(page, { claude: program() });
-  let silent = true;
-  await page.route("**/api/v1/preparation", (route) =>
-    silent
-      ? route.fulfill({
-          status: 404,
-          json: { error: { code: "not_found", message: "" } },
-        })
-      : route.fallback(),
-  );
-  await paste(page, "Ward nurse");
-  const look = page.getByRole("button", { name: "Look again" });
-  await expect(look).toBeVisible();
-  silent = false;
-  await look.press("Enter");
-  await expect(
-    page.getByRole("heading", {
-      name: /May (Claude Code|Codex) read this once/,
-    }),
-  ).toBeFocused();
 });
 
 test("an account from before is not shown when chai cannot look again", async ({
@@ -598,29 +530,23 @@ test("an account from before is not shown when chai cannot look again", async ({
   );
   await paste(page, "Ward nurse");
   const main = page.getByRole("main");
-  await expect(main).toContainText("goes to Anthropic, as reader@example.org");
+  await expect(main).toContainText("Claude Code reads it.");
   await go(page, "today");
   silent = true;
   await page.clock.fastForward(31_000);
   await go(page, "profile/import");
-  await expect(main).toContainText("Chai could not look for them.", {
+  await expect(main).toContainText("Chai could not look for a harness.", {
     timeout: 15_000,
   });
-  await expect(main).not.toContainText("reader@example.org");
-  await expect(
-    page.getByRole("button", { name: "Allow and read once" }),
-  ).toHaveCount(0);
+  const readIt = page.getByRole("button", { name: "Read it" });
+  await expect(readIt).toHaveCount(0);
 
   silent = false;
-  await page.getByRole("button", { name: "Look again" }).press("Enter");
-  await expect(
-    page.getByRole("heading", {
-      name: /May (Claude Code|Codex) read this once/,
-    }),
-  ).toBeFocused();
+  await page.getByRole("button", { name: "Look again" }).click();
+  await expect(readIt).toBeVisible();
 });
 
-test("a double click on Look again does not allow what appears under it", async ({
+test("a double click on Look again does not read what appears under it", async ({
   page,
 }) => {
   const sent: unknown[] = [];
@@ -644,9 +570,9 @@ test("a double click on Look again does not allow what appears under it", async 
   shown.codex = program();
   await look.hover();
   await press(1);
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const readIt = page.getByRole("button", { name: "Read it" });
   // In some windows it comes right under the pointer.
-  await allow.hover();
+  await readIt.hover();
   await press(2);
   await press(3);
   await settled(page);
@@ -654,37 +580,6 @@ test("a double click on Look again does not allow what appears under it", async 
   await press(1);
   await expect.poll(() => sent).toMatchObject([{ provider: "codex" }]);
 });
-
-for (const way of MEANWHILE)
-  test(`only what was read is allowed for an old CV when ${way.what}`, async ({
-    page,
-  }) => {
-    const sent: unknown[] = [];
-    await page.route(READ, (route) => {
-      sent.push(route.request().postDataJSON());
-      return route.fulfill({ json: ANSWER });
-    });
-    const question = page.getByRole("group", { name: "Allow" });
-    const allow = "Allow and read once";
-    await allowMeanwhile(
-      page,
-      way,
-      async () => {
-        await paste(page, "Ward nurse");
-        return question;
-      },
-      allow,
-      () => sent,
-    );
-    if (!("goOn" in way)) return;
-    // The way on is to read who gets it now, and what.
-    expect(await findings(page)).toEqual([]);
-    const { role, name } = way.goOn;
-    await question.getByRole(role, { name }).click();
-    await expect(question).toContainText(`as ${way.account}`);
-    await question.getByRole("button", { name: allow }).click();
-    await expect.poll(() => sent).toMatchObject([{ account: way.account }]);
-  });
 
 test("the skills of a job are named as such before anything is added", async ({
   page,
@@ -705,7 +600,7 @@ test("the skills of a job are named as such before anything is added", async ({
     }),
   );
   await paste(page, "Ward nurse");
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(
     found(page, "Ward nurse, Fern Clinic").getByText(/^Skills: Excel .*Rotas/),
   ).toBeVisible();
@@ -749,7 +644,7 @@ test("a skill can have its usual name and be left out on its own", async ({
     }),
   );
   await paste(page, Object.values(lines).join("\n"));
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   const job = found(page, "Platform engineer, Elmbridge Maps");
   await expect(job.getByText(/Chai left out a skill/)).toBeVisible();
   await expect(job.getByText(/^Skills:/)).toHaveText(
@@ -772,7 +667,7 @@ test("a skill can have its usual name and be left out on its own", async ({
   ]);
 });
 
-test("an account the program does not tell is said, and sent as unknown", async ({
+test("an account the program does not tell is sent as unknown", async ({
   page,
 }) => {
   await showAi(page, { codex: program("signed_in", { account: null }) });
@@ -782,10 +677,7 @@ test("an account the program does not tell is said, and sent as unknown", async 
     return route.fulfill({ json: ANSWER });
   });
   await paste(page, "Ward nurse");
-  await expect(
-    page.getByText("Codex does not show which account is signed in."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(page.getByText("3 entries found")).toBeVisible();
   expect(account).toBeNull();
 });
@@ -801,18 +693,14 @@ test("without a program that is ready the page says why", async ({ page }) => {
     page.getByText("A connected harness can read your CV."),
   ).toBeVisible();
   await expect(page.getByText("Claude Code is signed out.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Get Codex" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Look again" })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Allow and read once" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Read it" })).toHaveCount(0);
 });
 
-for (const [code, status, words, message = ""] of [
+for (const [code, status, words] of [
   ["timeout", 504, "It took longer than 15 minutes."],
   ["pending_quota", 429, "The limit of your plan is reached."],
-  ["account_changed", 409, "does not show the sign-in you allowed."],
-  ["choice_changed", 409, "Load the page again", choiceChanged],
+  ["account_changed", 409, "does not show the same sign-in any more."],
   ["unusable_answer", 502, "Chai could not use the answer"],
 ] as const)
   test(`a reading that fails (${code}) says so and keeps the text`, async ({
@@ -822,11 +710,11 @@ for (const [code, status, words, message = ""] of [
     await page.route(READ, (route) =>
       route.fulfill({
         status,
-        json: { error: { code, message, details: null } },
+        json: { error: { code, message: "", details: null } },
       }),
     );
     await paste(page, "Ward nurse, Fern Clinic");
-    await page.getByRole("button", { name: "Allow and read once" }).click();
+    await page.getByRole("button", { name: "Read it" }).click();
     await expect(alarm(page)).toContainText(words);
     await page.getByRole("button", { name: "Change the text" }).click();
     await expect(page.getByLabel("The text of your CV")).toHaveValue(
@@ -834,24 +722,67 @@ for (const [code, status, words, message = ""] of [
     );
   });
 
-test("Try again reads the new sign-in before offering the old CV", async ({
+for (const code of ["account_changed", "permission"])
+  test(`Try again after ${code} asks for the yes that is missing`, async ({
+    page,
+  }) => {
+    const shown = await showAi(page, { claude: program() });
+    await page.route(
+      READ,
+      (route) => {
+        // Another window took the yes back, or another account is signed in.
+        shown.claude =
+          code === "permission"
+            ? program("signed_in", { permission: null })
+            : program("signed_in", {
+                account: "new@example.org",
+                permission: { ...program().permission!, current: false },
+              });
+        return route.fulfill({ status: 409, json: { error: { code } } });
+      },
+      { times: 1 },
+    );
+    await paste(page, "Ward nurse");
+    const readIt = page.getByRole("button", { name: "Read it" });
+    await readIt.click();
+    await expect(alarm(page)).toContainText("Nothing was sent.");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await readIt.click();
+    await expect(
+      page.getByRole("heading", {
+        name:
+          code === "permission"
+            ? "May chai use Claude Code?"
+            : "Claude Code is now signed in as new@example.org",
+      }),
+    ).toBeFocused();
+  });
+
+test("another try begins with the harness that was picked", async ({
   page,
 }) => {
-  const shown = await showAi(page, { claude: program() });
-  await page.route(/\/api\/v1\/ai\?refresh=true$/, (route) => {
-    shown.claude.account = "new@example.org";
-    return route.fallback();
+  await showAi(page, { claude: program(), codex: program() });
+  let times = 0;
+  await page.route(READ, (route) => {
+    times += 1;
+    if (times === 1)
+      return route.fulfill({
+        status: 429,
+        json: { error: { code: "pending_quota", message: "", details: null } },
+      });
   });
-  await page.route(READ, (route) =>
-    route.fulfill({
-      status: 409,
-      json: { error: { code: "account_changed" } },
-    }),
-  );
   await paste(page, "Ward nurse");
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Claude Code reads it.");
+  await page.getByRole("button", { name: "See what goes" }).click();
+  await page.getByRole("button", { name: "Ask Codex" }).click();
+  const readIt = page.getByRole("button", { name: "Read it" });
+  await readIt.click();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("new@example.org").first()).toBeVisible();
+  await expect(ready).toContainText("Codex reads it.");
+  await readIt.click();
+  await page.getByRole("button", { name: "Stop, keep my text" }).click();
+  await expect(ready).toContainText("Codex reads it.");
 });
 
 test("a reading is stopped, or goes on while another page is open", async ({
@@ -868,7 +799,7 @@ test("a reading is stopped, or goes on while another page is open", async ({
     await route.fulfill({ json: ANSWER });
   });
   await paste(page, "Ward nurse");
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const allow = page.getByRole("button", { name: "Read it" });
   await allow.click();
   await expect(page.getByText("Reading your CV")).toBeVisible();
   await page.getByRole("button", { name: "Stop, keep my text" }).click();
@@ -907,7 +838,7 @@ for (const how of [
         });
     });
     await paste(page, "Ward nurse, Fern Clinic");
-    await page.getByRole("button", { name: "Allow and read once" }).click();
+    await page.getByRole("button", { name: "Read it" }).click();
     if (how === "the page was loaded again") {
       await expect(
         page.getByText("Reloading stops the reading."),
@@ -915,11 +846,9 @@ for (const how of [
       await page.reload();
     }
     await expect(alarm(page)).toContainText("Reading your CV was interrupted.");
-    // Nothing starts by itself, and the question comes first again.
+    // Nothing starts by itself.
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(
-      page.getByText(/May (Claude Code|Codex) read this once/),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Read it" })).toBeVisible();
     expect(times).toBe(1);
     await page.getByRole("button", { name: "Change the text" }).click();
     await expect(page.getByLabel("The text of your CV")).toHaveValue(
@@ -927,47 +856,73 @@ for (const how of [
     );
   });
 
-test("a file becomes text on this computer, or says why not", async ({
-  page,
-}) => {
+test("a file is read at one press, or says why not", async ({ page }) => {
   await showAi(page, { claude: program() });
+  const sent: { text: string }[] = [];
+  await page.route(READ, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: ANSWER });
+  });
   await go(page, "profile/import");
-  const file = page.locator('input[type="file"]');
-  await file.setInputFiles({
-    name: "cv.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("Ward nurse, Fern Clinic"),
-  });
-  await told(page, "Took the text out of cv.txt.");
   const text = page.getByLabel("The text of your CV");
-  await expect(text).toHaveValue("Ward nurse, Fern Clinic");
-  await file.setInputFiles({
-    name: "history.markdown",
-    mimeType: "text/markdown",
-    buffer: Buffer.from("# Ward nurse\n\nFern Clinic"),
-  });
-  await told(page, "Took the text out of history.markdown.");
-  await expect(text).toHaveValue("# Ward nurse\n\nFern Clinic");
+  const give = (name: string, words: string, mimeType = "text/plain") =>
+    page
+      .locator('input[type="file"]')
+      .setInputFiles({ name, mimeType, buffer: Buffer.from(words) });
   // A long one is not cut: it says by how much it is too long.
-  await file.setInputFiles({
-    name: "long.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("a".repeat(99_999) + "end"),
-  });
+  await give("long.txt", "a".repeat(99_999) + "end");
   await expect(page.getByText("This is 2 characters too long.")).toBeVisible();
   await expect(text).toHaveValue(/end$/);
   await text.fill("Ward nurse, Fern Clinic");
-  await file.setInputFiles({
-    name: "cv.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("not a pdf"),
-  });
+  await give("cv.pdf", "not a pdf", "application/pdf");
   await expect(alarm(page)).toBeVisible();
   // The text that is there stays.
   await expect(text).toHaveValue("Ward nurse, Fern Clinic");
   await text.fill("");
   await page.getByRole("button", { name: "Go on" }).click();
   await expect(page.getByText("There is no text yet.")).toBeVisible();
+
+  await give("history.markdown", "# Ward nurse\n\nOak House", "text/markdown");
+  await expect(
+    page.getByRole("heading", { name: "history.markdown" }),
+  ).toBeVisible();
+  // A text that was changed by hand is not that of the file any more.
+  await page.getByRole("button", { name: "Change the text" }).click();
+  await expect(text).toHaveValue("# Ward nurse\n\nOak House");
+  await text.fill("Ward nurse, Oak House");
+  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(page.getByRole("heading", { name: "Your text" })).toBeVisible();
+  await page.getByRole("button", { name: "Read it" }).click();
+  await expect(page.getByText("3 entries found")).toBeVisible();
+  expect(sent).toMatchObject([{ text: "Ward nurse, Oak House" }]);
+});
+
+test("a file with a page that is a picture says so, and one without text stays", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program() });
+  let json = { text: "", empty_pages: [1], cut: false };
+  await page.route("**/api/v1/career/import/file", (route) =>
+    route.fulfill({ json }),
+  );
+  await go(page, "profile/import");
+  const give = () =>
+    page.locator('input[type="file"]').setInputFiles({
+      name: "scan.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("invented"),
+    });
+  await give();
+  await expect(alarm(page)).toContainText("Chai found no text in this file.");
+  await expect(page.getByLabel("The text of your CV")).toBeVisible();
+  json = { text: "Alex Morgan\nWard nurse", empty_pages: [2], cut: false };
+  await give();
+  await expect(page.getByRole("heading", { name: "scan.pdf" })).toBeVisible();
+  await expect(alarm(page)).toContainText("Page 2 has no text");
+  // The text stays after the page was loaded again, the name of the file does not.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your text" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Read it" })).toBeVisible();
 });
 
 for (const [width, height] of [
@@ -975,7 +930,7 @@ for (const [width, height] of [
   [1366, 650],
   [390, 664],
 ])
-  test(`at ${width} x ${height} a file can be given at first sight, and its text comes into view`, async ({
+  test(`at ${width} x ${height} a file can be given at first sight, and read at the next`, async ({
     page,
   }) => {
     test.skip(
@@ -994,32 +949,18 @@ for (const [width, height] of [
       mimeType: "text/plain",
       buffer: Buffer.from("Ward nurse, Fern Clinic"),
     });
-    await told(page, "Took the text out of cv.txt.");
-    await expect(page.getByLabel("The text of your CV")).toBeInViewport({
+    await expect(page.getByRole("button", { name: "Read it" })).toBeInViewport({
       ratio: 1,
     });
-    // Nor does the slip lie over the button. The slip shows before the page
-    // has settled and scrolled, so this waits.
-    await expect
-      .poll(async () => {
-        const on = await page
-          .getByRole("button", { name: "Go on" })
-          .boundingBox();
-        const over = await slip(page, "cv.txt").boundingBox();
-        return over!.y - (on!.y + on!.height);
-      })
-      .toBeGreaterThan(0);
   });
 
 test("every step passes axe and fits a narrow window", async ({ page }) => {
   await showAi(page, { claude: program() });
   await page.route(READ, (route) => route.fulfill({ json: ANSWER }));
   await paste(page, "Ward nurse, Fern Clinic");
-  await expect(
-    page.getByText(/May (Claude Code|Codex) read this once/),
-  ).toBeVisible();
+  await expect(page.getByText("Claude Code reads it.")).toBeVisible();
   expect(await findings(page)).toEqual([]);
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(page.getByText("3 entries found")).toBeVisible();
   // The focus went with the step.
   await expect(page.getByRole("group", { name: "Check" })).toBeFocused();
@@ -1028,7 +969,7 @@ test("every step passes axe and fits a narrow window", async ({ page }) => {
   await fitsViewport(page);
 });
 
-test("the first preview shows a name below a job title before consent", async ({
+test("a name chai did not find is corrected, and goes nowhere", async ({
   page,
 }) => {
   await showAi(page, { claude: program() });
@@ -1047,34 +988,21 @@ test("the first preview shows a name below a job title before consent", async ({
     page,
     "Cloud Architect\nMira Linden\nPython 3\nSigned by Mira Linden",
   );
-  const review = page.getByRole("group", { name: "Lines to check" });
-  await expect(review.getByRole("button")).toHaveText([
-    "1: [name]",
-    "2: Mira Linden",
-    "3: Python 3",
-    "4: Signed by Mira Linden",
-  ]);
-  const allow = page.getByRole("button", { name: "Allow and read once" });
-  await expect(allow).toBeEnabled();
+  // The title was taken for the name. That is in sight without opening anything.
   const name = page.getByLabel("Name to take out");
-  await expect(name).toHaveAccessibleDescription(
-    "If you still see your name below, type it here.",
-  );
-  const copy = (await review.boundingBox())!;
-  expect((await allow.boundingBox())!.y).toBeGreaterThanOrEqual(
-    copy.y + copy.height,
-  );
-  await page.getByRole("button", { name: "Change the name" }).press("Enter");
-  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Cloud Architect");
+  await expect(name).toHaveAccessibleDescription("Correct it if it is wrong.");
+  await page.getByRole("button", { name: "See what goes" }).click();
+  const lines = page.getByRole("group", { name: "The text chai sends" });
   await name.fill("Mira Linden");
-  await expect(review.getByRole("button")).toHaveText([
+  await expect(lines.getByRole("button")).toHaveText([
     "1: Cloud Architect",
     "2: [name]",
     "3: Python 3",
     "4: Signed by [name]",
   ]);
   expect(sent).toEqual([]);
-  await allow.click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect
     .poll(() => sent)
     .toMatchObject([
@@ -1109,21 +1037,24 @@ test("a missing name waits for the person, and corrections keep the preview", as
     page,
     "Senior Software Engineer\nCall mail@example.org\nHerr Fink\nBorn in spring",
   );
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const allow = page.getByRole("button", { name: "Read it" });
   await expect(page.getByText("Chai found no name. Type yours.")).toBeVisible();
-  await expect(allow).toHaveCount(0);
-  const review = page.getByRole("group", { name: "Lines to check" });
-  await expect(review.getByRole("button")).toHaveCount(4);
   const name = page.getByLabel("Name to take out");
   await name.pressSequentially("Mira Fen");
-  await expect(review.getByRole("button")).toHaveCount(4);
   await expect(allow).toBeEnabled();
   expect(names).toEqual([null, "Mira Fen"]);
   await name.clear();
-  await expect(allow).toHaveCount(0);
-  await page
-    .getByRole("checkbox", { name: "There is no name in this CV" })
-    .check();
+  // The first press only asks for it. Who has none presses again.
+  await allow.press("Enter");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription(
+    "Chai found no name. Type yours. If there is none, press again.",
+  );
+  await name.fill("Mira Fen");
+  await name.clear();
+  await allow.dblclick();
+  await settled(page);
+  expect(sent).toEqual([]);
   await allow.click();
   await expect
     .poll(() => sent)
@@ -1134,6 +1065,32 @@ test("a missing name waits for the person, and corrections keep the preview", as
       },
     ]);
 });
+
+for (const [what, name, line, presses] of [
+  ["the proposed name", "Alex Morgan", "Alex Morgan", 1],
+  ["no name", "", "Senior Software Engineer", 2],
+] as const)
+  test(`${what} is sent as it stands on the page, without touching the field`, async ({
+    page,
+  }) => {
+    await showAi(page, { claude: program() });
+    await page.goto("/health");
+    const { version } = await call(page, "/career/profile");
+    await call(page, "/career/profile", "PATCH", {
+      expected_version: version,
+      name,
+    });
+    const sent: unknown[] = [];
+    await page.route(READ, (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: ANSWER });
+    });
+    await paste(page, `${line}\nBorn in spring`);
+    await expect(page.getByLabel("Name to take out")).toHaveValue(name);
+    for (let i = 0; i < presses; i++)
+      await page.getByRole("button", { name: "Read it" }).press("Enter");
+    await expect.poll(() => sent).toMatchObject([{ name }]);
+  });
 
 test("the name field comes with chai's proposal, never before it", async ({
   page,
@@ -1161,9 +1118,10 @@ test("the name field comes with chai's proposal, never before it", async ({
   release();
   await expect(name).toHaveValue("Alex Morgan");
   await name.fill("Someone Else");
-  await expect(page.getByRole("group", { name: "Lines to check" })).toHaveText(
-    /1: \[name\]$/,
-  );
+  await page.getByRole("button", { name: "See what goes" }).click();
+  await expect(
+    page.getByRole("group", { name: "The text chai sends" }),
+  ).toContainText("1: [name]");
 });
 
 test("only the text without the name in the field can be sent", async ({
@@ -1190,19 +1148,18 @@ test("only the text without the name in the field can be sent", async ({
   };
   await paste(page, "Someone Else\nWard nurse");
   const name = page.getByLabel("Name to take out");
-  const lines = page.getByRole("group", { name: "Lines to check" });
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const lines = page.getByRole("group", { name: "The text chai sends" });
+  const allow = page.getByRole("button", { name: "Read it" });
   const checking = page.getByRole("button", { name: "Checking the text" });
   await expect(allow).toBeVisible();
+  await page.getByRole("button", { name: "See what goes" }).click();
 
   // A check that failed lets nothing go, and the name stays to be corrected.
   await name.fill("Nobody");
   await expect(alarm(page)).toContainText("Chai could not check the text.");
   await expect(allow.or(checking)).toHaveCount(0);
   await expect(name).toHaveValue("Nobody");
-  await expect(name).toHaveAccessibleDescription(
-    "Check the name and correct it if needed.",
-  );
+  await expect(name).toHaveAccessibleDescription("Correct it if it is wrong.");
   await expect(name).toBeFocused();
 
   // The check of half a name is given up once the whole name is there.
@@ -1213,7 +1170,7 @@ test("only the text without the name in the field can be sent", async ({
   expect((await givenUp).postDataJSON()).toMatchObject({ name: "Else" });
   await asked("Someone Else");
   answer("Someone Else");
-  await expect(lines).toHaveText(/1: \[name\]$/);
+  await expect(lines).toContainText("1: [name]");
 
   // A press right after a correction sends nothing before its answer is there.
   await name.fill("Ward");
@@ -1225,7 +1182,7 @@ test("only the text without the name in the field can be sent", async ({
   expect(sent).toEqual([]);
   await asked("Someone Else");
   answer("Someone Else");
-  await expect(lines).toHaveText(/1: \[name\]$/);
+  await expect(lines).toContainText("1: [name]");
   await allow.click();
   await expect(page.getByText("3 entries found")).toBeVisible();
   expect(sent).toMatchObject([
@@ -1262,15 +1219,14 @@ test("a file that is read late never changes a text the person went on with", as
     await asked;
   }
   const name = page.getByLabel("Name to take out");
-  const onward = page.getByRole("button", { name: "Go on" });
 
-  // Going on waits for the file, so its text is the one that is asked about.
+  // Going on waits for the file, so its text is the one that is read.
   await give("Software developer");
   await page.getByRole("button", { name: "Reading the file" }).press("Enter");
   await expect(page.getByRole("group", { name: "Bring" })).toBeVisible();
   release();
   await told(page, "Took the text out of cv.pdf.");
-  await onward.click();
+  await expect(page.getByRole("heading", { name: "cv.pdf" })).toBeVisible();
   await expect(name).toHaveValue("Alex Morgan");
   await name.fill("Alex Morgan Fen");
   // Undo also takes the person back to the text it brings back.
@@ -1282,13 +1238,14 @@ test("a file that is read late never changes a text the person went on with", as
   // Somebody can go on with their own text from another page.
   await give("Someone Else\nCook");
   await go(page, "setup?step=cv");
-  await page.getByRole("button", { name: "Read it", exact: true }).click();
+  await page.getByRole("button", { name: "Use this text" }).click();
   await expect(name).toHaveValue("Someone Else");
   await name.fill("Someone");
   release();
   await told(page, "You went on before cv.pdf was read.");
   await expect(name).toHaveValue("Someone");
-  const lines = page.getByRole("group", { name: "Lines to check" });
+  await page.getByRole("button", { name: "See what goes" }).click();
+  const lines = page.getByRole("group", { name: "The text chai sends" });
   await expect(lines.getByRole("button")).toHaveText([
     "1: [name] Else",
     "2: Cook",
@@ -1306,7 +1263,7 @@ test("what stays here is not undone by a change of the text", async ({
   });
   const text = page.getByLabel("The text of your CV");
   const name = page.getByLabel("Name to take out");
-  const allow = page.getByRole("button", { name: "Allow and read once" });
+  const allow = page.getByRole("button", { name: "Read it" });
   const note = page.getByRole("button", { name: /Private note/ });
   const look = page.getByText("Look over the name and the lines again.");
   const old = "Someone Else\nWard nurse\nPrivate note\nFern Clinic";
@@ -1318,7 +1275,7 @@ test("what stays here is not undone by a change of the text", async ({
   }
   await paste(page, old);
   await name.fill("Someone Else");
-  await page.getByText("Show all 4 lines").click();
+  await page.getByRole("button", { name: "See what goes" }).click();
   await note.click();
   // Another name leaves the lines as they are.
   await name.fill("Someone");
@@ -1342,7 +1299,7 @@ test("what stays here is not undone by a change of the text", async ({
   await page.getByRole("button", { name: "Undo" }).click();
   await change(old);
   await expect(name).toHaveValue("Someone Else");
-  await page.getByText("Show all 4 lines").click();
+  await page.getByRole("button", { name: "See what goes" }).click();
   await expect(note).toHaveAttribute("aria-pressed", "true");
 
   // The line is taken out and comes back: chai says so and shows every line.
@@ -1377,8 +1334,11 @@ test("a name that is not in the text is said under its field", async ({
   await paste(page, "Someone Else\nWard nurse\nBuilt the rota\nBerlin");
   await expect(name).toHaveValue("Alex Morgan");
   await expect(name).toHaveAccessibleDescription(new RegExp(missing));
+  await page.getByRole("button", { name: "See what goes" }).click();
   await expect(
-    page.getByRole("group", { name: "Lines to check" }).getByRole("button"),
+    page
+      .getByRole("group", { name: "The text chai sends" })
+      .getByRole("button"),
   ).toHaveText([
     "1: Someone Else",
     "2: Ward nurse",
@@ -1386,9 +1346,7 @@ test("a name that is not in the text is said under its field", async ({
     "4: Berlin",
   ]);
   await name.fill("Someone Else");
-  await expect(name).toHaveAccessibleDescription(
-    "Check the name and correct it if needed.",
-  );
+  await expect(name).toHaveAccessibleDescription("Correct it if it is wrong.");
   // The name in the text changes, and the typed one takes nothing out.
   await page.getByRole("button", { name: "Change the text" }).click();
   await text.fill("Mira Fen\nWard nurse\nBuilt the rota\nBerlin");
@@ -1408,7 +1366,7 @@ async function fromFirstSteps(page: Page, answer: RegExp, text: string) {
   await page.getByRole("radio", { name: answer }).check();
   await page.getByRole("button", { name: /^Go on/ }).click();
   await page.getByLabel("Paste its text here").fill(text);
-  await page.getByRole("button", { name: "Read it", exact: true }).click();
+  await page.getByRole("button", { name: "Use this text" }).click();
   await expect(page.getByRole("main")).toContainText("Bring in an old CV");
 }
 const nowAt = (page: Page) => page.getByRole("main").locator("[aria-current]");
@@ -1436,7 +1394,7 @@ for (const [what, top] of [
     const rest =
       "Fern Clinic\nWard nurse, 2020 to now\nBuilt the rota for eight colleagues\nSigned Mira Fen";
     const name = page.getByLabel("Name to take out");
-    const allow = page.getByRole("button", { name: "Allow and read once" });
+    const allow = page.getByRole("button", { name: "Read it" });
     const look = page.getByText("Look over the name and the lines again.");
     const old = "Mira Fen, Garden Lane 12, Munich\n" + rest;
     await fromFirstSteps(page, /^Codex/, old);
@@ -1464,7 +1422,7 @@ for (const [what, top] of [
     await page
       .getByLabel("Paste its text here")
       .fill("Noor Lind\nCook, Oak House\nSince 2019");
-    await page.getByRole("button", { name: "Read it", exact: true }).click();
+    await page.getByRole("button", { name: "Use this text" }).click();
     await expect(name).toHaveValue("Noor Lind");
     await expect(look).toBeVisible();
   });
@@ -1485,16 +1443,14 @@ test("from the first steps the AI picked there reads it after one press, while t
   // One bar, that of the first steps.
   await expect(page.getByRole("list", { name: "Steps" })).toHaveCount(1);
   await expect(nowAt(page)).toHaveText("Your CV");
-  // Who gets it, the text and one button. Nobody is asked again who reads it.
-  const question = page.getByRole("group", { name: "Allow" });
-  await expect(question).toContainText("goes to OpenAI, as reader@example.org");
-  await expect(question.getByRole("radio")).toHaveCount(0);
-  await question.getByLabel("Name to take out").fill("Someone Else");
+  // The name, who reads it and one button. Nobody is asked again who reads it.
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Codex reads it.");
+  await expect(ready.getByRole("radio")).toHaveCount(0);
+  await ready.getByLabel("Name to take out").fill("Someone Else");
   expect(await findings(page)).toEqual([]);
-  await question.getByText("Show all 2 lines").click();
-  await expect(question).toContainText("1: [name]");
   expect(sent).toEqual([]);
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await expect(page.getByText("Reading your CV")).toBeVisible();
   await page.getByRole("button", { name: "Go on meanwhile" }).click();
   await expect(nowAt(page)).toHaveText("You");
@@ -1557,31 +1513,20 @@ test("without a harness First steps goes on to typing facts", async ({
   await expect(nowAt(page)).toHaveText("You");
 });
 
-for (const [what, then, says] of [
-  [
-    "another account is signed in",
-    program("signed_in", { account: "other@example.org" }),
-    "Codex does not show the same account any more.",
-  ],
-  ["it is signed out", program("signed_out"), "Codex is signed out."],
-] as const)
-  test(`when ${what}, the AI of the first steps has to be picked again`, async ({
-    page,
-  }) => {
-    const programs = await showAi(page);
-    await fromFirstSteps(page, /^Codex/, "Ward nurse");
-    await expect(page.getByText("May Codex read this once?")).toBeVisible();
-    programs.codex = then;
-    await page.reload();
-    const question = page.getByRole("group", { name: "Allow" });
-    await expect(question).toContainText("Which AI may chai ask?");
-    await expect(question).toContainText(says);
-    await expect(
-      page.getByRole("button", { name: "Allow and read once" }),
-    ).toHaveCount(0);
-    await question.getByRole("radio", { name: /^Claude Code/ }).check();
-    await expect(question).toContainText("goes to Anthropic");
-  });
+test("when it is signed out, the AI of the first steps is not replaced unasked", async ({
+  page,
+}) => {
+  const programs = await showAi(page);
+  await fromFirstSteps(page, /^Codex/, "Ward nurse");
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Codex reads it.");
+  programs.codex = program("signed_out");
+  await page.reload();
+  await expect(ready).toContainText("Codex is signed out.");
+  await expect(page.getByRole("button", { name: "Read it" })).toHaveCount(0);
+  await ready.getByRole("button", { name: "Ask Claude Code" }).click();
+  await expect(ready).toContainText("Claude Code reads it.");
+});
 
 test("a reading that was interrupted is told in the first steps", async ({
   page,
@@ -1590,7 +1535,7 @@ test("a reading that was interrupted is told in the first steps", async ({
   await page.route(READ, () => {});
   await fromFirstSteps(page, /^Codex/, "Ward nurse");
   await page.getByLabel("Name to take out").fill("Mira Fen");
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await page.getByRole("button", { name: "Go on meanwhile" }).click();
   await expect(nowAt(page)).toHaveText("You");
   await page.reload();
@@ -1690,7 +1635,7 @@ test("edited facts keep only their own old lines through import and review", asy
     }),
   );
   await paste(page, Object.values(lines).join("\n"));
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   const job = found(page, title + ", Elm House");
   await expect(page.getByText("1 entry found, 1 needs a look.")).toBeVisible();
   await expect(job.getByText("No matching line in your old CV.")).toBeVisible();
@@ -1771,37 +1716,8 @@ test("edited facts keep only their own old lines through import and review", asy
     .toEqual(["How far ahead did you plan?"]);
 });
 
-test("an Antigravity CV reading with no additions asks only about what goes", async ({
-  page,
-}) => {
-  await showAi(page, {
-    antigravity: antigravity({
-      startup: { hooks: [], servers: [], plugins: [] },
-    }),
-  });
-  await page.route(READ, (route) => route.fulfill({ json: ANSWER }));
-  await paste(page, "Ward nurse");
-  const question = page.getByRole("group", { name: "Allow" });
-  await expect(question).toContainText("Google stores what Antigravity gets");
-  await expect(question).not.toContainText(
-    /hook|tool server|plugin|Claude Code|Codex/,
-  );
-  const sent = page.waitForRequest(READ);
-  await page
-    .getByRole("button", { name: "Allow and read once" })
-    .press("Enter");
-  expect((await sent).postDataJSON()).toMatchObject({
-    provider: "antigravity",
-    model: "gemini-helium-medium",
-    effort: null,
-    login_version: "a".repeat(64),
-  });
-});
-
-test("an old CV is compared at one press without sending it as a chat message", async ({
-  page,
-}) => {
-  await offerReading(page, []);
+/** Answer a comparison with the profile, and note what was sent. */
+async function compares(page: Page) {
   const sent: Schema<"ProfileSend">[] = [];
   await page.route("**/career/chat/preview", (route) =>
     route.fulfill({
@@ -1825,11 +1741,46 @@ test("an old CV is compared at one press without sending it as a chat message", 
     }
     return route.fulfill({ json: { messages: [], version: 0 } });
   });
+  return sent;
+}
+
+test("a double click on Compare is no answer to a missing name", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program() });
+  const sent = await compares(page);
+  await page.goto("/health");
+  const { version } = await call(page, "/career/profile");
+  await call(page, "/career/profile", "PATCH", {
+    expected_version: version,
+    name: "",
+  });
+  await paste(page, "Senior Software Engineer\nHerr Fink\nBorn in spring");
+  for (const name of ["Compare with Profile", "See what Compare sends"]) {
+    await page.getByRole("button", { name }).dblclick();
+    await settled(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(sent).toEqual([]);
+    // Typing asks for the name anew.
+    await page.getByLabel("Name to take out").fill("Mira Fen");
+    await page.getByLabel("Name to take out").clear();
+  }
+  const compare = page.getByRole("button", { name: "Compare with Profile" });
+  await compare.press("Enter");
+  await compare.press("Enter");
+  await expect.poll(() => sent).toMatchObject([{ cv: { name: "" } }]);
+});
+
+test("an old CV is compared at one press without sending it as a chat message", async ({
+  page,
+}) => {
+  await offerReading(page, []);
+  const sent = await compares(page);
   await paste(page, "Built a mill.");
-  await expect(page.getByText("Read adds", { exact: false })).toContainText(
-    "Compare also sends your checked profile",
-  );
-  await page.getByRole("button", { name: "See what goes" }).click();
+  await expect(
+    page.getByText("Compare also sends your checked profile"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "See what Compare sends" }).click();
   const dialog = page.getByRole("dialog", { name: "Compare with Profile" });
   await expect(dialog).toContainText("1: Built a mill.");
   await fitsViewport(page);

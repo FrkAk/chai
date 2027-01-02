@@ -693,7 +693,7 @@ test("an old CV without an employer is named when it is added", async ({
     .getByLabel("The text of your CV")
     .fill("Experience\nDeck engineer\n2016 - 2019\n- Built decks.");
   await page.getByRole("button", { name: "Go on" }).click();
-  await page.getByRole("button", { name: "Allow and read once" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   await page.getByRole("checkbox", { name: "Deck engineer" }).check();
   await page.getByRole("button", { name: "Add 1 entry" }).click();
   await expect(slip(page, "Added 1 entry.")).toContainText(

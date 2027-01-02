@@ -12,6 +12,7 @@ from ..career.outgoing import chat_line, private_words
 from ..career.profile_changes import proposals
 from ..common import check_version, encode
 from ..errors import DomainError, conflict
+from ..jobs.judging import permission
 from ..jobs.verdicts import profile_demands
 from ..store import chats
 from ..store.idempotency import fingerprint
@@ -115,7 +116,7 @@ def _reserve(ws, body, request, message_id):
         if shown["digest"] != body.digest:
             conflict("What goes changed. Try again.")
         if not shown["allowed"]:
-            raise answer.not_allowed()
+            raise permission.not_allowed()
         text = (
             "Compare my old CV with my profile."
             if getattr(body, "cv", None)
@@ -163,7 +164,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
             if shown["digest"] != body.digest:
                 conflict("What goes changed. Try again.")
             if not answer.allowed(conn, run.program, body.account):
-                raise answer.not_allowed()
+                raise permission.not_allowed()
             if sending:
                 chats.release(conn, None, key)
 

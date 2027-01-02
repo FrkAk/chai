@@ -377,9 +377,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
                 if operation == "cv_start"
                 else "Reload the page and check the sign-in again."
             )
-            # The Profile import page shows the reload instruction for a changed choice.
-            code = "choice_changed" if operation == "career_read_import" else "validation"
-            return error_response(DomainError(422, code, message))
+            return error_response(DomainError(422, "validation", message))
         if operation in {"career_read_import", "cv_start", "cv_change"}:
             # Even a field name in malformed input could contain part of the CV.
             return error_response(DomainError(422, "validation", "Check the CV request."))

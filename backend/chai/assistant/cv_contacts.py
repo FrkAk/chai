@@ -1,4 +1,4 @@
-"""The local part of reading an old CV, before the owner allows a single request."""
+"""The local part of reading an old CV, before a harness gets its text."""
 
 import re
 from bisect import bisect_right
@@ -20,13 +20,6 @@ class CVSource(Input):
 class CVShare(Input):
     name: str
     sent: str
-    review: list[int]
-
-
-_REVIEW = re.compile(
-    r"(?i)\[(?:name|email|phone|link|removed)\]|\d|@|\b(?:herr|frau|mr|mrs|ms|born|geb(?:oren)?|"
-    r"birth|address|anschrift|street|road|avenue|lane|platz)\b|(?:straße|strasse|str\.|weg)\b"
-)
 
 
 _TITLE = re.compile(r"(?i)^(?:(?:prof|dr(?:\.-ing)?|med|dipl\.-ing|mr|mrs|ms)\.? )+")
@@ -140,14 +133,7 @@ def prepare(ws, body):
         cited.update(range(bisect_right(breaks, start) + 1, bisect_right(breaks, stop - 1) + 2))
     parts.append(text[end:])
     sent = "".join(parts)
-    # A title can win the guess, and a partial match can leave a name in a footer.
-    show_all = not profile_name or "name" not in values
-    review = [
-        i
-        for i, line in enumerate(sent.split("\n"), 1)
-        if line and (show_all or _REVIEW.search(line))
-    ]
-    return CVShare(name=name, sent=sent, review=review), values, cited
+    return CVShare(name=name, sent=sent), values, cited
 
 
 def approved(ws, body):

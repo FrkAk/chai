@@ -27,12 +27,6 @@ export const NO_MODEL: Failure = {
   help: "Choose another in Settings.",
 };
 
-/** The server starts nothing with a model or an effort the person did not see. */
-export const CHOICE_CHANGED: Failure = {
-  what: "The model or the effort has changed meanwhile.",
-  help: "Nothing was sent. Look at it, then allow it again.",
-};
-
 type State = Schema<"AIProgram">["state"];
 
 /** Demo mode applies to every harness in the workspace. */

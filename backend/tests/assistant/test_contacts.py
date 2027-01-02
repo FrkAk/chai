@@ -198,7 +198,7 @@ def test_a_profile_address_uses_the_same_omission_as_a_withheld_line(app):
         app.state.workspace, CVSource(text="Ivy Lake\nKieselweg 8\n80331 München\nWard shifts")
     )
     assert share.sent == "[name]\n[removed]\n[removed]\nWard shifts"
-    assert values == {"name": "Ivy Lake"} and share.review == [1, 2, 3]
+    assert values == {"name": "Ivy Lake"}
 
 
 def test_employment_history_cannot_displace_the_real_phone_and_email(app):
@@ -260,16 +260,13 @@ def test_a_missing_name_requires_an_explicit_answer(app):
     text = "Senior Software Engineer\nHerr Fink\nBorn in spring\nMain Street\nUnit 3"
     source = CVSource(text=text)
     share, _, _ = prepare(app.state.workspace, source)
-    assert share.name == "" and share.review == [1, 2, 3, 4, 5]
+    assert share.name == ""
     body = CVRead(
         text=text,
         sent=text,
         provider="codex",
-        model=None,
-        effort=None,
         account=None,
         login_version=None,
-        allow_once=True,
     )
     with pytest.raises(DomainError, match="Check the name"):
         approved(app.state.workspace, body)

@@ -3568,19 +3568,10 @@ export interface components {
        * Account shown before this run. Explicit null states that none was shown.
        */
       account: string | null;
-      allow_once: true;
-      /**
-       * Effort shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      effort: "low" | "medium" | "high" | null;
       /**
        * The login_version shown with the account, or null if none was shown.
        */
       login_version: string | null;
-      /**
-       * Model shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      model: string | null;
       name?: string | null;
       provider: "claude" | "codex" | "antigravity";
       sent: string;
@@ -3648,7 +3639,7 @@ export interface components {
       heading: string;
       lines?: Record<string, Array<string>> | null;
     };
-    CVShare: { name: string; review: Array<number>; sent: string };
+    CVShare: { name: string; sent: string };
     CVSource: { name?: string | null; text: string };
     CVStart: {
       /**

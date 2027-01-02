@@ -176,9 +176,6 @@ OWNER_ONLY_CALLS = {
             "sent": "CV",
             "account": "lea@example.org",
             "provider": "claude",
-            "model": None,
-            "effort": None,
-            "allow_once": True,
         }
     },
     "career_preview_import": {"json": {"text": "Synthetic notes."}},

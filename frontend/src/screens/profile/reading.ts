@@ -4,7 +4,6 @@
 import { useSyncExternalStore } from "react";
 import { ApiError, api, call, type Schema } from "../../api/client";
 import { afterRefusal } from "../../query/ai";
-import { invalidate } from "../../query/query";
 import { aiAsked } from "../../query/shell";
 import { forgetDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { cached } from "./data";
@@ -25,6 +24,11 @@ interface Bringing extends LeftOut {
   sent: Record<string, { position?: number; idempotency_key: string }>;
   /** Why the last try did not work; without it, `read` is still going on. */
   failure: Failure | null;
+  // These two are not in the draft: one with another field is not opened any more.
+  /** The file it came from. */
+  file?: { name: string; gaps: string | null };
+  /** The harness that was asked last. Another try begins with it. */
+  provider?: Provider;
 }
 const START: Bringing = {
   name: null,
@@ -47,7 +51,8 @@ export function bring(change: Partial<Bringing>) {
   if (change.text !== undefined && change.text !== now.text)
     change = { ...carryOver(now, now.text, change.text), ...change };
   now = { ...now, ...change };
-  if (now.text || now.found) keepDraft(DRAFT, now);
+  const { file: _, provider: __, ...kept } = now;
+  if (now.text || now.found) keepDraft(DRAFT, kept);
   else forgetDraft(DRAFT);
   for (const listener of listeners) listener();
 }
@@ -55,7 +60,8 @@ export function bring(change: Partial<Bringing>) {
 /** Begin with the draft of this browser, unless an AI is reading it now. */
 export function openDraft() {
   if (running) return;
-  now = readDraft(DRAFT, START) ?? START;
+  const kept = readDraft(DRAFT, START) ?? START;
+  now = kept.text === now.text ? { ...now, ...kept } : kept;
   // chai was closed, or the page was loaded again, while the AI was reading.
   // Nothing starts by itself: the person says how it goes on.
   if (now.step === "read" && !now.failure)
@@ -81,13 +87,13 @@ export const useBringing = () =>
   );
 
 /**
- * Take the text of a file and return what was there before. A person who went
- * on without it keeps the text they are asked about, and this returns null.
+ * Go on with the text of a file and return what was there before. A person who went
+ * on without it keeps the text on their page, and this returns null.
  */
-export function takeFile(text: string) {
+export function takeFile(text: string, file: Bringing["file"]) {
   const before = now;
   if (before.step !== "paste") return null;
-  bring({ text });
+  bring({ text, file, step: text.length > MOST ? "paste" : "allow" });
   return before;
 }
 
@@ -95,7 +101,7 @@ export function takeFile(text: string) {
 export function startAnew() {
   running?.abort();
   running = null;
-  bring(START);
+  bring({ ...START, file: undefined, provider: undefined });
 }
 
 /** Stop the AI. The text stays. */
@@ -105,30 +111,29 @@ export function stopReading() {
   bring({ step: "allow" });
 }
 
-/** Let the AI read the text, this one time. */
+/** Let the AI read the text. `effort` only says what helps when it takes too long. */
 export async function readWithAi(
   sent: string,
   provider: Provider,
-  { account, login_version, model, effort }: Uses & Schema<"AIProgram">,
+  { account, login_version }: Schema<"AIProgram">,
+  effort?: Uses["effort"],
 ) {
   if (running) return;
   const mine = new AbortController();
   running = mine;
-  bring({ step: "read", failure: null, again: false });
+  bring({ step: "read", failure: null, again: false, provider });
   aiAsked();
   try {
     const preview = await call(
       api.POST("/api/v1/career/import/read", {
         body: {
           text: now.text,
-          name: now.name,
+          // The one that stood on the page, also if chai proposed it or found none.
+          name: now.name ?? now.proposed ?? "",
           sent,
           provider,
           account,
           login_version: login_version ?? null,
-          model,
-          effort,
-          allow_once: true,
         },
         signal: mine.signal,
       }),
@@ -140,8 +145,6 @@ export async function readWithAi(
     });
   } catch (error) {
     if (running !== mine) return;
-    // It may be refused for a choice of model that is not the one shown.
-    void invalidate(["preparation"]);
     if (error instanceof ApiError) await afterRefusal(error.code);
     if (running !== mine) return;
     bring({

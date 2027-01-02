@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from .. import ai_runs
 from ..access import GENERATION, SESSIONS, check_owner, grant_actor
 from ..actors import current_actor, require_owner
-from ..assistant import answer, browser
+from ..assistant import browser
 from ..assistant.cv_run import require_local
 from ..assistant.helper import owned_runs, reserving, run_child
 from ..career.photo import photo_bytes
@@ -18,6 +18,7 @@ from ..career.records import _setting
 from ..common import check_version, encode, new_id, now, same_words, visible_text
 from ..errors import DomainError
 from ..home import chai_home, run_folder
+from ..jobs.judging import permission
 from ..store import events
 from ..store.db import collect_photos, stop_interrupted_cvs
 from ..store.idempotency import fingerprint, remember, replay
@@ -548,7 +549,7 @@ def _reserve(ws, request, application_id, body, lock, run_id):
                 raise _error("changed")
             if blocked := shown["blocked"] or browser.blocked():
                 raise _error(blocked)
-            answer.check_yes(conn, ws, body)
+            permission.check_yes(conn, ws, body)
             chosen = ai_runs.choice(conn, "make_cv", body.provider)
             inputs.remember(conn, shown["in_short"])
             _remember_look(conn, body, shown["has_photo"])
@@ -630,7 +631,7 @@ def _advance(ws, run_id, generation, body, reply):
             )
             if fresh["facts"] != record["facts"]:
                 raise _error("facts_changed")
-            answer.check_yes(conn, ws, body)
+            permission.check_yes(conn, ws, body)
             conn.execute("UPDATE preparation_runs SET step='choosing' WHERE id=?", (run_id,))
         elif reply and "proposal" in reply and row["step"] == "choosing":
             draft = FreshProposal.model_validate(reply["proposal"])

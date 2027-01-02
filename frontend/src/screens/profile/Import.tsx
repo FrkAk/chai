@@ -1,35 +1,28 @@
-// Bring in an old CV: paste it, allow a harness to read it, and check what
-// was found beside the old lines. Nothing is kept before that.
+// Bring in an old CV: choose its file or paste it, let a harness read it, and check
+// what was found beside the old lines. Nothing is kept before that.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, call, type ApiError } from "../../api/client";
+import { api, call, onDevice, type ApiError } from "../../api/client";
 import { newKey } from "../../api/key";
-import { usePreviewText } from "../../query/ai";
+import { usePreparation, usePreviewText } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { queryClient } from "../../query/query";
 import { Main } from "../../shell/Main";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
-import { TRY_AGAIN } from "../../ui/computer";
+import { AT_COMPUTER, TRY_AGAIN } from "../../ui/computer";
 import { cx } from "../../ui/cx";
 import { Drop } from "../../ui/Drop";
 import { Check, Field, Input, Textarea } from "../../ui/Field";
-import { Fold } from "../../ui/Fold";
+import { Fields } from "../../ui/Fields";
 import { formatNumber, plural } from "../../ui/format";
 import { Look } from "../../ui/Marks";
 import { Brew } from "../../ui/Reel";
 import { useSlip } from "../../ui/Slip";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { cached, keys, writes, type Profile } from "./data";
-import { PROGRAMS } from "../ai/programs";
-import {
-  AllowOnce,
-  LookAgain,
-  Missing,
-  NoAi,
-  PickAi,
-  useWhichAi,
-} from "../ai/WhichAi";
+import { PROGRAMS, readyOf, usesOf } from "../ai/programs";
+import { NoHarness, useHarness, usePress, WhatGoes } from "../ai/useHarness";
 import { STEPS as FIRST_STEPS } from "../setup/model";
 import { StepBar } from "../setup/StepBar";
 import { failure } from "./failure";
@@ -67,8 +60,8 @@ const AskProfile = part(
   <Waiting>Opening the sheet</Waiting>,
 );
 
-const STEPS = ["Bring", "Allow", "Read", "Check"];
-const AT = { paste: 0, allow: 1, read: 2, check: 3 };
+const STEPS = ["Bring", "Read", "Check"];
+const AT = { paste: 0, allow: 0, read: 1, check: 2 };
 const RULE = {
   kinds: [".pdf", ".docx", ".txt", ".md", ".markdown"],
   limit: 20,
@@ -144,7 +137,8 @@ export default function Import() {
 
 /** The text: taken out of a file, pasted, or typed. */
 function Paste() {
-  const { text } = useBringing();
+  const { text, file: from } = useBringing();
+  const [opened] = useState(text);
   const { say } = useSlip();
   const [note, setNote] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -161,9 +155,9 @@ function Paste() {
       );
     },
     onSuccess: (read, { name }) => {
-      setNote(fileGaps(read));
-      if (!read.text.trim()) return;
-      const before = takeFile(read.text);
+      const gaps = fileGaps(read);
+      if (!read.text.trim()) return setNote(gaps);
+      const before = takeFile(read.text, { name, gaps });
       if (!before)
         return say({
           text: (
@@ -173,29 +167,28 @@ function Paste() {
             </>
           ),
         });
-      say({
-        text: (
-          <>
-            Took the text out of <strong>{name}</strong>.
-          </>
-        ),
-        actions: before.text.trim()
-          ? [
-              {
-                label: "Undo",
-                undo: true,
-                run: () => {
-                  // An AI may be reading the text of the file by now.
-                  startAnew();
-                  bring(before);
-                },
+      if (before.text.trim())
+        say({
+          text: (
+            <>
+              Took the text out of <strong>{name}</strong>.
+            </>
+          ),
+          actions: [
+            {
+              label: "Undo",
+              undo: true,
+              run: () => {
+                // An AI may be reading the text of the file by now.
+                startAnew();
+                bring(before);
               },
-            ]
-          : undefined,
-      });
+            },
+          ],
+        });
     },
   });
-  // The text of a file arrives below the edge of a low window.
+  // A text that is too long stays here, below the edge of a low window.
   useEffect(() => {
     if (file.data?.text.trim())
       written.current?.scrollIntoView({ block: "nearest" });
@@ -213,7 +206,9 @@ function Paste() {
       onSubmit={(event) => {
         event.preventDefault();
         setTried(true);
-        if (text.trim() && over <= 0) bring({ step: "allow", failure: null });
+        if (!text.trim() || over > 0) return;
+        const file = text === opened ? from : undefined;
+        bring({ step: "allow", failure: null, file });
       }}
     >
       <div className="stack">
@@ -228,11 +223,10 @@ function Paste() {
             file.mutate(chosen);
           }}
         />
-        {note && <Trouble short="Look over the text.">{note}</Trouble>}
-        <p>
-          Chai takes the text out of the file on the computer it runs on. Look
-          over it before you go on.
-        </p>
+        {(note ?? from?.gaps) && (
+          <Trouble short="Look over the text.">{note ?? from?.gaps}</Trouble>
+        )}
+        <p>Chai takes the text out of the file on the computer it runs on.</p>
       </div>
       <div ref={written} className="stack cv-written">
         <Field label="The text of your CV" error={wrong}>
@@ -262,15 +256,24 @@ function Paste() {
 
 /** Only offer a new reading when a harness can take it. Old drafts stay available. */
 function Reader({ paste }: { paste: boolean }) {
-  const ai = useWhichAi();
+  const { text, provider } = useBringing();
+  const harness = useHarness(true, provider);
+  const { ai } = harness;
   const setup = useFirstSteps();
-  const { text } = useBringing();
-  if (ai.pending) return <Waiting>Looking for a harness</Waiting>;
-  if (!ai.usable.length && !(paste && (text || ai.error)))
+  if ((harness.choosing || !ai.data) && !ai.error)
+    return <Waiting>Looking for a harness</Waiting>;
+  const none = onDevice ? (
+    <p>{AT_COMPUTER}</p>
+  ) : (
+    !(ai.data && readyOf(ai.data).length) && (
+      <NoHarness harness={harness} others={false} />
+    )
+  );
+  if (none && !(paste && (text || ai.error)))
     return (
       <div className="stack">
         <p>A connected harness can read your CV.</p>
-        <Missing ai={ai} />
+        {none}
         <div className="ch-acts">
           <a
             className="ch-btn main"
@@ -278,7 +281,6 @@ function Reader({ paste }: { paste: boolean }) {
           >
             Type my facts
           </a>
-          <LookAgain ai={ai} />
           {text && (
             <TextButton onClick={() => bring({ step: "paste" })}>
               Change the text
@@ -287,21 +289,25 @@ function Reader({ paste }: { paste: boolean }) {
         </div>
       </div>
     );
-  return paste ? <Paste /> : <Allow ai={ai} />;
+  return paste ? <Paste /> : <Ready harness={harness} />;
 }
 
-/** Show what goes to the chosen harness before asking for permission. */
-function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
-  const { text, name, omitted, again } = useBringing();
+/** The one page before a reading: the name that stays out, and the press that reads the rest. */
+function Ready({ harness }: { harness: ReturnType<typeof useHarness> }) {
+  const { text, file, name, omitted, again } = useBringing();
+  const { ai, provider, missing } = harness;
   /** The window that compares, or shows the text before that. */
   const [compare, setCompare] = useState<"compare" | "look">();
-  const [none, setNone] = useState(false);
+  const [shown, show] = useState(again);
+  const [nameless, setNameless] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
+  const readIt = useRef<HTMLButtonElement>(null);
+  const choice = usePreparation();
   const settledName = usePreviewText(name);
   const preview = useQuery({
     queryKey: ["cv-share", text, settledName],
     placeholderData: keepPreviousData,
-    enabled: ai.usable.length > 0 && (settledName?.length ?? 0) <= 200,
+    enabled: (settledName?.length ?? 0) <= 200,
     gcTime: 0,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
@@ -319,28 +325,33 @@ function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
   useEffect(() => {
     if (proposed) bring({ proposed });
   }, [proposed]);
-  const { provider, program } = ai;
-  const back = (
-    <TextButton onClick={() => bring({ step: "paste" })}>
-      Change the text
-    </TextButton>
-  );
   const value = name ?? proposed ?? "";
   const pending =
     name !== settledName || preview.isPlaceholderData || preview.isFetching;
   const lines = preview.data?.sent.split("\n") ?? [];
-  const allShown = preview.data?.review.length === lines.filter(Boolean).length;
-  const changeName = (
-    <TextButton onClick={() => nameField.current?.focus()}>
-      Change the name
-    </TextButton>
-  );
   const left = new Set(omitted);
   const sent = lines.map((line, i) => (left.has(i) ? "[removed]" : line));
+  const { press, question } = usePress(
+    harness,
+    (program) =>
+      readWithAi(
+        sent.join("\n"),
+        provider,
+        program,
+        choice.data && usesOf(choice.data, provider).effort,
+      ),
+    () => requestAnimationFrame(() => readIt.current?.focus()),
+  );
+
+  /** Nothing goes before a name was typed or a second press says that there is none. */
+  function withName(go: () => void) {
+    if (value.trim() || nameless) return go();
+    setNameless(true);
+    nameField.current?.focus();
+  }
 
   /** A withheld line keeps its place in the numbered copy and can be put back. */
-  function showLine(number: number) {
-    const i = number - 1;
+  function showLine(line: string, i: number) {
     const stays = left.has(i);
     return (
       <button
@@ -353,201 +364,164 @@ function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
           })
         }
       >
-        {number}: {sent[i]}
+        {i + 1}: {sent[i]}
         {stays && (
           <>
             {" "}
-            <s>{lines[i]}</s> <strong>stays here</strong>
+            <s>{line}</s> <strong>stays here</strong>
           </>
         )}
       </button>
     );
   }
+
+  let inside;
+  if (ai.error || missing) inside = <NoHarness harness={harness} />;
+  else if (preview.isError)
+    inside = (
+      <Trouble
+        title="Chai could not check the text."
+        onRetry={() => void preview.refetch()}
+        trying={preview.isFetching}
+      >
+        Nothing was sent. Try again.
+      </Trouble>
+    );
+  else if (!preview.data) inside = <Waiting>Checking the text</Waiting>;
+  else if (question) inside = question;
+  else
+    inside = (
+      <>
+        <div className="ch-acts">
+          <span>{PROGRAMS[provider].name} reads it.</span>
+          <TextButton aria-expanded={shown} onClick={() => show(!shown)}>
+            See what goes
+          </TextButton>
+        </div>
+        {shown && (
+          <WhatGoes harness={harness}>
+            <p>Press a line to leave it out. Press it again to put it back.</p>
+            <div
+              className="sent cv-share"
+              role="group"
+              aria-label="The text chai sends"
+            >
+              {lines.map(showLine)}
+            </div>
+          </WhatGoes>
+        )}
+      </>
+    );
+  const canRead =
+    !ai.error && !missing && !question && !!preview.data && !preview.isError;
   return (
-    <>
-      <div className="ch-sheet cv-ask">
-        <div className="in">
-          {provider && program ? (
-            <>
-              <h2 className="ch-sign" id="cv-reader">
-                May {PROGRAMS[provider].name} read this once?
-              </h2>
-              <p id="cv-recipient">
-                The text below goes to{" "}
-                <strong>{PROGRAMS[provider].company}</strong>
-                {program.account && (
-                  <>
-                    , as <strong className="any">{program.account}</strong>
-                  </>
-                )}
-                .
-              </p>
-              <p className="cv-more">
-                {program.account
-                  ? "If this is an account from your employer, they may be able to see it."
-                  : `${PROGRAMS[provider].name} does not show which account is signed in. If it is one from your employer, they may be able to see it.`}
-                {program.adds_global_instructions &&
-                  ` ${PROGRAMS[provider].name} also sends the instructions you wrote for all its work.`}
-              </p>
-            </>
-          ) : (
-            <NoAi ai={ai} />
+    <div className="ch-sheet cv-ask">
+      <div className="in">
+        <h2 className="ch-sign any">{file?.name ?? "Your text"}</h2>
+        {file?.gaps && (
+          <Trouble short="Look over the text.">{file.gaps}</Trouble>
+        )}
+        {again && (
+          <Trouble short="Look over the name and the lines again.">
+            The text is not the one you checked before. What you left out then
+            may be in it.
+          </Trouble>
+        )}
+        <Fields busy={!!question}>
+          {/* A proposal must not come into a field somebody types in. */}
+          {(preview.data || name !== null) && (
+            <Field
+              label="Name to take out"
+              error={nameless && !value.trim() && "Chai found no name."}
+              hint={
+                value.trim()
+                  ? preview.data &&
+                    !pending &&
+                    !preview.data.sent.includes("[name]")
+                    ? "Chai did not find this name in the text. Type the one that stands there."
+                    : "Correct it if it is wrong."
+                  : nameless
+                    ? "Type yours. If there is none, press again."
+                    : preview.data && !pending
+                      ? "Chai found no name. Type yours."
+                      : undefined
+              }
+            >
+              <Input
+                ref={nameField}
+                value={value}
+                maxLength={200}
+                onChange={(event) => {
+                  setNameless(false);
+                  bring({ name: event.target.value });
+                }}
+              />
+            </Field>
           )}
-          <PickAi ai={ai} label="Who reads it" />
-          {provider && program && (
-            <>
-              {again && (
-                <Trouble short="Look over the name and the lines again.">
-                  The text is not the one you checked before. What you left out
-                  then may be in it.
-                </Trouble>
-              )}
-              {/* A proposal must not come into a field somebody types in. */}
-              {(preview.data || name !== null) && (
-                <Field
-                  label="Name to take out"
-                  hint={
-                    value.trim()
-                      ? preview.data &&
-                        !pending &&
-                        !preview.data.sent.includes("[name]")
-                        ? "Chai did not find this name in the text. Type the one that stands there."
-                        : allShown
-                          ? "If you still see your name below, type it here."
-                          : "Check the name and correct it if needed."
-                      : preview.data && !pending
-                        ? "Chai found no name. Type yours."
-                        : undefined
-                  }
-                >
-                  <Input
-                    ref={nameField}
-                    value={value}
-                    maxLength={200}
-                    onChange={(event) => {
-                      setNone(false);
-                      bring({ name: event.target.value });
-                    }}
-                  />
-                </Field>
-              )}
-              {!value.trim() && preview.data && (
-                <Check
-                  checked={none}
-                  onChange={(event) => {
-                    setNone(event.target.checked);
-                    bring({ name: "" });
-                  }}
-                >
-                  There is no name in this CV
-                </Check>
-              )}
-              <p>
-                Chai marks the name, email, phone and links it finds on this
-                computer. A postal address, birth date, photo caption or another
-                name may remain.
-              </p>
-              {preview.isError ? (
-                <Trouble
-                  title="Chai could not check the text."
-                  onRetry={() => void preview.refetch()}
-                  trying={preview.isFetching}
-                >
-                  Nothing was sent. Try again.
-                </Trouble>
-              ) : preview.data ? (
-                <>
-                  <p>
-                    Press a line to leave it out. Press it again to put it back.
-                  </p>
-                  {preview.data.review.length > 0 && (
-                    <Field group label="Lines to check">
-                      <div className="cv-share">
-                        {preview.data.review.map(showLine)}
-                      </div>
-                    </Field>
-                  )}
-                  {allShown ? (
-                    changeName
-                  ) : (
-                    <Fold
-                      title={`Show all ${plural(lines.length, "line")}`}
-                      open={again}
-                    >
-                      <div className="cv-share">
-                        {lines.map((_, i) => showLine(i + 1))}
-                      </div>
-                      {changeName}
-                    </Fold>
-                  )}
-                </>
-              ) : (
-                <Waiting>Checking the text</Waiting>
-              )}
-            </>
-          )}
-          <div className={cx("foot cv-consent", allShown && "cv-after-copy")}>
-            {provider && program ? (
-              preview.data &&
-              !preview.isError &&
-              (value.trim() || none) &&
-              value.length <= 200 && (
-                <>
-                  {canCompare && (
-                    <>
-                      <p>
-                        Read adds what the CV says.
-                        <br />
-                        Compare also sends your checked profile and suggests
-                        changes.
-                      </p>
-                      <Button
-                        disabled={pending}
-                        onClick={() => setCompare("compare")}
-                      >
-                        Compare with Profile
-                      </Button>
-                      <TextButton
-                        disabled={pending}
-                        onClick={() => setCompare("look")}
-                      >
-                        See what goes
-                      </TextButton>
-                      {compare && (
-                        <AskProfile
-                          question={{
-                            text: "Compare my old CV with my profile.",
-                            cv: { text, name, sent: sent.join("\n") },
-                          }}
-                          provider={provider}
-                          look={compare === "look"}
-                          onClose={() => setCompare(undefined)}
-                          onSent={() => {
-                            navigate(href("profile", {}, { talk: "1" }));
-                          }}
-                        />
-                      )}
-                    </>
-                  )}
-                  <AllowOnce
-                    aria-describedby="cv-reader cv-recipient"
-                    busy={pending && "Checking the text"}
-                    onClick={() =>
-                      void readWithAi(sent.join("\n"), provider, program)
-                    }
-                  >
-                    Allow and read once
-                  </AllowOnce>
-                </>
-              )
-            ) : (
-              <LookAgain ai={ai} />
+          <p>
+            Chai also takes out the email, phone and links it finds. A postal
+            address, birth date, photo caption or another name may remain.
+          </p>
+        </Fields>
+        {inside}
+        {!question && (
+          <div className="foot cv-consent">
+            <TextButton onClick={() => bring({ step: "paste" })}>
+              Change the text
+            </TextButton>
+            {canRead && (
+              <Button
+                main
+                ref={readIt}
+                disabled={value.length > 200}
+                busy={pending && "Checking the text"}
+                // Of several quick clicks only the first counts.
+                onClick={({ detail }) => detail < 2 && withName(press)}
+              >
+                Read it
+              </Button>
             )}
           </div>
-        </div>
+        )}
+        {canRead && canCompare && (
+          <>
+            <p>Compare also sends your checked profile and suggests changes.</p>
+            <div className="ch-acts">
+              <Button
+                disabled={pending}
+                onClick={({ detail }) =>
+                  detail < 2 && withName(() => setCompare("compare"))
+                }
+              >
+                Compare with Profile
+              </Button>
+              <TextButton
+                disabled={pending}
+                onClick={({ detail }) =>
+                  detail < 2 && withName(() => setCompare("look"))
+                }
+              >
+                See what Compare sends
+              </TextButton>
+            </div>
+            {compare && (
+              <AskProfile
+                question={{
+                  text: "Compare my old CV with my profile.",
+                  cv: { text, name: value, sent: sent.join("\n") },
+                }}
+                provider={provider}
+                look={compare === "look"}
+                onClose={() => setCompare(undefined)}
+                onSent={() => {
+                  navigate(href("profile", {}, { talk: "1" }));
+                }}
+              />
+            )}
+          </>
+        )}
       </div>
-      <div className="cv-more">{back}</div>
-    </>
+    </div>
   );
 }
 

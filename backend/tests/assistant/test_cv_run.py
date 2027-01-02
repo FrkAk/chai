@@ -50,18 +50,31 @@ BODY = {
     "provider": "claude",
     "account": ACCOUNT,
     "login_version": account_digest("claude", ACCOUNT),
-    "model": "opus",
-    "effort": "medium",
-    "allow_once": True,
 }
 BODY["sent"] = BODY["text"]
 CODEX_BODY = BODY | {
     "provider": "codex",
-    "model": "gpt-6.2-sol",
     "login_version": account_digest("codex", ACCOUNT),
 }
 LOGIN = {"stdout": [json.dumps({"authMethod": "claude.ai", "email": ACCOUNT})]}
 CODEX = UNSEEN | {"account": ACCOUNT}
+# The owner allowed each harness with the account that its stand-in shows.
+YES = {
+    name: {"account": account, "workspace": None, "at": "2027-01-01T08:00:00.000000+00:00"}
+    for name, account in (
+        ("claude", ACCOUNT),
+        ("codex", ACCOUNT),
+        ("antigravity", "reader@example.org"),
+    )
+}
+
+
+def allow(http, provider):
+    """Say yes to this harness as it is signed in now."""
+    login = http.get("/api/v1/ai").json()[provider]
+    shown = {key: login.get(key) for key in ("account", "login_version")}
+    body = shown | {"provider": provider, "allowed": True}
+    http.patch("/api/v1/ai", json=body).raise_for_status()
 
 
 @pytest.fixture
@@ -70,6 +83,7 @@ def reader(clis, app, caplog):  # noqa: F811
     caplog.set_level("INFO")
     clis("claude", claude(DATA["answer"]), login=LOGIN)
     clis("codex", {"stdout": codex(DATA["answer"])["stdout"]}, login=CODEX)
+    app.state.workspace.set_settings("harnesses", YES)
     yield clis
     assert MARK not in caplog.text
     for path in app.state.workspace.db.path.parent.rglob("*"):
@@ -99,8 +113,6 @@ def test_antigravity_checks_the_startup_and_account_before_reading(
             "provider": "antigravity",
             "account": login["account"],
             "login_version": login["login_version"],
-            "model": "gemini-helium-medium",
-            "effort": None,
         }
         file.write_text(file.read_text().replace("secret", "changed"))
         assert http.post(READ, json=body).json()["error"]["code"] == "account_changed"
@@ -117,23 +129,16 @@ def test_antigravity_checks_the_startup_and_account_before_reading(
         assert len(reader.runs("antigravity")) == 1
 
 
-def test_a_yes_from_before_chai_named_the_defaults_sends_nothing(app, reader, owner_token):
-    """A page left open through an upgrade must show the new choice first."""
+def test_a_cv_goes_only_with_the_yes_for_its_harness(app, reader, owner_token):
+    """Without a yes, or with one for another account, nothing starts."""
     with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
-        for _ in range(2):
-            settings = http.get("/api/v1/preparation").raise_for_status().json()
-            old = BODY | {
-                "model": settings["models"]["claude"],
-                "effort": settings["efforts"]["claude"],
-            }
-            response = http.post(READ, json=old)
-            assert (
-                response.status_code == 409 and response.json()["error"]["code"] == "choice_changed"
-            )
-            assert "Load the page again" in response.json()["error"]["message"]
-            assert not reader.runs("claude")
+        for yes in ({}, {"claude": YES["claude"] | {"account": "other@example.org"}}):
+            app.state.workspace.set_settings("harnesses", yes)
+            refused = http.post(READ, json=BODY)
+            assert (refused.status_code, refused.json()["error"]["code"]) == (409, "permission")
+        assert not reader.runs("claude")
+        allow(http, "claude")
         assert http.post(READ, json=BODY).is_success
-        assert len(reader.runs("claude")) == 1
 
 
 @pytest.mark.parametrize("name", ["claude", "codex"])
@@ -143,10 +148,7 @@ def test_preview_only(app, reader, owner_token, name):
         profile = http.get("/api/v1/career/profile").json()
         chosen = {"provider": "codex", "model": "sample", "effort": "high"}
         http.patch("/api/v1/preparation", json=chosen).raise_for_status()
-        body = CODEX_BODY
-        assert http.post(READ, json=body).json()["error"]["code"] == "choice_changed"
-        assert not reader.runs("codex")
-        body = body | chosen if name == "codex" else BODY
+        body = CODEX_BODY if name == "codex" else BODY
         response = http.post(READ, json=body)
         assert response.status_code == 200, response.text
         preview = response.json()
@@ -155,11 +157,7 @@ def test_preview_only(app, reader, owner_token, name):
         assert preview["lines"]["5"] == preview["unused"]["5"] == MARK
         assert http.get("/api/v1/career/profile").json() == profile
         assert http.get("/api/v1/matching").json()["used_today"] == 0
-        for changes in ({"allow_once": False}, {"allow_once": 1}, {"text": "a" * 100001}):
-            assert http.post(READ, json=BODY | changes).status_code == 422
-        for key in ("allow_once", "model", "effort"):
-            part = {name: value for name, value in body.items() if name != key}
-            assert http.post(READ, json=part).status_code == 422
+        assert http.post(READ, json=BODY | {"text": "a" * 100001}).status_code == 422
         assert MARK not in http.post(READ, json=BODY | {MARK: 1}).text
     used = {"claude": USED, "codex": UNREPORTED}[name]
     assert counted(app.state.workspace, "read_cv") == {name: used}
@@ -202,6 +200,7 @@ def test_login_without_a_visible_account(app, reader, owner_token):
     body = CODEX_BODY | {"account": None, "login_version": None}
     with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
         assert http.get("/api/v1/ai").json()["codex"]["account"] is None
+        allow(http, "codex")
         missing = {key: value for key, value in body.items() if key != "account"}
         assert http.post(READ, json=missing).status_code == 422
         assert http.post(READ, json=body).json()["entries"] == DATA["entries"]
@@ -221,6 +220,7 @@ def test_another_workspace_of_the_same_address_stops_the_read(app, reader, owner
     answer = {"stdout": codex(DATA["answer"])["stdout"]}
     with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
         reader("codex", answer, login=CODEX | {"workspace": "private-1"})
+        allow(http, "codex")
         login = http.get("/api/v1/ai").json()["codex"]
         body = CODEX_BODY | {"login_version": login["login_version"]}
         reader("codex", answer, login=CODEX | {"workspace": "work-2"})
@@ -231,6 +231,8 @@ def test_another_workspace_of_the_same_address_stops_the_read(app, reader, owner
         assert not any(run["prompt"] for run in reader.runs("codex"))
         assert response.status_code == 409 and response.json()["error"]["code"] == "account_changed"
         again = body | {"login_version": fresh["login_version"]}
+        assert http.post(READ, json=again).json()["error"]["code"] == "permission"
+        allow(http, "codex")
         assert http.post(READ, json=again).json()["entries"] == DATA["entries"]
 
 
@@ -242,6 +244,8 @@ def test_a_silent_codex_stops_no_read_that_was_allowed_without_an_account(app, r
         shown = http.get("/api/v1/ai").json()["codex"]
         assert (shown["state"], shown["account"]) == ("signed_in", None)
         assert shown["account_unanswered"]
+        unseen = YES["codex"] | {"account": None}
+        app.state.workspace.set_settings("harnesses", {"codex": unseen})
         body = CODEX_BODY | {"account": None, "login_version": None}
         assert http.post(READ, json=body).json()["entries"] == DATA["entries"]
 
@@ -364,21 +368,24 @@ def test_only_loopback_browser(app, reader, owner_session, monkeypatch):
         assert http.post(READ, headers=headers, json=BODY).is_success
 
 
-def test_pause_after_sign_in(app, reader, owner_token, monkeypatch):
-    """Pause just as the child confirms the account, before it can receive permission."""
+@pytest.mark.parametrize("change", ["automation_paused", "permission"])
+def test_a_change_after_sign_in(app, reader, owner_token, monkeypatch, change):
+    """Pause or take the yes back just as the child confirms the account, before the text goes."""
     start_reader = cv_run.run_child
     sent = []
 
     @asynccontextmanager
-    async def pause_on_ready(provider, data):
-        """Observe the actual release signal and pause when the child becomes ready."""
+    async def change_on_ready(provider, data):
+        """Observe the actual release signal and change it when the child becomes ready."""
         async with start_reader(provider, data) as child:
             readline, write = child.stdout.readline, child.stdin.write
 
             async def receive():
-                """Change the hold between the sign-in check and release."""
+                """Pass the line on after the change."""
                 line = await readline()
-                if line == b"ready\n":
+                if line == b"ready\n" and change == "permission":
+                    app.state.workspace.set_settings("harnesses", {})
+                elif line == b"ready\n":
                     app.state.workspace.set_settings("automation", {"paused": True})
                 return line
 
@@ -392,10 +399,10 @@ def test_pause_after_sign_in(app, reader, owner_token, monkeypatch):
             child.stdin.write = send
             yield child
 
-    monkeypatch.setattr(cv_run, "run_child", pause_on_ready)
+    monkeypatch.setattr(cv_run, "run_child", change_on_ready)
     with native(app) as url:
         response = httpx.post(url + READ, json=BODY, headers=owner_token["headers"])
-        assert response.json()["error"]["code"] == "automation_paused"
+        assert response.json()["error"]["code"] == change
         assert not sent and not reader.runs("claude")
 
 
@@ -491,7 +498,7 @@ def test_stop(app, reader, owner_session, monkeypatch, stop):
     ):
         chosen = {"provider": "claude", "model": "opus", "effort": "low"}
         http.patch("/api/v1/preparation", json=chosen).raise_for_status()
-        first = pool.submit(http.post, READ, json=BODY | chosen)
+        first = pool.submit(http.post, READ, json=BODY)
         hanging(reader)
         at_work = app.state.workspace.helper.running
         run = at_work["read_cv"]
@@ -860,7 +867,6 @@ def test_read_stops_when_a_workspace_appears(app, reader, owner_token):
         old_page = {k: v for k, v in CODEX_BODY.items() if k != "login_version"}
         refused = http.post(READ, json=old_page)
         assert refused.status_code == 422 and "Reload" in refused.json()["error"]["message"]
-        assert refused.json()["error"]["code"] == "choice_changed"
         reader("codex", {}, login=CODEX | {"workspace": "office"})
         response = http.post(READ, json=CODEX_BODY)
         assert not any(run["prompt"] for run in reader.runs("codex"))
