@@ -2,7 +2,7 @@
 // whether job checks go on. chai keeps the answer, so every window knows it.
 import { lazy, Suspense, useState } from "react";
 import { useChecks } from "../query/shell";
-import { sectionOf } from "../screens/settings/model";
+import { sectionOf } from "../screens/settings/shared";
 import { Line } from "../ui/Frame";
 import { TextButton } from "../ui/Button";
 import type Buttons from "./Answers";

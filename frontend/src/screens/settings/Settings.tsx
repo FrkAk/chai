@@ -5,7 +5,7 @@ import { part } from "../../shell/part";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Field, Select } from "../../ui/Field";
 import { Waiting } from "../../ui/Trouble";
-import { SECTIONS, sectionOf, type SectionId } from "./model";
+import { SECTIONS, sectionOf, type SectionId } from "./shared";
 import "./settings.css";
 
 const waiting = <Waiting>Opening this page.</Waiting>;

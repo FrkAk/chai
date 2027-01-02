@@ -6,23 +6,10 @@ import {
   nearDay,
 } from "../../ui/format.ts";
 import { atTime } from "../sources/waiting.ts";
+import { DEFAULT_ORIGIN, NEW_ISSUE, REPOSITORY } from "./shared.ts";
 
 // What the settings work out, as pure functions without React
 // (tests/settings.test.mjs).
-
-/** The pages of the settings, in their order. The first opens by itself. */
-export const SECTIONS = [
-  { id: "preparation", label: "AI" },
-  { id: "data", label: "Your data" },
-  { id: "account", label: "Password and look" },
-  { id: "advanced", label: "Job sites and version" },
-  { id: "agents", label: "Connections" },
-] as const;
-export type SectionId = (typeof SECTIONS)[number]["id"];
-
-/** The page that an address names, or the first. */
-export const sectionOf = (value: string | null) =>
-  SECTIONS.find(({ id }) => id === value) ?? SECTIONS[0];
 
 /** A past moment: "Today, 11:08", "Yesterday, 11:07", "1 December, 09:00". */
 export function moment(value: string, inside = false, now = new Date()) {
@@ -92,9 +79,6 @@ export const CLIENTS = [
 ] as const;
 export type ClientId = (typeof CLIENTS)[number]["id"];
 
-/** The address the CLI uses unless CHAI_URL says another. */
-export const DEFAULT_ORIGIN = "http://127.0.0.1:24240";
-
 /** Leave off the final slash before adding a path or comparing addresses. */
 const trimmed = (origin: string) => origin.replace(/\/+$/, "");
 
@@ -153,12 +137,6 @@ export const FIRST_SESSION = [
     result: "It takes back its own changes and says what it could not.",
   },
 ] as const;
-
-/** The project's repository, where help is asked for. */
-export const REPOSITORY = "https://github.com/FrkAk/chai";
-
-/** Where a problem is reported. */
-export const NEW_ISSUE = `${REPOSITORY}/issues/new/choose`;
 
 /** Where to go with a problem, a question or a vulnerability. */
 export const HELP_LINKS = [

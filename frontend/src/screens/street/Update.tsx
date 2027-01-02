@@ -6,7 +6,7 @@ import { keepAgain, someUnkept } from "../../ui/drafts";
 import { useOffline } from "../../ui/Frame";
 import { SiteLink } from "../../ui/SiteLink";
 import { useSlip } from "../../ui/Slip";
-import { REPOSITORY } from "../settings/model";
+import { REPOSITORY } from "../settings/shared";
 
 type Release = Schema<"UpdateStatus">;
 
