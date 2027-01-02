@@ -63,7 +63,7 @@ Read the ads in **Jobs** and press **Circle it** on one you like.
 
 ## On your phone
 
-In **Settings → Password and look**, turn on **Open chai on my phone** and scan the QR code. The phone must be in
+In **Settings → Mobile**, turn on **Open chai on my phone** and scan the QR code. The phone must be in
 the same network. In another one chai stays closed until you open it there.
 
 The phone warns you first: the connection is encrypted, but it cannot check whose computer answers. Go on only in a

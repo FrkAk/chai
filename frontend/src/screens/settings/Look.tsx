@@ -10,7 +10,6 @@ import { Password } from "../../ui/Password";
 import { useSlip } from "../../ui/Slip";
 import { NotDone } from "../../ui/Trouble";
 import { Walkers } from "../../ui/Walkers";
-import { Devices } from "./Devices";
 import { useChangePassword, useTokens } from "./queries";
 import { Row } from "./Row";
 
@@ -87,7 +86,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
 
 /** The password, how chai looks in this browser, and signing out. */
 export default function Look() {
-  const { demo, signOut } = useShell();
+  const { signOut } = useShell();
   const keys = useTokens(!onDevice).data;
   const [look, setLook] = useChoice("look");
   const [street, setStreet] = useChoice("street");
@@ -185,7 +184,6 @@ export default function Look() {
             : "In every browser where you used your password"}
         </Row>
       </div>
-      {!onDevice && !demo && <Devices />}
       {password && <ChangePassword onClose={() => setPassword(false)} />}
     </>
   );

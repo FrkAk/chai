@@ -27,7 +27,7 @@ import {
 } from "./matching";
 
 const PHONE = "http://chai.example.test";
-const HINT = /open Settings, then Password and look/;
+const HINT = /open Settings, then Mobile/;
 
 // A picture may still be on its way when the last assertion passes.
 test.afterEach(async ({ page }) => {
@@ -43,8 +43,8 @@ async function openDevices(page: Page) {
       json: { ...(await response.json()), origin: PHONE },
     });
   });
-  await go(page, "settings?section=account");
-  return page.getByRole("region", { name: "Other devices" });
+  await go(page, "settings?section=mobile");
+  return page.getByRole("main");
 }
 
 /** Another browser, which reaches the same server under another name. */
@@ -179,7 +179,7 @@ async function everyPage(page: Page) {
     ...["preferences/writing", "templates", `templates/${look}`, "sources"],
     ...["sources/reviewed", "sources/add", "sources/names", "more"],
     ...["setup?step=ai", "setup?step=cv", "setup?step=jobs", "setup?step=done"],
-    ...["preparation", "data", "account", "advanced", "agents"].map(
+    ...["preparation", "mobile", "data", "account", "advanced", "agents"].map(
       (section) => `settings?section=${section}`,
     ),
   ];
@@ -255,9 +255,11 @@ test("a device leaves out what it may not do, or says where it works", async ({
     main.getByText("Saved on the computer chai runs on"),
   ).toBeVisible();
   await expect(page.getByText("start chai again")).toHaveCount(0);
-  await goThere(page, "settings?section=data");
-  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
-  await expect(main.getByRole("button")).toHaveCount(0);
+  for (const section of ["mobile", "data"]) {
+    await goThere(page, `settings?section=${section}`);
+    await expect(main.getByText(AT_COMPUTER)).toBeVisible();
+    await expect(main.getByRole("button")).toHaveCount(0);
+  }
   await goThere(page, "settings?section=advanced");
   await expect(main.getByText("Database")).toBeVisible();
   await expect(main.getByText("Stop and start")).toHaveCount(0);
@@ -731,8 +733,8 @@ async function openPhone(page: Page, answer?: object, status = 200) {
         ? route.fulfill({ status, json: answer })
         : route.fallback(),
     );
-  await go(page, "settings?section=account");
-  return page.getByRole("region", { name: "Other devices" });
+  await go(page, "settings?section=mobile");
+  return page.getByRole("main");
 }
 
 /** A network as GET /phone names it. */
@@ -934,7 +936,7 @@ test("Settings says why chai is not open for a phone", async ({ page }) => {
   }
 });
 
-test("the demo offers no other devices", async ({ page }) => {
+test("the demo has no page for the phone", async ({ page }) => {
   await page.route("**/api/v1/auth/session", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -942,10 +944,10 @@ test("the demo offers no other devices", async ({ page }) => {
       json: { ...(await response.json()), demo: true },
     });
   });
-  const part = await openPhone(page);
-  await expect(page.getByText("This is a demo.")).toBeVisible();
-  await expect(page.getByText("In every browser where")).toBeVisible();
-  await expect(part).toHaveCount(0);
+  const main = await openPhone(page);
+  await expect(page.getByText("This is a demo.").first()).toBeVisible();
+  await expect(heading(page)).toHaveText("AI");
+  await expect(main.getByText("Mobile", { exact: true })).toHaveCount(0);
 });
 
 test("where chai takes only a code, the password is not offered", async ({

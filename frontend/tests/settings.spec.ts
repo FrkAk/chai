@@ -36,7 +36,7 @@ import {
   poll,
 } from "./session";
 
-// The settings: AI, your data, password and look, job sites and version,
+// The settings: AI, mobile, your data, password and look, job sites and version,
 // and for programs. Each test starts from the seeded workspace (fixtures.ts).
 
 const unique = (name: string) =>
@@ -50,6 +50,7 @@ test("the pages: beside each other on a wide screen, in a list on a phone", asyn
   await go(page, "settings");
   const names = [
     "AI",
+    "Mobile",
     "Your data",
     "Password and look",
     "Job sites and version",
@@ -75,7 +76,14 @@ test("the pages: beside each other on a wide screen, in a list on a phone", asyn
   await expect(heading).toHaveText("Your data");
   await expect(page).toHaveTitle("Your data · Chai");
   // Settings has no skill text and no program status.
-  for (const id of ["account", "agents", "preparation", "data", "advanced"]) {
+  for (const id of [
+    "account",
+    "agents",
+    "preparation",
+    "mobile",
+    "data",
+    "advanced",
+  ]) {
     await go(page, `settings?section=${id}`);
     await settled(page);
     await expect(body(page)).not.toContainText("SKILL.md");
@@ -1495,8 +1503,8 @@ test("the computer stays awake when I ask, and chai says what stops it", async (
 }) => {
   const answer = (status: number, json: object) =>
     page.route("**/api/v1/awake", (route) => route.fulfill({ status, json }));
-  await go(page, "settings?section=account");
-  const part = page.getByRole("region", { name: "Other devices" });
+  await go(page, "settings?section=mobile");
+  const part = body(page);
   const press = part.getByRole("switch", { name: "Keep this computer awake" });
   await expect(press).toHaveAttribute("aria-checked", "false");
   await expect(part).toContainText("and so does a closed laptop.");

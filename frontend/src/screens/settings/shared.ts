@@ -4,6 +4,7 @@
 /** The pages of the settings, in their order. The first opens by itself. */
 export const SECTIONS = [
   { id: "preparation", label: "AI" },
+  { id: "mobile", label: "Mobile" },
   { id: "data", label: "Your data" },
   { id: "account", label: "Password and look" },
   { id: "advanced", label: "Job sites and version" },

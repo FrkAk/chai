@@ -20,7 +20,7 @@ const WAIT_MS = 3000;
 const day = (moment: string) => ago(isoDay(new Date(moment)));
 
 /** Opening chai on a phone, the devices signed in with a code, and a code for one more. */
-export function Devices() {
+export default function Devices() {
   const { say } = useSlip();
   const origin = useWorkspaceInfo().data?.origin;
   const code = useApiMutation({
@@ -75,12 +75,8 @@ export function Devices() {
   // An address of its own, which CHAI_PUBLIC_URL gives.
   const own = origin && !isHere(new URL(origin).hostname);
   return (
-    <section className="stack" aria-labelledby="devices">
-      <h2 className="ch-sign" id="devices">
-        Other devices
-      </h2>
+    <div className="stack">
       <Phone onOpen={newCode} />
-      <Awake />
       {(own || url || newest) && (
         <p>
           Sign in your phone with a code. It cannot delete jobs, applications,
@@ -157,6 +153,7 @@ export function Devices() {
           </Button>
         </div>
       )}
-    </section>
+      <Awake />
+    </div>
   );
 }

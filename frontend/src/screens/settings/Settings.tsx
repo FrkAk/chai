@@ -1,34 +1,39 @@
 import { useEffect, type ComponentType } from "react";
 import { onDevice } from "../../api/client";
 import { focusPage, Main } from "../../shell/Main";
-import { useTitle } from "../../shell/context";
+import { useShell, useTitle } from "../../shell/context";
 import { part } from "../../shell/part";
 import { href, navigate, useRoute } from "../../shell/router";
 import { AT_COMPUTER } from "../../ui/computer";
 import { Field, Select } from "../../ui/Field";
 import { Waiting } from "../../ui/Trouble";
-import { SECTIONS, sectionOf, type SectionId } from "./shared";
+import { SECTIONS, type SectionId } from "./shared";
 import "./settings.css";
 
 const waiting = <Waiting>Opening this page.</Waiting>;
 const PAGES: Record<SectionId, ComponentType> = {
   preparation: part(() => import("./YourAi"), waiting),
+  mobile: part(() => import("./Devices"), waiting),
   data: part(() => import("./Data"), waiting),
   account: part(() => import("./Look"), waiting),
   advanced: part(() => import("./Sites"), waiting),
   agents: part(() => import("./Programs"), waiting),
 };
 
-/** On a device signed in with a code these two pages have nothing to set. */
+/** On a device signed in with a code these pages have nothing to set. */
 const worksHere = (id: SectionId) =>
-  !onDevice || (id !== "data" && id !== "agents");
+  !onDevice || !["mobile", "data", "agents"].includes(id);
 
 /** The settings: their pages at the left, on a phone in a list, and one page. */
 export default function Settings() {
   const { query } = useRoute();
-  const { id, label } = sectionOf(query.get("section"));
+  const { demo } = useShell();
+  // The demo opens for no phone.
+  const pages = SECTIONS.filter((one) => !demo || one.id !== "mobile");
+  const asked = query.get("section");
+  const { id, label } = pages.find((one) => one.id === asked) ?? pages[0];
   // The list of a phone has to hold the page that is open.
-  const sections = SECTIONS.filter((one) => worksHere(one.id) || one.id === id);
+  const sections = pages.filter((one) => worksHere(one.id) || one.id === id);
   useTitle(label);
   // The link that was pressed is gone, so reading goes on in the page.
   useEffect(() => {

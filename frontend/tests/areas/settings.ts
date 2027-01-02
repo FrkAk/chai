@@ -486,6 +486,7 @@ export const pages: Address[] = [
   "settings?section=account",
   "settings?section=agents",
   "settings?section=preparation",
+  "settings?section=mobile",
   "settings?section=data",
   "settings?section=advanced",
   "setup",
@@ -854,7 +855,7 @@ export const screens: Screen[] = [
   { name: "settings-account", route: "settings?section=account" },
   {
     name: "settings-phone",
-    route: "settings?section=account",
+    route: "settings?section=mobile",
     open: async (page) => {
       await page.getByRole("switch", { name: "Open chai on my phone" }).click();
       await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
