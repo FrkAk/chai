@@ -103,7 +103,6 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
         ),
         stream_only=True,
         web=web,
-        companies=body.get("companies", 1),
         searches=body.get("searches"),
         notice=body.get("notice"),
         on_text=on_text,

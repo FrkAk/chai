@@ -28,6 +28,7 @@ export function OnePress<Text extends { sent: string }>({
   refused = (error) => <p role="alert">{refusal(error)}</p>,
   onClose,
   onSent,
+  children,
 }: {
   title: string;
   /** The words of its button. */
@@ -47,6 +48,8 @@ export function OnePress<Text extends { sent: string }>({
   refused?: (error: Error) => ReactNode;
   onClose: () => void;
   onSent: () => void;
+  /** What else to know before the text that goes. */
+  children?: ReactNode;
 }) {
   const id = useId();
   const harness = useHarness(true, before);
@@ -111,7 +114,11 @@ export function OnePress<Text extends { sent: string }>({
   else
     inside = (
       <>
-        {look && <WhatGoes harness={harness} text={text.data.sent} />}
+        {look && (
+          <WhatGoes harness={harness} text={text.data.sent}>
+            {children}
+          </WhatGoes>
+        )}
         {reason || (start.error && refused(start.error))}
         <div className="foot">
           <TextButton onClick={onClose}>Not now</TextButton>

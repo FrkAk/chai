@@ -15,23 +15,6 @@ import { useUpdateMatching } from "./queries";
 export type Checks = Schema<"Matching">;
 type Change = Omit<Schema<"MatchingUpdate">, "expected_version">;
 
-/** A background read cannot replace a sign-in beside an unpressed permission. */
-export function useShownLogin(
-  provider: Provider | null | undefined,
-  program: Schema<"AIProgram"> | undefined,
-) {
-  const [shown, show] = useState<string>();
-  const current =
-    provider && program?.state === "signed_in"
-      ? JSON.stringify([provider, program.account, program.login_version])
-      : undefined;
-  if (!shown && current) show(current);
-  return {
-    moved: !!shown && !!current && shown !== current,
-    reset: () => show(undefined),
-  };
-}
-
 /** Which AI is meant, and whether what is known of it is fresh. */
 export function useChoice(
   data: Checks,
@@ -63,13 +46,11 @@ export function useChoice(
     none,
     ready: ai.ready && !none,
     account,
-    loginVersion: chosen ? programs.data?.[chosen].login_version : undefined,
     same,
     pick,
     programs,
     check: look,
     refresh: look.mutate,
-    refreshed: look.isSuccess,
     /** The sign-in is read now, so nothing can be allowed yet. */
     reading: programs.isFetching || look.isPending || (changed && !looked),
     /** The last read failed: first it has to be looked at again. */

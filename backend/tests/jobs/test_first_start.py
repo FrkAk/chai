@@ -246,6 +246,15 @@ def test_an_existing_workspace_and_a_demo_do_not_wait(client, database_path):
     assert not demo.state.workspace.get_settings("matching")["data"]
 
 
+def test_company_searches_are_on_only_for_a_new_workspace(fresh):
+    """A workspace that had its password before the switch keeps what its owner chose."""
+    client, ws = fresh
+    assert client.get("/api/v1/profiles").raise_for_status().json()["on"]
+    ws.db.execute("DELETE FROM settings WHERE key IN ('auth','lookups')")
+    ws.auth.setup(PASSWORD)
+    assert not ws.get_settings("lookups")["data"]
+
+
 def test_restoring_a_copy_from_before_start_keeps_the_recovery_rules(fresh, tmp_path):
     """After restore the sites stay off, and turning one on works without a second Start."""
     client, ws = fresh

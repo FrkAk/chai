@@ -212,14 +212,8 @@ class Detection:
         """Check again outside the sign-in cache before a web search."""
         return service(program).web_notice()
 
-    @staticmethod
-    def notice_error(program):
-        """Only grants for programs with a notice must record its explicit absence."""
-        return service(program).NOTICE_ERROR
-
     def _allowed_models(self, login):
-        """The yes for the harness, or an older one to company searches, covers the servers that a
-        model listing starts."""
+        """The yes for the harness covers the servers that a model listing starts."""
         ws = self.ws
         if not ws or ws.maintenance or login["state"] != "signed_in" or not login.get("workspace"):
             return
@@ -230,14 +224,7 @@ class Detection:
             if ws.discovery.providers.hold(connection=conn):
                 return
             yes = harnesses.read(conn, "antigravity", login)
-        companies = ws.get_settings("lookups")["data"]
-        grant = companies.get("grant", {})
-        company_login = (
-            grant.get("provider") == "antigravity"
-            and companies.get("code") != "account_changed"
-            and login_version(grant["permission"], login) == grant["account"]
-        )
-        if not ((yes and yes["current"]) or company_login):
+        if not (yes and yes["current"]):
             return
         if executable := find_cli("antigravity"):
             service("antigravity").load_models(

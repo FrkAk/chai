@@ -1910,15 +1910,15 @@ export interface paths {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
      * Preview company searches.
-     * Choose a provider before allowing automatic searches. Name a job for one company. The harness uses its search service and may pass search words to other sites.
+     * Name a job for the question about its company. The harness uses its search service and may pass search words to other sites.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
     get: operations["profiles_get"];
     put?: never;
     /**
-     * Allow, stop, check or delete.
-     * Allow covers future fits, ten companies per day. Stop withdraws permission. Check asks once outside that limit. Delete removes results for this name across all cities and boards and stops automatic searches for that name.
+     * Look up a company, forget it, or turn these searches on or off.
+     * Open, for a job the owner opened, starts only what the preview calls due: ten companies in 24 hours. Check asks outside that limit. Both need the yes for the harness. Off also ends a search. After delete none for this name starts by itself.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -5695,54 +5695,48 @@ export interface components {
      */
     Look: "classic" | "modern" | "executive" | "leadership" | "compact";
     /**
-     * Only allow needs a harness and the account seen at sign-in.
+     * Turn the switch without a job. The rest is for one company, with the preview of its job.
      */
     LookupChange: {
-      /**
-       * Required for allow. Explicit null means the harness showed no account.
-       */
       account?: string | null;
-      action: "allow" | "stop" | "check" | "delete";
-      digest: string;
+      action: "on" | "off" | "open" | "check" | "delete";
+      digest?: string | null;
       expected_version?: number | null;
       job_id?: string | null;
-      /**
-       * Required for allow. Send the login_version shown with the account, or null.
-       */
       login_version?: string | null;
       /**
-       * For allow, return the notice shown with this preview.
+       * Required for open and check.
        */
-      notice?: string | null;
       provider?: "claude" | "codex" | "antigravity" | null;
     };
     /**
-     * The next question. An empty company list means nothing is due.
+     * The switch. For a job whose company chai can look up, also the exact question.
      */
     LookupPreview: {
-      allowed: "claude" | "codex" | "antigravity" | null;
       /**
-       * Only in Settings, when the last sign-in check matches the permission.
+       * Why the last search for this employer found nothing.
        */
-      allowed_account: string | null;
-      available: boolean;
-      code: string | null;
-      companies: number;
-      digest: string;
-      effort: "low" | "medium" | "high" | null;
-      model: string | null;
+      code?: string | null;
+      digest?: string | null;
       /**
-       * Show beside the question and again when asking permission.
+       * Opening this job starts a search, if its harness is allowed and has plan left.
+       * @default false
        */
-      notice: string | null;
-      provider: "claude" | "codex" | "antigravity" | null;
+      due: boolean;
+      /**
+       * Whether opening a job marked Fits can start a search.
+       */
+      on: boolean;
+      /**
+       * Searches left in these 24 hours that start that way.
+       */
       remaining: number;
       /**
-       * company or waiting: this employer, or any in Settings. busy: a chat searches the web.
+       * company or waiting: this employer. busy: a chat searches the web.
        */
-      running:
+      running?:
         "company" | "another" | "waiting" | "another_waiting" | "busy" | null;
-      sent: string;
+      sent?: string | null;
     };
     /**
      * A listed job the changed watches would no longer find.
@@ -15823,10 +15817,7 @@ export interface operations {
   };
   profiles_get: {
     parameters: {
-      query?: {
-        provider?: "claude" | "codex" | "antigravity" | null;
-        job_id?: string | null;
-      };
+      query?: { job_id?: string | null };
       header?: never;
       path?: never;
       cookie?: never;

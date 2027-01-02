@@ -156,6 +156,8 @@ class Auth:
                 ).fetchone()
             ):
                 conn.execute(SET_SETTING, ("matching", encode({"before_start": True}), now()))
+                # Earlier versions left the company searches off until they were allowed.
+                conn.execute(SET_SETTING, ("lookups", encode({"on": True}), now()))
             self.setup_code = None
 
     def change_password(self, current, password):

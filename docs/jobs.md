@@ -88,9 +88,9 @@ Once you allow job checks, press **Check it now** for a first opinion or **Check
 Check **Hidden** for mistakes. If good jobs land there, edit your wishes or your profile.
 
 **At this employer** groups saved ads by name with your applications, notes and the pay the site or a job check gave.
-Different employers can share a name. If you allow [company searches](your-ai.md#what-it-gets), the agent
-searches the web about the employer and shows its sources. Chai starts this by itself for jobs marked Fits, for up to
-10 companies in 24 hours. You can also press **Look up this company** at a job yourself.
+Different employers can share a name. When a job marked Fits stays open for 5 seconds, chai
+[searches the web](your-ai.md#what-it-gets) for its company and shows the sources, for up to 10 companies in 24 hours.
+Turn this off under **Look up companies** in **Settings**. **Look up this company** works at any job.
 
 ## Decide
 

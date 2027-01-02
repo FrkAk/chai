@@ -2,7 +2,6 @@
 
 import json
 import re
-from collections import Counter
 from pathlib import Path
 from typing import Literal
 
@@ -102,54 +101,25 @@ def forget(conn, key):
     conn.execute(SET_SETTING, (prefix, "{}", now()))
 
 
-def checked(reply, batch):
-    """Return each unambiguous company's lines and whether any were dropped."""
+def checked(reply, clues):
+    """The lines about this company and whether any were dropped, or None if it may be another."""
     urls = set(reply["urls"])
     answers = Answer.model_validate(reply["proposal"]).companies
-    if len(answers) > len(batch):
-        raise ValueError
-    identities = Counter(answer.identity_url for answer in answers if answer.identity_url)
-    matches = {}
-    for answer in answers:
-        keys = [
-            key
-            for key, clues in batch.items()
-            if (clues["name"], clues["city"]) == (answer.name, answer.city)
-        ]
-        if len(keys) > 1:
-            keys = [key for key in keys if batch[key]["careers"] == answer.careers]
-        if len(keys) == 1:
-            matches.setdefault(keys[0], []).append(answer)
-
-    found = {}
-    for key, entries in matches.items():
-        if len(entries) != 1:
-            continue
-        answer = entries[0]
-        if identities[answer.identity_url] > 1:
-            continue
-        if any(
-            other != key
-            and clues["careers"]
-            and clues["careers"] in (answer.careers, answer.identity_url)
-            for other, clues in batch.items()
-        ):
-            continue
-        if answer.identity_url is None and not answer.lines:
-            # A failed search in the batch could belong to any of its misses.
-            if reply.get("searches_complete") is True:
-                found[key] = ([], False)
-        elif source_url(answer.identity_url) and (
-            answer.identity_url in urls or answer.identity_url == batch[key]["careers"]
-        ):
-            lines = {}
-            candidates = answer.lines[:8]
-            for line in candidates:
-                if kept := checked_line(line, urls):
-                    lines[kept["text"]] = kept | {"kind": line.kind}
-            if lines:
-                found[key] = (list(lines.values()), len(lines) < len(candidates))
-    return found
+    if len(answers) != 1:
+        return None
+    [answer] = answers
+    if (answer.name, answer.city) != (clues["name"], clues["city"]):
+        return None
+    if answer.identity_url is None and not answer.lines:
+        return ([], False) if reply.get("searches_complete") is True else None
+    if not source_url(answer.identity_url) or answer.identity_url not in {*urls, clues["careers"]}:
+        return None
+    lines = {}
+    candidates = answer.lines[:8]
+    for line in candidates:
+        if kept := checked_line(line, urls):
+            lines[kept["text"]] = kept | {"kind": line.kind}
+    return (list(lines.values()), len(lines) < len(candidates)) if lines else None
 
 
 def read(conn, key):

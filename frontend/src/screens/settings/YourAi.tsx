@@ -154,7 +154,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
         />
       )}
       {ai.programs.isFetched && !isDemo(ai.programs.data) && (
-        <Companies ai={ai} />
+        <Companies programs={ai.programs.data} />
       )}
     </div>
   );

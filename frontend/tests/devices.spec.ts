@@ -1,4 +1,5 @@
 // A phone signed in with a code from Settings, and the list of these devices.
+import { companyAd } from "./company";
 import { test, expect, type Browser, type Page } from "./fixtures";
 import {
   answerAt,
@@ -423,6 +424,20 @@ test("another device learns where the setup code is", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText(
     "On the computer chai runs on, type uv run chai again",
   );
+});
+
+test("opening a job on a device looks no company up", async ({ page }) => {
+  const { data, writes, id, section } = await companyAd(page);
+  data.due = true;
+  await asDevice(page);
+  const refused = refusals(page);
+  await page.clock.install();
+  await goThere(page, `jobs?job=${id}`);
+  await settled(page);
+  await page.clock.fastForward(6_000);
+  await expect(section).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(refused).toEqual([]);
 });
 
 test("a CV pasted before stays on a device, and nothing reads it there", async ({

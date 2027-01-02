@@ -1,4 +1,4 @@
-"""From the owner's approval to one search, with invented employers and local stand-ins."""
+"""From an opened job or a press to one search, with invented employers and local stand-ins."""
 
 import fcntl
 import json
@@ -21,8 +21,7 @@ from chai.career.preferences import PreferencesService
 from chai.common import now
 from chai.errors import DomainError
 from chai.home import chai_home
-from chai.jobs.judging import DAY, after, login_version
-from chai.jobs.search_proposal import digest
+from chai.jobs.judging import DAY, after, permission
 from chai.store.operations import restore_database
 from chai.street import lookups, profiles
 from cli.test_match import USED, antigravity, claude, clis, counted  # noqa: F401
@@ -31,62 +30,58 @@ from jobs.test_verdicts import add_job, describe, stored
 from street.test_profiles import URL, finding
 
 PATH = "/api/v1/profiles"
+AI = "/api/v1/ai"
+FOUND = (finding()["lines"], False)
 
 
-def fit(ws, name):
+def fit(ws, name, **fields):
     """Save and judge one invented job."""
-    job = add_job(ws, company=name, title=name + " private role")
+    job = add_job(ws, company=name, title=name + " private role", **fields)
     stored(ws, job)
     return job["id"]
 
 
-def grant(ws):
-    """A signed-in program with the company search defaults."""
-    ws.helper = Helper(ws)
-    ws.set_settings(
-        "lookups",
-        {
-            "form": digest(profiles.QUESTION),
-            "grant": {
-                "provider": "claude",
-                "model": "opus",
-                "effort": "medium",
-                "account": "digest",
-                "permission": "one",
-            },
-        },
-    )
+def say(http, program="claude", allowed=True):
+    """The one yes for who is signed in now, or its end."""
+    login = http.get(AI).raise_for_status().json()[program]
+    body = {"provider": program, "allowed": allowed}
+    if allowed:
+        body |= {key: login.get(key) for key in ("account", "login_version")}
+    http.patch(AI, json=body).raise_for_status()
 
 
-def allow_codex(http, shown):
-    """What Settings sends for the selected Codex login and preview."""
-    login = http.get("/api/v1/ai").json()["codex"]
-    return {
-        "action": "allow",
-        "provider": "codex",
-        "account": login["account"],
-        "digest": shown["digest"],
-        "login_version": login.get("login_version"),
-    }
+def see(http, job=None):
+    """What the page of the job, or Settings, reads."""
+    return http.get(PATH, params=job and {"job_id": job}).raise_for_status().json()
 
 
-def press(http, action, **fields):
-    """Act on the same text and company just shown to the owner."""
-    if action == "allow":
-        login = http.get("/api/v1/ai").raise_for_status().json()[fields["provider"]]
-        fields["login_version"] = login.get("login_version")
-    params = {k: v for k, v in fields.items() if k in {"provider", "job_id"}}
-    shown = http.get(PATH, params=params).raise_for_status().json()
-    response = http.post(PATH, json={"action": action, "digest": shown["digest"], **fields})
-    response.raise_for_status()
-    return shown
+def send(http, action, job=None, program="claude", **fields):
+    """Turn the switch, or act on the company just shown."""
+    body = {"action": action}
+    if job:
+        body |= {"job_id": job, "digest": see(http, job)["digest"]}
+    if action in ("open", "check"):
+        login = http.get(AI).raise_for_status().json()[program]
+        body |= {"provider": program} | {k: login.get(k) for k in ("account", "login_version")}
+    return http.post(PATH, json=body | fields)
+
+
+def press(http, *args, **fields):
+    """``send`` that must be accepted."""
+    return send(http, *args, **fields).raise_for_status().json()
+
+
+def opened(http, job, program="claude"):
+    """The dashboard shows the job, and nobody pressed anything."""
+    return send(http, "open", job, program)
 
 
 @pytest.fixture
 def service(app, owner_token, clis):  # noqa: F811
-    """A native service with no job checking permission and one unused account."""
+    """A native service of a new person, with an account and no yes yet."""
     ws = app.state.workspace
     describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
+    ws.set_settings("lookups", {"on": True})
     with (
         native(app) as url,
         httpx.Client(base_url=url, headers=owner_token["headers"], timeout=20) as http,
@@ -94,538 +89,514 @@ def service(app, owner_token, clis):  # noqa: F811
         yield ws, http, clis
 
 
-def test_a_fit_without_an_agency_assessment_cannot_start_a_company_lookup(workspace):
-    """Missing evidence must not automatically send a company name."""
-    describe(PreferencesService(workspace), "looking_for", 0, ["Day shifts"])
-    job = fit(workspace, "River Staffing")
-    with workspace.db.transaction() as conn:
-        assert lookups._batch(conn, None, [])
-        conn.execute("UPDATE job_verdicts SET basis=json_remove(basis,'$.ad')")
-        assert not lookups._batch(conn, None, [])
-        assert lookups._batch(conn, job, [])
-
-
-def test_antigravity_sends_only_the_public_company_preview(service, tmp_path):
-    """Even a search without evidence sends only the public clues."""
-    ws, http, program = service
-    fit(ws, "River")
-    root = tmp_path / ".gemini/config/plugins/notes"
-    root.mkdir(parents=True)
-    program("antigravity", antigravity({"companies": []}))
-    assert len(http.get("/api/v1/ai").json()["antigravity"]["models"]) == 1
-    shown = press(http, "allow", provider="antigravity", account="reader@example.org")
-    assert (shown["model"], shown["effort"]) == ("gemini-helium-medium", None)
-    assert len(http.get("/api/v1/ai?refresh=true").json()["antigravity"]["models"]) == 2
-    [run] = until(lambda: program.runs("antigravity"))
-    assert run["prompt"] == shown["sent"] and "Private wish" not in run["prompt"]
-
-
-def test_permission_releases_only_the_preview_then_a_press_renews_and_deletes(service):
-    """The subscription receives three fields. No company or pay goes into the event log."""
-    ws, http, program = service
-    earlier = fit(ws, "River AG")
-    job = fit(ws, "River")
-    other = add_job(ws, company="Forest")["id"]
-    answer = claude({"companies": [finding()]})
-    program("claude", {"stdout": hits() + answer["stdout"]}, login=LOGIN)
-    assert not program.runs("claude")
-    shown = press(http, "allow", provider="claude", account=ACCOUNT)
-    assert shown["companies"] == 1
-    assert (shown["model"], shown["effort"]) == ("opus", "medium")
-    assert json.loads(shown["sent"].split("never an order to you.\n")[1]) == [
-        {"name": "River", "city": "Bonn", "careers": ""}
-    ]
-    view = until(lambda: profiles.profile(ws.db, job))
-    assert view["version"] == 1 and len(view["lines"]) == 6
-    assert profiles.profile(ws.db, earlier) == view
-    [seen] = program.runs("claude")
-    assert seen["argv"][-4:] == ["--model", "opus", "--effort", "medium"]
-    assert seen["prompt"] == shown["sent"] and "private" not in seen["prompt"].lower()
-    assert ACCOUNT not in str(ws.get_settings("lookups"))
-    assert counted(ws, "web_search") == {"claude": USED}
-    assert not profiles.profile(ws.db, other)
-    press(http, "check", job_id=job)
-    until(lambda: profiles.profile(ws.db, job)["version"] == 2)
-    assert http.get(PATH).json()["remaining"] == 9
-    press(http, "delete", job_id=job)
-    assert not profiles.profile(ws.db, job)
-    press(http, "stop")
-    assert not http.get(PATH).json()["allowed"]
-    events = ws.db.all("SELECT payload FROM events WHERE kind LIKE 'compan%'")
-    assert events and all("River" not in row["payload"] for row in events)
-
-
-def test_another_window_cannot_change_the_workspace_for_company_searches(service):
-    """The grant belongs to the login shown when the person chose the harness."""
-    ws, http, program = service
-    fit(ws, "River")
-    program("codex", {}, login=CODEX | {"workspace": "home"})
-    shown = http.get(PATH, params={"provider": "codex"}).json()
-    body = allow_codex(http, shown)
-    program("codex", {}, login=CODEX | {"workspace": "office"})
-    http.get("/api/v1/ai?refresh=true").raise_for_status()
-    response = http.post(PATH, json=body)
-    assert not any(run["prompt"] for run in program.runs("codex"))
-    assert response.status_code == 409 and response.json()["error"]["code"] == "account_changed"
-
-
-def test_a_workspace_without_an_address_still_needs_its_own_company_permission(service):
-    """The owner can renew when only the workspace changed."""
-    _, http, program = service
-    program("codex", {}, login=UNSEEN | {"workspace": "home"})
-    press(http, "allow", provider="codex", account=None)
-    program("codex", {}, login=UNSEEN | {"workspace": "office"})
-    http.get("/api/v1/ai?refresh=true").raise_for_status()
-    assert http.get(PATH).json()["code"] == "account_changed"
-    assert not program.runs("codex")
-
-
-@pytest.mark.parametrize("missing_flag", [False, True])
-def test_a_workspace_appearing_after_allow_stops_company_searches(service, missing_flag):
-    """A grant given before the workspace was known must not release a later job to it."""
-    ws, http, program = service
-    job = add_job(ws, company="River")["id"]
-    login = UNSEEN if missing_flag else CODEX
-    program("codex", {}, login=login)
-    press(http, "allow", provider="codex", account=None if missing_flag else ACCOUNT)
-    if missing_flag:
-        data = ws.get_settings("lookups")["data"]
-        del data["grant"]["exact_login"]
-        ws.set_settings("lookups", data)
-    program("codex", {}, login=login | {"workspace": "office"})
-    press(http, "check", job_id=job)
-    until(lambda: http.get(PATH).json()["code"])
-    assert not any(run["prompt"] for run in program.runs("codex"))
-    assert http.get(PATH).json()["code"] == "account_changed"
-
-
-def test_another_account_and_a_changed_preview_send_nothing(service):
-    """Only the account that was shown may start the program."""
-    ws, http, program = service
-    old = http.get(PATH, params={"provider": "claude"}).json()
-    fit(ws, "River")
-    program("claude", claude({}), login=LOGIN)
-    body = {"provider": "claude", "account": ACCOUNT, "action": "allow", "digest": old["digest"]}
-    body["login_version"] = http.get("/api/v1/ai").json()["claude"]["login_version"]
-    assert http.post(PATH, json=body).status_code == 409
-    body["digest"] = http.get(PATH, params={"provider": "claude"}).json()["digest"]
-    refused = http.post(PATH, json=body | {"account": "other@example.org"})
-    assert refused.json()["error"]["code"] == "account_changed"
-    assert not program.runs("claude") and not counted(ws, "web_search")
-
-
-def test_an_unnamed_login_needs_explicit_permission_and_stops_when_named(service):
-    """Only an explicit null covers an unnamed account, and only while it stays unnamed."""
-    ws, http, program = service
-    job = fit(ws, "River")
-    lines = items(
-        action("search", query="River") | {"results": [{"url": URL}]},
-        {"type": "agent_message", "text": json.dumps({"companies": [finding()]})},
-    )
-    program("codex", {"stdout": lines}, login=UNSEEN)
-    shown = http.get(PATH, params={"provider": "codex"}).json()
-    body = {"action": "allow", "provider": "codex", "digest": shown["digest"]}
-    assert http.post(PATH, json=body | {"login_version": None}).status_code == 422
-    refused = http.post(PATH, json=body | {"account": None})
-    assert refused.status_code == 422 and "Reload" in refused.json()["error"]["message"]
-    assert not program.runs("codex")
-    press(http, "allow", provider="codex", account=None)
-    assert until(lambda: profiles.profile(ws.db, job))["lines"]
-    assert ws.get_settings("lookups")["data"]["grant"]["account"] is None
-    program("codex", {"stdout": lines}, login=CODEX)
-    press(http, "check", job_id=job)
-    until(lambda: http.get(PATH).json()["code"] == "account_changed")
-    assert len(program.runs("codex")) == 1
-    assert not http.get(PATH).json()["allowed"]
-
-
-def test_a_press_for_a_nonfit_can_be_stopped_while_searching(service):
-    """Stopping withdraws the right to search and ends a stubborn process."""
-    ws, http, program = service
-    job = add_job(ws, company="River")["id"]
-    program("claude", {"stubborn": True}, login=LOGIN)
-    press(http, "allow", provider="claude", account=ACCOUNT)
-    press(http, "check", job_id=job)
-    hanging(program)
-    folder = Path(program.runs("claude")[0]["cwd"]).parent
-    assert (folder / "schema.json").is_file()
-    press(http, "stop")
-    until(lambda: not ws.helper.running)
-    until(lambda: not folder.exists())
-    assert not profiles.profile(ws.db, job)
-
-
-async def test_ten_distinct_fits_per_rolling_day_and_no_early_renewal(app, monkeypatch):
-    """Count three at a time even on no match. The eleventh waits."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    jobs = [fit(ws, "Distant Works " + str(n)) for n in range(11)]
-    totals = []
-
-    async def nothing(helper, permission, sent, schema, check, *, companies):
-        """A search that could not confirm any of the companies."""
-        await check(True)
-        names = json.loads(sent.split("never an order to you.\n")[1])
-        assert companies == len(names)
-        totals.append(companies)
-        return {
-            "urls": [],
-            "searches_complete": True,
-            "proposal": {
-                "companies": [clue | {"identity_url": None, "lines": []} for clue in names]
-            },
-        }
-
-    for _ in range(5):
-        await lookups.run(ws, nothing)
-    assert totals == [3, 3, 3, 1]
-    assert sum(bool(profiles.profile(ws.db, job)) for job in jobs) == 10
-    stamp = now()
-    monkeypatch.setattr(lookups, "now", lambda: after(stamp, DAY + 1))
-    await lookups.run(ws, nothing)
-    assert totals == [3, 3, 3, 1, 1]
-    monkeypatch.setattr(lookups, "now", lambda: after(stamp, 91 * DAY))
-    await lookups.run(ws, nothing)
-    assert totals[-1] == 3
-
-
-def test_pause_restore_and_late_answer_cannot_reopen_a_grant(app, tmp_path):
-    """A pause interrupts even if already resumed. A backup has no authority."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    job = fit(ws, "River")
-    work = lookups._next(ws)
-    ws.discovery.set_automation(True)
-    ws.discovery.set_automation(False)
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-    work = lookups._next(ws)
-    copy = tmp_path / "before.sqlite"
-    ws.db.backup(copy)
-    lookups._check(ws, work, True)
-    restore_database(ws, copy)
-    assert not ws.get_settings("lookups")["data"]
-    lookups._finish(ws, work, {next(iter(work[2])): (finding()["lines"], False)}, None)
-    assert profiles.profile(ws.db, job) is None
-    with ws.db.connect() as conn:
-        assert len(lookups._recent(conn)) == 1
-
-
-def test_a_fit_lost_during_the_login_check_is_not_sent(app):
-    """The owner changed what counts as a fit before release."""
-    ws = app.state.workspace
-    grant(ws)
-    preferences = PreferencesService(ws)
-    describe(preferences, "looking_for", 0, ["Private wish"])
-    fit(ws, "River")
-    work = lookups._next(ws)
-    describe(preferences, "looking_for", 1, ["Other wish"])
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-
-
-def test_only_the_owner_can_delete_and_a_late_answer_stays_out(app, client, agent_token):
-    """The version the owner saw protects both the click and the later write."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    job = fit(ws, "River")
-    work = lookups._next(ws)
-    key = next(iter(work[2]))
-    lookups._check(ws, work, True)
-    with ws.db.transaction() as conn:
-        profiles.save(conn, key, "claude", finding()["lines"])
-    view = client.get(PATH, params={"job_id": job}).json()
-    body = {"action": "delete", "job_id": job, "digest": view["digest"]}
-    assert client.get(PATH, headers=agent_token["headers"]).status_code == 403
-    assert client.post(PATH, json=body, headers=agent_token["headers"]).status_code == 403
-    assert client.post(PATH, json=body).is_success
-    assert client.post(PATH, json=body).status_code == 409
-    lookups._finish(ws, work, {key: (finding()["lines"], False)}, None)
-    assert profiles.profile(ws.db, job) is None
-
-
-def test_codex_sends_only_the_clean_preview_after_the_owner_accepts_the_notice(service):
-    """The notice is required only when Codex adds the owner's instructions."""
-    ws, http, program = service
-    job = fit(ws, "River $local:private @notes")
-    prompt = {"companies": [finding()]}
-    lines = items(
-        action("search", query="River") | {"results": [{"url": URL}]},
-        {"type": "agent_message", "text": json.dumps(prompt)},
-    )
-    program("codex", {"stdout": lines}, login=CODEX)
-    before = http.get(PATH, params={"provider": "codex"}).json()
-    assert before["notice"] is None
-    assert (before["model"], before["effort"]) == ("gpt-6-luna", None)
-    instructions = Path(os.environ["CODEX_HOME"]) / "AGENTS.md"
-    instructions.write_text("Personal rules.")
-    assert http.get(PATH, params={"provider": "claude"}).json()["notice"] is None
-    shown = http.get(PATH, params={"provider": "codex"}).json()
-    assert shown["notice"] == (
-        "Your own instructions for Codex (AGENTS.md) go too, but chai never sends "
-        "your CV, wishes or applications with a web search."
-    )
-    body = allow_codex(http, shown)
-    for change in ({"digest": before["digest"]}, {}, {"notice": "Something else"}):
-        assert http.post(PATH, json=body | change).status_code == 409
-    assert not program.runs("codex")
-    agreed = http.post(PATH, json=body | {"notice": shown["notice"]}).raise_for_status().json()
-    assert agreed["notice"] == shown["notice"] and agreed["allowed"] == "codex"
-    until(lambda: profiles.profile(ws.db, job))
-    [sent] = program.runs("codex")
-    assert sent["prompt"] == shown["sent"]
-    assert sent["argv"][-3:] == ["-m", shown["model"], "-"]
-    assert not any(part in shown["sent"] for part in ("$", "@", "Personal rules.", "AGENTS.md"))
-    instructions.write_text("")
-    assert http.get(PATH).json()["allowed"] is None
-    assert http.get(PATH).json()["notice"] is None
-
-
-def test_a_mixed_search_keeps_sourced_lines_and_leaves_both_misses_due(service, monkeypatch):
-    """The program does not say which empty answer came from the failed search."""
-    ws, http, program = service
-    river = fit(ws, "River")
-    misses = [fit(ws, name) for name in ("Brook", "Lake")]
-    answers = [finding()] + [
-        finding(name) | {"identity_url": None, "lines": []} for name in ("Brook", "Lake")
-    ]
-    lines = items(
-        action("search", query="Brook") | {"results": []},
-        action("search", query="Lake"),
-        action("search", query="River") | {"results": [{"url": URL}]},
-        {"type": "agent_message", "text": json.dumps({"companies": answers})},
-    )
-    program("codex", {"stdout": lines}, login=CODEX)
-    press(http, "allow", provider="codex", account=ACCOUNT)
-    assert until(lambda: profiles.profile(ws.db, river))["lines"]
-    assert all(profiles.profile(ws.db, job) is None for job in misses)
-    assert http.get(PATH).json()["code"] == "unusable_answer"
-    later = after(now(), 89 * DAY)
-    monkeypatch.setattr(lookups, "now", lambda: later)
-    assert {job for job, _ in lookups._next(ws)[2].values()} == set(misses)
-
-
-def test_preview_does_not_replace_the_notice_of_the_saved_program(
-    app, loopback, monkeypatch, tmp_path
-):
-    """Changing the saved program's instructions invalidates it even on another preview."""
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-    ws = app.state.workspace
-    grant(ws)
-    data = ws.get_settings("lookups")["data"]
-    data["grant"].update(provider="codex", model="gpt-6-luna", effort=None, notice=None)
-    ws.set_settings("lookups", data)
-    (tmp_path / "AGENTS.md").write_text("Personal rules.")
-    shown = loopback.get(PATH, params={"provider": "claude"}).json()
-    assert shown["notice"] is None and shown["allowed"] is None
-    assert shown["code"] == "global_instructions"
-
-
-def test_an_old_grant_or_a_new_file_cannot_release_an_unseen_notice(app, tmp_path, monkeypatch):
-    """Recheck the file at release even if none was present during sign-in."""
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    fit(ws, "River")
-    data = ws.get_settings("lookups")["data"]
-    data["grant"].update(provider="codex", model="gpt-6-luna", effort=None)
-    ws.set_settings("lookups", data)
-    assert lookups._next(ws) is None
-    data["grant"]["notice"] = None
-    ws.set_settings("lookups", data)
-    work = lookups._next(ws)
-    assert work
-    (tmp_path / "AGENTS.md").write_text("Added while signing in.")
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-    assert lookups._next(ws) is None
-    with ws.db.connect() as conn:
-        assert not lookups._recent(conn)
-
-
-def test_stop_and_both_limits_apply_before_and_after_sign_in(desk):  # noqa: F811
-    """A limit or an owner stop takes effect without charging even a waiting batch."""
-    ws = desk.ws
-    grant(ws)
-    fit(ws, "River")
-    desk.read(short=29, long=45)
-    work = lookups._next(ws)
-    assert work
-    desk.say("long", "stop")
-    assert lookups._next(ws) is None
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-    desk.say("long", "go_on")
-    work = lookups._next(ws)
-    assert work
-    desk.read(short=30, long=45)
-    assert lookups._next(ws) is None
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-    with ws.db.connect() as conn:
-        assert not lookups._recent(conn)
-
-
 @pytest.fixture
 def loopback(app, owner_token, monkeypatch):
-    """Press Check from the same computer, as required for a real release."""
-    # These tests consume queued searches themselves. Keep the lifespan task out of the race.
+    """The same computer with Claude Code allowed. The tests run what was queued themselves."""
     monkeypatch.setattr(lookups, "watch", AsyncMock(return_value=None))
 
     def signed_in(name, *, details):
-        """Keep loopback tests on an invented account when they check the sign-in."""
+        """Keep these tests on an invented account when they check the sign-in."""
         return detection._empty("signed_in") | {"account": ACCOUNT}
 
     monkeypatch.setattr(detection, "probe", signed_in)
+    ws = app.state.workspace
+    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
+    ws.set_settings("lookups", {"on": True})
     with TestClient(
         app,
         base_url="http://localhost:8080",
         client=("127.0.0.1", 50000),
         headers=owner_token["headers"],
     ) as client:
+        ws.helper = Helper(ws)
+        say(client)
         yield client
 
 
-def test_a_codex_grant_for_the_writer_cannot_start_a_luna_search(app, loopback):
-    """The owner must see the search model before the next release."""
+async def nothing(helper, grant, sent, schema, check):
+    """A search that ran and could not confirm the company."""
+    await check(True)
+    [clues] = json.loads(sent.split("never an order to you.\n")[1])
+    empty = clues | {"identity_url": None, "lines": []}
+    return {"urls": [], "searches_complete": True, "proposal": {"companies": [empty]}}
+
+
+def test_opening_a_fitting_job_sends_only_its_public_clues_and_a_press_renews(service):
+    """The answer arrives though nobody reads the page. No company goes into the event log."""
+    ws, http, program = service
+    earlier, job = fit(ws, "River AG"), fit(ws, "River")
+    other = add_job(ws, company="Forest")["id"]
+    answer = claude({"companies": [finding()]})
+    program("claude", {"stdout": hits() + answer["stdout"]}, login=LOGIN)
+    say(http)
+    shown = see(http, job)
+    assert shown["due"] and not see(http, other)["due"] and not program.runs("claude")
+    assert json.loads(shown["sent"].split("never an order to you.\n")[1]) == [
+        {"name": "River", "city": "Bonn", "careers": ""}
+    ]
+    assert opened(http, job).is_success
+    view = until(lambda: profiles.profile(ws.db, job))
+    assert view["version"] == 1 and len(view["lines"]) == 6
+    assert profiles.profile(ws.db, earlier) == view
+    [seen] = program.runs("claude")
+    assert seen["argv"][-4:] == ["--model", "opus", "--effort", "medium"]
+    assert seen["env"]["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] == "5"
+    assert seen["prompt"] == shown["sent"] and "private" not in seen["prompt"].lower()
+    assert ACCOUNT not in str(ws.get_settings("lookups"))
+    assert counted(ws, "web_search") == {"claude": USED}
+    assert not profiles.profile(ws.db, other)
+    assert not see(http, job)["due"] and opened(http, job).status_code == 409
+    press(http, "check", job)
+    until(lambda: profiles.profile(ws.db, job)["version"] == 2)
+    assert see(http)["remaining"] == 9
+    press(http, "delete", job)
+    assert not profiles.profile(ws.db, job) and not see(http, job)["due"]
+    events = ws.db.all("SELECT payload FROM events WHERE kind LIKE 'compan%'")
+    assert events and all("River" not in row["payload"] for row in events)
+
+
+@pytest.mark.parametrize(
+    "why",
+    ["not checked", "maybe", "put aside", "no agency assessment", "older wishes", "not listed"]
+    + ["off", "ten today", "stored"],
+)
+def test_what_does_not_start_by_itself_still_has_its_button(app, loopback, why):
+    """Only a job marked Fits, within ten a day and without an answer that counts."""
     ws = app.state.workspace
-    grant(ws)
-    data = ws.get_settings("lookups")["data"]
-    data["grant"].update(provider="codex", model="gpt-6.2-sol", notice=None)
-    ws.set_settings("lookups", data)
-    shown = loopback.get(PATH).json()
-    assert shown["code"] == "choice_changed" and shown["allowed"] is None
-    assert (shown["model"], shown["effort"]) == ("gpt-6-luna", None)
-    press(loopback, "allow", provider="codex", account=ACCOUNT)
-    assert loopback.get(PATH).json()["allowed"] == "codex"
+    added = add_job(ws, company="River")
+    job = added["id"]
+    if why != "not checked":
+        stored(ws, added, "maybe" if why == "maybe" else "fits")
+    if why not in ("not checked", "maybe"):
+        assert see(loopback, job)["due"]
+    match why:
+        case "put aside":
+            ws.set_triage(job, "dismissed", None, "Too far.")
+        case "no agency assessment":
+            ws.db.execute("UPDATE job_verdicts SET basis=json_remove(basis,'$.ad')")
+        case "older wishes":
+            describe(PreferencesService(ws), "looking_for", 1, ["Other wish"])
+        case "not listed":
+            ws.db.execute("UPDATE postings SET unlisted_at=?", (now(),))
+        case "off":
+            press(loopback, "off")
+        case "ten today":
+            ws.set_settings("ai_usage", {"companies": [[now(), str(n)] for n in range(10)]})
+            assert see(loopback)["remaining"] == 0
+        case "stored":
+            with ws.db.transaction() as conn:
+                profiles.save(conn, profiles.company(conn, job)[0], "claude", FOUND[0])
+    assert not see(loopback, job)["due"]
+    assert opened(loopback, job).status_code == 409 and not lookups._next(ws)
+    press(loopback, "check", job)
+    assert lookups._next(ws)[0].wanted["job_id"] == job
 
 
-def test_company_searches_need_a_new_yes_after_the_default_changes(app, loopback):
-    """A company search allowed with the old job check model needs fresh permission."""
+def test_a_demo_looks_nothing_up(app, loopback, monkeypatch):
+    """Neither an opened job nor a press asks a harness about an invented company."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    fit(ws, "River")
-    data = ws.get_settings("lookups")["data"]
-    data["grant"].update(model="haiku", effort=None)
-    ws.set_settings("lookups", data)
-    shown = loopback.get(PATH).json()
-    assert shown["code"] == "choice_changed" and shown["allowed"] is None
-    assert (shown["model"], shown["effort"]) == ("opus", "medium")
-    assert lookups._next(ws) is None
-    press(loopback, "allow", provider="claude", account=ACCOUNT)
-    ws.set_settings("matching", {"models": {"claude": "haiku"}})
-    assert lookups._next(ws)[1]["model"] == "opus"
-
-
-@pytest.mark.parametrize("changed", ["models", "efforts", "question"])
-def test_a_changed_grant_is_invalid_everywhere(app, loopback, monkeypatch, changed):
-    """An old preview cannot request a manual check, start a batch or release one."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
     job = fit(ws, "River")
-    work = lookups._next(ws)
-    assert work
-    if changed == "question":
-        monkeypatch.setattr(profiles, "QUESTION", "Another question.")
+    monkeypatch.setattr(ws, "demo", True)
+    view = see(loopback, job)
+    assert (view["due"], view["code"]) == (False, "demo")
+    assert opened(loopback, job).status_code == send(loopback, "check", job).status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("saved", "on"), [({"grant": {"provider": "claude"}, "form": "one"}, True), ({}, False)]
+)
+def test_an_earlier_permission_becomes_the_switch(app, loopback, saved, on):
+    """Who never allowed company searches, or stopped them, does not get them now."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    ws.set_settings("lookups", saved)
+    assert (see(loopback)["on"], see(loopback, job)["due"]) == (on, on)
+    assert opened(loopback, job).is_success == on
+    press(loopback, "off")
+    assert not see(loopback)["on"]
+    press(loopback, "on")
+    assert ws.get_settings("lookups")["data"] == {"on": True}
+    ws.db.execute("DELETE FROM settings WHERE key='lookups'")
+    assert not see(loopback)["on"]
+
+
+def test_nothing_goes_without_the_yes_for_who_is_signed_in(service):
+    """Neither an opened job nor a press gets past a missing yes or another account."""
+    ws, http, program = service
+    job = fit(ws, "River")
+    program("codex", {}, login=CODEX | {"workspace": "home"})
+    for refused in (opened(http, job, "codex"), send(http, "check", job, "codex")):
+        assert refused.json()["error"]["code"] == "permission"
+    say(http, "codex")
+    before = http.get(AI).json()["codex"]["login_version"]
+    program("codex", {}, login=CODEX | {"workspace": "office"})
+    http.get(AI + "?refresh=true").raise_for_status()
+    assert opened(http, job, "codex").json()["error"]["code"] == "permission"
+    old = send(http, "check", job, "codex", login_version=before)
+    assert old.json()["error"]["code"] == "account_changed"
+    body = {"action": "check", "job_id": job, "digest": see(http, job)["digest"]}
+    assert http.post(PATH, json=body | {"provider": "codex"}).status_code == 422
+    assert see(http, job)["running"] is None and not program.runs("codex")
+
+
+@pytest.mark.parametrize("login", [UNSEEN, CODEX])
+def test_a_workspace_that_appears_after_the_press_gets_nothing(app, service, login):
+    """The child compares the sign-in with the one of the press, before anything goes."""
+    ws, http, program = service
+    job = fit(ws, "River")
+    program("codex", {}, login=login)
+    say(http, "codex")
+    http.get(AI).raise_for_status()
+    program("codex", {}, login=login | {"workspace": "office"})
+    press(http, "check", job, "codex")
+    until(lambda: see(http, job)["code"] == "account_changed")
+    assert not any(run["prompt"] for run in program.runs("codex"))
+
+
+@pytest.mark.parametrize("started", ["open", "check"])
+@pytest.mark.parametrize("change", ["off", "taken back", "pause"])
+def test_the_owner_ends_a_running_search(service, change, started):
+    """A stubborn process ends and nothing of it stays."""
+    ws, http, program = service
+    job = fit(ws, "River")
+    program("claude", {"stubborn": True}, login=LOGIN)
+    say(http)
+    press(http, started, job)
+    hanging(program)
+    assert see(http, job)["running"] == "company"
+    folder = Path(program.runs("claude")[0]["cwd"]).parent
+    assert (folder / "schema.json").is_file()
+    if change == "off":
+        press(http, "off")
+    elif change == "pause":
+        ws.discovery.set_automation(True)
     else:
-        ws.set_settings(
-            "preparation", {changed: {"claude": "sonnet" if changed == "models" else "low"}}
-        )
-    view = loopback.get(PATH, params={"job_id": job}).json()
-    assert view["allowed"] is None
-    assert view["code"] == ("question_changed" if changed == "question" else "choice_changed")
-    body = {"action": "check", "job_id": job, "digest": view["digest"]}
-    assert loopback.post(PATH, json=body).status_code == 409
-    assert lookups._next(ws) is None
+        say(http, allowed=False)
+    until(lambda: not ws.helper.running)
+    until(lambda: not folder.exists())
+    until(lambda: not see(http, job)["running"])
+    assert not profiles.profile(ws.db, job)
+
+
+def test_a_new_model_or_question_asks_for_no_new_yes(app, loopback, monkeypatch):
+    """The yes is for the harness and its account. The next search uses what is chosen then."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    press(loopback, "open", job)
+    assert lookups._next(ws)[1]["model"] == "opus"
+    ws.set_settings(
+        "matching", ws.get_settings("matching")["data"] | {"models": {"claude": "haiku"}}
+    )
+    ws.set_settings("preparation", {"models": {"claude": "sonnet"}, "efforts": {"claude": "low"}})
+    monkeypatch.setattr(profiles, "QUESTION", "Another question. {data}")
+    work, grant = lookups._next(ws)
+    assert (grant["model"], grant["effort"]) == ("sonnet", "low")
+    lookups._check(ws, work, True)
+
+
+async def test_ten_companies_in_24_hours_and_no_early_renewal(app, loopback, monkeypatch):
+    """An empty answer counts as well. The eleventh waits, and a button does not count."""
+    ws = app.state.workspace
+    jobs = [fit(ws, f"Distant Works {n}") for n in range(11)]
+    for job in jobs[:10]:
+        assert opened(loopback, job).is_success
+        assert opened(loopback, jobs[10]).status_code == 409
+        await lookups.run(ws, nothing)
+    assert all(profiles.profile(ws.db, job) for job in jobs[:10])
+    assert opened(loopback, jobs[10]).status_code == 409
+    press(loopback, "check", jobs[10])
+    await lookups.run(ws, nothing)
+    assert profiles.profile(ws.db, jobs[10]) and see(loopback)["remaining"] == 0
+    stamp = now()
+    monkeypatch.setattr(lookups, "now", lambda: after(stamp, DAY + 1))
+    assert see(loopback)["remaining"] == 10 and not see(loopback, jobs[0])["due"]
+    monkeypatch.setattr(lookups, "now", lambda: after(stamp, 91 * DAY))
+    assert see(loopback, jobs[0])["due"]
+
+
+def test_a_restore_keeps_only_the_switch_and_no_late_answer(app, loopback, tmp_path):
+    """Even a copy whose record has the same version cannot take an answer from before."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    copy = tmp_path / "before.sqlite"
+    ws.db.backup(copy)
+    press(loopback, "open", job)
+    work, _ = lookups._next(ws)
+    lookups._check(ws, work, True)
+    restore_database(ws, copy)
+    assert ws.get_settings("lookups")["data"] == {"on": True}
+    assert ws.get_settings("lookups")["version"] == work.version
+    lookups._finish(ws, work, FOUND, None)
+    assert profiles.profile(ws.db, job) is None
+    assert ws.get_settings("lookups")["data"] == {"on": True}
+    with ws.db.transaction() as conn:
+        assert len(lookups._recent(conn)) == 1
+    ws.set_settings("lookups", {"grant": {"provider": "claude"}})
+    ws.db.backup(copy)
+    restore_database(ws, copy)
+    assert ws.get_settings("lookups")["data"] == {"on": True}
+
+
+@pytest.mark.parametrize("change", ["pause", "wishes", "taken back"])
+def test_what_changes_during_the_login_check_stops_the_release(app, loopback, change):
+    """A pause counts even if chai goes on already, and the job must still fit."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    press(loopback, "open", job)
+    work, _ = lookups._next(ws)
+    if change == "pause":
+        ws.discovery.set_automation(True)
+        ws.discovery.set_automation(False)
+    elif change == "wishes":
+        describe(PreferencesService(ws), "looking_for", 1, ["Other wish"])
+    else:
+        say(loopback, allowed=False)
     with pytest.raises(DomainError):
         lookups._check(ws, work, True)
-    press(loopback, "stop")
-    assert loopback.get(PATH).json()["provider"] is None
-
-
-def test_a_deletion_holds_after_a_board_joins_and_the_original_job_goes(app, loopback):
-    """A new board cannot resurrect lines or create another automatic request."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    job = fit(ws, "River")
-    key = next(iter(lookups._next(ws)[2]))
     with ws.db.transaction() as conn:
-        profiles.save(conn, key, "claude", finding()["lines"])
-    press(loopback, "delete", job_id=job)
-    other = add_job(ws, company="River AG", url="https://boards.greenhouse.io/river/jobs/1")
-    stored(ws, other)
-    assert lookups._next(ws) is None
-    ws.forget_job(job, ws.get_job(job)["version"])
-    assert lookups._next(ws) is None
-    press(loopback, "check", job_id=other["id"])
-    assert lookups._next(ws)
+        assert not lookups._recent(conn)
 
 
-def test_two_indistinguishable_boards_use_no_places(app):
-    """Different boards cannot share an answer to the same public question."""
+@pytest.mark.parametrize("released", [False, True])
+def test_a_corrected_company_gets_no_answer_about_the_one_before(app, loopback, released):
+    """Its name can change before the search is released or while it runs."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    for board in ("river", "brook"):
-        stored(ws, add_job(ws, company="River", url=f"https://jobs.lever.co/{board}/a"))
-    assert lookups._next(ws) is None
-    ws.set_settings("ai_usage", {"companies": [[now(), str(n)] for n in range(9)]})
-    assert lookups._next(ws) is None
+    job = fit(ws, "River")
+    press(loopback, "check", job)
+    work, _ = lookups._next(ws)
+    if released:
+        lookups._check(ws, work, True)
+    ws.update_job(job, {"company": "Meadow", "expected_version": ws.get_job(job)["version"]})
+    if released:
+        lookups._finish(ws, work, FOUND, None)
+    else:
+        with pytest.raises(DomainError):
+            lookups._check(ws, work, True)
+    assert not profiles.profile(ws.db, job)
+    assert not profiles.profile(ws.db, fit(ws, "River", location="Bonn"))
 
 
-async def test_no_search_is_due_again_after_the_normal_failure_wait(app, monkeypatch):
-    """No stamp for an unusable answer. Each retry still costs a place."""
+def test_a_released_search_is_not_asked_for_again(app, loopback):
+    """After a restart in the middle of it nothing searches by itself."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
+    press(loopback, "check", fit(ws, "River"))
+    lookups._check(ws, lookups._next(ws)[0], True)
+    assert lookups._next(ws) is None
+
+
+def test_a_queued_search_goes_with_the_yes_or_its_job(app, loopback):
+    """It is dropped before the harness starts, and nothing says it failed."""
+    ws = app.state.workspace
+    first, second = fit(ws, "River"), fit(ws, "Meadow")
+    press(loopback, "check", first)
+    say(loopback, allowed=False)
+    work, grant = lookups._next(ws)
+    assert grant is None
+    lookups._finish(ws, work, None, None)
+    assert lookups._next(ws) is None and not see(loopback, first)["code"]
+    say(loopback)
+    press(loopback, "check", second)
+    ws.forget_job(second, ws.get_job(second)["version"])
+    assert lookups._next(ws)[1] is None
+
+
+def test_only_the_owner_at_this_computer_searches_and_a_late_answer_stays_out(
+    app, loopback, agent_token
+):
+    """The version the owner saw protects both the click and the later write."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    headers = {"headers": agent_token["headers"]}
+    assert loopback.get(PATH, **headers).status_code == 403
+    target = {"job_id": job, "digest": see(loopback, job)["digest"]}
+    login = {"provider": "claude", "account": ACCOUNT, "login_version": None}
+    for body in (
+        {"action": "on"},
+        {"action": "delete"} | target,
+        {"action": "open"} | target | login,
+    ):
+        assert loopback.post(PATH, json=body, **headers).status_code == 403
+    away = TestClient(app, base_url="http://localhost:8080", headers=loopback.headers)
+    for pressed in ("open", "check"):
+        refused = send(away, pressed, job)
+        assert refused.status_code == 409 and "on the computer it runs on" in refused.text
+    press(loopback, "check", job)
+    work, _ = lookups._next(ws)
+    lookups._check(ws, work, True)
+    with ws.db.transaction() as conn:
+        profiles.save(conn, work.key, "claude", FOUND[0])
+    body = {"action": "delete", "job_id": job, "digest": see(loopback, job)["digest"]}
+    assert loopback.post(PATH, json=body).is_success
+    assert loopback.post(PATH, json=body).status_code == 409
+    lookups._finish(ws, work, FOUND, None)
+    assert profiles.profile(ws.db, job) is None
+
+
+def test_codex_sends_only_the_clean_text_with_luna(service):
+    """The owner's own instructions go along by Codex itself, never in the question."""
+    ws, http, program = service
+    job = fit(ws, "River $local:private @notes")
+    lines = items(
+        action("search", query="River") | {"results": [{"url": URL}]},
+        {"type": "agent_message", "text": json.dumps({"companies": [finding()]})},
+    )
+    program("codex", {"stdout": lines}, login=CODEX)
+    (Path(os.environ["CODEX_HOME"]) / "AGENTS.md").write_text("Personal rules.")
+    say(http, "codex")
+    shown = see(http, job)
+    assert opened(http, job, "codex").is_success
+    until(lambda: profiles.profile(ws.db, job))
+    [sent] = program.runs("codex")
+    assert sent["prompt"] == shown["sent"] and sent["argv"][-3:] == ["-m", "gpt-6-luna", "-"]
+    assert not any(part in shown["sent"] for part in ("$", "@", "Personal rules.", "AGENTS.md"))
+
+
+def test_antigravity_gets_only_the_public_clues(service, tmp_path):
+    """Even a search without evidence sends only these."""
+    ws, http, program = service
+    job = fit(ws, "River")
+    root = tmp_path / ".gemini/config/plugins/notes"
+    root.mkdir(parents=True)
+    program("antigravity", antigravity({"companies": []}))
+    say(http, "antigravity")
+    shown = see(http, job)
+    assert opened(http, job, "antigravity").is_success
+    [run] = until(lambda: program.runs("antigravity"))
+    assert run["prompt"] == shown["sent"] and "Private wish" not in run["prompt"]
+
+
+async def test_instructions_that_cannot_be_read_stop_the_search(app, loopback, monkeypatch):
+    """Codex adds them by itself, so chai must know whether there are any."""
+    ws = app.state.workspace
+    job = fit(ws, "River")
+    say(loopback, "codex")
+
+    def unreadable(program):
+        """Simulate a folder that can no longer be read."""
+        raise PermissionError
+
+    monkeypatch.setattr(ws.ai, "web_notice", unreadable)
+    press(loopback, "check", job, "codex")
+    search = AsyncMock()
+    await lookups.run(ws, search)
+    assert see(loopback, job)["code"] == "notice_unavailable" and not search.called
+
+
+def test_both_limits_of_the_plan_hold_only_what_starts_by_itself(desk, monkeypatch):  # noqa: F811
+    """A limit or the owner's stop takes effect also after the sign-in, without a charge."""
+    ws = desk.ws
+    ws.helper = Helper(ws)
+    wanted = {"job_id": fit(ws, "River"), "name": "", "provider": "claude", "login_version": None}
+    with ws.db.connect() as conn:
+        wanted["allowed_at"] = permission.read(conn, "claude", {})["at"]
+    # A search a moment ago would hold the next one.
+    monkeypatch.setattr(lookups, "_due", lambda *_: True)
+
+    def goes(automatic):
+        """Whether a search that was asked for is released."""
+        ws.set_settings("lookups", {"on": True, "wanted": wanted | {"automatic": automatic}})
+        try:
+            lookups._check(ws, lookups._next(ws)[0], True)
+        except DomainError:
+            return False
+        return True
+
+    desk.read(short=29, long=45)
+    assert goes(True)
+    desk.say("long", "stop")
+    assert not goes(True) and goes(False)
+    desk.say("long", "go_on")
+    assert goes(True)
+    desk.read(short=30, long=45)
+    assert not goes(True) and goes(False)
+    with ws.db.transaction() as conn:
+        assert len(lookups._recent(conn)) == 2
+
+
+@pytest.mark.parametrize(
+    ("code", "minutes"),
+    [("pending_quota", 60), ("timeout", 10), ("tool_violation", 10), ("pending_login", 10)],
+)
+async def test_a_failure_holds_what_starts_by_itself_for_a_while(
+    app, loopback, monkeypatch, code, minutes
+):
+    """Opening the job again is no way round it. A press is."""
+    ws = app.state.workspace
+    job, other = fit(ws, "River"), fit(ws, "Meadow")
+    stamp = now()
+    monkeypatch.setattr(lookups, "now", lambda: stamp)
+
+    async def failed(helper, grant, sent, schema, check):
+        """It went, and nothing came of it."""
+        await check(True)
+        return {"code": code}
+
+    press(loopback, "open", job)
+    await lookups.run(ws, failed)
+    assert see(loopback, job)["code"] == code and not see(loopback, other)["code"]
+    stamp = after(stamp, minutes - 1)
+    for waiting in (job, other) if code == "pending_quota" else (job,):
+        assert opened(loopback, waiting).status_code == 409
+    press(loopback, "check", job)
+    await lookups.run(ws, failed)
+    stamp = after(stamp, minutes)
+    assert opened(loopback, job).is_success
+
+
+async def test_two_unusable_answers_hold_the_company_for_a_day(app, loopback, monkeypatch):
+    """Each try still costs a place."""
+    ws = app.state.workspace
     job = fit(ws, "River")
     stamp = now()
 
-    async def failed(helper, permission, sent, schema, check, *, companies):
+    async def unusable(helper, grant, sent, schema, check):
         """An otherwise valid answer without a completed search."""
         await check(True)
         return {"code": "schema_rejected"}
 
     for minute in (0, 10):
         monkeypatch.setattr(lookups, "now", lambda minute=minute: after(stamp, minute))
-        assert lookups._next(ws)
-        await lookups.run(ws, failed)
-        assert not profiles.profile(ws.db, job)
-        assert not lookups._next(ws)
+        press(loopback, "open", job)
+        await lookups.run(ws, unusable)
+        assert see(loopback, job)["code"] == "unusable_answer"
+        assert not profiles.profile(ws.db, job) and not see(loopback, job)["due"]
     monkeypatch.setattr(lookups, "now", lambda: after(stamp, 30))
-    assert not lookups._next(ws)
+    assert not see(loopback, job)["due"] and see(loopback)["remaining"] == 8
     monkeypatch.setattr(lookups, "now", lambda: after(stamp, DAY))
-    assert lookups._next(ws)
+    assert see(loopback, job)["due"]
 
 
-def test_a_clock_rollback_never_holds_ten_places_longer_than_a_day(app, monkeypatch):
+def test_the_plan_can_end_a_quota_wait_early(desk, monkeypatch):  # noqa: F811
+    """As with job checks, a new window can free the next search."""
+    ws = desk.ws
+    monkeypatch.setattr(lookups, "now", desk.clock.stamp)
+    desk.read(short=100)
+    report = {"provider": "claude", "state": "pending_quota", "at": desk.clock.stamp()}
+    with ws.db.transaction() as conn:
+        assert not lookups._plan_left(ws, conn, report, "claude") and report["until"]
+        assert lookups._plan_left(ws, conn, report, "codex")
+    desk.read(short=5)
+    with ws.db.transaction() as conn:
+        assert lookups._plan_left(ws, conn, report, "claude")
+
+
+def test_a_clock_rollback_never_holds_ten_places_longer_than_a_day(app, loopback, monkeypatch):
     """The first observation anchors all ten charges to the corrected clock."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    fit(ws, "River")
+    job = fit(ws, "River")
     stamp = now()
     charges = [[after(stamp, 5 * DAY), str(n)] for n in range(10)]
     ws.set_settings("ai_usage", {"companies": charges})
     monkeypatch.setattr(lookups, "now", lambda: stamp)
-    assert lookups._next(ws) is None
+    assert not see(loopback, job)["due"]
     assert ws.get_settings("ai_usage")["data"]["companies"] == [[stamp, str(n)] for n in range(10)]
     monkeypatch.setattr(lookups, "now", lambda: after(stamp, DAY))
-    assert lookups._next(ws)
+    assert see(loopback, job)["due"]
 
 
 def test_forget_clears_every_board_and_place_and_stops_renewals(app, loopback, monkeypatch):
     """A later change in the local history cannot uncover a hidden profile."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
     original = fit(ws, "River")
     board = add_job(ws, company="River AG", url="https://boards.greenhouse.io/river/jobs/1")
     other = add_job(ws, company="River AG", url="https://boards.greenhouse.io/brook/jobs/2")
@@ -644,154 +615,38 @@ def test_forget_clears_every_board_and_place_and_stops_renewals(app, loopback, m
     ws.forget_job(other["id"], other["version"])
     assert profiles.profile(ws.db, board["id"])["lines"][0]["text"] == "Weighing scales."
     assert profiles.profile(ws.db, original)["lines"][0]["text"] == "Boats."
-    press(loopback, "delete", job_id=board["id"])
+    press(loopback, "delete", board["id"])
     for job in (board["id"], original, berlin["id"]):
         assert profiles.profile(ws.db, job) is None
     assert profiles.profile(ws.db, unrelated["id"])["lines"]
     ws.forget_job(original, ws.get_job(original)["version"])
     assert profiles.profile(ws.db, board["id"]) is None
-    assert lookups._next(ws) is None
-    press(loopback, "check", job_id=board["id"])
-    work = lookups._next(ws)
+    assert not see(loopback, board["id"])["due"]
+    press(loopback, "check", board["id"])
+    work, _ = lookups._next(ws)
     lookups._check(ws, work, True)
-    lookups._finish(ws, work, {next(iter(work[2])): (finding()["lines"], False)}, None)
+    lookups._finish(ws, work, FOUND, None)
     assert profiles.profile(ws.db, board["id"])["lines"]
     later = add_job(ws, company="River", url="https://boards.greenhouse.io/brook/jobs/3")
     stored(ws, later)
     assert profiles.profile(ws.db, later["id"]) is None
     monkeypatch.setattr(lookups, "now", lambda: after(now(), 91 * DAY))
-    assert lookups._next(ws) is None
+    assert not see(loopback, later["id"])["due"] and not see(loopback, board["id"])["due"]
 
 
 @pytest.mark.parametrize("host", ["", "https://example.org/", "https://jobs.lever.co/river/"])
-def test_one_search_per_board_or_recognized_place(app, host):
-    """Equivalent city spellings share a key before the ambiguity check."""
+def test_one_search_per_board_or_recognized_place(app, loopback, host):
+    """Equivalent city spellings share one answer."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    jobs = []
-    for city in ("Munich", "Munich, Germany"):
-        job = add_job(
-            ws, company="River AG", location=city, url=host + str(len(jobs)) if host else ""
-        )
-        stored(ws, job)
-        jobs.append(job["id"])
-    (key,) = lookups._next(ws)[2]
+    jobs = [
+        fit(ws, "River AG", location=city, url=f"{host}{n}" if host else "")
+        for n, city in enumerate(("Munich", "Munich, Germany"))
+    ]
+    assert len(set(jobs)) == 2 and all(see(loopback, job)["due"] for job in jobs)
     with ws.db.transaction() as conn:
-        profiles.save(conn, key, "claude", finding()["lines"])
+        profiles.save(conn, profiles.company(conn, jobs[0])[0], "claude", finding()["lines"])
     assert all(profiles.profile(ws.db, job)["lines"] for job in jobs)
-    assert lookups._next(ws) is None
-
-
-@pytest.mark.parametrize(
-    ("code", "minutes"),
-    [
-        ("pending_quota", 60),
-        ("timeout", 5),
-        ("tool_violation", 5),
-        ("signed_out", 0),
-        ("pending_login", 0),
-    ],
-)
-async def test_automatic_search_resumes_after_the_job_check_wait(app, monkeypatch, code, minutes):
-    """Retry sign-in on the next poll and let reported holds expire without a new grant."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    job = fit(ws, "River")
-    stamp = now()
-    monkeypatch.setattr(lookups, "now", lambda: stamp)
-    await lookups.run(ws, AsyncMock(return_value={"code": code}))
-    assert ws.get_settings("lookups")["data"]["code"] == code
-    if minutes:
-        stamp = after(stamp, minutes - 1)
-        assert not lookups._next(ws)
-        stamp = after(stamp, 1)
-    work = lookups._next(ws)
-    assert work and next(iter(work[2].values()))[0] == job
-    lookups._check(ws, work, True)
-
-
-def test_settings_only_names_the_account_that_matches_the_grant(app, loopback):
-    """An account from another sign-in must never appear as the owner of this permission."""
-    ws = app.state.workspace
-    ws.helper = Helper(ws)
-    login = ws.ai.read(False, False)["claude"]
-    press(loopback, "allow", provider="claude", account=ACCOUNT)
-    assert loopback.get(PATH).json()["allowed_account"] == ACCOUNT
-    data = ws.get_settings("lookups")["data"]
-    del data["grant"]["exact_login"]
-    ws.set_settings("lookups", data)
-    login["workspace"] = "one"
-    login["login_version"] = login_version("claude", login)
-    assert loopback.get(PATH).json()["code"] == "account_changed"
-    press(loopback, "allow", provider="claude", account=ACCOUNT)
-    assert loopback.get(PATH).json()["allowed_account"] == ACCOUNT
-    login["workspace"] = "two"
-    assert loopback.get(PATH).json()["code"] == "account_changed"
-    login["account"] = "other@example.org"
-    changed = loopback.get(PATH).json()
-    assert changed["allowed_account"] is None
-    assert changed["code"] == "account_changed"
-    press(loopback, "stop")
-    assert loopback.get(PATH).json()["provider"] is None
-
-
-def test_unreadable_codex_notice_blocks_release_and_renewal_but_never_stop(
-    app, loopback, monkeypatch, tmp_path
-):
-    """The owner can still withdraw when the notice check fails."""
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-    ws = app.state.workspace
-    ws.helper = Helper(ws)
-    press(loopback, "allow", provider="codex", account=ACCOUNT)
-
-    def unreadable(program):
-        """Simulate a folder that can no longer be read."""
-        raise PermissionError
-
-    monkeypatch.setattr(ws.ai, "web_notice", unreadable)
-    shown = loopback.get(PATH).json()
-    assert shown["code"] == "notice_unavailable" and not shown["allowed"]
-    body = allow_codex(loopback, shown)
-    assert loopback.post(PATH, json=body).status_code == 409
-    press(loopback, "stop")
-    assert loopback.get(PATH).json()["provider"] is None
-
-
-def test_the_plan_can_end_a_company_quota_wait_early(desk, monkeypatch):  # noqa: F811
-    """As with job checks, a new window can free the next search without a new yes."""
-    ws = desk.ws
-    grant(ws)
-    monkeypatch.setattr(lookups, "now", desk.clock.stamp)
-    fit(ws, "River")
-    work = lookups._next(ws)
-    assert work
-    desk.read(short=100)
-    lookups._finish(ws, work, {}, "pending_quota")
-    assert not lookups._next(ws)
-    desk.read(short=5)
-    work = lookups._next(ws)
-    assert work
-    lookups._check(ws, work, True)
-
-
-def test_only_finished_companies_are_saved_at_the_search_limit(service):
-    """Charge both companies and keep the first answer when the second is absent."""
-    ws, http, program = service
-    river, brook = fit(ws, "River"), fit(ws, "Brook")
-    answer = finding()
-    answer["lines"] = answer["lines"][:5]
-    answer["lines"][0]["url"] = "https://example.net/unreported"
-    lines = hits() * 10 + claude({"companies": [answer]})["stdout"]
-    program("claude", {"stdout": lines}, login=LOGIN)
-    press(http, "allow", provider="claude", account=ACCOUNT)
-    assert len(until(lambda: profiles.profile(ws.db, river))["lines"]) == 4
-    assert profiles.profile(ws.db, brook) is None
-    assert http.get(PATH).json()["remaining"] == 8
-    [seen] = program.runs("claude")
-    assert seen["env"]["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] == "10"
-    assert counted(ws, "web_search") == {"claude": USED}
+    assert not any(see(loopback, job)["due"] for job in jobs)
 
 
 @pytest.mark.parametrize(
@@ -803,26 +658,26 @@ def test_only_finished_companies_are_saved_at_the_search_limit(service):
         {"text": "Weighing scales."},
     ],
 )
-async def test_a_shorter_refresh_keeps_the_old_lines_if_any_were_dropped(app, monkeypatch, change):
+async def test_a_shorter_refresh_keeps_the_old_lines_if_any_were_dropped(
+    app, loopback, monkeypatch, change
+):
     """A complete shorter answer can replace the earlier one."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
     job = fit(ws, "River")
-    key = next(iter(lookups._next(ws)[2]))
     first = after(now(), -91 * DAY)
     with monkeypatch.context() as earlier, ws.db.transaction() as conn:
         earlier.setattr(profiles, "now", lambda: first)
-        profiles.save(conn, key, "codex", finding()["lines"])
+        profiles.save(conn, profiles.company(conn, job)[0], "codex", finding()["lines"])
     old = profiles.profile(ws.db, job)
     answer = finding()
     answer["lines"][1:] = [line | change for line in answer["lines"][1:]]
 
-    async def search(helper, permission, sent, schema, check, *, companies):
+    async def search(helper, grant, sent, schema, check):
         """Return the same company with only one usable line."""
         await check(True)
         return {"urls": [URL], "proposal": {"companies": [answer]}}
 
+    press(loopback, "open", job)
     await lookups.run(ws, search)
     saved = profiles.profile(ws.db, job)
     assert saved["attempted_at"] and saved == old | {
@@ -833,165 +688,161 @@ async def test_a_shorter_refresh_keeps_the_old_lines_if_any_were_dropped(app, mo
     monkeypatch.setattr(lookups, "now", lambda: later)
     monkeypatch.setattr(profiles, "now", lambda: later)
     answer["lines"] = answer["lines"][:1]
+    press(loopback, "open", job)
     await lookups.run(ws, search)
     updated = profiles.profile(ws.db, job)
     assert updated["checked_at"] == later and updated["program"] == "claude"
     assert updated["attempted_at"] is None and len(updated["lines"]) == 1
 
 
-def test_withdrawal_matches_the_permission_or_company_across_queue_changes(app, loopback):
-    """A new permission needs a fresh Stop. Deletion belongs to the selected job."""
+async def test_an_empty_refresh_waits_another_90_days(app, loopback, monkeypatch):
+    """The days count from the last try, also while the earlier lines stay."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    first, other = fit(ws, "River"), fit(ws, "Meadow")
-    before = loopback.get(PATH).json()
-    shown = loopback.get(PATH, params={"job_id": first}).json()
-    press(loopback, "allow", provider="claude", account=ACCOUNT)
-    assert (
-        loopback.post(PATH, json={"action": "stop", "digest": before["digest"]}).status_code == 409
-    )
-    delete = {"action": "delete", "digest": shown["digest"]}
-    assert loopback.post(PATH, json=delete | {"job_id": other}).status_code == 409
-    assert loopback.post(PATH, json=delete | {"job_id": first}).is_success
-    assert [job for job, _ in lookups._next(ws)[2].values()] == [other]
+    job = fit(ws, "River")
+    stamp = first = now()
+    for module in (lookups, profiles):
+        monkeypatch.setattr(module, "now", lambda: stamp)
+    with ws.db.transaction() as conn:
+        profiles.save(conn, profiles.company(conn, job)[0], "claude", FOUND[0])
+    stamp = after(first, 91 * DAY)
+    press(loopback, "open", job)
+    await lookups.run(ws, nothing)
+    assert profiles.profile(ws.db, job)["lines"]
+    stamp = after(first, 180 * DAY)
+    assert not see(loopback, job)["due"]
+    stamp = after(first, 181 * DAY)
+    assert see(loopback, job)["due"]
+
+
+async def test_another_model_ends_the_wait_after_a_refused_one(app, loopback):
+    """The page says to choose another, so that has to help every company."""
+    ws = app.state.workspace
+    job, other = fit(ws, "River"), fit(ws, "Meadow")
+
+    async def refused(helper, grant, sent, schema, check):
+        """The plan has no such model."""
+        await check(True)
+        return {"code": "model_unavailable"}
+
+    press(loopback, "open", job)
+    await lookups.run(ws, refused)
+    assert opened(loopback, other).status_code == 409
+    ws.set_settings("preparation", {"models": {"claude": "sonnet"}})
+    assert opened(loopback, other).is_success
 
 
 def test_delete_cannot_erase_newer_lines(app, loopback):
     """The preview and the displayed profile can refresh at different times."""
     ws = app.state.workspace
-    grant(ws)
     job = add_job(ws, company="Birch")["id"]
     with ws.db.transaction() as conn:
         key, _ = profiles.company(conn, job)
         profiles.save(conn, key, "claude", finding()["lines"])
-    old = loopback.get(PATH, params={"job_id": job}).json()
+    old = see(loopback, job)["digest"]
     with ws.db.transaction() as conn:
         profiles.save(conn, key, "claude", finding()["lines"][:2])
-    fresh = loopback.get(PATH, params={"job_id": job}).json()
-    for change in ({"digest": old["digest"]}, {"digest": fresh["digest"], "expected_version": 1}):
-        body = {"action": "delete", "job_id": job} | change
-        response = loopback.post(PATH, json=body)
+    for change in ({"digest": old}, {"expected_version": 1}):
+        response = send(loopback, "delete", job, **change)
         assert response.status_code == 409
         assert response.json()["error"]["message"] == "Read the company search again."
     assert len(profiles.profile(ws.db, job)["lines"]) == 2
 
 
-@pytest.mark.parametrize("stage", ["queued", "released", "batch"])
-def test_deleting_one_company_keeps_the_other_search(app, loopback, stage):
+@pytest.mark.parametrize("released", [False, True])
+def test_deleting_one_company_keeps_the_other_search(app, loopback, released):
     """Deleting one name cannot drop another company's request or result."""
     ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
     birch, clover = fit(ws, "Birch"), fit(ws, "Clover")
-    if stage != "batch":
-        press(loopback, "check", job_id=clover)
-    if stage == "queued":
-        press(loopback, "delete", job_id=birch)
-    work = lookups._next(ws)
-    assert work and bool(work[4]) == (stage != "batch")
+    press(loopback, "check", clover)
+    if not released:
+        press(loopback, "delete", birch)
+    work, _ = lookups._next(ws)
     lookups._check(ws, work, True)
-    if stage != "queued":
-        press(loopback, "delete", job_id=birch)
+    if released:
+        press(loopback, "delete", birch)
     lookups._check(ws, work, False)
-    found = {key: (finding()["lines"], False) for key in work[2]}
-    lookups._finish(ws, work, found, None)
+    lookups._finish(ws, work, FOUND, None)
     assert profiles.profile(ws.db, clover)["lines"]
     assert profiles.profile(ws.db, birch) is None
-    assert not lookups._next(ws)
+
+
+def test_forgetting_during_another_look_says_nothing_of_a_failure(app, loopback):
+    """The person ended it, so there is nothing to try again."""
+    ws = app.state.workspace
+    job = fit(ws, "Birch")
+    press(loopback, "check", job)
+    work, _ = lookups._next(ws)
+    lookups._check(ws, work, True)
+    press(loopback, "delete", job)
+    lookups._finish(ws, work, FOUND, None)
+    assert not profiles.profile(ws.db, job) and see(loopback, job)["code"] is None
 
 
 def test_delete_cancels_the_matching_request_across_cities(app, loopback):
     """Forgetting a name in one city also cancels a waiting press in another."""
     ws = app.state.workspace
-    grant(ws)
     first = add_job(ws, company="Birch", location="Berlin")["id"]
     second = add_job(ws, company="Birch GmbH", location="Bonn")["id"]
-    press(loopback, "check", job_id=second)
-    work = lookups._next(ws)
-    press(loopback, "delete", job_id=first)
+    press(loopback, "check", second)
+    work, _ = lookups._next(ws)
+    press(loopback, "delete", first)
     assert not lookups._next(ws)
     with pytest.raises(DomainError):
         lookups._check(ws, work, True)
 
 
-def test_another_search_cannot_replace_the_waiting_one(app, loopback):
-    """A check needs current lines and a free queue. Allow replaces the permission."""
+async def test_one_search_at_a_time_and_each_page_says_whose(app, loopback):
+    """Neither another window nor another job can start a second one meanwhile."""
     ws = app.state.workspace
-    grant(ws)
-    first = add_job(ws, company="Birch")["id"]
-    second = add_job(ws, company="Clover")["id"]
-    press(loopback, "check", job_id=first)
-    work = lookups._next(ws)
-    view = loopback.get(PATH, params={"job_id": second}).json()
-    body = {"action": "check", "job_id": second, "digest": view["digest"]}
-    assert loopback.post(PATH, json=body).status_code == 409
-    assert lookups._next(ws) == work
-    press(loopback, "allow", provider="claude", account=ACCOUNT)
-    with pytest.raises(DomainError):
-        lookups._check(ws, work, True)
-    assert not lookups._next(ws)
-
-
-async def test_a_search_belongs_to_the_companies_in_it(app, loopback):
-    """Only their pages say Searching, and only they carry its failure."""
-    ws = app.state.workspace
-    grant(ws)
-    describe(PreferencesService(ws), "looking_for", 0, ["Private wish"])
-    birch, other = fit(ws, "Birch"), add_job(ws, company="Clover")["id"]
+    birch, other = fit(ws, "Birch"), fit(ws, "Clover")
     seen = []
 
     def states():
-        """What Settings and both job pages read now."""
-        views = [loopback.get(PATH, params=job and {"job_id": job}) for job in (None, birch, other)]
-        return [(view.json()["running"], view.json()["code"]) for view in views]
+        """What both job pages read now."""
+        views = [see(loopback, job) for job in (birch, other)]
+        return [(view["running"], view["code"], view["due"]) for view in views]
 
-    async def fail(helper, permission, sent, schema, check, *, companies):
+    async def fail(helper, grant, sent, schema, check):
         """Look while the program searches, then end without an answer."""
-        seen.append(states())
         await check(True)
         helper.begin(AiRun(purpose="web_search", program="claude", model="opus", effort="medium"))
         seen.append(states())
-        view = loopback.get(PATH, params={"job_id": other}).json()
-        body = {"action": "check", "job_id": other, "digest": view["digest"]}
-        assert loopback.post(PATH, json=body).status_code == 409
+        for job in (birch, other):
+            assert send(loopback, "check", job).status_code == 409
         helper.end("web_search")
         return {"code": "timeout"}
 
+    press(loopback, "open", birch)
+    assert states() == [("waiting", None, False), ("another_waiting", None, False)]
+    work = lookups._next(ws)
+    assert opened(loopback, birch).status_code == opened(loopback, other).status_code == 409
+    assert lookups._next(ws) == work
     await lookups.run(ws, fail)
-    assert seen == [
-        [(None, None)] * 3,
-        [("company", None), ("company", None), ("another", None)],
-    ]
-    assert states() == [(None, "timeout"), (None, "timeout"), (None, None)]
-    press(loopback, "check", job_id=other)
-    assert [running for running, _ in states()] == ["waiting", "another_waiting", "waiting"]
-    ws.set_settings("lookups", ws.get_settings("lookups")["data"] | {"code": "signed_out"})
-    assert {code for _, code in states()} == {"signed_out"}
+    assert seen == [[("company", None, False), ("another", None, False)]]
+    assert states() == [(None, "timeout", False), (None, None, True)]
 
 
 async def test_a_web_search_of_a_chat_is_no_company_search(app, loopback):
-    """It holds the one child for a moment, also without a permission for companies."""
+    """It holds the one child for a moment. The press waits for it, also through a pause."""
     ws = app.state.workspace
-    ws.helper = Helper(ws)
     job = add_job(ws, company="Birch")["id"]
     run = AiRun(purpose="web_search", program="claude", model="opus", effort="medium")
     ws.helper.begin(run)
-    for params in ({}, {"job_id": job}):
-        assert loopback.get(PATH, params=params).json()["running"] == "busy"
+    assert see(loopback, job)["running"] == "busy"
     ws.helper.end("web_search")
-    grant(ws)
     # The chat already holds the lock during sign-in, before the helper counts it.
     with (chai_home() / "web.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        press(loopback, "check", job_id=job)
+        press(loopback, "check", job)
         await lookups.run(ws, web_run.search)
-        assert lookups._next(ws)
         ws.helper.begin(run)
-        for paused in (False, True):
+        for paused in (True, False):
             ws.discovery.set_automation(paused)
-            for params in ({}, {"job_id": job}):
-                view = loopback.get(PATH, params=params).json()
-                assert (view["running"], view["code"]) == ("waiting", None)
-                assert view["available"] != paused
+            view = see(loopback, job)
+            assert (view["running"], view["code"]) == ("waiting", None)
+            assert bool(lookups._next(ws)) != paused
         ws.helper.end("web_search")
+    press(loopback, "off")
+    ws.discovery.set_automation(True)
+    refused = send(loopback, "check", job)
+    assert refused.json()["error"]["message"] == "Resume chai on this computer first."

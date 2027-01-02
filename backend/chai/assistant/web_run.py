@@ -25,10 +25,10 @@ class CodexWarning(Forbidden):
 class WebEvents:
     """Count reported actions and collect URLs only from structured results."""
 
-    def __init__(self, runner, companies=1, searches=None):
+    def __init__(self, runner, searches=None):
         """Start with no evidence, even if the answer contains links."""
         self.runner = runner
-        self.budget = searches or SEARCHES_PER_COMPANY * companies
+        self.budget = searches or SEARCHES_PER_COMPANY
         self.ceiling = searches or 2 * self.budget
         self.web_search_calls = 0
         self.calls = set()
@@ -62,14 +62,14 @@ class WebEvents:
         return confirmed
 
 
-async def search(helper, grant, sent, schema, check, *, companies=1):
+async def search(helper, grant, sent, schema, check):
     """Release one public question after checking permission, count it and stop on withdrawal."""
     with (chai_home() / "web.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise DomainError(409, "web_busy", "Another web search is running.") from None
-        data = grant | {"sent": sent, "schema": schema, "companies": companies}
+        data = grant | {"sent": sent, "schema": schema}
         run = AiRun(
             purpose="web_search",
             program=grant["provider"],

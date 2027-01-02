@@ -44,12 +44,9 @@ export function AiList({
   value,
   onPick,
   none,
-  status = true,
 }: {
   label: string;
   programs: Schema<"AIPrograms"> | undefined;
-  /** Company searches show the account beside the permission. */
-  status?: boolean;
   value: Provider | "none" | null;
   onPick: (one: Provider | "none") => void;
   /** Whether to offer none at all. */
@@ -68,7 +65,7 @@ export function AiList({
           ...PROVIDERS.filter((id) => !missing.includes(id)).map((id) => ({
             value: id,
             label: `${PROGRAMS[id].name}, by ${PROGRAMS[id].company}`,
-            hint: status && programs && <Hint id={id} program={programs[id]} />,
+            hint: programs && <Hint id={id} program={programs[id]} />,
           })),
           ...(none
             ? [

@@ -40,13 +40,13 @@ def finding(name="River", city="Bonn", careers=""):
 def test_one_missing_source_costs_just_that_line_and_uncertainty_costs_the_profile():
     """Neither a near match nor a second copy can stand for this company."""
     answer = finding()
-    batch = {"key": {key: answer[key] for key in ("name", "city", "careers")}}
+    clues = {key: answer[key] for key in ("name", "city", "careers")}
     reply = {"urls": [URL], "proposal": {"companies": [answer]}}
     answer["lines"][0]["url"] = URL + "?fake"
-    lines, dropped_lines = profiles.checked(reply, batch)["key"]
+    lines, dropped_lines = profiles.checked(reply, clues)
     assert dropped_lines and len(lines) == 5
     answer["lines"].pop()
-    lines, dropped_lines = profiles.checked(reply, batch)["key"]
+    lines, dropped_lines = profiles.checked(reply, clues)
     assert dropped_lines and len(lines) == 4
     for changes in (
         {"city": "Bremen"},
@@ -54,14 +54,13 @@ def test_one_missing_source_costs_just_that_line_and_uncertainty_costs_the_profi
         {"name": "River AG"},
     ):
         reply["proposal"]["companies"] = [answer | changes]
-        assert profiles.checked(reply, batch) == {}
+        assert profiles.checked(reply, clues) is None
     reply["proposal"]["companies"] = [answer, answer]
-    with pytest.raises(ValueError):
-        profiles.checked(reply, batch)
+    assert profiles.checked(reply, clues) is None
     reply["proposal"]["companies"] = [answer | {"lines": [], "identity_url": None}]
-    assert profiles.checked(reply, batch) == {}
+    assert profiles.checked(reply, clues) is None
     reply["searches_complete"] = True
-    assert profiles.checked(reply, batch) == {"key": ([], False)}
+    assert profiles.checked(reply, clues) == ([], False)
 
 
 def test_the_employer_tool_and_rest_read_the_same_clean_profile(app, mcp, owner_token):
@@ -74,8 +73,8 @@ def test_the_employer_tool_and_rest_read_the_same_clean_profile(app, mcp, owner_
         key, clues = profiles.company(conn, job["id"])
         answer = finding()
         answer["lines"][0]["text"] = "Weigh\u200bing scales."
-        found = profiles.checked({"urls": [URL], "proposal": {"companies": [answer]}}, {key: clues})
-        lines, dropped_lines = found[key]
+        found = profiles.checked({"urls": [URL], "proposal": {"companies": [answer]}}, clues)
+        lines, dropped_lines = found
         profiles.save(conn, key, "claude", lines, dropped_lines=dropped_lines)
     assert profiles.profile(ws.db, different["id"]) is None
     read, error = mcp.call("jobs_employer", {"job_id": other["id"]})
@@ -106,13 +105,6 @@ def test_a_backup_keeps_old_lines_and_dates(workspace, tmp_path):
     view = profiles.profile(workspace.db, job["id"])
     assert view["outdated"] and len(view["lines"]) == 5
     assert view["checked_at"] == data["checked_at"]
-
-
-def test_one_answer_cannot_identify_two_separate_employers_with_the_same_clues():
-    """Different boards can have the same name and city without a reviewed address."""
-    clues = {"name": "River", "city": "Bonn", "careers": ""}
-    reply = {"urls": [URL], "proposal": {"companies": [finding()]}}
-    assert profiles.checked(reply, {"first": clues, "second": clues}) == {}
 
 
 def test_the_public_clues_cannot_mention_a_file_or_skill(workspace, monkeypatch):
@@ -277,25 +269,18 @@ def test_nine_lines_keep_the_first_eight():
     """A ninth line cannot erase the rest of the answer."""
     answer = finding()
     answer["lines"] = [answer["lines"][0] | {"text": f"Line {n}."} for n in range(9)]
-    batch = {"key": {key: answer[key] for key in ("name", "city", "careers")}}
+    clues = {key: answer[key] for key in ("name", "city", "careers")}
     reply = {"urls": [URL], "proposal": {"companies": [answer]}}
-    lines, lost = profiles.checked(reply, batch)["key"]
+    lines, lost = profiles.checked(reply, clues)
     assert not lost
     assert [line["text"] for line in lines] == [f"Line {n}." for n in range(8)]
 
 
-def test_a_copied_careers_address_only_breaks_a_tie_between_companies():
-    """Name and city can identify an entry even when the program fills an empty field."""
+def test_a_changed_careers_address_still_names_the_company():
+    """Name and city identify it even when the program fills an empty field."""
     clues = {"name": "River", "city": "Bonn", "careers": ""}
-    careers = "https://example.org/jobs"
-    answer = finding(careers=careers)
-    reply = {"urls": [URL], "proposal": {"companies": [answer]}}
-    assert set(profiles.checked(reply, {"one": clues})) == {"one"}
-    other = clues | {"careers": "https://example.net/jobs"}
-    assert not profiles.checked(reply, {"one": clues, "two": other})
-    assert set(profiles.checked(reply, {"one": clues | {"careers": careers}, "two": other})) == {
-        "one"
-    }
+    answer = finding(careers="https://example.org/jobs")
+    assert profiles.checked({"urls": [URL], "proposal": {"companies": [answer]}}, clues)
 
 
 def test_only_the_sent_careers_address_can_identify_a_company_without_a_result():
@@ -305,8 +290,8 @@ def test_only_the_sent_careers_address_can_identify_a_company_without_a_result()
     answer = finding(careers=careers) | {"identity_url": careers}
     answer["lines"][0]["url"] = careers
     reply = {"urls": [URL], "proposal": {"companies": [answer]}}
-    assert not profiles.checked(reply, {"one": clues | {"careers": ""}})
-    lines, dropped = profiles.checked(reply, {"one": clues})["one"]
+    assert not profiles.checked(reply, clues | {"careers": ""})
+    lines, dropped = profiles.checked(reply, clues)
     assert dropped and len(lines) == 5 and all(line["url"] == URL for line in lines)
 
 
@@ -319,34 +304,16 @@ def test_missing_parameters_can_only_come_from_one_reported_page():
     reply = {"urls": [URL, full], "proposal": {"companies": [answer]}}
     for short in (page, page + "?article=3"):
         answer["lines"][0]["url"] = short
-        lines, dropped = profiles.checked(reply, {"one": clues})["one"]
+        lines, dropped = profiles.checked(reply, clues)
         assert not dropped and lines[0]["url"] == full
     for wrong in (page + "?article=4", page + "/", page + "#other", "http://example.org/news"):
         answer["lines"][0]["url"] = wrong
-        lines, dropped = profiles.checked(reply, {"one": clues})["one"]
+        lines, dropped = profiles.checked(reply, clues)
         assert dropped and len(lines) == 5
     reply["urls"].append(page + "?article=4")
     answer["lines"][0]["url"] = page + "?article=3"
-    lines, dropped = profiles.checked(reply, {"one": clues})["one"]
+    lines, dropped = profiles.checked(reply, clues)
     assert dropped and len(lines) == 5
     answer["lines"][0]["url"] = full
-    lines, dropped = profiles.checked(reply, {"one": clues})["one"]
+    lines, dropped = profiles.checked(reply, clues)
     assert not dropped and lines[0]["url"] == full
-
-
-def test_a_careers_address_cannot_belong_to_another_company_in_the_batch():
-    """A copied address or identity cannot point to another member of this batch."""
-    careers = "https://example.net/jobs"
-    batch = {
-        "one": {"name": "River", "city": "Bonn", "careers": ""},
-        "two": {"name": "Meadow", "city": "Bonn", "careers": careers},
-    }
-    reply = {"urls": [URL, careers], "proposal": {"companies": []}}
-    for field in ("careers", "identity_url"):
-        reply["proposal"]["companies"] = [finding() | {field: careers}]
-        assert profiles.checked(reply, batch) == {}
-
-    # Even a complete copy with its own name and city cannot share an identity.
-    other = finding("Meadow", careers=careers)
-    reply["proposal"]["companies"] = [other, other | {"name": "River"}]
-    assert profiles.checked(reply, batch) == {}
