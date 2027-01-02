@@ -17,9 +17,18 @@ from assistant.test_preparation_harness import stream
 from chai.assistant import answer, browser
 from chai.career import ProfileUpdate
 from chai.desk import chat, inputs, second_look
-from cli.test_match import FITS, Search, antigravity, claude, clis, counted  # noqa: F401
+from cli.test_match import (  # noqa: F401
+    FITS,
+    Search,
+    antigravity,
+    claude,
+    clis,
+    codex,
+    counted,
+)
 from desk import test_writing
 from desk.test_conversation import talk  # noqa: F401
+from desk.test_profile_chat import codex_cli
 from desk.test_second_look import said
 from preparation_fixtures import PROFILE, career_entry, highlight
 
@@ -111,7 +120,7 @@ def test_antigravity_checks_a_draft_and_a_new_tool_asks_nothing(page, tmp_path):
 
 
 def test_one_yes_covers_every_message_and_contacts_stay_out(page):
-    """Without it nothing goes, also not to a caller that says so itself. A second message includes the history, with contacts and private facts left out."""
+    """Without it nothing goes, also not to a caller that says so itself. Contacts and private facts stay out."""
     http, path = page.http, page.path
     assert "Night work" not in press(page)[0]["sent"]
     with page.ws.db.transaction() as conn:
@@ -212,9 +221,10 @@ def test_another_sign_in_needs_another_yes_and_the_old_one_cannot_send(page):
     assert page.http.post(page.path, json=next_body).json()["error"]["code"] == "permission"
 
 
-def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page, monkeypatch):
+def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page):
     """Even another workspace with the same account name needs its own permission."""
-    server(page, "ordinary")
+    codex_cli(page, codex({"text": "<draft>My draft.</draft>"}), "draft")
+    page.ws.db.execute("DELETE FROM settings WHERE key='preparation'")
     shown, _ = press(page, provider="codex")
     assert shown["account"] == APPROVED
     assert (shown["model"], shown["effort"]) == ("gpt-6.2-sol", "medium")
@@ -222,12 +232,12 @@ def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page, monkeypat
         "/api/v1/preparation", json={"provider": "codex", "model": "sample", "effort": "low"}
     ).raise_for_status()
     shown, body = press(page, provider="codex")
-    monkeypatch.setattr(test_answer, "QUESTION", shown["sent"])
-    server(page, "draft")
     answer = finished(page, send(page, body))
     assert answer["state"] == "complete", answer
     assert answer["parts"][0]["looked"] and answer["parts"][0]["marks"] == []
     assert answer["parts"][0]["checked_by"] == "codex"
+    [run] = page.clis.runs("codex")
+    assert run["prompt"].endswith(shown["sent"]) and "sample" in run["argv"]
     assert counted(page.ws, "chat")["codex"]["runs"] == 2
     assert press(page, provider="codex")[0]["allowed"]
     server(page, "other_workspace")
@@ -237,7 +247,7 @@ def test_codex_uses_the_previewed_workspace_and_the_chosen_model(page, monkeypat
 def pause(page):
     """Let the service read a whole draft before the stand-in finishes its answer."""
     program = f"""#!{sys.executable}
-import sys,time
+import json,sys,time
 from pathlib import Path
 if "--version" in sys.argv:
     sys.exit()
@@ -245,6 +255,8 @@ if "status" in sys.argv:
     print({LOGIN["stdout"][0]!r})
     sys.exit()
 sys.stdin.read()
+talk = (sys.argv[sys.argv.index("--session-id") + 1])
+print(json.dumps({{"type": "system", "subtype": "init", "session_id": talk}}),flush=True)
 print({json.dumps(delta(TEXT))!r},flush=True)
 while not Path(sys.argv[0]).with_suffix(".go").exists():
     time.sleep(.02)
@@ -350,31 +362,6 @@ def test_a_late_answer_cannot_recreate_or_overwrite_a_talk(page, delete):
         assert [person["number"], reply["number"]] == [1, 2]
 
 
-def test_the_thirtieth_message_is_the_last_until_a_fresh_start(page):
-    """A full talk can still be read and cleared."""
-    http, path = page.http, page.path
-    with page.ws.db.transaction() as conn:
-        conn.execute("INSERT INTO chats(application_id) VALUES(?)", (page.key,))
-        conn.executemany(
-            "INSERT INTO chat_messages(id,application_id,number,by,text,as_sent,state,created_at,provider,model,delivered)"
-            " VALUES(?,?,?,?,'Hello','Hello','complete','now','claude','sonnet',1)",
-            [(str(n), page.key, n, "person" if n % 2 else "chai") for n in range(1, 59)],
-        )
-    _, body = press(page)
-    assert finished(page, send(page, body))["number"] == 60
-    full, body = press(page)
-    assert full["code"] == "chat_full" and full["sent"]
-    assert http.post(path, json=body).json()["error"]["code"] == "chat_full"
-    http.delete(path, params={"expected_version": 2}).raise_for_status()
-    assert not press(page)[0]["code"]
-    assert (
-        http.post(
-            path + "/preview", json=TURN | {"expected_version": 3, "text": "x" * 2001}
-        ).status_code
-        == 422
-    )
-
-
 def test_a_profile_edit_does_not_put_a_removed_name_back_in_the_history(page):
     """Contacts on both sides stay out, including when a draft is checked again."""
     page.clis(
@@ -459,7 +446,7 @@ def test_a_draft_without_a_second_look_keeps_its_warning(page, reason):
 
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])
-def test_profile_address_and_wrapped_phone_stay_out_of_both_calls(page, provider, monkeypatch):
+def test_profile_address_and_wrapped_phone_stay_out_of_both_calls(page, provider):
     """The ad, label, options, facts and message all pass the same contact filter."""
     private = (
         "Fiktiver Straße 12, 80331 Munich, +49 151 234\n56789 Work, 0151-234-56789, "
@@ -493,22 +480,19 @@ def test_profile_address_and_wrapped_phone_stay_out_of_both_calls(page, provider
         shown, _ = inputs.preview(conn, page.key, "en", [])
         inputs.remember(conn, [item | {"goes": True} for item in shown["in_short"]])
     if provider == "codex":
-        page.http.patch(
-            "/api/v1/preparation", json={"provider": "codex", "model": "sample", "effort": "low"}
-        ).raise_for_status()
-        server(page, "ordinary")
+        codex_cli(page, codex({"text": "<draft>My draft.</draft>"}), "draft")
     shown, body = press(page, text="Here too " + private, provider=provider)
-    if provider == "codex":
-        monkeypatch.setattr(test_answer, "QUESTION", shown["sent"])
-        received = server(page, "draft")
     reply = finished(page, send(page, body))
     assert (
         reply["state"] == "complete" and page.http.get(page.path).json()["messages"][0]["delivered"]
     )
     if provider == "codex":
-        prompts = [
+        prompts = [run["prompt"] for run in page.clis.runs("codex")]
+        prompts[0] = prompts[0].partition("\n")[2]
+        received = (page.clis.folder / "codex.received").read_text().splitlines()
+        prompts += [
             msg["params"]["input"][0]["text"]
-            for msg in map(json.loads, received.read_text().splitlines())
+            for msg in map(json.loads, received)
             if msg["method"] == "turn/start"
         ]
     else:
@@ -601,7 +585,7 @@ def test_quota_after_release_is_not_an_unsent_message(page):
     _, body = press(page)
     assert finished(page, send(page, body))["code"] == "pending_quota"
     assert page.http.get(page.path).json()["messages"][0]["delivered"]
-    assert "I planned routes." in press(page, text="More?")[0]["sent"]
+    assert press(page, text="More?")[0]["continues"]
 
 
 def test_look_again_checks_a_kept_draft_and_an_edited_answer_is_no_longer_that_draft(page):

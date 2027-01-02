@@ -42,11 +42,26 @@ def keep_talk(conn, key, message_id, talk, *, started=False):
     )
 
 
-def end_profile_talk(conn):
-    """The next message starts a new talk. The clean-up deletes the one that no chat names."""
+def end_talks(conn, *, desk=True):
+    """The next message starts a new talk. The clean-up deletes those that no chat names.
+
+    What the Desk never sends, such as a wish, ends only the one of Profile.
+    """
     conn.execute(
         "UPDATE chats SET permission=json_remove(permission,'$.talk') "
-        "WHERE application_id IS NULL AND json_valid(permission)"
+        "WHERE (? OR application_id IS NULL) AND json_valid(permission)",
+        (desk,),
+    )
+
+
+def leave_talk(conn, key):
+    """The clean-up deletes the talk at the harness. What is left tells which messages a new talk
+    may begin with, should the person write again.
+    """
+    conn.execute(
+        "UPDATE chats SET permission=json_remove(permission,'$.talk.id','$.talk.used') "
+        "WHERE application_id IS ? AND json_valid(permission)",
+        (key,),
     )
 
 
@@ -55,13 +70,13 @@ def advance_profile(conn):
     conn.execute("UPDATE chats SET version=version+1 WHERE application_id IS NULL")
 
 
-def keep_profile_local(conn):
+def keep_profile_local(conn, *, desk=True):
     """Keep earlier turns on screen only, even if a chat change already hid the deleted record."""
     conn.execute(
         "UPDATE chat_messages SET parts=json_set(parts,'$[0].kind','local') "
         "WHERE application_id IS NULL AND by='chai' AND parts->>'$[0].kind'='sources'"
     )
-    end_profile_talk(conn)
+    end_talks(conn, desk=desk)
     # A late reply must not reopen the talk after a deletion.
     if conn.execute(STOP_CHAT + " AND application_id IS NULL").rowcount:
         advance_profile(conn)

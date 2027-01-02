@@ -140,7 +140,7 @@ test("the page says what the harness still knows and where a new talk begins", a
 }) => {
   const { seen, data } = await setup(page);
   await open(page);
-  const told = "The harness already has the rest of this talk.";
+  const told = "The harness already has the rest. This is what is new.";
   const hidden = "Hidden and unchecked facts";
   const line = "New talk. The harness does not know the messages above.";
   await input(page).fill("I used SQL.");

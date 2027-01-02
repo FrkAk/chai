@@ -10,7 +10,7 @@ from secrets import token_hex
 from typing import NamedTuple
 
 from ..actors import require_owner
-from ..common import encode
+from ..common import encode, filled
 from ..errors import DomainError, conflict
 from ..store import chats
 from ..store.idempotency import fingerprint
@@ -235,7 +235,7 @@ def _identities(targets):
     }
 
 
-def check_list_removal(conn, stored, items):
+def check_list_removal(conn, stored, items, *, desk=True):
     """Outside chat, a missing skill or wish ends sharing even when another takes its place."""
 
     def identities(values):
@@ -243,7 +243,7 @@ def check_list_removal(conn, stored, items):
         return Counter(fingerprint({"skill": v} if isinstance(v, str) else v) for v in values)
 
     if identities(json.loads(stored)) - identities(items):
-        chats.keep_profile_local(conn)
+        chats.keep_profile_local(conn, desk=desk)
 
 
 def _exchanges(conn):
@@ -302,16 +302,6 @@ def follow_replacements(conn, replies, cutoff):
     )
 
 
-def _fill(template, **sections):
-    """Put in the words of each section. One without any goes with its heading."""
-    for name, words in sections.items():
-        token = "{" + name + "}\n"
-        if words is None and token in template:
-            before, after = template.split(token)
-            template = before.rsplit("{marker}", 1)[0] + after
-    return template.format(**sections)
-
-
 def _said(conn, talk, private, answering):
     """The person's numbered messages that the harness may have in this talk."""
     words = [
@@ -363,7 +353,7 @@ def preview(
         _, cutoff = _history(conn, records[0], identities, demands)
         if cutoff and cutoff["number"] > talk["from"]:
             talk = None
-    known = bool(talk) and talk["profile"] == state
+    known = bool(talk) and talk.get("known") == state
     if not known:
         # Labels are never used twice, so an old one cannot name another record.
         after = talk["labels"] if talk else 0
@@ -377,14 +367,14 @@ def preview(
     # The labels of the newest profile start above "after". "labels" is the highest one so far.
     kept = {
         "marker": talk["marker"] if talk else mark,
-        "profile": state,
+        "known": state,
         "after": after,
         "labels": max([after, *(int(label[1:]) for label in targets)]),
     }
     if searched:
         template = "\n\n".join(part for part in template.split("\n\n") if "<search/>" not in part)
     # A changed profile without any demands must say so, or the earlier ones would still count.
-    prompt = _fill(
+    prompt = filled(
         later if talk else template,
         marker=kept["marker"],
         wishes=None if known else "\n".join(wishes),

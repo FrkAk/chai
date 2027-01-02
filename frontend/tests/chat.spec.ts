@@ -64,6 +64,7 @@ async function setup(page: Page, sent = false) {
   const talk: Schema<"Conversation"> = {
     version: 0,
     messages: [],
+    new_talk: null,
     kept: {},
     read_only: sent,
     search: true,
@@ -83,7 +84,7 @@ async function setup(page: Page, sent = false) {
     code: null,
     message: null,
     ad_cut: false,
-    left_out: 0,
+    continues: false,
     digest: "a".repeat(64),
     second_look: "Second request with the draft",
   };
@@ -355,9 +356,14 @@ test("plan, busy, sign-in and restart messages stay readable at the end of 30 tu
     "restarts",
   ])
     await expect(messages).toContainText(word);
-  await expect(input).toHaveCount(0);
+  await expect(input).toBeVisible();
   await button("See what goes").click();
   await button("Delete the talk").click();
+  await expect(
+    page.getByText(
+      "Chai deletes it here and in the harness. Your kept answers stay.",
+    ),
+  ).toBeVisible();
   const confirm = page.getByRole("dialog", {
     name: "Delete the talk",
   });
@@ -379,14 +385,46 @@ test("plan, busy, sign-in and restart messages stay readable at the end of 30 tu
   await expect(messages).toContainText("Ask about this job");
 });
 
+test("the page says what the harness has of this talk and where a new one begins", async ({
+  page,
+}) => {
+  const { talk, preview, open, messages, input, button } = await setup(page);
+  const keeps = "The harness keeps this talk on this computer";
+  const rest = "The harness already has the rest. This is what is new.";
+  talk.messages = [message(1, "Which routes?"), message(2, "City routes.")];
+  await open();
+  await expect(messages).not.toContainText("New talk.");
+  await input.fill("Shorter?");
+  await button("See what goes").click();
+  await expect(messages).toContainText(keeps);
+  await expect(messages).not.toContainText(rest);
+  await button("Back").click();
+  preview.continues = true;
+  await button("See what goes").click();
+  await expect(messages).toContainText(rest);
+  await button("Back").click();
+  talk.new_talk = 3;
+  await button("Send").click();
+  await expect(messages).toContainText(
+    /City routes\..*New talk\. The harness does not know the messages above\.Shorter\?/s,
+  );
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+});
+
 test("sent applications show only their existing talk", async ({ page }) => {
-  const { talk, open, messages, input, button } = await setup(page, true);
+  const { talk, preview, open, messages, input, button } = await setup(
+    page,
+    true,
+  );
+  preview.code = "sent";
   talk.messages = [message(1, question), message(2, answer)];
   await open();
   await expect(messages).toContainText("power meters");
   await expect(input).toHaveCount(0);
   await button("See what goes").click();
   await expect(messages).toContainText("Anthropic");
+  await expect(messages).not.toContainText("The harness keeps this talk");
   await expect(button("Delete the talk")).toHaveCount(0);
   if (isPhone(page)) {
     await page.keyboard.press("Escape");
@@ -971,14 +1009,12 @@ test("an interrupted delivery stays in the talk without a retry until the progra
   page,
 }) => {
   const { talk, open, messages, input, button } = await setup(page);
-  for (let n = 1; n < 59; n += 2)
-    talk.messages.push(message(n, "Earlier"), message(n + 1, "Done"));
   const person: Schema<"ChatMessage"> = {
-    ...message(59, question),
+    ...message(1, question),
     delivered: null,
     as_sent: "Shorter",
   };
-  talk.messages.push(person, message(60, "", "stopped"));
+  talk.messages.push(person, message(2, "", "stopped"));
   const unknown = "Chai does not know whether your message arrived.";
   await open();
   await expect(messages).toContainText(unknown);
@@ -995,7 +1031,6 @@ test("an interrupted delivery stays in the talk without a retry until the progra
   await open();
   await expect(messages).not.toContainText(unknown);
   await expect(messages).toContainText("What went: Shorter");
-  await expect(input).toHaveCount(0);
 });
 
 test("only confirmed delivery offers a new try after a failure, separate from the first request", async ({

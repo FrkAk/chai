@@ -4,6 +4,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import datetime
+from typing import NamedTuple
 
 from .. import ai_runs
 from ..access import GENERATION
@@ -17,15 +18,24 @@ from ..models import Question
 from ..store import chats
 from ..store.idempotency import fingerprint
 from . import chat, chat_web, conversation, inputs, second_look
+from .saved_talk import SEARCHED, SavedTalk, holder
 
-MESSAGES = {
-    "sent": "You can only read this conversation after sending.",
-    "chat_full": "You wrote 30 messages. Delete the talk to ask another question.",
-}
+MESSAGES = {"sent": "You can only read this conversation after sending."}
+
+
+class Going(NamedTuple):
+    """What goes with one message: in the talk that the harness has, or as the first of a new one."""
+
+    sent: str
+    state: dict
+    number: int
+    first: Going | None = None
 
 
 def _context(ws, conn, app, provider, account):
-    """What the talk rests on, and a digest to notice any change of it while the turn runs."""
+    """What the talk rests on, a digest to notice any change of it while the turn runs, and what of
+    the person's the harness gets.
+    """
     key = app["id"]
     job, _ = inputs.job_data(conn, key)
     private = private_words(conn)
@@ -56,7 +66,23 @@ def _context(ws, conn, app, provider, account):
     job = {name: chat.as_sent(value, private) for name, value in job.items()}
     today = datetime.now(day_zone.get()).date()
     talk = chat.Talk(job, facts, [], questions, private, today, lines, rules)
-    return talk, scope
+    shared = [f"story {entry.id}" for entry in facts.entries if entry.in_short]
+    shared += [item.id for item in (*facts.entries, *facts.highlights)]
+    # Another entry can stand for the same skill once the order changes.
+    shared += [s.name.casefold() if s.id.startswith("skill:") else s.id for s in facts.skills]
+    shared += [encode(company)] * bool(lines)
+    return talk, scope, sorted(shared)
+
+
+def _doubts(rows, private):
+    """Each sentence of a draft that a second look doubts, with its reason."""
+    return [
+        chat.as_sent(f'"{mark["text"]}" {mark["why"]}', private, reply=True)
+        for row in rows
+        for part in json.loads(row["parts"])
+        for mark in part.get("marks") or ()
+        if mark["reason"] == "unsaid"
+    ]
 
 
 def _has_contacts(text, private):
@@ -95,24 +121,32 @@ def _prepare(ws, conn, key, request, body, account, code=None):
     ):
         raise DomainError(422, "draft", "Choose a draft or write a message.")
     # A new turn covers today's lines. A running turn uses its own copy until Forget.
-    talk, scope = _context(ws, conn, app, body.provider, account)
+    talk, scope, shared = _context(ws, conn, app, body.provider, account)
     model, effort = ai_runs.choice(conn, "chat", body.provider)
+    who = holder(body.provider, account, model)
+    last = saved = chats.saved_talk(conn, key)
+    # It ends once something that went is no longer shared.
+    if saved and not (saved["holder"] == who and {*saved["shared"]} <= {*shared}):
+        saved = None
     material = fingerprint(
         {"scope": scope, "company_lines": talk.company_lines, "model": model, "effort": effort}
     )
     retry = draft = None
     for person, reply in zip(rows[::2], rows[1::2], strict=True):
+        if last and person["number"] == last["from"]:
+            talk.messages.clear()
         delivered = chats.delivery(person)
-        if not delivered:
-            if (
-                not body.message_id
-                and (person["text"], person["question_id"]) == (body.text, body.question_id)
-                and (not body.retry_id or body.retry_id == person["id"])
-            ):
-                if delivered is False:
-                    retry = person
-                elif not code:
-                    conflict("Chai does not know whether this message arrived.")
+        if (
+            not delivered
+            and not body.message_id
+            and (person["text"], person["question_id"]) == (body.text, body.question_id)
+            and (not body.retry_id or body.retry_id == person["id"])
+        ):
+            if delivered is False:
+                retry = person
+            elif not code:
+                conflict("Chai does not know whether this message arrived.")
+        if delivered is False:
             continue
         talk.messages.append(chat.Message("person", person["as_sent"], person["question_id"]))
         if reply["id"] == body.message_id:
@@ -134,8 +168,8 @@ def _prepare(ws, conn, key, request, body, account, code=None):
         missing("Form question")
     text = ""
     if not draft:
-        if len(talk.messages) >= 60:
-            code = code or "chat_full"
+        if not saved:
+            talk.messages.clear()
         text = chat.as_sent(retry["as_sent"] if retry else body.text, talk.private)
         talk.messages.append(chat.Message("person", text, body.question_id))
     setting = conversation.settings(current)
@@ -160,7 +194,9 @@ def _prepare(ws, conn, key, request, body, account, code=None):
             "retry": body.retry_id,
         }
     )[:32]
-    sent = chat.Sent("", 0, False) if draft else chat.question(talk, marker)
+    sent, going = chat.Sent("", False), None
+    if not draft:
+        sent, going = _going(talk, marker, saved, {"holder": who, "shared": shared}, rows)
     look_marker = fingerprint({"look": marker})[:32]
     look, reason = _look(talk, draft["text"] if draft else "(the last complete draft)", look_marker)
     if draft and not look:
@@ -186,7 +222,7 @@ def _prepare(ws, conn, key, request, body, account, code=None):
         "second_look": look,
         "as_sent": text,
         "ad_cut": sent.ad_cut,
-        "left_out": sent.left_out,
+        "continues": bool(going and going.first),
         "allowed": answer.allowed(conn, body.provider, account),
         "search": talk.search,
         "search_model": search_model,
@@ -195,8 +231,35 @@ def _prepare(ws, conn, key, request, body, account, code=None):
         "notice": notice,
     }
     # Stop follows each turn.
-    setting = {"on": setting["on"], "turn": current["version"] + 1}
-    return shown, talk, setting, scope, (marker, look_marker if look else None), retry
+    setting["turn"] = current["version"] + 1
+    return shown, talk, setting, scope, look_marker if look else None, retry, going
+
+
+def _going(talk, marker, saved, terms, rows):
+    """The text for this message, and what chai keeps of the talk once it is answered."""
+    alone = replace(talk, messages=talk.messages[-1:])
+    sent = chat.question(alone, marker)
+    state = terms | {"marker": marker, "known": chat.state_of(alone) | {"doubts": []}}
+    going = Going(sent.text, state, 1)
+    if not saved:
+        return sent, going
+    number = sum(message.by == "person" for message in talk.messages)
+    if "id" not in saved:
+        # The stamp Applied ended it and was taken back. A new one begins with the same messages.
+        try:
+            sent = chat.question(talk, marker)
+        except DomainError:
+            del talk.messages[:-1]
+            return sent, going
+        state |= {"from": saved["from"], "known": chat.state_of(talk) | {"doubts": []}}
+        return sent, Going(sent.text, state, number)
+    replies = [row for row in rows if row["by"] == "chai" and row["number"] > saved["from"]]
+    known = saved["known"] or {}
+    doubts = {fingerprint({"doubt": line}): line for line in _doubts(replies, talk.private)}
+    fresh = [line for mark, line in doubts.items() if mark not in known.get("doubts", ())]
+    sent = chat.later(talk, saved["marker"], number, known, fresh)
+    state = saved | terms | {"known": chat.state_of(talk) | {"doubts": [*doubts]}}
+    return sent, Going(sent.text, state, number, going)
 
 
 async def preview(ws, key, body, request):
@@ -227,7 +290,7 @@ async def preview_for(ws, request, body, prepare, *args):
 def _reserve(ws, key, body, request, message_id):
     """A second window cannot reuse the same preview or release a changed prompt."""
     with ws.db.transaction() as conn:
-        shown, talk, setting, scope, marker, retry = _prepare(
+        shown, talk, setting, scope, marker, retry, going = _prepare(
             ws, conn, key, request, body, body.account
         )
         if code := shown["code"]:
@@ -251,10 +314,11 @@ def _reserve(ws, key, body, request, message_id):
                 (body.part, encode(parts), message_id),
             )
             chats.record(conn, key, "chat_check_started", message_id)
+            number = None
         else:
             if not shown["as_sent"] and not body.question_id:
                 raise DomainError(422, "empty", "Write a message or choose a question on the form.")
-            chats.reserve(
+            number = chats.reserve(
                 conn,
                 key,
                 message_id,
@@ -272,7 +336,7 @@ def _reserve(ws, key, body, request, message_id):
             model=shown["model"],
             effort=shown["effort"],
         )
-        return run, shown, talk, scope, marker
+        return run, shown, talk, scope, marker, going, number
 
 
 def _count(talk, item):
@@ -328,14 +392,20 @@ def _finish_look(conn, key, row, reply, reason, provider):
     chats.record(conn, key, "chat_checked" if result.looked else "chat_unchecked", row["id"])
 
 
-async def _write(ws, request, answering, body, run, shown, talk, scope, markers):
-    """Save each phase independently. A later retry of the same draft has another version."""
+async def _write(ws, request, answering, body, run, shown, talk, scope, marker, going, number):
+    """Save each phase independently. A later retry of the same draft has another version.
+
+    A talk that starts now begins at ``number``.
+    """
     key, account = run.subject, shown["account"]
-    chat_marker, marker = markers
     message_id = body.message_id or answering.id
     web = {"kind": "web", "lines": talk.company_lines}
-    known = set(chat.ADDRESS.findall(shown["sent"]))
+    # A later message does not repeat what the harness has.
+    known = set(chat.ADDRESS.findall((going.first or going).sent if going else ""))
     known.update(line["url"] for line in talk.company_lines)
+    kept = going and SavedTalk(
+        ws.db, key, message_id, {"from": number} | going.state, shown["continues"]
+    )
 
     def check(conn, ready, *, sending=True):
         """Check the row on each poll, the material before disclosure and acceptance, and the
@@ -371,10 +441,7 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
         check(conn, ready)
         if ready:
             chats.release(conn, key, message_id)
-
-    def delivered():
-        """Record the receipt even if Stop came just after sending."""
-        chats.delivered(ws.db, key, message_id)
+            kept.keep(conn)
 
     def save(snapshot):
         """Save the final marks and reserve the look in a single transaction."""
@@ -399,6 +466,8 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
                 return None
             except DomainError:
                 state, code = "stopped", "material_changed"
+            if state == "complete":
+                kept.keep(conn, answered=True)
             if web["lines"] or web.get("status"):
                 parts.append(web)
             chats.save(
@@ -426,20 +495,11 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
             row = conn.execute("SELECT * FROM chat_messages WHERE id=?", (message_id,)).fetchone()
             _finish_look(conn, key, row, reply, reason, run.program)
 
-    async def write(writer, sent, first):
-        """Only the first answer delivers a message. Never stream a possible search request."""
+    async def write(writer, sent):
+        """Never stream a possible search request."""
         async with asyncio.TaskGroup() as group:
             group.create_task(
-                writer.run(
-                    ws,
-                    request,
-                    run,
-                    account=account,
-                    sent=sent,
-                    check=release if first else check,
-                    background=True,
-                    on_sent=delivered if first else None,
-                )
+                kept.run(writer, ws, request, run, account=account, sent=sent, check=release)
             )
             async for line in writer.events():
                 snapshot = json.loads(line)
@@ -452,7 +512,12 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
     if body.message_id:
         prompt = shown["second_look"]
     else:
-        snapshot = await write(answering, shown["sent"], True)
+        snapshot = await write(answering, going.sent)
+        if kept.lost(answering):
+            going = going.first
+            talk = replace(talk, messages=talk.messages[-1:])
+            kept.start_again({"from": number} | going.state)
+            snapshot = await write(answer.Answer(), going.sent)
         if (
             talk.search
             and snapshot["state"] == "complete"
@@ -461,26 +526,16 @@ async def _write(ws, request, answering, body, run, shown, talk, scope, markers)
             web["status"], found = await chat_web.search(
                 ws, request, run, shown, searching, talk.private
             )
-            # Keep the same omissions even though the search instruction now drops out.
-            sent = shown["sent"].replace(chat.SEARCH_RULE, "", 1)
-            extra = chat.company_text(found, chat_marker)
-            if len(sent) + len(extra) > chat.MOST:
-                web["status"] = "failed"
-                found = []
-            if found:
-                form = f"{chat_marker} questions on the form"
-                sent = sent.replace(form, extra + form, 1)
-                known.update(line["url"] for line in found)
-                talk = replace(talk, company_lines=[*talk.company_lines, *found])
-            else:
-                sent = shown["sent"].replace(
-                    chat.SEARCH_RULE,
-                    "Nothing was found on the web, so use only what is here and say what remains unknown.\n",
-                    1,
-                )
-            web["lines"] = talk.company_lines
+            known.update(line["url"] for line in found)
+            web["lines"] = [*talk.company_lines, *found]
             await asyncio.to_thread(save, {"state": "writing", "text": "", "code": None})
-            snapshot = await write(answer.Answer(), sent, False)
+            sent = SEARCHED.format(
+                marker=kept.state["marker"],
+                web=chat.company_text(found)
+                or "Nothing was found on the web, so use only what is here and say what remains unknown.",
+                number=going.number,
+            )
+            snapshot = await write(answer.Answer(), sent)
         if snapshot["text"].strip() == chat.SEARCH:
             snapshot.update(text="", state="failed", code="unusable_answer")
         prompt = await asyncio.to_thread(save, snapshot)

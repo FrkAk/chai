@@ -49,12 +49,12 @@ CHANGE = {"quotes": [{"message": 1, "text": "SQL"}], "from": [], "into": [ITEM],
 REPLY = {"changes": [CHANGE], "reply": "Which project?", "question": None}
 
 
-def codex_cli(page, answer):
+def codex_cli(page, answer, scenario="profile"):
     """Codex with its own server for the account and an ordinary run for each message."""
     page.clis("codex", answer, login=CODEX | {"workspace": "workspace-1"})
     program = page.clis.folder / "codex"
     run = program.read_text()
-    test_answer.server(page, "profile")
+    test_answer.server(page, scenario)
     chosen = "server if '--forced-login-method' in sys.argv else run"
     program.write_text(
         f"{run.splitlines()[0]}\nimport sys\n"
@@ -388,7 +388,7 @@ async def test_a_new_talk_knows_nothing_of_the_old_one(page, change):
         return
     else:
         with page.ws.db.transaction() as conn:
-            chats.end_profile_talk(conn)
+            chats.end_talks(conn)
         with acting_as(OWNER):
             decision = page.ws, page.request, first["id"], 0
             save(*decision, compare(*decision)["digest"])

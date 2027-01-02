@@ -62,6 +62,8 @@ def prepare(
         event = json.loads(line.decode(), object_pairs_hook=unique_keys)
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             raise TypeError
+        if talk:
+            begun(event)
         if event["type"] == "stream_event":
             part = event["event"]
             if part["type"] == "content_block_delta" and part["delta"]["type"] == "text_delta":
@@ -76,23 +78,33 @@ def prepare(
         else:
             events.append(event)
 
+    def begun(event):
+        """A talk that is gone takes no message. Only the first event shows that this one did."""
+        nonlocal on_sent
+        if event.get("subtype") == "init":
+            talk.claim("claude", event["session_id"])
+            if on_sent:
+                on_sent()
+                on_sent = None
+
     if schema_path is None:
-        limits = {"limit": 4 << 20, "observe": observe, "keep_stdout": False, "on_sent": on_sent}
+        limits = {
+            "limit": 4 << 20,
+            "observe": observe,
+            "keep_stdout": False,
+            "on_sent": None if talk else on_sent,
+        }
     elif talk:
 
-        def begun(line):
-            """A talk that is gone takes no message. Only the first event shows that this one did."""
-            nonlocal on_sent
+        def first(line):
+            """Other lines are for the decoder."""
             event = {}
             with contextlib.suppress(ValueError):
                 event = json.loads(line)
-            if isinstance(event, dict) and event.get("subtype") == "init":
-                talk.claim("claude", event["session_id"])
-                if on_sent:
-                    on_sent()
-                    on_sent = None
+            if isinstance(event, dict):
+                begun(event)
 
-        limits = {"observe": begun, "live_lines": False}
+        limits = {"observe": first, "live_lines": False}
 
     def decode(exit_code, events, stderr):
         """Check tool use and include separately billed cache tokens."""

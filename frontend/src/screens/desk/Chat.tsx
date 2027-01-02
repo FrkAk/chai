@@ -269,7 +269,7 @@ export default function Chat({
       )}
       {messages.map((m, index) =>
         m.id === retry_id ? null : m.by === "person" ? (
-          <MyWords key={m.id}>
+          <MyWords key={m.id} first={m.number === talk.data?.new_talk}>
             {m.question_id && (
               <strong className="chat-question">
                 {app.questions.find((q) => q.id === m.question_id)?.label ??

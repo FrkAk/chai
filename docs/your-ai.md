@@ -59,7 +59,7 @@ If you edit or remove a ticked line, it stays out until you tick it again.
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
 Profile chat leaves out saved pay, notes and files. What you type goes with the chat, including pay.
 Chai removes contacts it recognizes. Choose **See what goes** to check the text.
-Your harness keeps the Profile talk here until you delete it.
+Your harness keeps talks until you delete them. **Applied** ends that Desk talk.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
 
 Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai

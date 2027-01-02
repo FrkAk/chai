@@ -74,7 +74,7 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
             exact=body.get("exact_login", False),
         )
 
-    receipt = schema is None or body.get("profile_chat")
+    receipt = schema is None or body.get("profile_chat") or "talk" in body
     login = check()
     if login["state"] == "signed_in":
         print("check" if receipt else "ready", flush=True)

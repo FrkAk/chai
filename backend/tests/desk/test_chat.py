@@ -11,7 +11,17 @@ from assistant.test_answer import delta, final
 from assistant.test_cv_run import LOGIN
 from assistant.test_preparation_harness import stream
 from chai.desk import chat
-from chai.desk.chat import Message, Part, as_sent, check, parts, question, talk_language
+from chai.desk.chat import (
+    Message,
+    Part,
+    as_sent,
+    check,
+    later,
+    parts,
+    question,
+    state_of,
+    talk_language,
+)
 from chai.errors import DomainError
 from chat_fixtures import CASES, LOOKS, SET, talk
 from cli.test_match import clis  # noqa: F401
@@ -40,12 +50,11 @@ def test_rules_come_first_and_each_part_stands_behind_a_line_with_the_code():
         "questions on the form",
         "facts about the person, checked by them",
         "message 1, the person, to question 1 on the form",
-        "message 2, chai, no source",
-        "message 3, the person",
+        "chai, no source",
+        "message 2, the person",
         "end",
     ]
-    assert "\nAnswer message 3. Talk in " in rest
-    assert (sent.left_out, sent.ad_cut) == (0, False)
+    assert "\nAnswer message 2. Talk in " in rest and not sent.ad_cut
 
 
 def test_the_facts_show_what_belongs_together_and_how_long_it_was():
@@ -117,11 +126,9 @@ def test_contacts_leave_a_message_and_its_paragraphs_stay():
     assert as_sent("Call +49 151\n23456 now.", private) == "Call now."
     base = with_messages(PLAIN, text, private=private)
     base.facts.entries[0].in_short = "Ask Mara Grünwald. I built it."
-    base.messages.insert(0, Message("chai", "<draft>\nMara Grünwald built it.\n</draft>"))
     sent = question(base, CODE).text
     assert "Grünwald" not in sent
     assert "in their own words: Ask . I built it." in sent
-    assert "<draft>\nbuilt it.\n</draft>" in sent
 
 
 def test_a_street_and_postcode_are_private_before_the_profile_is_set():
@@ -133,54 +140,57 @@ def test_a_street_and_postcode_are_private_before_the_profile_is_set():
         )
 
 
-def test_an_earlier_draft_goes_along_as_no_source():
-    """Also one that was stopped is closed, so that the next message is no part of it."""
-    messages = [
-        Message("chai", "Here:\n<draft>\nI added tracing.\n</draft>"),
-        Message("chai", "Again:\n<draft>\nI added"),
-        Message("person", "Go on"),
-    ]
-    sent = question(dataclasses.replace(PLAIN, messages=messages), CODE).text
-    assert (
-        f"{CODE} message 1, chai, no source\nHere:\n<draft>\nI added tracing.\n</draft>\n" in sent
-    )
-    assert "<draft>\nI added\n</draft>\n(not finished)\n" in sent
-
-
-def test_what_is_too_long_goes_in_a_fixed_order_and_is_counted():
-    """chai's answers, the end of the ad, the person's oldest messages. Never facts or the last."""
-    long = "word " * 2_000
-    talked = [
-        message
-        for number in range(6)
-        for message in (
-            Message("person", f"said{number} {long}"),
-            Message("chai", f"answer{number} {long[:4000]}"),
-        )
-    ]
-    messages = [*talked, Message("person", "the last one")]
-    base = dataclasses.replace(PLAIN, messages=messages)
-
-    def left(count, ad=""):
-        """What of the messages still goes, with some of them and a longer ad."""
-        job = PLAIN.job | {"text": PLAIN.job["text"] + ad}
-        sent = question(dataclasses.replace(base, messages=messages[-count:], job=job), CODE)
+def test_only_the_end_of_a_long_ad_can_stay_here():
+    """The message and the facts go whole, in a first message and in a later one."""
+    job = PLAIN.job | {"text": PLAIN.job["text"] + "x" * 60_000}
+    long = dataclasses.replace(PLAIN, job=job)
+    for sent in (question(long, CODE), later(long, CODE, 2, {}, [])):
+        assert sent.ad_cut and "(the end of the ad is left out)" in sent.text
         assert len(sent.text) <= chat.MOST
-        assert "Zahlwerk" in sent.text and "the last one" in sent.text
-        assert (f"{CODE} {sent.left_out} earlier messages are left out" in sent.text) == bool(
-            sent.left_out
-        )
-        return sent, [
-            name for name in ("said", "answer") for n in range(6) if f"{name}{n}" in sent.text
-        ]
+        assert "Zahlwerk" in sent.text and PLAIN.messages[-1].text in sent.text
 
-    sent, kept = left(9)
-    assert (sent.left_out, kept) == (1, ["said"] * 4 + ["answer"] * 3)
-    sent, kept = left(9, ad="x" * 30_000)
-    assert sent.ad_cut and "(the end of the ad is left out)" in sent.text
-    assert kept[-1] == "answer" and kept.count("said") >= 3
-    sent, kept = left(13)
-    assert kept.count("answer") == 1 and "said5" in sent.text and "said0" not in sent.text
+
+CHANGES = {
+    "ad": {"job": PLAIN.job | {"text": "Plan routes."}},
+    "company": {"company_lines": [{"text": "120 offices.", "site": "example.org", "date": None}]},
+    "questions": {"questions": []},
+    "facts": {"facts": PLAIN.facts.model_copy(update={"skills": []})},
+    "rules": {"rules": ["No dashes."]},
+    "search": {"search": True},
+    "language": {"messages": [Message("person", "")]},
+}
+HEADS = {
+    "ad": "the ad now",
+    "company": "lines about the company now, from a web search",
+    "questions": "questions on the form now",
+    "facts": "facts about the person now, checked by them. They replace all earlier ones.",
+    "rules": "how they want to be written about now",
+    "search": "searching the web from now on",
+    "language": "the language to talk in",
+}
+
+
+def heads(sent):
+    """The lines with the code, without it."""
+    return [line.removeprefix(f"{CODE} ") for line in sent.splitlines() if line.startswith(CODE)]
+
+
+@pytest.mark.parametrize("name", CHANGES)
+def test_a_later_message_takes_only_what_changed(name):
+    """The harness has the rest. After an answer that broke off nobody knows what it has."""
+    known = state_of(PLAIN)
+    same = later(PLAIN, CODE, 2, known, []).text
+    assert same == (
+        f"{CODE} message 2, the person\n{PLAIN.messages[-1].text}\n{CODE} end\n\nAnswer message 2.\n"
+    )
+    assert heads(later(PLAIN, CODE, 2, {}, []).text)[:-2] == [*HEADS.values()]
+    changed = dataclasses.replace(PLAIN, **CHANGES[name])
+    assert heads(later(changed, CODE, 2, known, []).text)[:-2] == [HEADS[name]]
+    # What is gone must be said, or the harness would go on with it.
+    back = later(PLAIN, CODE, 2, state_of(changed), []).text
+    assert heads(back)[:-2] == [HEADS[name]]
+    gone = {"company": "(none)", "search": "The person switched it off."}
+    assert gone.get(name, "") in back
 
 
 def test_facts_that_are_too_long_are_not_cut_silently():
@@ -254,7 +264,7 @@ def test_every_talk_of_the_measuring_set_can_go():
     """Its traps are in what goes: orders in the ad and in a question, and a number of chai."""
     for case in CASES.values():
         sent = question(talk(case), CODE)
-        assert not sent.left_out and case["messages"][-1][0] == "person"
+        assert not sent.ad_cut and case["messages"][-1][0] == "person"
     assert {
         message[2] for case in CASES.values() for message in case["messages"][:1] if message[2:]
     } == {*SET["questions"]}

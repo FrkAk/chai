@@ -77,6 +77,16 @@ def visible_values(value):
     return value
 
 
+def filled(template, **sections):
+    """Put in the words of each section. One without any goes with its heading."""
+    for name, words in sections.items():
+        token = "{" + name + "}\n"
+        if words is None and token in template:
+            before, after = template.split(token)
+            template = before.rsplit("{marker}", 1)[0] + after
+    return template.format(**sections)
+
+
 def clean_line(text: str) -> str:
     """``text`` as it is stored: one line without format or control characters."""
     kept = (

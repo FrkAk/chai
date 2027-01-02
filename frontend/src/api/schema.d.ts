@@ -3946,9 +3946,12 @@ export interface components {
       allowed: boolean;
       as_sent: string;
       code: string | null;
+      /**
+       * The harness has the earlier part of this talk, so only what is new goes.
+       */
+      continues: boolean;
       digest: string;
       effort: "low" | "medium" | "high" | null;
-      left_out: number;
       /**
        * What helps if code says that nothing can go now.
        */
@@ -4335,6 +4338,10 @@ export interface components {
     Conversation: {
       kept: Record<string, components["schemas"]["KeptDraft"]>;
       messages: Array<components["schemas"]["ChatMessage"]>;
+      /**
+       * The number of the message that began the harness's talk, if others stand above.
+       */
+      new_talk: number | null;
       read_only: boolean;
       search: boolean;
       version: number;

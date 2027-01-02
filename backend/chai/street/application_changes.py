@@ -10,7 +10,7 @@ from ..common import check_version, encode, new_id, now
 from ..dates import local_day
 from ..errors import DomainError, conflict, missing
 from ..models import ApplicationFields, ApplicationInput, ApplicationPatch, Building
-from ..store import events
+from ..store import chats, events
 from ..store.db import STOP_CHAT, collect_unused
 from ..store.idempotency import fingerprint, remember, replay
 from ..store.readiness import DEFAULT_REQUIRED, canonical_documents
@@ -238,6 +238,7 @@ class ApplicationChanges:
                         STOP_CHAT + " AND application_id=?",
                         (application_id,),
                     )
+                    chats.leave_talk(c, application_id)
             self._update_reminders(c, row, changes, status, sent, reply)
             if changes["outcome"] == "no_response" and not sent:
                 raise DomainError(

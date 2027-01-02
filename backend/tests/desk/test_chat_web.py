@@ -33,13 +33,14 @@ def program(scene, first=chat.SEARCH, *, last=REPLY, result=None):
     if result is None:
         invented = LINE | {"url": "https://example.net/fake", "text": "No such result."}
         result = {"stdout": hits() + claude({"lines": [LINE, invented]})["stdout"]}
+    writer = {"stdout": stream(delta(first[:3]), final(first))}
     scene.clis(
         "claude",
         {"stdout": stream(final(last))},
         login=LOGIN,
         **{
             ASKS_SEARCH: result,
-            chat.SEARCH_RULE: {"stdout": stream(delta(first[:3]), final(first))},
+            **{key: writer for key in (chat.SEARCH_RULE, "\nAnswer message 2.")},
         },
     )
 
@@ -144,25 +145,21 @@ def test_only_the_mark_by_itself_can_search(page, text):  # noqa: F811
     assert len(runs(page)) == 1
 
 
-@pytest.mark.parametrize("mode", ["empty", "failed", "again", "limit"])
-def test_nothing_found_or_a_failed_search_still_gets_one_answer(page, mode, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("mode", ["empty", "failed", "again"])
+def test_nothing_found_or_a_failed_search_still_gets_one_answer(page, mode):  # noqa: F811
     """A second request mark is not another permission to search."""
     result = {"stdout": hits() + claude({"lines": []})["stdout"]}
     if mode == "failed":
         result = {"exit": 1}
-    if mode == "limit":
-        result = {"stdout": hits() + claude({"lines": [LINE] * 6})["stdout"]}
     program(page, last=chat.SEARCH if mode == "again" else REPLY, result=result)
-    shown, body = press(page)
-    if mode == "limit":
-        monkeypatch.setattr(chat, "MOST", len(shown["sent"]))
+    _, body = press(page)
     answer = finished(page, send(page, body))
     assert len(runs(page)) == 3 and not answer["sources"]
     assert "Nothing was found on the web" in runs(page)[-1]["prompt"]
     if mode == "again":
         assert answer["state"] == "failed" and not answer["parts"]
     else:
-        assert answer["search_state"] == ("failed" if mode == "limit" else mode)
+        assert answer["search_state"] == mode
         assert answer["parts"][0]["text"] == REPLY
 
 
@@ -277,17 +274,19 @@ def test_three_reported_searches_are_enough_for_one_message():
             audit.observe(line)
 
 
-def test_the_second_answer_adds_only_web_lines_to_the_approved_material(page):  # noqa: F811
-    """No newly fitting history or extra disclosure, even when removing the decision instruction."""
+def test_after_a_search_only_its_lines_go_in_the_same_talk(page):  # noqa: F811
+    """The harness has the message and the material already."""
     program(page, last="Their timetable: https://example.net/fake")
     shown, body = press(page)
     result = finished(page, send(page, body))
     first, public, second = runs(page)
     marker = first["prompt"].split(" the ad\n")[0].splitlines()[-1]
-    extra = chat.company_text([LINE | {"site": "example.org"}], marker)
-    assert second["prompt"] == shown["sent"].replace(chat.SEARCH_RULE, "").replace(
-        marker + " questions on the form", extra + marker + " questions on the form"
+    assert second["prompt"] == (
+        f"{marker} what chai found on the web for this talk\n- {FACT} (example.org, no date)\n"
+        f"{marker} end\n\nChai searches only once for a message. Answer message 1 now.\n"
     )
+    talk = first["argv"][first["argv"].index("--session-id") + 1]
+    assert ["--resume", talk] == second["argv"][-8:-6]
     assert public["prompt"] == shown["search_text"]
     assert "https:" not in str(result["parts"])
     assert result["sources"] == [URL]
@@ -341,7 +340,8 @@ def test_only_the_public_question_loses_unknown_handles(page):  # noqa: F811
     """A later message gets no automatic disclosure sheet to catch a leak."""
     page.ws.db.execute("UPDATE jobs SET title='Engineer @Abendbus', posting='Used @tools/vision.'")
     program(page)
-    _, body = press(page)
+    shown, body = press(page)
+    assert "@Abendbus" in shown["sent"] and "Used @tools/vision." in shown["sent"]
     finished(page, send(page, body))
     shown, body = press(
         page,
@@ -351,9 +351,9 @@ def test_only_the_public_question_loses_unknown_handles(page):  # noqa: F811
     finished(page, send(page, body))
     public = runs(page)[-2]["prompt"]
     assert public == shown["search_text"] and "Do they use" in public
-    for handle in ("nightbus37", "night.bus-2", "tools/vision", "Abendbus"):
+    assert "Abendbus" not in public
+    for handle in ("nightbus37", "night.bus-2", "tools/vision"):
         assert handle not in public and "@" + handle in shown["sent"]
-    assert "Used @tools/vision." in shown["sent"]
 
 
 @pytest.mark.parametrize("mode", ["plain", "found", "empty", "off"])
@@ -496,7 +496,7 @@ def test_the_second_writer_uses_only_the_approved_lines_or_stops(page, monkeypat
     else:
         assert result["state"] == "complete"
         first, public, writer, look = runs(page)
-        assert "Original fleet." in first["prompt"] and "Original fleet." in writer["prompt"]
+        assert "Original fleet." in first["prompt"] and FACT in writer["prompt"]
         assert all("New fleet." not in run["prompt"] for run in (public, writer, look))
 
 
