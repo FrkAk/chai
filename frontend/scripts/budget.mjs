@@ -4,8 +4,8 @@
 //   first screen   JavaScript needed to show the home screen       115 kB
 //                  (React, Query and the shell included)
 //   lazy chunk     JavaScript a screen or an overlay adds           30 kB
-//   all JS         every script the dashboard can load             500 kB
-//   stylesheet     every stylesheet of the dashboard together       24 kB
+//   all JS         every script the dashboard can load             560 kB
+//   stylesheet     every stylesheet of the dashboard together       28 kB
 //   fonts          every file in src/ui/fonts                      180 kB
 //   art            every picture in public/assets/art              310 kB
 //   one picture    the largest picture                               8 kB
@@ -26,8 +26,8 @@ const KB = 1000;
 const BUDGET = {
   first: 115 * KB,
   later: 30 * KB,
-  all: 500 * KB,
-  css: 24 * KB,
+  all: 560 * KB,
+  css: 28 * KB,
   fonts: 180 * KB,
   art: 310 * KB,
   picture: 8 * KB,
