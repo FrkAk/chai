@@ -79,7 +79,7 @@ export function EnterCode({
           <Field
             label="Code"
             error={wrong}
-            hint="On that computer, open Settings, then Password and look, and press New code."
+            hint="On that computer, open Settings, then Mobile, and press New code."
           >
             <Input
               name="code"
