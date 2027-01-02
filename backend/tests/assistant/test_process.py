@@ -15,7 +15,8 @@ import pytest
 
 from chai.assistant import process
 
-# Starts one child per way to be missed, then ends or waits.
+# Starts one child per way to be missed, then ends or waits. Without Linux, a child with its own
+# session ends only with a CLI that is stopped.
 CLI = """
 import json, os, signal, subprocess, sys, time
 sleep = [sys.executable, "-c", "import signal, time;"
@@ -24,18 +25,20 @@ sleep = [sys.executable, "-c", "import signal, time;"
 silent = {"stdin": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 plain = subprocess.Popen(sleep, stdout=subprocess.PIPE)
 closed = subprocess.Popen(sleep, stdout=subprocess.PIPE, **silent)
-own = subprocess.Popen(sleep, stdout=subprocess.PIPE, start_new_session=True, **silent)
-children = [plain, closed, own] if sys.platform == "linux" else [plain, closed]
+children = [plain, closed]
+folder, ending = sys.argv[1:]
+if sys.platform == "linux" or ending == "waits":
+    silent["start_new_session"] = True
+    children.append(subprocess.Popen(sleep, stdout=subprocess.PIPE, **silent))
 for child in children:
     child.stdout.readline()
-folder, ending = sys.argv[1:]
 with open(folder + "/pids.part", "w") as pids:
     json.dump([os.getpid(), *(child.pid for child in children)], pids)
 os.rename(folder + "/pids.part", folder + "/pids")
 if ending == "killed":
     os.kill(os.getpid(), signal.SIGKILL)
-if ending == "waits":
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+if ending in ("waits", "fails"):
+    signal.signal(signal.SIGINT, lambda *_: open(folder + "/asked", "w").close())
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     time.sleep(600)
 print("done")
@@ -52,6 +55,31 @@ def left(folder):
         except ProcessLookupError:
             continue
     return found
+
+
+def assert_none_left(folder, seconds=0 if sys.platform == "linux" else 5):
+    """Elsewhere than on Linux, the system reaps ended orphans and may take a moment."""
+    deadline = time.monotonic() + seconds
+    while found := left(folder):
+        assert time.monotonic() < deadline, f"still there: {found}"
+        time.sleep(0.02)
+
+
+@pytest.fixture
+def elsewhere(tmp_path, monkeypatch):
+    """Supervise without the help of Linux. Returns a function that puts a program in place of ps."""
+    copy = tmp_path / "process.py"
+
+    def use(ps):
+        """Run the supervisor from a copy that calls ``ps``."""
+        source = Path(process.__file__).read_text()
+        for old, new in {'sys.platform == "linux"': "False", '"/bin/ps"': repr(str(ps))}.items():
+            assert old in source
+            source = source.replace(old, new)
+        copy.write_text(source)
+        monkeypatch.setattr(process, "__file__", str(copy))
+
+    return use
 
 
 @pytest.fixture
@@ -86,7 +114,7 @@ def test_nothing_is_left_when_execute_returns(tmp_path, ending, result):
     argv = [sys.executable, "-c", CLI, str(tmp_path), ending]
     timeout = 2 if ending == "waits" else 30
     assert process.execute(argv, dict(os.environ), tmp_path, "", timeout, grace=0.1) == result
-    assert left(tmp_path) == []
+    assert_none_left(tmp_path)
 
 
 @ENDINGS
@@ -103,10 +131,66 @@ def test_an_error_of_the_supervisor_leaves_nothing(tmp_path, monkeypatch):
     failing = "Path(argv[-2], 'pids').exists() and 1 / 0"
     broken.write_text(source.replace("poll.poll(20)", failing))
     monkeypatch.setattr(process, "__file__", str(broken))
-    argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
+    argv = [sys.executable, "-c", CLI, str(tmp_path), "fails"]
     with pytest.raises(OSError, match="no supervisor"):
         process.execute(argv, dict(os.environ), tmp_path, "", 30)
-    assert left(tmp_path) == []
+    assert_none_left(tmp_path)
+
+
+@pytest.mark.parametrize("grace", [0, 1])
+def test_without_linux_a_stop_ends_detached_children_too(tmp_path, elsewhere, grace):
+    """Also those of a detached child, and when the CLI follows SIGINT and leaves them alone."""
+    elsewhere("/bin/ps")
+    detach = "import subprocess, sys; subprocess.run(sys.argv[1:], start_new_session=True)"
+    argv = [sys.executable, "-c", detach, sys.executable, "-c", CLI, str(tmp_path), "waits"]
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=grace) is None
+    assert_none_left(tmp_path, 5)
+
+
+@pytest.mark.parametrize("ps", ["missing", "hangs", "ends within a line"])
+def test_a_stop_without_an_answer_of_ps_still_ends_the_group(tmp_path, elsewhere, ps):
+    """The CLI gets its grace, and only the child with a session of its own survives."""
+    programs = {
+        "hangs": "exec sleep 600",
+        # Only once the CLI has its signal, so in the last look.
+        "ends within a line": '[ -e asked ] && echo 12 || exec /bin/ps "$@"',
+    }
+    program = tmp_path / "ps"
+    if ps in programs:
+        program.write_text(f"#!/bin/sh\n{programs[ps]}\n")
+        program.chmod(0o700)
+    elsewhere(program)
+    argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=1) is None
+    own = json.loads((tmp_path / "pids").read_text())[-1]
+    os.kill(own, signal.SIGKILL)  # fails if it had ended
+    assert_none_left(tmp_path, 5)
+    assert (tmp_path / "asked").exists()
+
+
+@pytest.mark.parametrize("stranger", [True, False])
+def test_a_number_given_out_again_gets_no_signal(stranger):
+    """The start time tells a process that ``ps`` named before from a later one."""
+    code = """
+import subprocess, sys
+from chai.assistant import process
+sys.platform = "darwin"
+known = process._tree(int(sys.argv[1]), {})
+assert list(known) == [int(sys.argv[1])]
+if sys.argv[2] == "True":
+    known = dict.fromkeys(known, [b"another", b"time"])
+process._end(subprocess.Popen(["/bin/sh", "-c", "exit"]), known)
+"""
+    with subprocess.Popen(["/bin/sleep", "600"]) as other:
+        argv = [sys.executable, "-c", code, str(other.pid), str(stranger)]
+        try:
+            subprocess.run(argv, check=True, timeout=30)
+            if stranger:
+                assert other.poll() is None
+            else:
+                assert other.wait(5) == -signal.SIGKILL
+        finally:
+            other.kill()
 
 
 def test_nothing_is_left_when_the_runner_is_killed(tmp_path):
@@ -123,10 +207,7 @@ def test_nothing_is_left_when_the_runner_is_killed(tmp_path):
             time.sleep(0.02)
         assert len(left(tmp_path)) >= 3
         runner.send_signal(signal.SIGKILL)
-    deadline = time.monotonic() + 5
-    while left(tmp_path):
-        assert time.monotonic() < deadline, "a process of the CLI is still there"
-        time.sleep(0.02)
+    assert_none_left(tmp_path, 5)
 
 
 @pytest.mark.parametrize("missing", ["supervisor", "orphans"])

@@ -41,7 +41,7 @@ RUNNER = {
 }
 # Only fixed commands leave the service, including the local checkout check and update.
 HELPER = "assistant/helper.py"
-PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}
+PROCESS_IMPORTS = {"DEVNULL", "PIPE", "Popen", "TimeoutExpired"}
 # The look whether the port is free on ::1, the CLI's REST client, the server listener and
 # its local control socket, the listeners for phones, and the separate request for chai's
 # latest release.

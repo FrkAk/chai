@@ -2,11 +2,18 @@
 
 ``execute`` starts this file as a small process of its own, and only that starts the CLI.
 It ends what is left once the CLI exits, when ``execute`` asks, and when the process of
-``execute`` dies, which closes the pipe between them. Signals go only to processes that
-the supervisor has not reaped yet, so none of their numbers can belong to a stranger.
+``execute`` dies, which closes the pipe between them.
 
 Linux hands the supervisor every orphan of the CLI, also one that opened its own session.
-Elsewhere such a process survives, as no other system offers the same.
+Signals go only to processes that the supervisor has not reaped yet, so none of their numbers
+can belong to a stranger.
+
+Elsewhere ``ps`` names the descendants of the CLI when a run is stopped, and again right before
+they are killed. One that the first look named is killed only if its start time is still the
+same. A stranger could get the signal only if it got the number within the same second, or
+between the last look and the signal. A process with its own session survives there if its
+parent ended before a look could name it, if the CLI ended by itself, or if ``ps`` or the
+supervisor fails.
 """
 
 import contextlib
@@ -18,7 +25,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from subprocess import PIPE, Popen, TimeoutExpired
+from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
 
 # For live answers, a line must finish within this many seconds and bytes.
 SILENCE = 45
@@ -261,13 +268,15 @@ def _supervise(life, grace, argv):
         cli = Popen(argv, start_new_session=True)
     except OSError as error:
         return f"error {error.errno}"
-    signals, due = [], float("inf")
+    signals, due, tree = [], float("inf"), {}
     try:
         # sys.stdin uses closefd=False. Only the CLI should keep the pipe readable.
         os.close(0)
         # WNOWAIT keeps the ended CLI, and with it the number of its group.
         while not os.waitid(os.P_PID, cli.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
             if poll.poll(20):
+                # A CLI that follows a signal leaves its children without a parent.
+                tree = _tree(cli.pid, tree) or tree
                 if not os.read(life, 1):
                     break
                 signals, due = [signal.SIGINT, signal.SIGTERM], 0
@@ -278,12 +287,42 @@ def _supervise(life, grace, argv):
                     os.killpg(cli.pid, signals.pop(0))
                 due = time.monotonic() + grace
     finally:
-        _end(cli)
+        _end(cli, tree)
     return f"exit {cli.returncode}"
 
 
-def _end(cli):
-    """Kill and reap ``cli``, its group and every child this process has."""
+def _tree(cli, known):
+    """The start time of ``cli``, of what is left of ``known`` and of all their descendants.
+
+    Empty on Linux, which needs no list, and if ``ps`` fails.
+    """
+    if sys.platform == "linux":
+        return {}
+    try:
+        ps = Popen(
+            ["/bin/ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "lstart="],
+            stdin=DEVNULL,
+            stdout=PIPE,
+            stderr=DEVNULL,
+        )
+        lines = map(bytes.split, ps.communicate(timeout=1)[0].splitlines())
+        rows = [(int(pid), int(parent), start) for pid, parent, *start in lines]
+    except OSError, ValueError:  # ValueError: ``ps`` ended within a line.
+        return {}
+    except TimeoutExpired:
+        ps.kill()  # ``_end`` reaps it, so that waiting for it cannot keep the CLI alive.
+        return {}
+    tree = {pid: start for pid, _, start in rows if pid == cli or known.get(pid) == start}
+    while more := {p: start for p, parent, start in rows if parent in tree and p not in tree}:
+        tree |= more
+    return tree
+
+
+def _end(cli, tree):
+    """Kill and reap ``cli``, its group, what is left of ``tree`` and every child of this process."""
+    for pid in tree and _tree(cli.pid, tree):
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
     # macOS refuses to signal a group whose processes have all ended.
     with contextlib.suppress(OSError):
         os.killpg(cli.pid, signal.SIGKILL)
