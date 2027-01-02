@@ -113,9 +113,10 @@ async function setup(page: Page, sent = false) {
       sends.push(body);
       if (body.retry_id) talk.messages.splice(-2);
       const n = talk.messages.length;
+      const { question_id = null } = body;
       talk.messages.push(
-        message(n + 1, body.text),
-        message(n + 2, "", "writing"),
+        { ...message(n + 1, body.text), question_id },
+        { ...message(n + 2, "", "writing"), question_id },
       );
       return r.fulfill({
         status: 202,
@@ -564,6 +565,129 @@ test("Ask chai sends a form question by itself, keeps only after a yes and undoe
   expect((await call(page, path)).answers.problem).toBe("My earlier answer.");
 });
 
+/** The chosen question above the field. */
+const attached = (page: Page) => page.locator(".chat-write .chat-question");
+
+test("a question stays with the message and its follow-ups after a reload, until Remove", async ({
+  page,
+}) => {
+  const { talk, path, open, input, button, messages, sends } =
+    await withForm(page);
+  await page.route(/\/chat\/message-\d+$/, (route) => {
+    const reply = talk.messages.at(-1)!;
+    Object.assign(reply, {
+      state: "complete",
+      parts: message(2, "Tell me more.").parts,
+    });
+    return route.fulfill({ body: JSON.stringify(reply) + "\n" });
+  });
+  /** Send these words and wait for the answer to them. */
+  const say = async (words: string) => {
+    const before = sends.length;
+    await input.fill(words);
+    await button("Send").click();
+    await expect(messages.getByText("Tell me more.")).toHaveCount(before + 1);
+    return sends[before];
+  };
+  /** Load the page again and open the talk. */
+  const again = async () => {
+    await page.reload();
+    await open();
+  };
+  await go(page, path.slice(1));
+  await button("Ask chai: Why us?").click();
+  await input.fill("Name their trams.");
+  await again();
+  await expect(input).toHaveValue("Name their trams.");
+  await expect(attached(page)).toContainText("Why us?");
+  expect((await say("Name their trams.")).question_id).toBe("short");
+
+  await again();
+  await expect(attached(page)).toContainText("Why us?");
+  await expect(attached(page)).toContainText("Up to 10");
+  await expect(button("Send")).toBeDisabled();
+  expect((await say("Shorter.")).question_id).toBe("short");
+
+  await again();
+  await button("Remove").click();
+  await expect(attached(page)).toHaveCount(0);
+  await again();
+  await expect(input).toBeVisible();
+  await expect(attached(page)).toHaveCount(0);
+  expect(await say("What do they build?")).not.toHaveProperty("question_id");
+  await again();
+  await expect(messages).toContainText("What do they build?");
+  await expect(attached(page)).toHaveCount(0);
+});
+
+test("a question is no longer attached by itself once it has an answer", async ({
+  page,
+}) => {
+  const { talk, path, input, button, messages } = await withForm(page);
+  await page.route("**" + path + "/chat/message-2", (route) => {
+    Object.assign(talk.messages[1], message(2, "Tell me more."), {
+      question_id: "short",
+    });
+    return route.fulfill({ body: JSON.stringify(talk.messages[1]) + "\n" });
+  });
+  await go(page, path.slice(1));
+  await button("Ask chai: Why us?").click();
+  await button("Send").click();
+  await expect(messages).toContainText("Tell me more.");
+  await expect(attached(page)).toContainText("Why us?");
+  await expect(button("Send")).toBeDisabled();
+  await input.fill("And now?");
+  await page.unroute("**" + path);
+  if (isPhone(page)) await button("Close").click();
+  await button("Write it: Why us?").click();
+  const own = page.getByRole("dialog", { name: "Your answer" });
+  await own.getByRole("textbox", { name: "Why us?" }).fill("Trams.");
+  await own.getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(own).toHaveCount(0);
+  await page.getByRole("tab", { name: "Chai", exact: true }).click();
+  await expect(input).toHaveValue("And now?");
+  await expect(attached(page)).toHaveCount(0);
+});
+
+test("Keep it offers the last question of the talk, then the only one without an answer", async ({
+  page,
+}) => {
+  const { talk, path, open, messages, button, commits } = await withForm(page);
+  const keep = page.getByRole("dialog", { name: "Keep this answer" });
+  const destination = keep.getByLabel("Which question?");
+  /** The question that the sheet offers for the last draft. */
+  const offers = async (id: string) => {
+    await page.reload();
+    await open();
+    await messages.getByRole("button", { name: "Keep it" }).last().click();
+    await expect(destination).toHaveValue(id);
+  };
+  const reply = { ...draft("Your trams."), question_id: null };
+  talk.messages = [message(1, "Why us?"), reply];
+  await offers("short");
+
+  talk.messages = [
+    { ...message(1, ""), question_id: "problem" },
+    { ...message(2, "Which one?"), question_id: "problem" },
+    message(3, "The lookups."),
+    { ...reply, id: "message-4", number: 4 },
+  ];
+  await offers("problem");
+  await keep.getByRole("button", { name: "Keep it" }).click();
+  await expect(keep).toContainText("My earlier answer.");
+  await expect(button("Replace it")).toBeVisible();
+  expect(commits.map((c) => c.replace)).toEqual([false]);
+
+  const { version, questions } = await call(page, path);
+  await page.unroute("**" + path);
+  await call(page, path, "PATCH", {
+    expected_version: version,
+    questions: [...questions, { id: "start", label: "When can you start?" }],
+  });
+  talk.messages = [message(1, "Why us?"), reply];
+  await offers("");
+});
+
 test("an unchecked draft warns in the chat, and the kept answer is only its words", async ({
   page,
 }) => {
@@ -586,6 +710,7 @@ test("an unchecked draft warns in the chat, and the kept answer is only its word
   await page.keyboard.press("Escape");
   await button("Keep it").click();
   const keep = page.getByRole("dialog", { name: "Keep this answer" });
+  await keep.getByLabel("Which question?").selectOption("A new question");
   await keep.getByLabel("Their question").fill("What did you do?");
   await keep.getByRole("button", { name: "Keep it" }).click();
   await expect(messages).toContainText("Kept with your answers. Not checked.");
@@ -608,10 +733,10 @@ test("an unchecked draft warns in the chat, and the kept answer is only its word
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("a doubt found by Look again after Keep stands below the kept line until the next Keep", async ({
-  page,
-}) => {
-  const { open, talk, messages, button, path } = await withForm(page);
+/** An unchecked draft in which a second look finds one doubt. */
+async function withDoubt(page: Page) {
+  const scene = await withForm(page);
+  const { path, talk } = scene;
   const text = "I checked each lookup.";
   const reply = draft(text);
   const part = reply.parts[0];
@@ -634,6 +759,13 @@ test("a doubt found by Look again after Keep stands below the kept line until th
     });
     return route.fulfill({ body: JSON.stringify(reply) + "\n" });
   });
+  return { ...scene, text };
+}
+
+test("a doubt found by Look again after Keep stands below the kept line until the next Keep", async ({
+  page,
+}) => {
+  const { open, messages, button, text } = await withDoubt(page);
   await open();
   const keep = page.getByRole("dialog", { name: "Keep this answer" });
   const note = messages.locator(".ch-note");
@@ -661,6 +793,32 @@ test("a doubt found by Look again after Keep stands below the kept line until th
   await keep.getByRole("button", { name: "Replace it" }).click();
   await expect(messages.locator(".chat-kept")).toBeVisible();
   await expect(note).toHaveCount(0);
+});
+
+test("a doubt found after Keep is there on return, also when Look again was pressed before Keep", async ({
+  page,
+}) => {
+  const { open, talk, messages, button, programs } = await withDoubt(page);
+  programs.claude = program("signed_in", { permission: null });
+  await open();
+  await button("Look again").click();
+  await expect(button("Use Claude Code")).toBeVisible();
+  await button("Keep it").click();
+  const keep = page.getByRole("dialog", { name: "Keep this answer" });
+  await keep.getByRole("button", { name: "Keep it" }).click();
+  await keep.getByRole("button", { name: "Replace it" }).click();
+  await expect(messages).toContainText("Kept with your answers. Not checked.");
+  await expect(messages.locator(".ch-note")).toHaveCount(0);
+  await button("Use Claude Code").click();
+  await expect(messages.locator(".ch-note")).toContainText(
+    "You said you checked two.",
+  );
+  await page.reload();
+  await open();
+  expect(Object.keys(talk.kept)).toEqual(["problem"]);
+  await expect(messages.locator(".chat-kept + .ch-note")).toContainText(
+    "You said you checked two.",
+  );
 });
 
 test("the checker appears under only the draft with a recorded second read", async ({

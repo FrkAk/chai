@@ -271,6 +271,7 @@ export function ChatSheet({
   attached,
   search,
   retrying,
+  wordless = false,
   phone,
   active,
   close,
@@ -296,6 +297,8 @@ export function ChatSheet({
   attached?: ReactNode;
   search?: ReactNode;
   retrying: boolean;
+  /** A question chosen on the form can go without words. */
+  wordless?: boolean;
   phone: boolean;
   active: boolean;
   close: () => void;
@@ -337,7 +340,7 @@ export function ChatSheet({
   const loaded = !!talk.data;
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = action.isPending;
-  const cannotSend = unavailable || (!text.trim() && !attached);
+  const cannotSend = unavailable || (!text.trim() && !wordless);
   const touch = matchMedia("(pointer: coarse)").matches;
   useLayoutEffect(() => {
     const modal = dialog.current;

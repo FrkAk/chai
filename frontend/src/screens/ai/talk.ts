@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, call } from "../../api/client.ts";
+import type { Application } from "../applications/data";
 
 export const chat = "/api/v1/applications/{application_id}/chat";
 export const profileChat = "/api/v1/career/chat";
@@ -28,3 +29,11 @@ export function useTalk(application_id: string, enabled = true) {
       call(api.GET(chat, { params: { path: { application_id } }, signal })),
   });
 }
+
+/** The questions on their form that a draft can answer. */
+export const textQuestions = (app: Application) =>
+  app.questions.filter((q) => (q.type ?? "text") === "text");
+
+/** Those of them without an answer. */
+export const unanswered = (app: Application) =>
+  textQuestions(app).filter((q) => !app.answers[q.id]);
