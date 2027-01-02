@@ -60,7 +60,7 @@ from chai.jobs.judging import permission
 from chai.jobs.judging.person import still_so
 from chai.store import backups, events
 from chai.store.db import LOCK_NAME
-from chai.web import installation, phone
+from chai.web import awake, installation, phone
 from chai.web.app import create_app
 from chai.workspace import Workspace
 from isolated_folders import temporary_directory
@@ -462,6 +462,8 @@ def serve(snapshot, directory, port=0):
         origin.backup(copy)
     copy_side_files(snapshot, live)
     app = create_app(live, start_worker=False)
+    # The switch works, and no program of this computer starts.
+    app.state.workspace.awake = SimpleNamespace(failed=False, look=lambda: None)
     # asyncio sends an answer without waiting only on a socket that names TCP. On another
     # one, each answer after the first of a connection takes 40 ms longer.
     listener = socket.socket(proto=socket.IPPROTO_TCP)
@@ -522,6 +524,7 @@ def fake_release(check):
 @patch.object(installation, "login_entry", fake_login_entry)
 @patch.object(phone, "status", fake_phone)
 @patch.object(phone, "qr_codes", fake_qr_codes)
+@patch.object(awake, "unavailable", lambda: None)
 @patch.object(updates, "_fetch", fake_release)
 @patch.object(detection, "find_cli", lambda name: None)
 @patch.object(sources, "DIRECTORY", TEST_DIRECTORY)

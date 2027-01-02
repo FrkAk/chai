@@ -21,6 +21,7 @@ export type Resource =
   | "applications"
   | "at-login"
   | "automation"
+  | "awake"
   | "backups"
   | "career"
   | "collection"

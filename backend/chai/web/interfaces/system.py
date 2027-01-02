@@ -14,11 +14,12 @@ from ...desk import settings as preparation
 from ...jobs.judging import permission
 from ...models import Harness, Input
 from ...store import backups
-from .. import installation, phone
+from .. import awake, installation, phone
 from ..responses import (
     AIPrograms,
     AtLoginStatus,
     Automation,
+    AwakeStatus,
     BackupList,
     Deleted,
     DeviceCode,
@@ -74,6 +75,22 @@ def phone_choose(ws: WS, request: Request, body: PhoneChoice) -> PhoneStatus:
     Chai opens by itself whenever the computer is in such a network again.
     """
     return phone.choose(ws, request, body.network)
+
+
+class AwakeChoice(Input):
+    on: bool = Field(strict=True)
+
+
+@operation("GET /awake", access=OWNER, tags=["owner"])
+def awake_get(ws: WS) -> AwakeStatus:
+    """Check whether chai keeps this computer awake."""
+    return awake.status(ws)
+
+
+@operation("PATCH /awake", access=OWNER, tags=["owner"])
+def awake_choose(ws: WS, body: AwakeChoice) -> AwakeStatus:
+    """Choose whether chai keeps this computer awake while it has mains power."""
+    return awake.choose(ws, body.on)
 
 
 class UpdateChoice(Input):

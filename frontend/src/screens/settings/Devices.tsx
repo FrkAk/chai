@@ -9,6 +9,7 @@ import { isHere } from "../../ui/computer";
 import { ago, isoDay } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble } from "../../ui/Trouble";
+import { Awake } from "./Awake";
 import { Phone, Scan, usePhone } from "./Phone";
 import { Row } from "./Row";
 
@@ -79,6 +80,7 @@ export function Devices() {
         Other devices
       </h2>
       <Phone onOpen={newCode} />
+      <Awake />
       {(own || url || newest) && (
         <p>
           Sign in your phone with a code. It cannot delete jobs, applications,

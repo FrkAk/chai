@@ -774,7 +774,7 @@ test("one press opens chai for a phone and shows the code to scan", async ({
 test("the code to scan goes after its two minutes", async ({ page }) => {
   await page.clock.install();
   const part = await openPhone(page);
-  await part.getByRole("switch").click();
+  await part.getByRole("switch", { name: "Open chai on my phone" }).click();
   const picture = part.getByRole("img", { name: /QR code/ });
   await expect(picture).toBeVisible();
   await page.clock.runFor(121_000);
@@ -896,7 +896,9 @@ test("Settings says why chai is not open for a phone", async ({ page }) => {
   ] as const) {
     const part = await openPhone(page, answer, status);
     await expect(part).toContainText(words);
-    await expect(part.getByRole("switch")).toHaveCount(switches);
+    await expect(
+      part.getByRole("switch", { name: "Open chai on my phone" }),
+    ).toHaveCount(switches);
     await expect(
       part.getByRole("button", { name: /Open it|New code/ }),
     ).toHaveCount(0);

@@ -65,6 +65,12 @@ process as the listener on 127.0.0.1. Every request through it is marked in its 
 - A network the person did not confirm stays closed. A restore and a copied database open none.
 - Try it only in a network namespace of its own or on 127.0.0.1 (`test_phone.py`).
 
+## Keeping the computer awake
+
+`web/awake.py` runs one fixed program of the system while the switch is on and the computer has
+mains power. It changes no setting, leaves a closed laptop alone and ends with chai, also after a
+crash. Never run the real program in a test (`test_awake.py`).
+
 ## Applications
 
 - Circling a job and starting its application are one step, whichever of the two is called

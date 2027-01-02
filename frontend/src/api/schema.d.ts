@@ -543,6 +543,29 @@ export interface paths {
     patch: operations["automation_update"];
     trace?: never;
   };
+  "/api/v1/awake": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Check whether chai keeps this computer awake.
+     * Check whether chai keeps this computer awake.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["awake_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Choose whether chai keeps this computer awake while it has mains power.
+     * Choose whether chai keeps this computer awake while it has mains power.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    patch: operations["awake_choose"];
+    trace?: never;
+  };
   "/api/v1/backup": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -3351,6 +3374,14 @@ export interface components {
        * true stops every request to a job site, scheduled and manual; false resumes.
        */
       paused: boolean;
+    };
+    AwakeChoice: { on: boolean };
+    AwakeStatus: {
+      on: boolean;
+      /**
+       * Why the computer can fall asleep all the same.
+       */
+      problem: string | null;
     };
     /**
      * The owner's background for comparing jobs: Profile with totals, without its name fields.
@@ -10585,6 +10616,97 @@ export interface operations {
       200: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Automation"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  awake_get: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["AwakeStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  awake_choose: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["AwakeChoice"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["AwakeStatus"] };
       };
       /**
        * unauthorized

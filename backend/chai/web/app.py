@@ -154,7 +154,7 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
     workspace.maintenance = False
     workspace.demo = demo
     # Only the server of a native start sets these (web/server.py).
-    workspace.helper = workspace.phone = None
+    workspace.helper = workspace.phone = workspace.awake = None
     with opening(workspace.db.path):
         auth = Auth(workspace)
         career = CareerService(workspace)

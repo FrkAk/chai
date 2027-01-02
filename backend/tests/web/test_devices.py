@@ -34,6 +34,7 @@ AT_COMPUTER = frozenset(
         *("backup_download", "backup_restore", "backups_download", "export_download"),
         *("updates_get", "updates_choose", "updates_look", "updates_dismiss", "updates_now"),
         *("at_login_get", "at_login_choose", "phone_get", "phone_choose"),
+        *("awake_get", "awake_choose"),
         # Allowing a harness or choosing its model.
         *("ai_update", "preparation_update"),
         # Made for agents and scripts: the dashboard does not call them.
