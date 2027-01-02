@@ -25,7 +25,7 @@ class Item(Input):
     def check(self, private):
         """An edit must be representable without guessing or dropping fields.
 
-        The own family name can stay, also in a fact that names such an employer.
+        The own first or family name can stay alone, as in a fact that names such an employer.
         """
         if not self.text.strip():
             raise ValueError

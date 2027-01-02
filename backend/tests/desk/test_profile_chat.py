@@ -819,10 +819,32 @@ async def test_a_reorganization_can_name_an_employer_with_the_own_family_name(pa
     assert page.ws.db.one("SELECT text FROM claims") == {"text": f"Led {FAMILY}."}
 
 
-async def test_a_former_name_and_a_whole_name_still_leave_an_employer(page):
-    """Only today's family name may go, and only as a part of the employer."""
-    for employer in (FAMILY, "Mara Reed Consulting", "Reed Foods"):
+@pytest.mark.parametrize(
+    "names,employers",
+    [
+        (
+            ["Mara Tallow"],
+            {
+                FAMILY: FAMILY,
+                "Mara Consulting": "Mara Consulting",
+                "Mara Tallow Foods": "Foods",
+            },
+        ),
+        (
+            ["Mara Tallow", "Ina Reed"],
+            {
+                FAMILY: "& Finch Logistics",
+                "Mara Consulting": "Consulting",
+                "Ina Travel": "Ina Travel",
+                "Reed Bakery": "Reed Bakery",
+            },
+        ),
+    ],
+)
+async def test_only_a_single_word_of_the_name_of_today_stays_in_an_employer(page, names, employers):
+    """The first or family name can stay. A former name and the whole name still go."""
+    for employer in employers:
         career_entry(page.ws.career, "Planner", kind="experience", organization=employer)
-    sent, _ = await answered(page, "Mara Tallow", "Mara Reed")
-    assert "Tallow" not in sent and "Mara" not in sent
-    assert "| & Finch Logistics |" in sent and "| Consulting |" in sent and "| Reed Foods |" in sent
+    sent, _ = await answered(page, *names)
+    for number, went in enumerate(employers.values(), 1):
+        assert f"E{number}: Experience: Planner | {went} |" in sent

@@ -271,12 +271,29 @@ def test_size_and_contact_limits_keep_independent_facts_available():
 
 @pytest.mark.parametrize("employer", ["& Finch Logistics", "Finch Logistics"])
 def test_an_employer_beside_a_name_taken_out_is_a_question(employer):
-    """The own family name can be a part of the employer that the harness could not read."""
+    """A single word of the own name can be a part of the employer that the harness read."""
     text = "Planner, Tallow & Finch Logistics"
     [row] = read(text, [], sent="Planner, [name] & Finch Logistics", organization=employer).entries
     assert row.values["organization"] == employer and row.marks == {"same_title_employer"}
     [row] = read(text, [], organization="Tallow & Finch Logistics").entries
     assert not row.marks
+
+
+@pytest.mark.parametrize(
+    "text,employer,asks",
+    [
+        ("Planner, Finch Logistics - Mara Tallow", "Finch Logistics", False),
+        ("Mara Tallow Finch Logistics", "Finch Logistics", False),
+        ("Mara Tallow | Planner, Tallow & Finch Logistics", "& Finch Logistics", True),
+        ("Planner, Mara Consulting, mara@example.org", "Consulting", True),
+    ],
+)
+def test_the_whole_name_beside_an_employer_is_not_a_question(app, text, employer, asks):
+    """Only a single word of the name can have been cut from the employer."""
+    share, *_ = prepare(app.state.workspace, CVSource(text=text, name="Mara Tallow"))
+    assert "[name]" in share.sent and "Tallow" not in share.sent
+    [row] = read(text, [], sent=share.sent, organization=employer).entries
+    assert row.marks == ({"same_title_employer"} if asks else set())
 
 
 @pytest.mark.parametrize(

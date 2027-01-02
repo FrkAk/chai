@@ -180,6 +180,18 @@ def _profile(answer, original, lines, used, used_by_skills):
     return profile, unused
 
 
+def _shortened(employer, line, original):
+    """Whether one word of the name was taken out right beside ``employer``, not the whole name."""
+    name = re.escape(employer)
+    beside = rf"\[name\][ &+-]*{name}|{name}[ &+-]*\[name\]"
+    line = re.sub(beside, lambda match: match[0].replace("[name]", "\0"), line)
+    # Between two other marks the copy and the original are the same.
+    return any(
+        "\0" in part and re.search(re.escape(part).replace("\0", r"[\w-]+"), f"\n{original}\n")
+        for part in _MARK.split(f"\n{line}\n")
+    )
+
+
 def check(text: str, raw: str, *, sent: str) -> Preview:
     """Resolve citations against the visible copy. The owner checks each fact."""
     try:
@@ -252,10 +264,9 @@ def check(text: str, raw: str, *, sent: str) -> Preview:
             if value := clean_line(value or ""):
                 if len(value) <= 300 and not _MARK.search(value):
                     row.values[key] = value
-                    # The name taken out beside an employer can be a part of it.
-                    cut = rf"\[name\][ &+-]*{re.escape(value)}|{re.escape(value)}[ &+-]*\[name\]"
                     if key == "organization" and any(
-                        re.search(cut, lines[i]) for i in available.intersection(item.lines)
+                        _shortened(value, lines[i], original[i])
+                        for i in available.intersection(item.lines)
                     ):
                         row.marks.add("same_title_employer")
                 else:
