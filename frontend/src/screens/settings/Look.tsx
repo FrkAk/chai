@@ -87,7 +87,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
 
 /** The password, how chai looks in this browser, and signing out. */
 export default function Look() {
-  const { signOut } = useShell();
+  const { demo, signOut } = useShell();
   const keys = useTokens(!onDevice).data;
   const [look, setLook] = useChoice("look");
   const [street, setStreet] = useChoice("street");
@@ -185,7 +185,7 @@ export default function Look() {
             : "In every browser where you used your password"}
         </Row>
       </div>
-      {!onDevice && <Devices />}
+      {!onDevice && !demo && <Devices />}
       {password && <ChangePassword onClose={() => setPassword(false)} />}
     </>
   );

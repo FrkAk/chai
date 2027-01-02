@@ -154,8 +154,8 @@ export function Scan({
         </p>
         <p>
           <strong>Your phone shows a warning first.</strong> That is expected
-          here: the connection is encrypted, but the phone cannot check whose
-          computer answers. Go on only if the warning names {hostname}.
+          here, and the connection is still encrypted. Go on only if the warning
+          names {hostname}.
         </p>
         <ul>
           <li>
@@ -169,8 +169,9 @@ export function Scan({
         </ul>
         <p>
           Then your phone appears in the list on this page. If it does not,
-          close the page on the phone: another computer may have answered. Where
-          you type the code, the phone also shows this computer’s name.
+          close the page on the phone. Where you type the code, the phone also
+          shows this computer’s name. None of this proves that this computer
+          answered, so use it only in a network you trust.
         </p>
         <p>
           The phone does not open it? It must be in the same network, not in the

@@ -538,6 +538,9 @@ test("one press opens chai for a phone and shows the code to scan", async ({
   );
   for (const words of ["visit this website", "Proceed to 192.168.50.20"])
     await expect(part).toContainText(words);
+  await expect(part).toContainText(
+    "None of this proves that this computer answered",
+  );
   await expect(part).toContainText("must let port 24240 in");
   await fitsViewport(page);
   expect(await findings(page)).toEqual([]);
@@ -689,6 +692,20 @@ test("Settings says why chai is not open for a phone", async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.reload();
   }
+});
+
+test("the demo offers no other devices", async ({ page }) => {
+  await page.route("**/api/v1/auth/session", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), demo: true },
+    });
+  });
+  const part = await openPhone(page);
+  await expect(page.getByText("This is a demo.")).toBeVisible();
+  await expect(page.getByText("In every browser where")).toBeVisible();
+  await expect(part).toHaveCount(0);
 });
 
 test("where chai takes only a code, the password is not offered", async ({
