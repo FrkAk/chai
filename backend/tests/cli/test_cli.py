@@ -34,6 +34,7 @@ from chai.store.db import SCHEMA_VERSION
 from chai.web import build
 from chai.web.responses import Page
 from cli import test_chai_start
+from processes import given
 
 # A fake harness records how it was started and answers as its test set.
 FAKE = """
@@ -334,7 +335,7 @@ def test_status_checks_the_sign_in_as_the_runner_would_and_calls_no_model(
     [seen] = records(fake)
     assert seen["argv"] == ["--restricted", "--safe-mode", "auth", "status", "--json"]
     assert Path(seen["cwd"]) == tmp_path / "state/runs"
-    assert seen["env"] == detection.environment("claude")
+    assert given(seen["env"]) == detection.environment("claude")
     assert not set(LEAKS).intersection(seen["env"])
 
 

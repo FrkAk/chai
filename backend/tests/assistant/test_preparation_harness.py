@@ -24,6 +24,7 @@ from chai.assistant.adapters.codex import runner as codex_runner
 from chai.cli import match
 from chai.desk.fresh import SCHEMA, Answer, Words
 from desk.test_fresh import answer
+from processes import given, running
 
 TOKEN = "chai-run-token-synthetic-0123456789"
 PROMPT = "Write a CV from the checked facts."
@@ -240,7 +241,7 @@ def test_direct_claude_run(cli, places, model, effort, monkeypatch):
     assert seen["stdin"] == "Answer directly."
     # A chosen model is never quietly another one.
     kept = {"CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": "1"} if model else {}
-    assert seen["env"] == detection.environment("claude") | kept
+    assert given(seen["env"]) == detection.environment("claude") | kept
     assert seen["argv"] == [
         str(fake),
         "-p",
@@ -305,7 +306,7 @@ def test_direct_codex_run(cli, places, model, effort):
     seen = recorded(fake)
     assert seen["stdin"].endswith("Answer directly.")
     assert "Personal working instructions" in seen["stdin"]
-    assert seen["env"] == detection.environment("codex")
+    assert given(seen["env"]) == detection.environment("codex")
     assert "mcp_servers" not in codex_config(seen["argv"])
     assert seen["argv"] == [
         str(fake),
@@ -629,7 +630,7 @@ def test_codex_runs_under_chai_config_and_returns_its_last_message(cli, places):
         "--json",
         "-",
     ]
-    assert seen["env"] == {
+    assert given(seen["env"]) == {
         "HOME": home,
         "PATH": detection.search_path("codex"),
         "LANG": "C.UTF-8",
@@ -794,15 +795,6 @@ def test_a_run_that_ends_with_an_error_is_no_success(cli, places, name):
     assert (outcome.outcome, outcome.exit_code, outcome.proposal) == ("failed", 7, None)
 
 
-def alive(pid):
-    """Whether a process exists and is not a zombie."""
-    try:
-        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError, ProcessLookupError:  # gone, or being reaped while read
-        return False
-    return state != "Z"
-
-
 @pytest.mark.parametrize("name", ["claude", "codex"])
 def test_a_hanging_run_times_out_and_its_whole_process_group_is_killed(
     cli, places, monkeypatch, name, default_sigint
@@ -815,9 +807,9 @@ def test_a_hanging_run_times_out_and_its_whole_process_group_is_killed(
     assert (outcome.outcome, outcome.exit_code) == ("timeout", None)
     pids = [int(pid) for pid in fake.with_suffix(".pids").read_text().split()]
     deadline = time.monotonic() + 5
-    while any(map(alive, pids)) and time.monotonic() < deadline:
+    while any(map(running, pids)) and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert not any(map(alive, pids))
+    assert not any(map(running, pids))
 
 
 @pytest.mark.parametrize("hang", ["interrupt_parent", "interrupt_twice"])
@@ -829,9 +821,9 @@ def test_interrupt_stops_the_cli_and_its_child(cli, places, monkeypatch, hang, d
         start("claude", places)
     pids = [int(pid) for pid in fake.with_suffix(".pids").read_text().split()]
     deadline = time.monotonic() + 5
-    while any(map(alive, pids)) and time.monotonic() < deadline:
+    while any(map(running, pids)) and time.monotonic() < deadline:
         time.sleep(0.05)
-    if any(map(alive, pids)):
+    if any(map(running, pids)):
         os.killpg(pids[0], signal.SIGKILL)
         pytest.fail("The interrupted run left a process running.")
 
@@ -1145,9 +1137,9 @@ def test_a_timed_out_sign_in_check_stops_its_children(cli, places, monkeypatch):
         assert detection.probe("codex", details=details)["state"] == "timeout"
         pids = list(map(int, fake.with_suffix(".pids").read_text().split()))
         deadline = time.monotonic() + 3
-        while any(map(alive, pids)) and time.monotonic() < deadline:
+        while any(map(running, pids)) and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert not any(map(alive, pids))
+        assert not any(map(running, pids))
     assert limits == [3, 5, 30]
 
 

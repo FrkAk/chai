@@ -14,7 +14,6 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -39,8 +38,8 @@ from cli.test_match import (  # noqa: F401 - clis is a fixture
     codex,
     counted,
     gone,
-    running,
 )
+from processes import children, running, started_with
 
 MATCHING = "/api/v1/matching"
 
@@ -192,9 +191,7 @@ def test_a_new_job_is_judged_without_a_second_command(served, clis, caplog):  # 
     assert token["id"] == HELPER
     listed = httpx.get(served.url + "/api/v1/tokens", headers=served.owner).json()
     assert HELPER not in [item["id"] for item in listed["items"]]
-    process = Path("/proc", str(served.helper.process.pid))
-    for name in ("cmdline", "environ"):
-        assert b"chai_" not in (process / name).read_bytes()
+    assert b"chai_" not in started_with(served.helper.process.pid)
     started = time.monotonic()
     job = served.add("Ahorn")
     until(lambda: served.verdict(job))
@@ -557,18 +554,6 @@ def test_a_demo_has_no_helper(tmp_path, monkeypatch):
     monkeypatch.setenv("CHAI_AI_HELPER", "on")
     app, _ = entrypoint.demo_app(tmp_path, 8123)
     assert app.state.workspace.helper is None
-
-
-def children(pid):
-    """The child processes of ``pid``."""
-    found = []
-    for path in Path("/proc").glob("[0-9]*/stat"):
-        try:
-            if path.read_text().rsplit(")", 1)[1].split()[1] == str(pid):
-                found.append(int(path.parent.name))
-        except FileNotFoundError, ProcessLookupError:
-            continue
-    return found
 
 
 @pytest.fixture

@@ -19,7 +19,8 @@ from chai.errors import DomainError
 from chai.home import chai_home
 from chai.jobs.judging import account_digest
 from cli import test_match
-from cli.test_match import clis, counted, running  # noqa: F401
+from cli.test_match import clis, counted  # noqa: F401
+from processes import running
 
 QUESTION = "Describe my work at Fir. $fir-private @/example/private"
 TEXT = "Grüße\nfrom Fir."

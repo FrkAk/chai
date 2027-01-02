@@ -12,7 +12,6 @@ import pytest
 from answers import say_yes
 from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN, UNSEEN, stopped
 from assistant.test_helper import (
-    children,
     finish_during_read,
     hanging,
     native,
@@ -29,6 +28,7 @@ from chai.web.app import create_app
 from cli.test_cli import closed_port
 from cli.test_match import UNREPORTED, USED, antigravity, claude, clis, codex, counted, fill_plan  # noqa: F401
 from preparation_fixtures import career_entry
+from processes import children
 from proposal_fixtures import PEOPLE, describe, search, searches
 
 PATH = "/api/v1/sources/proposal"
@@ -279,11 +279,7 @@ def test_an_end_from_outside(app, http, nurse, cause):
     hanging(nurse)
     ws = app.state.workspace
     if cause == "kill":
-        [pid] = [
-            pid
-            for pid in children(os.getpid())
-            if b"chai.cli.propose" in Path(f"/proc/{pid}/cmdline").read_bytes()
-        ]
+        [pid] = children(os.getpid(), "chai.cli.propose")
         os.kill(pid, signal.SIGKILL)
     elif cause == "pause":
         ws.set_settings("automation", {"paused": True})
