@@ -266,8 +266,8 @@ export interface paths {
     get: operations["cv_latest"];
     put?: never;
     /**
-     * Allow one request to write the whole CV for this job. Read the draft before using it.
-     * Allow one request to write the whole CV for this job. Read the draft before using it.
+     * Write the whole CV for this job with one request. Read the draft before using it.
+     * Write the whole CV for this job with one request. Read the draft before using it.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -3564,7 +3564,7 @@ export interface components {
     };
     CVRead: {
       /**
-       * Account shown before allowing this run. Explicit null states that none was shown.
+       * Account shown before this run. Explicit null states that none was shown.
        */
       account: string | null;
       allow_once: true;
@@ -3651,16 +3651,11 @@ export interface components {
     CVSource: { name?: string | null; text: string };
     CVStart: {
       /**
-       * Account shown before allowing this run. Explicit null states that none was shown.
+       * Account shown before this run. Explicit null states that none was shown.
        */
       account: string | null;
-      allow_once: true;
       ask_ids?: Array<string>;
       digest: string;
-      /**
-       * Effort shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      effort: "low" | "medium" | "high" | null;
       /**
        * Yes or no to in_short texts by their digest. Without an answer, only a text goes that the owner agreed to before.
        */
@@ -3674,10 +3669,6 @@ export interface components {
        * @default "classic"
        */
       look: components["schemas"]["Look"];
-      /**
-       * Model shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      model: string | null;
       provider: "claude" | "codex" | "antigravity";
       /**
        * @default ""
@@ -3713,7 +3704,10 @@ export interface components {
        * Yes or no to in_short texts by their digest. Without an answer, only a text goes that the owner agreed to before.
        */
       in_short?: Record<string, boolean>;
-      language: string;
+      /**
+       * Left out: the ad's language if Profile has it, else that of the last CV, else the first one in Profile.
+       */
+      language?: string | null;
       look?: components["schemas"]["Look"] | null;
       wish: string;
       with_photo?: boolean | null;
@@ -6571,7 +6565,6 @@ export interface components {
       message: string | null;
       model: string;
       sent: string;
-      sharing: string;
       unchecked: number;
     };
     ProfileProposal: {
@@ -6620,11 +6613,6 @@ export interface components {
     };
     ProfileSend: {
       account: string | Record<string, string | null>;
-      /**
-       * Only for a comparison, each time.
-       * @default false
-       */
-      allow: boolean;
       cv?: components["schemas"]["ComparisonCV"] | null;
       digest: string;
       expected_version: number;
@@ -7139,6 +7127,7 @@ export interface components {
         | "no_searches"
         | "not_installed"
         | "pending_quota"
+        | "permission"
         | "restarted"
         | "signed_out"
         | "timeout"
@@ -7169,7 +7158,7 @@ export interface components {
       blocked:
         "search_not_described" | "automation_paused" | "unavailable" | null;
       /**
-       * Send it back to allow this text once.
+       * Send it back to start with this text.
        */
       digest: string;
       /**
@@ -7179,26 +7168,17 @@ export interface components {
     };
     SearchProposalStart: {
       /**
-       * Account shown before allowing this run. Explicit null states that none was shown.
+       * Account shown before this run. Explicit null states that none was shown.
        */
       account: string | null;
-      allow_once: true;
       /**
-       * From the preview they allowed.
+       * From the preview.
        */
       digest: string;
-      /**
-       * Effort shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      effort: "low" | "medium" | "high" | null;
       /**
        * The login_version shown with the account, or null if none was shown.
        */
       login_version: string | null;
-      /**
-       * Model shown before allowing this run. Use the default from preparation if none was chosen.
-       */
-      model: string | null;
       provider: "claude" | "codex" | "antigravity";
     };
     /**
@@ -9925,10 +9905,13 @@ export interface operations {
   };
   cv_preview: {
     parameters: {
-      query: {
+      query?: {
         look?: components["schemas"]["Look"] | null;
         with_photo?: boolean | null;
-        language: string;
+        /**
+         * Left out: the ad's language if Profile has it, else that of the last CV, else the first one in Profile.
+         */
+        language?: string | null;
         ask?: Array<string>;
       };
       header?: never;

@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { thisComputer } from "./computer";
 import { cx } from "./cx";
 
@@ -57,29 +50,18 @@ export function Sheet({
 export function GoesAndStays({
   to,
   goes,
-  goesRef,
   stays,
 }: {
   /** Who gets it, when something is sent and not deleted. */
   to?: string;
   goes: ReactNode[];
-  goesRef?: Ref<HTMLUListElement>;
   stays: ReactNode[];
 }) {
   /** One side with its list. */
-  const side = (
-    name: string,
-    title: string,
-    items: ReactNode[],
-    ref?: Ref<HTMLUListElement>,
-  ) => (
+  const side = (name: string, title: string, items: ReactNode[]) => (
     <div className={to && name}>
       <strong>{title}</strong>
-      <ul
-        ref={ref}
-        aria-label={ref ? title : undefined}
-        tabIndex={ref ? -1 : undefined}
-      >
+      <ul>
         {items.map((item, index) => (
           <li key={index}>{item}</li>
         ))}
@@ -88,7 +70,7 @@ export function GoesAndStays({
   );
   return (
     <div className="ch-two">
-      {side("ch-goes", to ? `Goes to ${to}` : "Goes", goes, goesRef)}
+      {side("ch-goes", to ? `Goes to ${to}` : "Goes", goes)}
       {side("ch-stay", to ? `Stays on ${thisComputer()}` : "Stays", stays)}
     </div>
   );

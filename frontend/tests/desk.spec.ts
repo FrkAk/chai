@@ -25,13 +25,7 @@ import {
   useTheme,
   poll,
 } from "./session";
-import {
-  allowMeanwhile,
-  MEANWHILE,
-  program,
-  showAi,
-  showChecks,
-} from "./matching";
+import { program, showAi, showChecks } from "./matching";
 import {
   PREVIEW,
   more,
@@ -5167,18 +5161,12 @@ test("the wish stays a draft until the CV is made", async ({ page }) => {
   const ask = page.getByRole("button", { name: "Let chai put it together" });
   const wish = dialog(page).getByLabel(/bring forward/);
   await ask.click();
-  await dialog(page)
-    .getByRole("button", { name: "English", exact: true })
-    .click();
   await dialog(page).getByText("A wish for this CV").click();
   await wish.fill("My work with customers.");
   await dialog(page).getByRole("button", { name: "Not now" }).click();
   await expect(slip(page)).toContainText("Your draft stays in this browser.");
   await page.reload();
   await ask.click();
-  await dialog(page)
-    .getByRole("button", { name: "English", exact: true })
-    .click();
   await expect(wish).toHaveValue("My work with customers.");
   await expect(wish).toBeVisible();
   // Nothing is typed into it any more while it is on its way.
@@ -5187,13 +5175,13 @@ test("the wish stays a draft until the CV is made", async ({ page }) => {
     `**/api/v1/applications/${app.id}/cv`,
     false,
   );
-  await dialog(page).getByRole("button", { name: "Allow and make it" }).click();
+  await dialog(page).getByRole("button", { name: "Make it" }).click();
   await expect(dialog(page).getByText("Starting")).toBeVisible();
   const held = dialog(page).locator("[inert]");
   await expect(held.getByLabel(/bring forward/)).toHaveCount(1);
   answers.lose();
   await expect(held).toHaveCount(0);
-  await dialog(page).getByRole("button", { name: "Allow and make it" }).click();
+  await dialog(page).getByRole("button", { name: "Make it" }).click();
   await expect(page).toHaveURL(/look=writing$/);
   expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain(
     `chai-draft:cv-${app.id}`,
@@ -5952,36 +5940,55 @@ test("Desk opens the last desk, else the most urgent one, else says where to go"
 });
 
 // No test asks an AI: every answer about putting a CV together is invented.
-test("chai asks before it sends anything, names the account, and starts", async ({
+test("one press makes the CV, and every choice before it can be changed", async ({
   page,
 }) => {
   const app = await make(page, unique("Written"));
   const shown = await showWriting(page, app.id);
   await showAi(page, { claude: program(), codex: program("signed_out") });
   await go(page, `applications/${app.id}`);
-  const previews: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().endsWith("/cv/preview"))
-      previews.push(request.postDataJSON().language);
-  });
-  await page.getByRole("button", { name: "Let chai put it together" }).click();
+  const open = page.getByRole("button", { name: "Let chai put it together" });
+  await open.click();
   const may = dialog(page);
   const english = may.getByRole("button", { name: "English", exact: true });
   const german = may.getByRole("button", { name: "German", exact: true });
-  const allow = may.getByRole("button", { name: "Allow and make it" });
-  await expect(english).toHaveAttribute("aria-pressed", "false");
+  await expect(english).toHaveAttribute("aria-pressed", "true");
   await expect(german).toHaveAttribute("aria-pressed", "false");
-  await expect(may).toContainText("Choose a language to continue.");
-  await expect(allow).toBeDisabled();
-  expect(previews).toEqual([]);
-  await english.click();
-  await expect(may).toContainText("May chai send this to Anthropic?");
-  await expect(may).toContainText("signed in as reader@example.org");
-  await expect(may).toContainText("1 fact is marked “Ask first”:");
+  await expect(may).toContainText("Claude Code writes it.");
+  await expect(may).not.toContainText("May chai use");
+  await expect(may.getByRole("radio")).toHaveCount(0);
+  await may.getByRole("button", { name: "Make it" }).click();
+  await expect(page).toHaveURL(/look=writing$/);
+  await expect(page.locator("[aria-current=step]")).toHaveText(
+    "Writing the CV",
+  );
+  const { digest } = PREVIEW;
+  expect(shown.started).toEqual({
+    provider: "claude",
+    account: "reader@example.org",
+    login_version: null,
+    language: "English",
+    look: "classic",
+    with_photo: false,
+    ask_ids: [],
+    wish: "",
+    in_short: {},
+    digest,
+  });
+
+  shown.now = null;
+  shown.started = null;
+  await go(page, `applications/${app.id}?look=papers`);
+  await page.reload();
+  await open.click();
+  await expect(may).toContainText("Marked “Ask first”. May this CV use it?");
   await may.getByRole("checkbox").check();
   await may.getByText("A wish for this CV").click();
   await may.getByLabel(/bring forward/).fill("My work with customers.");
-  await may.getByText("Show the text chai sends").click();
+  const see = may.getByRole("button", { name: "See what goes" });
+  await expect(see).toHaveAttribute("aria-expanded", "false");
+  await see.click();
+  await expect(may).toContainText("It goes to Anthropic, as reader@example");
   await expect(
     may.getByRole("group", { name: "The text chai sends" }),
   ).toContainText("Wish: My work with customers.");
@@ -5992,23 +5999,77 @@ test("chai asks before it sends anything, names the account, and starts", async 
     "My work with customers.",
   );
   expect(shown.started).toBeNull();
-  await allow.click();
+  await may.getByRole("button", { name: "Make it" }).click();
   await expect(page).toHaveURL(/look=writing$/);
-  await expect(page.locator("[aria-current=step]")).toHaveText(
-    "Writing the CV",
-  );
-  expect(shown.started).not.toHaveProperty("opening");
   expect(shown.started).toMatchObject({
-    provider: "claude",
     language: "German",
-    account: "reader@example.org",
     ask_ids: ["ask-1"],
     wish: "My work with customers.",
-    allow_once: true,
   });
 });
 
-test("what stands under In short is read once before it goes to an AI", async ({
+test("without a yes the one question comes, and its yes makes the CV as it was chosen", async ({
+  page,
+}) => {
+  const app = await make(page, unique("First yes"));
+  const shown = await showWriting(page, app.id);
+  await showAi(page, { claude: program("signed_in", { permission: null }) });
+  await go(page, `applications/${app.id}`);
+  await page.getByRole("button", { name: "Let chai put it together" }).click();
+  const may = dialog(page);
+  const german = may.getByRole("button", { name: "German", exact: true });
+  const makeIt = may.getByRole("button", { name: "Make it" });
+  await german.click();
+  await makeIt.click();
+  const question = may.getByRole("heading", {
+    name: "May chai use Claude Code?",
+  });
+  await expect(question).toBeFocused();
+  // What the yes sends is what stood there when it was asked for.
+  await expect(may.locator("[inert]").getByText("German")).toHaveCount(1);
+  await expect(makeIt).toHaveCount(0);
+  await may.getByRole("button", { name: "Not now" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(makeIt).toBeFocused();
+  expect(shown.started).toBeNull();
+  await makeIt.click();
+  await may.getByRole("button", { name: "Use Claude Code" }).click();
+  await expect(page).toHaveURL(/look=writing$/);
+  expect(shown.started).toMatchObject({
+    provider: "claude",
+    language: "German",
+  });
+});
+
+test("a yes taken back elsewhere brings the question, and nothing else does", async ({
+  page,
+}) => {
+  const app = await make(page, unique("Taken back"));
+  const shown = await showWriting(page, app.id);
+  const programs = await showAi(page, { claude: program() });
+  await page.route(`**/api/v1/applications/${app.id}/cv`, (route) => {
+    const refused =
+      !programs.claude.permission && route.request().method() === "POST";
+    return refused
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: "permission", message: "Not allowed." } },
+        })
+      : route.fallback();
+  });
+  await go(page, `applications/${app.id}`);
+  await page.getByRole("button", { name: "Let chai put it together" }).click();
+  const may = dialog(page);
+  const makeIt = may.getByRole("button", { name: "Make it" });
+  await expect(makeIt).toBeEnabled();
+  programs.claude.permission = null;
+  await makeIt.click();
+  await may.getByRole("button", { name: "Use Claude Code" }).click();
+  await expect(page).toHaveURL(/look=writing$/);
+  expect(shown.started).toMatchObject({ provider: "claude" });
+});
+
+test("what stands under In short is ticked before a CV uses it", async ({
   page,
 }) => {
   const app = await make(page, unique("In short"));
@@ -6023,7 +6084,9 @@ test("what stands under In short is read once before it goes to an AI", async ({
   });
   const asked: unknown[] = [];
   await page.route(`**/applications/${app.id}/cv/preview*`, (route) => {
-    const { language, in_short: said } = route.request().postDataJSON();
+    const { language = "English", in_short: said } = route
+      .request()
+      .postDataJSON();
     asked.push(said);
     return route.fulfill({
       json: {
@@ -6040,7 +6103,6 @@ test("what stands under In short is read once before it goes to an AI", async ({
   await go(page, `applications/${app.id}`);
   await page.getByRole("button", { name: "Let chai put it together" }).click();
   const may = dialog(page);
-  await may.getByRole("button", { name: "English", exact: true }).click();
   const tick = (name: RegExp) => may.getByRole("checkbox", { name });
   await expect(
     tick(/“The story of the Platform engineer\.”/),
@@ -6048,31 +6110,41 @@ test("what stands under In short is read once before it goes to an AI", async ({
   await expect(tick(/Tutor/)).not.toBeChecked();
   // One that was agreed to is not asked about again, and can be taken back.
   await expect(tick(/Night porter/)).toBeHidden();
-  await may
-    .getByText("What you wrote under “In short”", { exact: true })
-    .click();
+  await may.getByRole("button", { name: "Change “In short”" }).click();
   await expect(tick(/Night porter/)).toBeChecked();
   await tick(/Night porter/).uncheck();
-  await expect(may.locator(".ch-goes")).not.toContainText("In short");
   await tick(/Platform engineer.*“The story/).check();
-  await expect(may.locator(".ch-goes")).toContainText("In short");
   await may.getByRole("button", { name: "German", exact: true }).click();
   await expect(tick(/Platform engineer.*“The story/)).toBeChecked();
   const said = { ["a".repeat(64)]: true, ["c".repeat(64)]: false };
   await expect.poll(() => asked.at(-1)).toEqual(said);
-  await may.getByRole("button", { name: "Allow and make it" }).click();
+  await may.getByRole("button", { name: "Make it" }).click();
   await expect(page).toHaveURL(/look=writing$/);
   expect(shown.started).toMatchObject({ language: "German", in_short: said });
 });
 
-test("the CV goes to the AI that checks jobs, and to no other one unasked", async ({
+test("without a choice, a harness with a yes comes before one that is only signed in", async ({
+  page,
+}) => {
+  const app = await make(page, unique("Has a yes"));
+  await showWriting(page, app.id);
+  await showAi(page, {
+    claude: program("signed_in", { permission: null }),
+    codex: program(),
+  });
+  await go(page, `applications/${app.id}`);
+  await page.getByRole("button", { name: "Let chai put it together" }).click();
+  await expect(dialog(page)).toContainText("Codex writes it.");
+});
+
+test("the harness that checks jobs writes the CV, and another one only when it is asked", async ({
   page,
 }) => {
   const app = await make(page, unique("Chosen AI"));
-  await showWriting(page, app.id);
-  const shown = await showAi(page, {
+  const shown = await showWriting(page, app.id);
+  const programs = await showAi(page, {
     claude: program(),
-    codex: program("signed_in", { account: "work@example.org" }),
+    codex: program("signed_in", { account: null, plan: null }),
   });
   await showChecks(page, "judging", { harness: "codex" });
   await page.reload();
@@ -6080,102 +6152,27 @@ test("the CV goes to the AI that checks jobs, and to no other one unasked", asyn
   const ask = page.getByRole("button", { name: "Let chai put it together" });
   await ask.click();
   const may = dialog(page);
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(may).toContainText("May chai send this to OpenAI?");
-  for (const name of [
-    /^Claude Code.* Signed in as reader@example\.org/,
-    /^Codex.* Signed in as work@example\.org/,
-  ])
-    await expect(may.getByRole("radio", { name })).toBeVisible();
+  await expect(may).toContainText("Codex writes it.");
 
-  shown.codex = program("signed_out");
+  programs.codex = program("signed_out");
   await page.reload();
   await ask.click();
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(may).toContainText("Which AI may chai ask?");
   await expect(may).toContainText("Codex is signed out.");
-  const allow = may.getByRole("button", { name: "Allow and make it" });
-  await expect(allow).toHaveCount(0);
-  await expect(
-    may.getByRole("radio", { name: "Codex, by OpenAI Found, but signed out" }),
-  ).toBeChecked();
-  const claude = may.getByRole("radio", {
-    name: "Claude Code, by Anthropic Signed in as reader@example.org, Example plan",
-  });
-  await claude.click();
-  await expect(may).toContainText("May chai send this to Anthropic?");
-  await expect(claude).toBeFocused();
-  await expect(allow).toBeVisible();
-});
-
-for (const way of MEANWHILE)
-  test(`only what was read is allowed for a CV when ${way.what}`, async ({
-    page,
-  }) => {
-    const app = await make(page, unique("Meanwhile"));
-    const shown = await showWriting(page, app.id);
-    await allowMeanwhile(
-      page,
-      way,
-      async () => {
-        await go(page, `applications/${app.id}`);
-        await page
-          .getByRole("button", { name: "Let chai put it together" })
-          .click();
-        await dialog(page)
-          .getByRole("button", { name: "English", exact: true })
-          .click();
-        return dialog(page);
-      },
-      "Allow and make it",
-      () => (shown.started ? [shown.started] : []),
-    );
-  });
-
-test("a model chosen after the question for a CV was read has to be allowed anew", async ({
-  page,
-}) => {
-  const app = await make(page, unique("Other model"));
-  await showWriting(page, app.id);
-  await showAi(page, { claude: program() });
-  const asked: unknown[] = [];
-  await page.route(`**/api/v1/applications/${app.id}/cv`, (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    asked.push(route.request().postDataJSON());
-    return route.fulfill({
-      status: 409,
-      json: { error: { code: "choice_changed", message: "" } },
-    });
-  });
-  await go(page, `applications/${app.id}`);
-  await page.getByRole("button", { name: "Let chai put it together" }).click();
-  const may = dialog(page);
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(may).toContainText("It uses Opus with medium effort");
-  await call(page, "/preparation", "PATCH", {
-    provider: "claude",
-    model: "haiku",
-  });
-  const allow = may.getByRole("button", { name: "Allow and make it" });
-  await allow.click();
-  await expect(may).toContainText(
-    "Your choice for Claude Code has changed. It uses Haiku with medium effort now.",
-  );
-  await expect(allow).toHaveCount(0);
+  const makeIt = may.getByRole("button", { name: "Make it" });
+  await expect(makeIt).toHaveCount(0);
+  await may.getByRole("button", { name: "Ask Claude Code" }).click();
+  await expect(may).toContainText("Claude Code writes it.");
+  await may.getByRole("button", { name: "See what goes" }).click();
+  programs.codex = program("signed_in", { account: null, plan: null });
+  await may.getByRole("button", { name: "Ask Codex" }).click();
   await may.getByRole("button", { name: "Look again" }).click();
-  await expect(may).toContainText("It uses Haiku with medium effort. Change");
-  await allow.click();
-  await expect
-    .poll(() => asked)
-    .toMatchObject([
-      { model: "opus", effort: "medium" },
-      { model: "haiku", effort: "medium" },
-    ]);
-  // Refused again although nothing is another now, it still says why.
-  await expect(may).toContainText("The model or the effort has changed");
+  await expect(may).toContainText("It goes to OpenAI.");
+  await makeIt.click();
+  await expect(page).toHaveURL(/look=writing$/);
+  expect(shown.started).toMatchObject({ provider: "codex", account: null });
 });
 
-test("a refusal names the AI that was asked, also after another one is picked", async ({
+test("a refusal names the harness that was asked, also after another one is picked", async ({
   page,
 }) => {
   const app = await make(page, unique("Refused"));
@@ -6192,37 +6189,13 @@ test("a refusal names the AI that was asked, also after another one is picked", 
   await go(page, `applications/${app.id}`);
   await page.getByRole("button", { name: "Let chai put it together" }).click();
   const may = dialog(page);
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await may.getByRole("radio", { name: /^Claude Code/ }).click();
-  await may.getByRole("button", { name: "Allow and make it" }).click();
+  await may.getByRole("button", { name: "Make it" }).click();
   await expect(may).toContainText("Claude Code is signed out.");
-  await may.getByRole("radio", { name: /^Codex/ }).click();
-  await expect(may).toContainText("May chai send this to OpenAI?");
+  await may.getByRole("button", { name: "See what goes" }).click();
+  await may.getByRole("button", { name: "Ask Codex" }).click();
+  await expect(may).toContainText("Codex writes it.");
   await expect(may).toContainText("Claude Code is signed out.");
   await expect(may).not.toContainText("Codex is signed out.");
-});
-
-test("a program that names no account can still be allowed, and says so", async ({
-  page,
-}) => {
-  const app = await make(page, unique("No account"));
-  const shown = await showWriting(page, app.id);
-  await showAi(page, {
-    codex: program("signed_in", { account: null, plan: null }),
-  });
-  await go(page, `applications/${app.id}`);
-  await page.getByRole("button", { name: "Let chai put it together" }).click();
-  const may = dialog(page);
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(may).toContainText("May chai send this to OpenAI?");
-  await expect(may).toContainText("It uses Sol with medium effort.");
-  await expect(may).toContainText(
-    "Codex does not show which account is signed in.",
-  );
-  await expect(may).not.toContainText("signed out");
-  await may.getByRole("button", { name: "Allow and make it" }).click();
-  await expect(page).toHaveURL(/look=writing$/);
-  expect(shown.started).toMatchObject({ provider: "codex", account: null });
 });
 
 test("a ready desk has the way to another CV by chai, and says how far it is", async ({
@@ -6269,8 +6242,7 @@ test("a ready desk has the way to another CV by chai, and says how far it is", a
   const steps = sheet(page, "Send it in three steps");
   await expect(steps).toBeVisible();
   await more(page, "Let chai put a CV together");
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await may.getByRole("button", { name: "Allow and make it" }).click();
+  await may.getByRole("button", { name: "Make it" }).click();
   await expect(page).toHaveURL(/look=writing$/);
   await page.getByRole("link", { name: "Back to your papers" }).click();
   await expect(steps).toContainText("Chai is putting one together now.");
@@ -6310,10 +6282,7 @@ test("a ready desk has the way to another CV by chai, and says how far it is", a
   await go(page, `applications/${app.id}?look=papers`);
   await page.reload();
   await more(page, "Let chai put a CV together");
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(
-    may.getByRole("button", { name: "Allow and make it" }),
-  ).toBeVisible();
+  await expect(may.getByRole("button", { name: "Make it" })).toBeVisible();
   shown.now = run(app.id, waits);
   await may
     .getByRole("link", { name: "Look at the new version first" })
@@ -6349,14 +6318,13 @@ test("a late start forgets only the wish that was sent, and takes nobody along w
       await route.fallback();
     });
     await more(page, "Let chai put a CV together");
-    await may.getByRole("button", { name: "English", exact: true }).click();
     // With a draft it is open already.
     if (!(await kept())) await may.getByText("A wish for this CV").click();
     await wish.fill(words);
     const sent = page.waitForRequest(
       (request) => request.method() === "POST" && /\/cv$/.test(request.url()),
     );
-    await may.getByRole("button", { name: "Allow and make it" }).click();
+    await may.getByRole("button", { name: "Make it" }).click();
     await sent;
     return answer.release;
   }
@@ -6366,9 +6334,6 @@ test("a late start forgets only the wish that was sent, and takes nobody along w
   let release = await start("My work with customers.");
   await may.getByRole("button", { name: "Not now" }).click();
   await more(page, "Let chai put a CV together");
-  const english = may.getByRole("button", { name: "English", exact: true });
-  await expect(english).toHaveAttribute("aria-pressed", "false");
-  await english.click();
   await wish.fill("My work with data.");
   const read = page.waitForResponse(
     (response) =>
@@ -7754,7 +7719,7 @@ for (const part of [
   "EditQuestion",
   "Answering",
   "PastePosting",
-  "Permission",
+  "MakeCv",
   "Slips",
   "Versions",
 ]) {
@@ -7790,7 +7755,7 @@ for (const part of [
       await tab(page, "Job ad");
       await page.getByRole("button", { name: "Paste the ad" }).click();
     }
-    if (part === "Permission")
+    if (part === "MakeCv")
       await page
         .getByRole("button", { name: "Let chai put it together" })
         .click();

@@ -63,6 +63,15 @@
   .tucked > .stack {
     margin-top: 12px;
   }
+  /* The text that goes to a harness. */
+  .sent {
+    max-height: 320px;
+    overflow: auto;
+    padding: 12px 14px;
+    border: var(--line-control);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
   .sources a.ch-link {
     min-height: 24px;
     max-width: 100%;

@@ -24,7 +24,7 @@ import { useChange, useUseVersion } from "./data";
 import { Download } from "./Download";
 import { SmallPage } from "./Paper";
 import { pdfOf, type Current } from "./papers";
-import { Permission } from "./sheets";
+import { MakeCv } from "./sheets";
 import Fresh from "./Fresh";
 import { deskOf, lookAt } from "./where";
 
@@ -369,7 +369,7 @@ function Changes({ app, run, read, current, onChanged, onWaiting }: Work) {
           </div>
         </Over>
       )}
-      {asking && <Permission app={app} onClose={() => setAsking(false)} />}
+      {asking && <MakeCv app={app} onClose={() => setAsking(false)} />}
     </>
   );
 }

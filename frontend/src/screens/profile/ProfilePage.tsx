@@ -46,11 +46,12 @@ import { OldLines } from "./OldLines";
 import { OneJob } from "./OneJob";
 import "./profile.css";
 
+const GROUPING = { text: "Group my skills.", group_skills: true };
 /** Entries of one part shown before "Show all". */
 const FIRST = 8;
-const GroupSkills = editor(
-  "group-skills",
-  async () => (await import("./CompareOnce")).GroupSkills,
+const AskProfile = editor(
+  "ask-profile",
+  async () => (await import("./AskProfile")).default,
 );
 const ProfileTalk = editor(
   "chat",
@@ -186,7 +187,8 @@ function Career({
 }) {
   const [talk, setTalk] = useState(useRoute().query.get("talk") === "1");
   const open = () => setTalk(true);
-  const [grouping, setGrouping] = useState(false);
+  /** The window that groups the skills, or shows the text before that. */
+  const [grouping, setGrouping] = useState<"group" | "look">();
   /** Saving the first entry can replace the original opener. */
   function close() {
     setTalk(false);
@@ -293,15 +295,17 @@ function Career({
             records={byPart.get(part.id) ?? []}
             projects={projects}
             skills={part.id === "skills" ? skills : undefined}
-            onGroup={() => setGrouping(true)}
+            onGroup={setGrouping}
           />
         ))}
       </div>
       {grouping && (
-        <GroupSkills
-          onClose={() => setGrouping(false)}
+        <AskProfile
+          question={GROUPING}
+          look={grouping === "look"}
+          onClose={() => setGrouping(undefined)}
           onSent={() => {
-            setGrouping(false);
+            setGrouping(undefined);
             open();
           }}
         />
@@ -525,7 +529,7 @@ function Entries({
   skills,
   onGroup,
 }: {
-  onGroup: () => void;
+  onGroup: (how: "group" | "look") => void;
   part: Part;
   records: CvRecord[];
   projects: Map<string, CvRecord[]>;
@@ -570,7 +574,17 @@ function Entries({
       action={
         skills ? (
           <span className="ch-acts">
-            {skills.canGroup && <Button onClick={onGroup}>Group skills</Button>}
+            {skills.canGroup && (
+              <>
+                <TextButton
+                  aria-label="See what goes to group skills"
+                  onClick={() => onGroup("look")}
+                >
+                  See what goes
+                </TextButton>
+                <Button onClick={() => onGroup("group")}>Group skills</Button>
+              </>
+            )}
             <Button onClick={() => edit({ what: "skills" })}>
               Edit skills
             </Button>

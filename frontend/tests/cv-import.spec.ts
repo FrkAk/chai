@@ -1798,7 +1798,7 @@ test("an Antigravity CV reading with no additions asks only about what goes", as
   });
 });
 
-test("an old CV can be compared once without sending it as a chat message", async ({
+test("an old CV is compared at one press without sending it as a chat message", async ({
   page,
 }) => {
   await offerReading(page, []);
@@ -1815,7 +1815,6 @@ test("an old CV can be compared once without sending it as a chat message", asyn
         code: null,
         unchecked: 1,
         sent: "E1: Job\n1: Built a mill.",
-        sharing: "Hidden or unchecked facts may be proposed again.",
       },
     }),
   );
@@ -1830,18 +1829,17 @@ test("an old CV can be compared once without sending it as a chat message", asyn
   await expect(page.getByText("Read adds", { exact: false })).toContainText(
     "Compare also sends your checked profile",
   );
-  await page.getByRole("button", { name: "Compare with Profile" }).click();
+  await page.getByRole("button", { name: "See what goes" }).click();
   const dialog = page.getByRole("dialog", { name: "Compare with Profile" });
-  await expect(dialog).toContainText("Hidden or unchecked");
-  await dialog.getByText("Show the text chai sends").click();
   await expect(dialog).toContainText("1: Built a mill.");
-  expect(sent).toHaveLength(0);
   await fitsViewport(page);
-  await dialog.getByRole("button", { name: "Allow and compare once" }).click();
+  await dialog.getByRole("button", { name: "Not now" }).click();
+  expect(sent).toHaveLength(0);
+  await page.getByRole("button", { name: "Compare with Profile" }).click();
   await expect(
     page.getByRole("textbox", { name: "Write to chai" }),
   ).toBeVisible();
   expect(sent).toMatchObject([
-    { cv: { sent: "Built a mill." }, allow: true, expected_version: 0 },
+    { cv: { sent: "Built a mill." }, expected_version: 0 },
   ]);
 });

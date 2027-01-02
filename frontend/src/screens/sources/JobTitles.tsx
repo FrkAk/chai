@@ -8,6 +8,7 @@ import { usePreferences } from "../../query/preferences";
 import { useAnswered } from "../../query/query";
 import { Main } from "../../shell/Main";
 import { OldData } from "../../shell/OldData";
+import { part } from "../../shell/part";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Anew } from "../../ui/Anew";
 import { Button, TextButton } from "../../ui/Button";
@@ -21,7 +22,6 @@ import { useSlip } from "../../ui/Slip";
 import { NotDone, Trouble, Waiting } from "../../ui/Trouble";
 import { PROGRAMS, readyOf } from "../ai/programs";
 import { aboutFrom, BEGINS, sectionOf } from "../setup/model";
-import { AskForNames } from "./AskForNames";
 import { useStartNotice } from "./StartNotice";
 import { WithinSearch } from "./WithinSearch";
 import { Terms } from "./Terms";
@@ -52,6 +52,11 @@ import { useProposal } from "./proposal";
 import { useAddRows, useEnd } from "./proposing";
 import { useSiteTerms, useSources } from "./queries";
 import "./sources.css";
+
+const AskForNames = part(
+  () => import("./AskForNames"),
+  <Waiting>Opening it</Waiting>,
+);
 
 /** What the person chooses from, and what becomes of it. */
 interface Picked {
@@ -210,7 +215,8 @@ export default function Names() {
   const sources = useSources();
   const wishes = usePreferences();
   const typed = useDraft<Typed | null>(TYPED, null);
-  const [asking, setAsking] = useState(false);
+  /** The window that asks for names, or shows the text before that. */
+  const [asking, setAsking] = useState<"ask" | "look">();
 
   const step = !proposal
     ? "start"
@@ -249,8 +255,11 @@ export default function Names() {
   useEffect(() => {
     void afterRefusal(proposal?.code);
   }, [proposal?.id, proposal?.code]);
-  const again = () => setAsking(true);
-  const trouble = failed && <NotProposed proposal={proposal} onAsk={again} />;
+  const again = () => setAsking("ask");
+  const look = () => setAsking("look");
+  const trouble = failed && (
+    <NotProposed proposal={proposal} onAsk={again} onLook={look} />
+  );
   let inside: ReactNode;
   if (!known) inside = <Waiting>Opening the page</Waiting>;
   else if (mine && at === "typed")
@@ -296,6 +305,7 @@ export default function Names() {
               <Before
                 what="You changed what you look for or your profile since then."
                 onAsk={again}
+                onLook={look}
               >
                 These names go by what stood there before.
               </Before>
@@ -320,6 +330,7 @@ export default function Names() {
           country={usualCountry(sources.data?.items ?? [])}
           quiet={failed}
           onAsk={again}
+          onLook={look}
           onTitles={goOn}
           onBack={() => mine && goOn(mine.from, false)}
           before={mine?.from}
@@ -362,7 +373,11 @@ export default function Names() {
           </div>
         </div>
         {asking && (
-          <AskForNames setup={setup} onClose={() => setAsking(false)} />
+          <AskForNames
+            setup={setup}
+            look={asking === "look"}
+            onClose={() => setAsking(undefined)}
+          />
         )}
       </Main>
     </>
@@ -374,16 +389,19 @@ function Before({
   what,
   children,
   onAsk,
+  onLook,
 }: {
   what: string;
   children: ReactNode;
   onAsk: () => void;
+  onLook: () => void;
 }) {
   return (
     <div className="ch-trouble ch-row wrap" role="status">
       <span className="grow">
         <strong>{what}</strong> {children}
       </span>
+      <TextButton onClick={onLook}>See what goes</TextButton>
       <Button onClick={onAsk}>Ask again</Button>
     </div>
   );
@@ -392,14 +410,15 @@ function Before({
 /** Why there are no new names. Those of an earlier time are still there. */
 function NotProposed({
   proposal,
-  onAsk,
+  ...ways
 }: {
   proposal: Proposal;
   onAsk: () => void;
+  onLook: () => void;
 }) {
   const { what, help } = whyNot(proposal);
   return (
-    <Before what={what} onAsk={onAsk}>
+    <Before what={what} {...ways}>
       {help} No search was added.
       {proposal.searches.length > 0 && " The names below are from before."}
     </Before>
@@ -412,6 +431,7 @@ function Start({
   country,
   quiet,
   onAsk,
+  onLook,
   onTitles,
   before,
   onBack,
@@ -422,6 +442,7 @@ function Start({
   /** Asking again is offered above already. */
   quiet: boolean;
   onAsk: () => void;
+  onLook: () => void;
   /** Go on with these; false if others were changed, unless it is `anew`. */
   onTitles: (typed: Titles, anew: boolean) => boolean;
   /** The titles whose searches are there already, and going back to them. */
@@ -455,14 +476,14 @@ function Start({
         <div className="ch-note stack s">
           <div className="ch-lead">AI can propose names</div>
           <p>
-            It goes by what you look for and by your profile. You see what is
-            sent before you allow it, and you choose which names chai searches
-            for.
+            It goes by what you look for and by your profile. You choose which
+            names chai searches for.
           </p>
           <div className="ch-acts">
             <Button main onClick={onAsk}>
               Find names of my work
             </Button>
+            <TextButton onClick={onLook}>See what goes</TextButton>
           </div>
         </div>
       )}

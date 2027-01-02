@@ -1,4 +1,4 @@
-"""Start chai's own child processes for job checks and runs the person allows once.
+"""Start chai's own child processes for job checks and runs the person starts.
 
 While the owner lets the chosen CLI check jobs, the service keeps one ``chai match --watch``
 as a child, which works over the REST API like any other. The child's stdin is the only
@@ -145,7 +145,7 @@ class Helper:
 
     ``process`` is the running child. ``state`` is what the owner reads while no one asks
     for jobs: ``starting``, ``helper_failed`` or ``helper_busy``. ``running`` holds the runs
-    the person allowed once, by purpose, while the AI program works on them.
+    the person started, by purpose, while the AI program works on them.
     """
 
     def __init__(self, workspace):

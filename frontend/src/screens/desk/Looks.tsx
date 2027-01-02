@@ -79,7 +79,7 @@ export function PhotoChoice({
 export function Looks({ photo, ...choice }: Choice & { photo: boolean }) {
   const [open, show] = useState(false);
   return (
-    <Field group label="Look of the CV">
+    <Field group label="Look">
       <LookButtons {...choice} />
       <TextButton disabled={choice.disabled} onClick={() => show(true)}>
         See it large

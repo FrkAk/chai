@@ -1,4 +1,4 @@
-"""One permitted request to the person's own AI program for searches they might add.
+"""One request to the person's own AI program for searches they might add.
 
 A press starts one run, which goes on when the page is closed. Nothing is repeated by itself:
 after a stop, a restart or a failure the person asks again.
@@ -9,11 +9,12 @@ import fcntl
 import sqlite3
 
 from ..access import check_owner
-from ..ai_runs import AiRun, allowed, held
+from ..ai_runs import AiRun, choice, held
 from ..common import encode, now
 from ..errors import DomainError
 from ..home import chai_home
 from ..jobs import search_proposal as proposal
+from .answer import check_yes
 from .cv_run import TIMEOUT, exchange, known_code, require_local
 from .helper import owned_runs, reserving, run_child
 
@@ -21,7 +22,7 @@ from .helper import owned_runs, reserving, run_child
 MESSAGES = {
     "automation_paused": "Resume automation before asking for searches.",
     "busy": "Chai is already asking for searches.",
-    "changed": "What you look for or your profile changed. Read again what is sent.",
+    "changed": "What you look for or your profile changed. Ask again.",
     "search_not_described": "Write what you look for first.",
     "unavailable": "Chai cannot ask for searches here right now.",
 }
@@ -44,7 +45,7 @@ def _running(owned, record):
 
 
 def preview(ws, request):
-    """The text to allow, and what keeps the person from sending it."""
+    """The text that would go, and what keeps the person from sending it."""
     with ws.db.connect() as conn:
         conn.execute("BEGIN")
         check_owner(ws, conn, request, "preview a request for searches")
@@ -76,7 +77,7 @@ def latest(ws):
 
 
 def _reserve(ws, request, body, lock, run_id):
-    """Store the run the person allowed, unless this very press already started one."""
+    """Store the run the person started, unless this very press already started one."""
     with ws.db.transaction() as conn:
         check_owner(ws, conn, request, "ask for searches")
         before = proposal.load(conn)
@@ -93,8 +94,8 @@ def _reserve(ws, request, body, lock, run_id):
             raise _error("changed")
         if shown["blocked"]:
             raise _error(shown["blocked"])
-        chosen = allowed(conn, "propose_searches", body)
-        ws.ai.check_login(body)
+        check_yes(conn, ws, body)
+        chosen = choice(conn, "propose_searches", body.provider)
         # The searches and titles of an earlier run stay until a new answer replaces them.
         earlier = before or {"searches": [], "searches_from": None}
         record = {
@@ -153,8 +154,8 @@ def _check(ws, run_id, generation, ready, body):
             raise _error(blocked)
         if ready and record["basis"] != proposal.preview(conn)["basis"]:
             raise _error("changed")
-    if ready:
-        ws.ai.check_login(body)
+        if ready:
+            check_yes(conn, ws, body)
 
 
 async def _run(ws, run_id, body, work, lock):

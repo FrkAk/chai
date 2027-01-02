@@ -39,7 +39,6 @@ class ProfileQuestion(Input):
 class ProfileSend(ProfileQuestion):
     digest: str = Field(pattern="^[0-9a-f]{64}$")
     account: str | dict[str, str | None]
-    allow: StrictBool = Field(default=False, description="Only for a comparison, each time.")
 
 
 class ProfilePreview(BaseModel):
@@ -47,7 +46,6 @@ class ProfilePreview(BaseModel):
     maker: str | None
     model: str
     effort: Effort | None
-    sharing: str
     unchecked: int
     sent: str
     digest: str

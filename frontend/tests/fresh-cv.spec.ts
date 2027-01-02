@@ -579,48 +579,6 @@ test("a refused save leads to another line without hiding the edit", async ({
   await expect(page.getByRole("button", { name: "Use this CV" })).toBeEnabled();
 });
 
-test("the permission sheet leads back to what goes when the list is out of sight", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const id = await first(page, "/applications?stage=ready&limit=1");
-  const shown = await showWriting(page, id);
-  shown.photo = true;
-  await showAi(page, { claude: program("signed_in") });
-  await go(page, `applications/${id}`);
-  await more(page, "Let chai put a CV together");
-  const may = page.getByRole("dialog");
-  const see = may.getByRole("button", { name: "See what goes" });
-  await expect(see).toHaveCount(0);
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(
-    may.getByRole("button", { name: "Allow and make it" }),
-  ).toBeEnabled();
-  if (isPhone(page)) {
-    await expect(see).toBeInViewport();
-    expect(await findings(page)).toEqual([]);
-    await see.press("Enter");
-  } else {
-    await expect(see).toHaveCount(0);
-  }
-  const goes = may.getByRole("list", { name: "Goes to Anthropic" });
-  await expect(goes).toBeInViewport();
-  if (isPhone(page)) await expect(goes).toBeFocused();
-  await expect(see).toHaveCount(0);
-  await page.setViewportSize({
-    width: page.viewportSize()!.width,
-    height: 480,
-  });
-  await may.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight));
-  await expect(goes).not.toBeInViewport();
-  await expect(see).toBeInViewport();
-  await see.press("Enter");
-  await expect(goes).toBeFocused();
-  await expect(goes).toBeInViewport();
-  await expect(see).toHaveCount(0);
-  expect(shown.started).toBeNull();
-});
-
 test("trying CV looks never orders one or changes the wish", async ({
   page,
 }) => {
@@ -639,7 +597,6 @@ test("trying CV looks never orders one or changes the wish", async ({
   const may = page.getByRole("dialog", {
     name: "Let chai put the CV together",
   });
-  await may.getByRole("button", { name: "English", exact: true }).click();
   await may.getByRole("button", { name: "Modern" }).click();
   await may.getByText("A wish for this CV").click();
   const wish = may.getByLabel(/bring forward/);
@@ -669,7 +626,7 @@ test("trying CV looks never orders one or changes the wish", async ({
   expect(shown.started).toBeNull();
 });
 
-test("one yes, one question, and the draft waits to be read and used", async ({
+test("a look and a photo are one press away, and the draft waits to be read and used", async ({
   page,
 }) => {
   await page.goto("/");
@@ -682,11 +639,6 @@ test("one yes, one question, and the draft waits to be read and used", async ({
   await go(page, `applications/${id}`);
   await more(page, "Let chai put a CV together");
   const may = page.locator("dialog[open]");
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  await expect(may).toContainText("gets one question and writes the whole CV");
-  await expect(may.locator(".ch-goes")).toContainText("Your Writing rules");
-  await expect(may.locator(".ch-goes")).toContainText("“What I am”");
-  await expect(may.getByLabel("The first lines of your CV")).toHaveCount(0);
   await expect(may.getByRole("button", { name: "Classic" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -705,9 +657,8 @@ test("one yes, one question, and the draft waits to be read and used", async ({
     "true",
   );
   expect(shown.started).toBeNull();
-  await expect(may.locator(".ch-stay")).toContainText("Your photo");
   await fitsViewport(page);
-  await may.getByRole("button", { name: "Allow and make it" }).click();
+  await may.getByRole("button", { name: "Make it" }).click();
   await expect(page.locator(".ch-steps li")).toHaveText([
     "Checking the sign-in",
     "Writing the CV",
@@ -754,11 +705,11 @@ test("the German CV can use English facts and the person can switch to English",
   await go(page, `applications/${id}`);
   await more(page, "Let chai put a CV together");
   const may = page.getByRole("dialog");
-  const allow = may.getByRole("button", { name: "Allow and make it" });
+  const allow = may.getByRole("button", { name: "Make it" });
   await may.getByRole("button", { name: "German", exact: true }).click();
   await expect(may).not.toContainText("Your checked facts in German");
   await expect(allow).toBeEnabled();
-  await may.getByText("Show the text chai sends").click();
+  await may.getByRole("button", { name: "See what goes" }).click();
   const sent = may.getByRole("group", { name: "The text chai sends" });
   await expect(sent).toHaveText("Language of the CV: German");
   await may.getByRole("button", { name: "English" }).click();
@@ -783,7 +734,7 @@ for (const choice of ["Ask first", "Profile"] as const) {
     const shown = await showWriting(page, id);
     await showAi(page, { claude: program("signed_in") });
     await page.route(`**/applications/${id}/cv/preview*`, (route) => {
-      const { language, ask } = route.request().postDataJSON();
+      const { language = "English", ask } = route.request().postDataJSON();
       const ready = ask.includes("ask-1");
       return route.fulfill({
         json: {
@@ -802,9 +753,8 @@ for (const choice of ["Ask first", "Profile"] as const) {
     await go(page, `applications/${id}`);
     await more(page, "Let chai put a CV together");
     const may = page.getByRole("dialog");
-    const allow = may.getByRole("button", { name: "Allow and make it" });
+    const allow = may.getByRole("button", { name: "Make it" });
     const profile = may.getByRole("link", { name: "Open Profile" });
-    await may.getByRole("button", { name: "English", exact: true }).click();
     await expect(may).toContainText(
       "The CV needs a checked job, project or degree.",
     );
@@ -828,7 +778,7 @@ for (const choice of ["Ask first", "Profile"] as const) {
   });
 }
 
-test("the same address in a different workspace needs another choice", async ({
+test("the same address in a different workspace needs another yes", async ({
   page,
 }) => {
   await page.goto("/");
@@ -841,30 +791,22 @@ test("the same address in a different workspace needs another choice", async ({
   await go(page, `applications/${id}`);
   await more(page, "Let chai put a CV together");
   const may = page.locator("dialog[open]");
-  await may.getByRole("button", { name: "English", exact: true }).click();
-  const allow = may.getByRole("button", { name: "Allow and make it" });
-  await expect(may).toContainText("May chai send this to OpenAI?");
-  await page.route(/\/api\/v1\/ai\?refresh=true$/, (route) => {
-    ai.codex.login_version = "b".repeat(64);
-    return route.fallback();
-  });
-  await page.route(`**/applications/${id}/cv`, (route) => {
-    if (
-      route.request().method() !== "POST" ||
-      ai.codex.login_version === "b".repeat(64)
-    )
-      return route.fallback();
-    return route.fulfill({
-      status: 409,
-      json: { error: { code: "account_changed", message: "" } },
-    });
-  });
-  await allow.click();
-  await expect(may).toContainText("Pick it again");
-  await expect(allow).toHaveCount(0);
+  const makeIt = may.getByRole("button", { name: "Make it" });
+  await expect(makeIt).toBeEnabled();
+  ai.codex.login_version = "b".repeat(64);
+  ai.codex.permission!.current = false;
+  await page.route(`**/applications/${id}/cv`, (route) =>
+    route.request().method() !== "POST" || ai.codex.permission!.current
+      ? route.fallback()
+      : route.fulfill({
+          status: 409,
+          json: { error: { code: "account_changed", message: "" } },
+        }),
+  );
+  await makeIt.click();
+  await expect(may).toContainText("now signed in to another workspace");
   expect(shown.started).toBeNull();
-  await may.getByRole("radio", { name: /^Codex/ }).click();
-  await allow.click();
+  await may.getByRole("button", { name: "Use this account" }).click();
   await expect.poll(() => shown.started?.login_version).toBe("b".repeat(64));
 });
 
@@ -1418,7 +1360,7 @@ test("an edit saved here is done although another window still keeps one", async
   ).toBeEnabled();
 });
 
-test("the sheet starts empty and follows Profile when it opens again", async ({
+test("without a language in Profile the page asks for one, and with one it is chosen", async ({
   page,
 }) => {
   await page.goto("/");
@@ -1429,38 +1371,56 @@ test("the sheet starts empty and follows Profile when it opens again", async ({
   await page.route("**/api/v1/career/entries?*kind=language*", (route) =>
     route.fulfill({ json: { items, total: items.length } }),
   );
+  await page.route(`**/applications/${id}/cv/preview*`, (route) => {
+    const language = route.request().postDataJSON().language ?? items[0]?.title;
+    return language
+      ? route.fulfill({ json: { ...PREVIEW, ask: [], language } })
+      : route.fulfill({
+          status: 422,
+          json: {
+            error: {
+              code: "language",
+              message: "Choose a language for the CV.",
+            },
+          },
+        });
+  });
   await go(page, "applications/" + id);
   await more(page, "Let chai put a CV together");
   const may = page.getByRole("dialog");
   const input = may.getByRole("textbox", { name: "Language of the CV" });
+  const makeIt = may.getByRole("button", { name: "Make it" });
   await expect(input).toHaveValue("");
   await expect(
     may.getByText("You can add languages in Profile."),
   ).toBeVisible();
   await input.fill("   ");
-  const allow = may.getByRole("button", { name: "Allow and make it" });
-  await expect(allow).toBeDisabled();
+  await expect(makeIt).toBeDisabled();
+  await input.fill("Dutch");
+  await expect(makeIt).toBeEnabled();
   await may.getByText("Not now").click();
   items.push(
     { id: "a", title: "Türkçe", narrative: "A1" },
     { id: "b", title: "español", narrative: "" },
   );
   await more(page, "Let chai put a CV together");
-  const options = may.locator("button[aria-pressed]");
-  await expect(options).toHaveText(["Türkçe", "Español", "Another language"]);
-  await expect(allow).toBeDisabled();
-  const selected = page.waitForRequest(
-    (request) =>
-      request.url().includes("/cv/preview") &&
-      request.postDataJSON().language === "español",
-  );
+  const languages = may.getByRole("group", { name: "Language", exact: true });
+  const chosen = languages.locator("button[aria-pressed=true]");
+  await expect(languages.getByRole("button")).toHaveText([
+    "Türkçe",
+    "Español",
+    "Another language",
+  ]);
+  await expect(chosen).toHaveText("Türkçe");
+  await expect(makeIt).toBeEnabled();
   await may.getByText("Español").click();
-  await selected;
-  await expect(allow).toBeEnabled();
+  await expect(chosen).toHaveText("Español");
+  await expect(makeIt).toBeEnabled();
   await may.getByText("Another language").click();
-  await expect(allow).toBeDisabled();
+  await expect(makeIt).toBeDisabled();
+  await expect(input).toHaveValue("");
   await input.fill("Brazilian Portuguese");
-  await allow.click();
+  await makeIt.click();
   await expect.poll(() => shown.started?.language).toBe("Brazilian Portuguese");
 });
 

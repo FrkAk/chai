@@ -8,14 +8,7 @@ import {
   SENT,
   showProposals,
 } from "./proposals";
-import {
-  allowMeanwhile,
-  CHECKING,
-  MEANWHILE,
-  program,
-  showAi,
-  showChecks,
-} from "./matching";
+import { CHECKING, program, showAi, showChecks } from "./matching";
 import {
   answersAgain,
   call,
@@ -384,37 +377,29 @@ test("a long list of titles is kept whole", async ({ page }) => {
   await expect(titles(page)).toHaveValue(list.join("\n"));
 });
 
-test("nothing is sent before the person allows it, and nothing added before they choose", async ({
+test("one press asks for names, and nothing is added before the person chooses", async ({
   page,
 }) => {
   const fake = await showProposals(page);
   await go(page, "sources");
   await page.getByRole("link", { name: "Search job sites" }).click();
-  await press(page, "Find names of my work");
+  await press(page, "See what goes");
   const sheet = permission(page);
-  await expect(sheet).toContainText("May chai send this to Anthropic?");
-  await expect(sheet).toContainText("reader@example.org, Max plan");
-  await expect(sheet).toContainText("unchanged lines from imports without AI");
   await expect(sheet).toContainText(
-    "Facts a model wrote that you haven’t checked",
+    "It goes to Anthropic, as reader@example.org.",
   );
-  await sheet.getByText("Show the text chai sends").click();
   await expect(
     sheet.getByRole("group", { name: "The text chai sends" }),
   ).toHaveText(SENT);
-  expect(fake.asked).toEqual([]);
   await press(page, "Not now");
+  expect(fake.asked).toEqual([]);
   await press(page, "Find names of my work");
-  await press(page, "Allow and ask once");
   await expect(page.getByText("is looking for names")).toBeVisible();
   expect(fake.asked).toEqual([
     {
       provider: "claude",
       account: "reader@example.org",
       login_version: "b".repeat(64),
-      model: "opus",
-      effort: "medium",
-      allow_once: true,
       digest: "d-1",
     },
   ]);
@@ -467,12 +452,11 @@ test("the header says it within seconds when the AI looks for names", async ({
   await expect(now).toHaveAccessibleName(
     "Claude is checking new jobs. 12 are waiting",
   );
-  await press(page, "Find names of my work");
   /** The next answer about the AI. */
   const read = () => page.waitForResponse("**/api/v1/matching");
+  await press(page, "Find names of my work");
+  await expect(page.getByText("is looking for names")).toBeVisible();
   let answer = read();
-  await press(page, "Allow and ask once");
-  await answer;
   expect(fake.asked).toHaveLength(1);
   // The AI begins once chai has looked at its sign-in, here after 6 seconds.
   answer = read();
@@ -493,127 +477,74 @@ test("the header says it within seconds when the AI looks for names", async ({
   );
 });
 
-test("the AI that checks jobs is asked for names, else the person picks one", async ({
-  page,
-}) => {
-  await showProposals(page);
-  const shown = await showAi(page);
-  const work = "work@example.org";
-  shown.codex = program("signed_in", { account: work });
-  const checks = await showChecks(page, "judging", { harness: "codex" });
-  await go(page, "sources/names");
-  await press(page, "Find names of my work");
-  const sheet = permission(page);
-  await expect(sheet).toContainText("May chai send this to OpenAI?");
-  // The yes to the checks was for one account, and this is another one.
-  const other = sheet.getByText("Your job checks use another account:");
-  await expect(other).toContainText("reader@example.org.");
-  await expect(sheet).toContainText("It uses Sol with medium effort.");
-  expect(await findings(page)).toEqual([]);
-  checks.account = work;
-  await page.reload();
-  await press(page, "Find names of my work");
-  await expect(sheet).toContainText("May chai send this to OpenAI?");
-  await expect(other).toHaveCount(0);
-
-  await showChecks(page, "off");
-  await page.reload();
-  await press(page, "Find names of my work");
-  await expect(sheet).toContainText("Which AI may chai ask?");
-  const allow = sheet.getByRole("button", { name: "Allow and ask once" });
-  await expect(allow).toHaveCount(0);
-  await expect(
-    sheet.getByRole("radio", { name: `Codex, by OpenAI Signed in as ${work}` }),
-  ).not.toBeChecked();
-  await sheet
-    .getByRole("radio", { name: /^Claude Code.* as reader@example\.org/ })
-    .click();
-  await expect(sheet).toContainText("May chai send this to Anthropic?");
-  await expect(allow).toBeVisible();
-});
-
-test("a model chosen after the question was read has to be allowed anew", async ({
+test("without a yes the one question comes, and its yes asks for the names", async ({
   page,
 }) => {
   const fake = await showProposals(page);
-  await go(page, "sources/names");
-  await press(page, "Find names of my work");
-  const sheet = permission(page);
-  await expect(sheet).toContainText("It uses Opus with medium effort");
-  await call(page, "/preparation", "PATCH", {
-    provider: "claude",
-    model: "opus",
-    effort: "high",
+  await showAi(page, {
+    claude: program(),
+    codex: program("signed_in", {
+      account: "work@example.org",
+      permission: null,
+    }),
   });
-  fake.refuse = ["choice_changed"];
-  await press(page, "Allow and ask once");
-  await expect(sheet).toContainText(
-    "Your choice for Claude Code has changed. It uses Opus with high effort now.",
-  );
-  await expect(
-    sheet.getByRole("button", { name: "Allow and ask once" }),
-  ).toHaveCount(0);
-  expect(fake.asked).toMatchObject([{ model: "opus", effort: "medium" }]);
-  await press(page, "Look again");
-  await expect(sheet).toContainText("It uses Opus with high effort. Change");
-  await press(page, "Allow and ask once");
+  await showChecks(page, "judging", { harness: "codex" });
+  await go(page, "sources/names");
+  const find = page.getByRole("button", { name: "Find names of my work" });
+  await find.click();
+  const sheet = permission(page);
+  const question = sheet.getByRole("heading", { name: "May chai use Codex?" });
+  await expect(question).toBeFocused();
+  await expect(sheet).toContainText("It goes to OpenAI, as work@example.org.");
+  expect(await findings(page)).toEqual([]);
+  await press(page, "Not now");
+  await expect(sheet).toHaveCount(0);
+  await expect(find).toBeFocused();
+  expect(fake.asked).toEqual([]);
+  await find.click();
+  await press(page, "Use Codex");
   await expect(page.getByText("is looking for names")).toBeVisible();
-  expect(fake.asked[1]).toMatchObject({ model: "opus", effort: "high" });
+  expect(fake.asked).toMatchObject([
+    { provider: "codex", account: "work@example.org" },
+  ]);
 });
 
-test("an AI that is signed out can be picked, and is asked once it is ready", async ({
+test("a harness that is signed out says so, and another one can be asked", async ({
   page,
 }) => {
-  await showProposals(page);
-  const shown = await showAi(page, {
-    claude: program("signed_out"),
-    codex: program(),
-  });
+  const fake = await showProposals(page);
+  await showAi(page, { claude: program("signed_out"), codex: program() });
   await showChecks(page, "judging");
   await go(page, "sources/names");
   await press(page, "Find names of my work");
-  const sheet = permission(page);
-  const [claude, codex] = [/^Claude Code/, /^Codex/].map((name) =>
-    sheet.getByRole("radio", { name }),
-  );
-  await expect(claude).toBeChecked();
-  await expect(sheet).toContainText("Claude Code is signed out.");
-  await codex.click();
-  await expect(sheet).toContainText("May chai send this to OpenAI?");
-  await claude.click();
-  await expect(claude).toBeFocused();
-  await expect(claude).toBeChecked();
-  await expect(sheet).toContainText("Claude Code is signed out.");
-  shown.claude = program("signed_in", { account: "work@example.org" });
-  await sheet.getByRole("button", { name: "Look again" }).click();
-  await expect(sheet).toContainText("May chai send this to Anthropic?");
-  await expect(sheet).toContainText("signed in as work@example.org");
+  await expect(permission(page)).toContainText("Claude Code is signed out.");
+  expect(fake.asked).toEqual([]);
+  await press(page, "Ask Codex");
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked).toMatchObject([{ provider: "codex" }]);
 });
 
-test("a question is about who is signed in now, not about an answer from before", async ({
+test("another account than the page knew is asked about, and gets nothing before", async ({
   page,
 }) => {
-  await page.clock.install();
-  await showProposals(page);
+  const fake = await showProposals(page);
   const shown = await showAi(page, { codex: program() });
   await go(page, "sources/names");
-  await expect(
-    page.getByRole("button", { name: "Find names of my work" }),
-  ).toBeVisible();
-  let answer = () => {};
-  const looked = new Promise<void>((resolve) => (answer = resolve));
-  await page.route(/\/api\/v1\/ai(\?|$)/, async (route) => {
-    await looked;
-    await route.fallback();
+  const find = page.getByRole("button", { name: "Find names of my work" });
+  await expect(find).toBeVisible();
+  Object.assign(shown.codex, {
+    account: "work@example.org",
+    permission: { ...shown.codex.permission!, current: false },
   });
-  shown.codex = program("signed_in", { account: "work@example.org" });
-  await poll(page);
-  await press(page, "Find names of my work");
-  const sheet = permission(page);
-  await expect(sheet).toContainText("Getting it ready");
-  answer();
-  await expect(sheet).toContainText("signed in as work@example.org");
-  await expect(sheet).toContainText("May chai send this to OpenAI?");
+  fake.refuse = ["account_changed"];
+  await find.click();
+  await expect(permission(page)).toContainText(
+    "Codex is now signed in as work@example.org",
+  );
+  expect(fake.now).toBeNull();
+  await press(page, "Use this account");
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked[1]).toMatchObject({ account: "work@example.org" });
 });
 
 test("a long address of an account stays inside a narrow phone", async ({
@@ -622,17 +553,12 @@ test("a long address of an account stays inside a narrow phone", async ({
   await showProposals(page);
   const account = `${"long".repeat(12)}@example.org`;
   expect(account).toHaveLength(60);
-  const long = program("signed_in", { account });
-  await showAi(page, { claude: long, codex: long });
-  await showChecks(page, "judging", {
-    harness: "codex",
-    account: `x${account.slice(1)}`,
-  });
+  await showAi(page, { claude: program("signed_in", { account }) });
   await page.setViewportSize({ width: 320, height: 800 });
   await go(page, "sources/names");
-  await press(page, "Find names of my work");
+  await press(page, "See what goes");
   const sheet = permission(page);
-  await expect(sheet).toContainText("Your job checks use another account:");
+  await expect(sheet).toContainText(account);
   await fitsViewport(page);
   // Nothing runs out of the sheet either, where it would be cut.
   expect(
@@ -643,24 +569,6 @@ test("a long address of an account stays inside a narrow phone", async ({
     ),
   ).toEqual([]);
 });
-
-for (const way of MEANWHILE)
-  test(`only what was read is allowed for names when ${way.what}`, async ({
-    page,
-  }) => {
-    const fake = await showProposals(page);
-    await allowMeanwhile(
-      page,
-      way,
-      async () => {
-        await go(page, "sources/names");
-        await press(page, "Find names of my work");
-        return permission(page);
-      },
-      "Allow and ask once",
-      () => fake.asked,
-    );
-  });
 
 test("a search that was not added says why, and none is added twice", async ({
   page,
@@ -737,7 +645,6 @@ test("asking again right after a stop waits until the program has ended", async 
   await expect(page.getByText("No search was added.")).toBeVisible();
   fake.refuse = ["busy", "busy"];
   await press(page, "Ask again");
-  await press(page, "Allow and ask once");
   await expect(page.getByText("is looking for names")).toBeVisible();
   expect(fake.asked).toHaveLength(3);
 });
@@ -745,7 +652,7 @@ test("asking again right after a stop waits until the program has ended", async 
 test("Ask again checks the sign-in after the search for names lost its account", async ({
   page,
 }) => {
-  await showProposals(
+  const fake = await showProposals(
     page,
     proposal({ state: "failed", code: "account_changed" }),
   );
@@ -758,21 +665,27 @@ test("Ask again checks the sign-in after the search for names lost its account",
       },
     }),
   );
+  const checked = page.waitForResponse(/\/ai\?refresh=true$/);
   await go(page, "sources/names");
+  await checked;
   await press(page, "Ask again");
-  await expect(permission(page)).toContainText("new@example.org");
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked).toMatchObject([{ account: "new@example.org" }]);
 });
 
-test("a changed text is shown again before it is sent", async ({ page }) => {
+test("a text that changed meanwhile is not sent, and another press sends the new one", async ({
+  page,
+}) => {
   const fake = await showProposals(page);
   await go(page, "sources/names");
-  await press(page, "Find names of my work");
-  await expect(permission(page)).toContainText("May chai send this");
   fake.refuse = ["changed"];
+  await press(page, "Find names of my work");
+  const sheet = permission(page);
+  await expect(sheet).toContainText("your profile changed meanwhile");
+  expect(fake.now).toBeNull();
   fake.preview = { ...fake.preview, digest: "d-2" };
-  await press(page, "Allow and ask once");
-  await expect(permission(page)).toContainText("Your text changed.");
-  await press(page, "Allow and ask once");
+  await press(page, "Not now");
+  await press(page, "Find names of my work");
   await expect(page.getByText("is looking for names")).toBeVisible();
   expect(fake.asked.map(({ digest }) => digest)).toEqual(["d-1", "d-2"]);
 });
@@ -785,7 +698,7 @@ test("an empty proposal leaves both ways open", async ({ page }) => {
   ).toBeVisible();
   await expect(titles(page)).toBeVisible();
   await press(page, "Ask again");
-  await expect(permission(page)).toBeVisible();
+  await expect(page.getByText("is looking for names")).toBeVisible();
 });
 
 test("what an AI cannot do is said, with the next step", async ({ page }) => {
@@ -1035,13 +948,13 @@ for (const theme of ["light", "dark"] as const)
         await fitsViewport(page);
       });
 
-    test("the permission to search for names can be read with the text open", async ({
+    test("the text about names can be read with the text open", async ({
       page,
     }) => {
       await showProposals(page);
       await go(page, "sources/names");
-      await press(page, "Find names of my work");
-      await permission(page).getByText("Show the text chai sends").click();
+      await press(page, "See what goes");
+      await expect(permission(page)).toContainText(SENT);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       expect(await findings(page)).toEqual([]);
     });

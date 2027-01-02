@@ -862,7 +862,7 @@ test("AI: no AI is an answer too, and Not now sends nothing", async ({
   expect((await call(page, "/matching")).version).toBe(0);
 });
 
-test("AI: what a CV sends is told, and allows nothing", async ({ page }) => {
+test("AI: the limit says what it counts", async ({ page }) => {
   await showAi(page, { claude: program() });
   await showChecks(page, "judging");
   await go(page, "settings?section=preparation");
@@ -876,19 +876,7 @@ test("AI: what a CV sends is told, and allows nothing", async ({ page }) => {
   await expect(limits).toContainText(
     "Chai skips ads older than 14 days during automatic checks.",
   );
-  await page.getByRole("button", { name: "What that sends" }).click();
-  const sheet = page.getByRole("dialog", { name: "What a CV sends" });
-  await expect(sheet).toContainText("Chai asks you each time");
-  // The two lists as the server keeps them: no name goes, and the wish does.
-  const [goes, stays] = await sheet.getByRole("list").allTextContents();
-  expect(goes).toContain("Your wish, if you write one");
-  expect(goes).not.toContain("Your name");
-  expect(stays).toContain(
-    "Your name, email, phone and links from your profile",
-  );
-  expect(stays).toContain("Facts you have hidden");
   expect(await findings(page)).toEqual([]);
-  await expect(sheet.getByRole("button")).toHaveAccessibleName("Close");
 });
 
 test("AI: each yes stands with its account, another account is asked for and Take back ends it", async ({

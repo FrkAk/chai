@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type Schema } from "../../api/client";
-import { useAi, useCheckAi } from "../../query/ai";
-import { useMatching } from "../../query/shell";
 import { useAnswer } from "./useAnswer";
 import { Button, CloseButton, TextButton } from "../../ui/Button";
 import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
@@ -12,19 +10,11 @@ import { Over } from "../../ui/Over";
 import { Sheet } from "../../ui/Sheet";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { refusal } from "../applications/words";
-import {
-  usesWords,
-  PROGRAMS,
-  notReady,
-  chooseAi,
-  PROVIDERS,
-  type Provider,
-} from "./programs";
-import { Get } from "./Get";
-import { firstAi } from "./firstAi";
+import { usesWords, PROGRAMS, type Provider } from "./programs";
 import { AllowHarness } from "./AllowHarness";
 import { Startup } from "./Startup";
 import { conversation } from "./talk";
+import { NoHarness, useHarness } from "./useHarness";
 import "./chat.css";
 
 type Message = Schema<"ChatMessage"> | Schema<"ProfileMessage">;
@@ -118,27 +108,12 @@ export function useChat<M extends Message>(
       return "Chai does not know whether your message arrived.";
   }
 
-  const ai = useAi(!sent);
-  const check = useCheckAi();
-  const [picked, pick] = useState<Provider>();
-  const checks = useMatching();
-  const initial = firstAi()?.provider;
-  const first = PROVIDERS.find((one) => one === initial);
-  const preferred = first ?? checks.data?.harness ?? null;
-  const choice = chooseAi(ai.data, preferred);
-  const provider =
-    picked ??
-    last?.provider ??
-    choice.chosen ??
-    PROVIDERS.find((id) => ai.data?.[id].state === "signed_in") ??
-    PROVIDERS.find((id) => ai.data?.[id].state !== "not_installed") ??
-    PROVIDERS[0];
-  const choosing = !picked && !last && (!checks.data || !ai.data);
+  const harness = useHarness(!sent, last?.provider);
+  const { check, pick, provider } = harness;
   const [more, setMore] = useState(false);
   const key = conversation(id).draft;
   const [typed, setText] = useState(() => readDraft(key, ""));
   const text = typed ?? retry?.text ?? "";
-  const program = ai.data?.[provider];
   /** What was pressed waits for the yes to this harness. */
   const [asking, ask] = useState<{ provider: Provider; again: () => void }>();
   /** Whether chai may send now. Without a yes the question comes, and the words stay. */
@@ -181,13 +156,7 @@ export function useChat<M extends Message>(
     delivered,
     retry,
     receipt,
-    ai,
-    check,
-    provider,
-    pick,
-    choosing,
-    elsewhere: choice.elsewhere,
-    program,
+    ...harness,
     asking: asking?.provider === provider ? asking : undefined,
     ask,
     mayGo,
@@ -217,13 +186,10 @@ export function ChatAccount({
   shown,
   program,
   provider,
-  asks = false,
 }: {
   shown: Preview;
   program?: Schema<"AIProgram">;
   provider: Provider;
-  /** A comparison still needs a yes each time. */
-  asks?: boolean;
 }) {
   const { account } = shown;
   const { company, name } = PROGRAMS[provider];
@@ -233,11 +199,7 @@ export function ChatAccount({
       : [account.email, account.workspace].filter(Boolean).join(", ");
   return (
     <>
-      <h2 className="ch-sign">
-        {asks
-          ? "May chai send this to " + company + "?"
-          : "What goes to " + company}
-      </h2>
+      <h2 className="ch-sign">What goes to {company}</h2>
       <p>
         {name} uses {usesWords(provider, shown, program)}.{" "}
         {signedIn ? (
@@ -308,9 +270,9 @@ export function ChatSheet({
     messages,
     sent,
     ai,
-    check,
     provider,
-    pick,
+    missing,
+    others,
     choosing,
     more,
     text,
@@ -327,10 +289,6 @@ export function ChatSheet({
   const changed = state.profile && clearing !== talk.data?.version;
   const full =
     messages.filter((m) => m.by === "person" && m.delivered).length >= 30;
-  const others = PROVIDERS.filter(
-    (id) => id !== provider && ai.data?.[id].state !== "not_installed",
-  );
-  const missing = ai.data && notReady(ai.data[provider], provider);
   const offline = useOffline() && state.profile;
   const unavailable = choosing || !!missing || tooLong || !ai.data || offline;
   /** The yes sends the words that stand in the field, so they stay as they are until then. */
@@ -469,7 +427,7 @@ export function ChatSheet({
                         key={other}
                         disabled={busy || !!writing}
                         onClick={() => {
-                          pick(other);
+                          state.pick(other);
                           back(true);
                         }}
                       >
@@ -539,35 +497,7 @@ export function ChatSheet({
               />
             )}
             {!sent && !writing && (missing || ai.error) && (
-              <>
-                {state.elsewhere ? (
-                  <div className="ch-acts">
-                    {PROVIDERS.map((id) => (
-                      <Get key={id} id={id} />
-                    ))}
-                  </div>
-                ) : (
-                  <p>
-                    {missing
-                      ? missing.what + " " + missing.help
-                      : "Chai could not look for a harness."}
-                  </p>
-                )}
-                <div className="ch-acts">
-                  <Button
-                    busy={check.isPending && "Looking"}
-                    onClick={() => check.mutate(false)}
-                  >
-                    Look again
-                  </Button>
-                  {!more &&
-                    others.map((other) => (
-                      <TextButton key={other} onClick={() => pick(other)}>
-                        Ask {PROGRAMS[other].name}
-                      </TextButton>
-                    ))}
-                </div>
-              </>
+              <NoHarness harness={state} others={!more} />
             )}
             {!sent && !more && !full && reminder && (
               <p className="ch-soft chat-reminder">{reminder}</p>

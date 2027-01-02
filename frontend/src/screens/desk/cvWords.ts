@@ -5,10 +5,9 @@ import { thisComputer } from "../../ui/computer.ts";
 import { plural } from "../../ui/format.ts";
 import { refusal } from "../applications/words.ts";
 import {
-  CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
-  DETAILS,
+  signInChanged,
   PROGRAMS,
   type Failure,
   type Provider,
@@ -77,10 +76,11 @@ export function failure(
         help: "Sign in, then start again.",
       };
     case "account_changed":
-      if (provider === "antigravity") return DETAILS.antigravity.changed;
+      return { what: signInChanged(provider), help: "Start again." };
+    case "permission":
       return {
-        what: `${name} does not show the sign-in you allowed.`,
-        help: "Look at the account, then allow it again.",
+        what: `Chai may not use ${name} any more.`,
+        help: "Nothing was sent. Start again to allow it.",
       };
     case "not_installed":
       return {
@@ -160,9 +160,8 @@ export function startRefused(error: unknown, provider: Provider): Failure {
   if (error.code === "changed")
     return {
       what: "Something here has changed meanwhile.",
-      help: "Nothing was sent. Look at it again, then allow it.",
+      help: "Nothing was sent. Look at it again, then press Make it.",
     };
-  if (error.code === "choice_changed") return CHOICE_CHANGED;
   if (error.code === "busy")
     return {
       what: "Chai is putting another CV together.",

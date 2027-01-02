@@ -95,17 +95,15 @@ def measure(name, cli, model):
             chosen = {"provider": cli, "model": model}
             http.patch("/api/v1/preparation", json=chosen).raise_for_status()
             shown = http.get(PATH + "/preview").raise_for_status().json()
-            permission = {
+            sign_in = {
                 "provider": cli,
                 "account": login["account"],
                 "login_version": login.get("login_version"),
-                "model": model,
-                "effort": None if cli == "antigravity" else OTHER_DEFAULTS.effort,
-                "allow_once": True,
             }
+            http.patch("/api/v1/ai", json=sign_in | {"allowed": True}).raise_for_status()
             started = time.monotonic()
             run = (
-                http.post(PATH, json=permission | {"digest": shown["digest"]})
+                http.post(PATH, json=sign_in | {"digest": shown["digest"]})
                 .raise_for_status()
                 .json()
             )

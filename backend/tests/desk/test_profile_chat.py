@@ -523,7 +523,7 @@ def test_only_whole_typed_web_links_can_be_opened(monkeypatch):
 
 
 async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
-    """The owner compares against checked entries without adding the CV to later questions."""
+    """A comparison needs the yes to the harness and nothing more, without adding the CV to later questions."""
     from chai.career.profile_organization import decide
     from chai.web.interfaces.profile_chat import ComparisonCV
 
@@ -546,10 +546,12 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
         seen = await profile_chat.preview(page.ws, body, page.request)
     assert "Mechanic" in seen["sent"] and "2: SQL" in seen["sent"]
     assert all(word not in seen["sent"] for word in ("Secret", "Example Person", "Local"))
-    body.account, body.digest, body.allow = seen["account"], seen["digest"], False
+    body.account, body.digest = seen["account"], seen["digest"]
+    yes = page.ws.get_settings("harnesses")["data"]
+    page.ws.set_settings("harnesses", {})
     with pytest.raises(DomainError, match="Allow"):
         await send(page, body)
-    body.allow = True
+    page.ws.set_settings("harnesses", yes)
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", dict(reply)
@@ -582,8 +584,8 @@ async def test_group_skills_compares_once_and_keeps_job_evidence(page):
     with acting_as(OWNER):
         seen = await profile_chat.preview(page.ws, body, page.request)
     assert "Group my skills." in seen["sent"] and "Lathe" in seen["sent"]
-    assert "<search/>" not in seen["sent"] and not seen["allowed"]
-    body.account, body.digest, body.allow = seen["account"], seen["digest"], True
+    assert "<search/>" not in seen["sent"] and seen["allowed"]
+    body.account, body.digest = seen["account"], seen["digest"]
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", dict(reply)
@@ -666,7 +668,7 @@ async def test_grouping_keeps_the_rest_of_a_group(page, rest):
     page.clis("claude", claude(REPLY | {"changes": [], "organization": grouping}))
     with acting_as(OWNER):
         seen = await profile_chat.preview(page.ws, body, page.request)
-    body.account, body.digest, body.allow = seen["account"], seen["digest"], True
+    body.account, body.digest = seen["account"], seen["digest"]
     await send(page, body)
     reply = await finished(page)
     with acting_as(OWNER):
