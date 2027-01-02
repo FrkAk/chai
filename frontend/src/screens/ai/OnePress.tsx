@@ -78,7 +78,9 @@ export function OnePress<Text extends { sent: string }>({
   });
   const { press, question } = usePress(harness, start.mutateAsync, onClose);
   const reason = text.data && stopped(text.data);
-  const ready = !!text.data && !reason && !missing;
+  // A yes given elsewhere may still be on its way.
+  const looking = ai.isFetching && !harness.program?.permission?.current;
+  const ready = !!text.data && !reason && !missing && !looking;
   const pressed = useRef(look);
   useEffect(() => {
     if (!ready || pressed.current) return;

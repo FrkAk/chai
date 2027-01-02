@@ -186,6 +186,7 @@ export function usePress(
   }
   return {
     press() {
+      ask(undefined);
       if (program?.permission?.current) void go(program);
       else ask(provider);
     },

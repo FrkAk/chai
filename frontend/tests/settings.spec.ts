@@ -1066,6 +1066,32 @@ test("AI: another workspace under the same email needs its own yes", async ({
   await expect(question).toHaveCount(0);
 });
 
+test("AI: the switch pressed again after a yes given elsewhere leaves no question", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const shown = await showAi(page, { codex: program() });
+  await page.goto("/health");
+  await call(page, "/matching", "PATCH", { ...grant, provider: "codex" });
+  await call(page, "/matching", "PATCH", {
+    expected_version: 1,
+    enabled: false,
+  });
+  shown.codex.permission!.current = false;
+  await go(page, "settings?section=preparation");
+  await checkNew(page).click();
+  const question = page.getByRole("region", { name: /Codex/ }).filter({
+    has: page.getByRole("button", { name: "Not now" }),
+  });
+  await expect(question).toHaveCount(1);
+  shown.codex.permission!.current = true;
+  await comeBack(page);
+  await settled(page);
+  await checkNew(page).click();
+  await expect(checkNew(page)).toBeChecked();
+  await expect(question).toHaveCount(0);
+});
+
 test("AI: checks stay on after a failed read, and turning them off needs no detection", async ({
   page,
 }) => {
