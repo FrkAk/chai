@@ -26,7 +26,7 @@ def talk(app, owner_session):
         " ('b',?,2,'chai','<draft>37','<draft>37','now','writing','claude','sonnet')",
         (key, key),
     )
-    request = SimpleNamespace(cookies={app.state.auth.cookie: owner_session[0]})
+    request = SimpleNamespace(scope={}, cookies={app.state.auth.cookie: owner_session[0]})
     with acting_as(OWNER):
         yield ws, key, request
 

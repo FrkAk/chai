@@ -47,7 +47,7 @@ def change(labels, *items, where=None):
 @pytest.fixture
 def owner(app, owner_session):
     """A signed-in dashboard request, with no child process."""
-    request = SimpleNamespace(cookies={app.state.auth.cookie: owner_session[0]})
+    request = SimpleNamespace(scope={}, cookies={app.state.auth.cookie: owner_session[0]})
     with acting_as(OWNER):
         yield app.state.workspace, request
 

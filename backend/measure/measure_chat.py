@@ -115,6 +115,7 @@ async def answered(cli, model, effort, sent):
     auth.setup("synthetic-test")
     ws.helper = Helper(ws)
     request = SimpleNamespace(
+        scope={},
         client=SimpleNamespace(host="127.0.0.1"),
         url=SimpleNamespace(hostname="localhost"),
         headers={},
