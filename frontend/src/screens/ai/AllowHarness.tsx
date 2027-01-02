@@ -71,6 +71,8 @@ export function AllowHarness({
   const { permission, account_unanswered: unanswered } = program;
   const account = reported(program.account);
   const who = <bdi>{account}</bdi>;
+  /** The yes is for somebody else than who is signed in now. */
+  const moved = permission && !permission.current && account;
   /** The answer can take this question off the page, so its promise goes on, not a callback. */
   async function allowIt() {
     try {
@@ -98,7 +100,7 @@ export function AllowHarness({
       <h2 className="ch-sign" id="allow-harness" ref={heading} tabIndex={-1}>
         {unanswered ? (
           "Chai could not check your sign-in"
-        ) : !permission || !account ? (
+        ) : !moved ? (
           `May chai use ${name}?`
         ) : permission.account === program.account ? (
           <>
@@ -113,10 +115,9 @@ export function AllowHarness({
       {unanswered ? null : onDevice ? (
         <p>
           Do the same once on the computer chai runs on and allow{" "}
-          {permission && account ? "this account" : name} there, then look
-          again.
+          {moved ? "this account" : name} there, then look again.
         </p>
-      ) : permission && account ? (
+      ) : moved ? (
         <p>May chai use this account?</p>
       ) : (
         <>
@@ -151,7 +152,7 @@ export function AllowHarness({
               if (e.detail < 2) void allowIt();
             }}
           >
-            {permission && account ? "Use this account" : `Use ${name}`}
+            {moved ? "Use this account" : `Use ${name}`}
           </Button>
         )}
       </div>

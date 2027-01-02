@@ -12,6 +12,7 @@ import { CHECKING, program, showAi, showChecks } from "./matching";
 import {
   answersAgain,
   call,
+  comeBack,
   findings,
   fitsViewport,
   go,
@@ -23,6 +24,7 @@ import {
   themes,
   useTheme,
   poll,
+  settled,
 } from "./session";
 
 // Names of your work: titles typed or proposed by an AI become searches and a
@@ -507,6 +509,26 @@ test("without a yes the one question comes, and its yes asks for the names", asy
   expect(fake.asked).toMatchObject([
     { provider: "codex", account: "work@example.org" },
   ]);
+});
+
+test("a yes given in another window leaves the question, and its press asks once", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const fake = await showProposals(page);
+  const shown = await showAi(page, {
+    codex: program("signed_in", { permission: null }),
+  });
+  await go(page, "sources/names");
+  await press(page, "Find names of my work");
+  await expect(permission(page)).toContainText("May chai use Codex?");
+  shown.codex = program();
+  await comeBack(page);
+  await settled(page);
+  expect(fake.asked).toEqual([]);
+  await press(page, "Use Codex");
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked).toHaveLength(1);
 });
 
 test("a harness that is signed out says so, and another one can be asked", async ({

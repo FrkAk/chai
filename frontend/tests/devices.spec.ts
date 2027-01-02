@@ -3,9 +3,11 @@ import type { Schema } from "../src/api/client";
 import { companyAd, webProfile } from "./company";
 import { showWriting } from "./desk";
 import { test, expect, type Browser, type Page } from "./fixtures";
+import { showProposals } from "./proposals";
 import {
   answerAt,
   call,
+  comeBack,
   findings,
   fitsViewport,
   go,
@@ -344,6 +346,7 @@ test("a CV begins on a device with the yes of the computer", async ({
 test("a device writes to chai, and the words wait for the yes of the computer", async ({
   page,
 }) => {
+  await page.clock.install();
   await page.goto("/");
   const id = await shortlisted(page);
   await asDevice(page);
@@ -408,11 +411,40 @@ test("a device writes to chai, and the words wait for the yes of the computer", 
   await send.click();
   await expect(talk).toContainText(WHERE);
   ai.claude = program();
+  await comeBack(page);
+  await settled(page);
+  await expect(
+    talk.getByRole("heading", { name: "May chai use Claude Code?" }),
+  ).toBeVisible();
+  await expect(talk).toContainText(`${WHERE} and allow Claude Code there`);
   await page.getByRole("button", { name: "Look again" }).click();
   await expect(talk).toContainText("They plan bus routes.");
   expect(sent).toEqual([question]);
   await expect(input).toHaveValue("");
   expect(refused).toEqual([]);
+});
+
+test("a device that read the yes of the computer still goes on with its press", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await asDevice(page);
+  const fake = await showProposals(page);
+  const ai = await showClaude(page);
+  await goThere(page, "sources/names");
+  await page.getByRole("button", { name: "Find names of my work" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(WHERE);
+  ai.claude = program();
+  await comeBack(page);
+  await settled(page);
+  await expect(
+    dialog.getByRole("heading", { name: "May chai use Claude Code?" }),
+  ).toBeVisible();
+  expect(fake.asked).toEqual([]);
+  await dialog.getByRole("button", { name: "Look again" }).click();
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked).toHaveLength(1);
 });
 
 /** Note each change of the job checks that the page sends, and let `data` show it. */
