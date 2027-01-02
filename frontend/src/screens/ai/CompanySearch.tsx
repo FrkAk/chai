@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, call, onDevice, type Schema } from "../../api/client";
+import { api, call, type Schema } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import { POLL_MS } from "../../query/query";
 import { useSlip } from "../../ui/Slip";
@@ -17,7 +17,6 @@ export function useLookup(job_id?: string) {
   const { say } = useSlip();
   const read = useQuery({
     queryKey: ["profiles", job_id ?? null],
-    enabled: !onDevice,
     queryFn: ({ signal }) => readLookup(job_id, signal),
     gcTime: 0,
     refetchInterval: ({ state }) => (state.data?.running ? 2000 : POLL_MS),

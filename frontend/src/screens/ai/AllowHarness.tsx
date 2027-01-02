@@ -4,7 +4,6 @@ import { afterRefusal, programsKey, useCheckAi } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { queryClient } from "../../query/query";
 import { Button, TextButton } from "../../ui/Button";
-import { AT_COMPUTER } from "../../ui/computer";
 import { refusal } from "../applications/words";
 import { PROGRAMS, reported, type Provider } from "./programs";
 import { startsWith } from "./Startup";
@@ -72,6 +71,8 @@ export function AllowHarness({
   const { permission, account_unanswered: unanswered } = program;
   const account = reported(program.account);
   const who = <bdi>{account}</bdi>;
+  /** The yes is for somebody else than who is signed in now. */
+  const moved = permission && !permission.current && account;
   /** The answer can take this question off the page, so its promise goes on, not a callback. */
   async function allowIt() {
     try {
@@ -86,6 +87,11 @@ export function AllowHarness({
     }
     onAllowed?.();
   }
+  /** A device reads whether the yes was given at the computer, and goes on with the same press. */
+  async function lookAgain() {
+    const found = await look.mutateAsync(false).catch(() => undefined);
+    if (onDevice && found?.[id].permission?.current) onAllowed?.();
+  }
   useEffect(() => {
     if (focus) heading.current?.focus();
   }, [focus]);
@@ -94,7 +100,7 @@ export function AllowHarness({
       <h2 className="ch-sign" id="allow-harness" ref={heading} tabIndex={-1}>
         {unanswered ? (
           "Chai could not check your sign-in"
-        ) : !permission || !account ? (
+        ) : !moved ? (
           `May chai use ${name}?`
         ) : permission.account === program.account ? (
           <>
@@ -106,7 +112,12 @@ export function AllowHarness({
           </>
         )}
       </h2>
-      {unanswered ? null : permission && account ? (
+      {unanswered ? null : onDevice ? (
+        <p>
+          Do the same once on the computer chai runs on and allow{" "}
+          {moved ? "this account" : name} there, then look again.
+        </p>
+      ) : moved ? (
         <p>May chai use this account?</p>
       ) : (
         <>
@@ -123,27 +134,25 @@ export function AllowHarness({
         </>
       )}
       {allow.error && <p role="alert">{refusal(allow.error)}</p>}
-      {onDevice && <p>{AT_COMPUTER}</p>}
       <div className="foot ch-acts">
         <TextButton onClick={onNotNow}>Not now</TextButton>
-        {unanswered ? (
+        {unanswered || onDevice ? (
           <Button
             main
             busy={look.isPending && "Looking"}
-            onClick={() => look.mutate(false)}
+            onClick={() => void lookAgain()}
           >
             Look again
           </Button>
         ) : (
           <Button
             main
-            atComputer
             busy={allow.isPending && "Saving"}
             onClick={(e) => {
               if (e.detail < 2) void allowIt();
             }}
           >
-            {permission && account ? "Use this account" : `Use ${name}`}
+            {moved ? "Use this account" : `Use ${name}`}
           </Button>
         )}
       </div>

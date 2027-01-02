@@ -1,6 +1,6 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useState } from "react";
-import { api, call } from "../../api/client";
+import { api, call, onDevice } from "../../api/client";
 import { asksForHarness } from "../../query/ai";
 import { usePreferences } from "../../query/preferences";
 import { shellKeys, useMatching } from "../../query/shell";
@@ -147,7 +147,10 @@ function Choices({ restart }: { restart: () => void }) {
   const update = useUpdateMatching();
   const { say } = useSlip();
   const [open, show] = useState(false);
-  const [picked, pick] = useState(() => firstAi()?.provider);
+  // A device starts the search. The harness of the checks is chosen at the computer.
+  const [picked, pick] = useState(() =>
+    onDevice ? "none" : firstAi()?.provider,
+  );
   const id = picked === "none" ? null : picked;
   const ai = useChoice(live.data!, live.isError, () => {}, id ?? "none");
   const [seen, hold] = useState<Seen>();
@@ -341,12 +344,16 @@ function Choices({ restart }: { restart: () => void }) {
             <p>
               Without AI, you decide which jobs fit. No ad goes to a harness for
               a check.{" "}
-              <a
-                className="ch-link"
-                href={href("setup", {}, { step: "ai", from: "review" })}
-              >
-                Choose a harness
-              </a>
+              {onDevice ? (
+                "You can turn on job checks on the computer chai runs on."
+              ) : (
+                <a
+                  className="ch-link"
+                  href={href("setup", {}, { step: "ai", from: "review" })}
+                >
+                  Choose a harness
+                </a>
+              )}
             </p>
           )}
         </Summary>

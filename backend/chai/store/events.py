@@ -58,8 +58,9 @@ def record(
     ``subject`` is ``(type, id)`` of the changed record; it defaults to the
     application or job, whose timeline the event belongs to. ``actor`` replaces
     the current actor for a change made on someone's behalf (an upload with a
-    transfer grant).
+    transfer grant). A device signed in with a code stands in the payload.
     """
+    actor = actor or current_actor()
     if subject is None:
         subject = (
             ("application", application_id)
@@ -76,10 +77,10 @@ def record(
             job_id,
             application_id,
             kind,
-            encode(payload or {}),
+            encode((payload or {}) | ({"device": actor.device} if actor.device else {})),
             now(),
             *subject,
-            (actor or current_actor()).label,
+            actor.label,
             current_batch(),
         ),
     )

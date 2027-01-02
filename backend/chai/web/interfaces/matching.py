@@ -24,7 +24,7 @@ def matching_update(ws: WS, request: Request, body: settings.MatchingUpdate) -> 
     """Start looking, turn job checks on or off, or change their limit, model and lines.
 
     Send expected_version. First time, add start from before_start. Checks need enabled
-    true and a provider that ai_update allowed. Send limit alone.
+    true and, the first time, a provider that ai_update allowed. Send limit alone.
     """
     if body.limit:
         return settings.answer_limit(ws, request, body.limit)

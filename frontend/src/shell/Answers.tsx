@@ -2,12 +2,11 @@
 // under the header and in the sheet of the teapot.
 import { useMutation } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { api, ApiError, call, onDevice, type Schema } from "../api/client";
+import { api, ApiError, call, type Schema } from "../api/client";
 import { isConflict } from "../query/mutation";
 import { invalidate, POLL_MS, queryClient } from "../query/query";
 import { shellKeys } from "../query/shell";
 import { Button, TextButton } from "../ui/Button";
-import { AT_COMPUTER } from "../ui/computer";
 import { useSlip } from "../ui/Slip";
 import { answersTo, limitName, outcome, type LimitKind } from "./limit";
 import { onceGone } from "./Main";
@@ -111,7 +110,6 @@ export default function Answers({
   const sending = useSending();
   const { account, harness, plan } = checks;
   const { holds, step, version } = plan![limit]!;
-  if (onDevice) return <p>{AT_COMPUTER}</p>;
   const choices = answersTo(plan![limit]!);
   return (
     onlyGoOn ? choices.filter(([answer]) => answer === "go_on") : choices

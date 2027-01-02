@@ -2,7 +2,7 @@ import { goTimed, hold, job, slip } from "./ads";
 import { companyAd, companySearch, webProfile } from "./company";
 import { expect, test } from "./fixtures";
 import { allow, program, showChecks } from "./matching";
-import { findings, fitsViewport, go, settled } from "./session";
+import { comeBack, findings, fitsViewport, go, settled } from "./session";
 
 test("reading a job marked Fits looks its company up once, without a question", async ({
   page,
@@ -144,6 +144,54 @@ test("a press asks for the harness once, then looks the company up", async ({
     { action: "check", job_id: id, provider: "codex" },
   ]);
 });
+
+for (const [found, ends] of [
+  ["the yes given elsewhere", "looks the company up"],
+  ["no yes", "asks"],
+  ["a failure", "asks"],
+]) {
+  test(`a press waits for a late look at the harness, and with ${found} it ${ends}`, async ({
+    page,
+  }) => {
+    const { programs, writes, id, section } = await companyAd(page);
+    programs.codex.permission = null;
+    await goTimed(page, `jobs?job=${id}`);
+    const look = section.getByRole("button", { name: "Look up this company" });
+    await look.click();
+    const dialog = page.getByRole("dialog");
+    const question = dialog.getByRole("heading", {
+      name: "May chai use Codex?",
+    });
+    await expect(question).toBeVisible();
+    await dialog.getByRole("button", { name: "Not now" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    if (found === "the yes given elsewhere") programs.codex = program();
+    const late = hold();
+    await page.route(/\/api\/v1\/ai(\?|$)/, async (route) => {
+      await late.held;
+      return found === "a failure"
+        ? route.fulfill({ status: 403, json: {} })
+        : route.fallback();
+    });
+    await comeBack(page);
+    const text = page.waitForResponse("**/api/v1/profiles?**");
+    await look.click();
+    await (await text).finished();
+    await expect(dialog).toContainText("Getting it ready");
+    await page.clock.runFor(1_000);
+    await expect(question).toHaveCount(0);
+    expect(writes).toEqual([]);
+    late.release();
+    if (found === "the yes given elsewhere") {
+      await expect(dialog).toHaveCount(0);
+      expect(writes).toMatchObject([{ action: "check", job_id: id }]);
+      return;
+    }
+    await expect(question).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}
 
 test("See what goes shows the exact words before a company search", async ({
   page,

@@ -47,7 +47,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
     !data.enabled || ["not_allowed", "account_changed"].includes(data.state);
   const allows =
     asks &&
-    !onDevice &&
+    (!onDevice || data.harness) &&
     ai.ready &&
     !ai.elsewhere &&
     !automation?.paused &&
@@ -67,8 +67,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
           "reads new ads and says why each one fits or not. You decide."
         ) : (
           <>
-            checks no ads yet. {standing(data).lead}.{" "}
-            {!onDevice && settings("Put it right")}
+            checks no ads yet. {standing(data).lead}. {settings("Put it right")}
           </>
         )}
       </div>

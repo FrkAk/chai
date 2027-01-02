@@ -19,16 +19,14 @@ const PAGES: Record<SectionId, ComponentType> = {
   agents: part(() => import("./Programs"), waiting),
 };
 
-/** On a device signed in with a code only these two pages have something to set. */
+/** On a device signed in with a code these two pages have nothing to set. */
 const worksHere = (id: SectionId) =>
-  !onDevice || id === "account" || id === "advanced";
+  !onDevice || (id !== "data" && id !== "agents");
 
 /** The settings: their pages at the left, on a phone in a list, and one page. */
 export default function Settings() {
   const { query } = useRoute();
-  const { id, label } = sectionOf(
-    query.get("section") ?? (onDevice ? "account" : null),
-  );
+  const { id, label } = sectionOf(query.get("section"));
   // The list of a phone has to hold the page that is open.
   const sections = SECTIONS.filter((one) => worksHere(one.id) || one.id === id);
   useTitle(label);

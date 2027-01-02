@@ -57,7 +57,8 @@ def test_one_version_covers_choice_account_limit_and_permission(app, client, own
     assert (refused.status_code, refused.json()["error"]["code"]) == (409, "permission")
     say_yes(app.state.workspace)
     say_yes(app.state.workspace, "codex", "other@example.org")
-    assert client.patch(PATH, json={"expected_version": 0, "enabled": True}).status_code == 422
+    nameless = client.patch(PATH, json={"expected_version": 0, "enabled": True})
+    assert nameless.json()["error"]["code"] == "permission"
     saved = client.patch(PATH, json=grant).json()
     assert saved["state"] == "search_not_described"
     assert (saved["version"], saved["account"], saved["harness"]) == (
@@ -74,6 +75,8 @@ def test_one_version_covers_choice_account_limit_and_permission(app, client, own
     assert changed["daily_limit"] == 20
     stopped = client.patch(PATH, json={"expected_version": 2, "enabled": False}).json()
     assert stopped["state"] == "off" and stopped["harness"] == "codex"
+    again = client.patch(PATH, json={"expected_version": 3, "enabled": True}).json()
+    assert again == changed | {"version": 4}
 
 
 def test_only_changes_are_saved_and_recorded(owner):
@@ -123,7 +126,6 @@ def test_only_changes_are_saved_and_recorded(owner):
         {"daily_limit": 0},
         {"daily_limit": 5001},
         {"daily_limit": 1.5},
-        {"enabled": True},
         GRANT | {"account": "reader@example.org"},
         {"model": ""},
         {"effort": "low"},
@@ -135,7 +137,7 @@ def test_only_changes_are_saved_and_recorded(owner):
     ],
 )
 def test_invalid_edits(fields):
-    """The owner must name the provider and cannot pass flags or a stored grant."""
+    """The owner must name the provider of a model and cannot pass flags or a stored grant."""
     with pytest.raises(ValidationError):
         MatchingUpdate.model_validate({"expected_version": 0} | fields)
 

@@ -1,9 +1,13 @@
 // A phone signed in with a code from Settings, and the list of these devices.
-import { companyAd } from "./company";
+import type { Schema } from "../src/api/client";
+import { companyAd, webProfile } from "./company";
+import { showWriting } from "./desk";
 import { test, expect, type Browser, type Page } from "./fixtures";
+import { showProposals } from "./proposals";
 import {
   answerAt,
   call,
+  comeBack,
   findings,
   fitsViewport,
   go,
@@ -12,7 +16,15 @@ import {
   settled,
   syntheticPdf,
 } from "./session";
-import { HELD, program, showAi, showChecks } from "./matching";
+import {
+  checkNew,
+  HELD,
+  program,
+  readWhatGoes,
+  showAi,
+  showChecks,
+  turnOn,
+} from "./matching";
 
 const PHONE = "http://chai.example.test";
 const HINT = /open Settings, then Password and look/;
@@ -227,14 +239,17 @@ test("a device leaves out what it may not do, or says where it works", async ({
   const main = page.getByRole("main");
   const menu = page.getByRole("menu");
 
-  await goThere(page, "settings");
-  await expect(heading(page)).toHaveText("Password and look");
+  await goThere(page, "settings?section=account");
   await expect(main.getByText("Only on this device")).toBeVisible();
   await expect(main.getByText("Change it")).toHaveCount(0);
   const list = isPhone(page)
     ? main.getByLabel("Settings").getByRole("option")
     : main.getByRole("navigation", { name: "Settings" }).locator("div");
-  await expect(list).toHaveText(["Password and look", "Job sites and version"]);
+  await expect(list).toHaveText([
+    "AI",
+    "Password and look",
+    "Job sites and version",
+  ]);
   await goThere(page, "more");
   await expect(
     main.getByText("Saved on the computer chai runs on"),
@@ -266,11 +281,6 @@ test("a device leaves out what it may not do, or says where it works", async ({
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("button", { name: "Keep it" })).toBeVisible();
   await expect(sheet.getByText("Delete this entry")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  await goThere(page, "profile/import");
-  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
-  await expect(main.getByRole("link", { name: "Type my facts" })).toBeVisible();
 });
 
 /** A new application without papers. */
@@ -286,56 +296,230 @@ async function shortlisted(page: Page): Promise<string> {
   return items[0].result.id;
 }
 
-test("no press of a device asks a harness", async ({ page }) => {
+/** Claude Code as the computer has it, signed in and not allowed yet. */
+const showClaude = (page: Page) =>
+  showAi(page, { claude: program("signed_in", { permission: null }) });
+const WHERE = "Do the same once on the computer chai runs on";
+
+test("a CV begins on a device with the yes of the computer", async ({
+  page,
+}) => {
   await page.goto("/");
   const id = await shortlisted(page);
   await asDevice(page);
-  await showAi(page, { claude: program() });
+  const ai = await showClaude(page);
+  const writing = await showWriting(page, id);
   const refused = refusals(page);
+  await goThere(page, `applications/${id}`);
+  await page.getByRole("button", { name: "Let chai put it together" }).click();
   const dialog = page.getByRole("dialog");
-  for (const [address, press] of [
-    [`applications/${id}`, "Let chai put it together"],
-    ["profile", "Group skills"],
-    ["profile", "See what goes to group skills"],
-    ["sources/names", "Find names of my work"],
-    ["sources/names", "See what goes"],
-  ] as const) {
-    await goThere(page, address);
-    await page.getByRole("button", { name: press, exact: true }).click();
-    await expect(dialog).toContainText(AT_COMPUTER);
-    await dialog.getByRole("button", { name: "Close" }).last().click();
-    await expect(dialog).toHaveCount(0);
-  }
-  for (const [address, role, press] of [
-    ["profile", "button", "Chat with chai"],
-    [`applications/${id}`, "tab", "Chai"],
-  ] as const) {
-    await goThere(page, address);
-    await page.getByRole(role, { name: press, exact: true }).first().click();
-    await expect(page.getByText(AT_COMPUTER)).toBeVisible();
-    await expect(
-      page.getByRole("textbox", { name: "Write to chai" }),
-    ).toHaveCount(0);
-  }
+  await dialog.getByText("A wish for this CV").click();
+  const wish = dialog.getByLabel(/bring forward/);
+  await wish.fill("My work with customers.");
+  const make = dialog.getByRole("button", { name: "Make it" });
+  await make.click();
+  await expect(dialog).toContainText(`${WHERE} and allow Claude Code there`);
+  await expect(dialog.getByRole("button", { name: /^Use / })).toHaveCount(0);
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  const again = dialog.getByRole("button", { name: "Look again" });
+  await again.click();
+  await expect(again).toBeEnabled();
+  await dialog.getByRole("button", { name: "Not now" }).click();
+  await expect(wish).toHaveValue("My work with customers.");
+  await make.click();
+  expect(writing.started).toBeNull();
+
+  ai.claude = program();
+  await again.click();
+  await expect(page.locator("[aria-current=step]")).toHaveText(
+    "Writing the CV",
+  );
+  expect(writing.started).toMatchObject({
+    provider: "claude",
+    account: "reader@example.org",
+    wish: "My work with customers.",
+  });
   expect(refused).toEqual([]);
 });
 
-test("a device can put the line about a plan limit away, without an answer", async ({
+test("a device writes to chai, and the words wait for the yes of the computer", async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date(2026, 11, 22, 9, 0) });
+  await page.clock.install();
+  await page.goto("/");
+  const id = await shortlisted(page);
   await asDevice(page);
-  await showChecks(page, "quota_reserved", { plan: HELD });
+  const ai = await showClaude(page);
+  const sent: string[] = [];
+  const messages: object[] = [];
+  const preview = {
+    account: "reader@example.org",
+    model: "opus",
+    effort: "medium",
+    sent: "The ad and my facts",
+    second_look: "",
+    digest: "a".repeat(64),
+  };
+  await page.route("**/chat/preview", (route) =>
+    route.fulfill({
+      json: { ...preview, as_sent: question, allowed: !!ai.claude.permission },
+    }),
+  );
+  await page.route(/\/chat$/, (route) => {
+    if (route.request().method() === "POST") {
+      const { text } = route.request().postDataJSON();
+      sent.push(text);
+      const said = "They plan bus routes.";
+      const all = { provider: "claude", model: "opus", state: "complete" };
+      messages.push(
+        { ...all, id: "m-1", number: 1, by: "person", text, parts: [] },
+        {
+          ...all,
+          id: "m-2",
+          by: "chai",
+          parts: [{ kind: "talk", text: said }],
+        },
+      );
+      const json = { version: 1, message_id: "m-2" };
+      return route.fulfill({ status: 202, json });
+    }
+    return route.fulfill({
+      json: { version: messages.length / 2, messages, kept: {} },
+    });
+  });
+  await page.route("**/chat/m-2", (route) =>
+    route.fulfill({ body: JSON.stringify(messages[1]) + "\n" }),
+  );
   const refused = refusals(page);
-  const line = page.locator(".ch-line");
-  await goThere(page, "more");
-  await expect(line).toContainText(AT_COMPUTER);
-  await expect(line.getByRole("button")).toHaveText(["Close"]);
-  await line.getByRole("button").click();
-  await expect(line).toHaveCount(0);
-  await goThere(page, "jobs");
+  const question = "What does this team do?";
+  const input = page.getByRole("textbox", { name: "Write to chai" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const talk = page.getByRole("region", { name: "Messages" });
+  await goThere(page, `applications/${id}`);
+  await page.getByRole("tab", { name: "Chai", exact: true }).click();
+  await input.fill(question);
+  await send.click();
+  await expect(talk).toContainText(WHERE);
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(input).toHaveValue(question);
+  await page.reload();
+  await page.getByRole("tab", { name: "Chai", exact: true }).click();
+  await expect(input).toHaveValue(question);
+  expect(sent).toEqual([]);
+
+  await send.click();
+  await expect(talk).toContainText(WHERE);
+  ai.claude = program();
+  await comeBack(page);
   await settled(page);
-  await expect(line).toHaveCount(0);
+  await expect(
+    talk.getByRole("heading", { name: "May chai use Claude Code?" }),
+  ).toBeVisible();
+  await expect(talk).toContainText(`${WHERE} and allow Claude Code there`);
+  await page.getByRole("button", { name: "Look again" }).click();
+  await expect(talk).toContainText("They plan bus routes.");
+  expect(sent).toEqual([question]);
+  await expect(input).toHaveValue("");
+  expect(refused).toEqual([]);
+});
+
+test("a device that read the yes of the computer still goes on with its press", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await asDevice(page);
+  const fake = await showProposals(page);
+  const ai = await showClaude(page);
+  await goThere(page, "sources/names");
+  await page.getByRole("button", { name: "Find names of my work" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(WHERE);
+  ai.claude = program();
+  await comeBack(page);
+  await settled(page);
+  await expect(
+    dialog.getByRole("heading", { name: "May chai use Claude Code?" }),
+  ).toBeVisible();
+  expect(fake.asked).toEqual([]);
+  await dialog.getByRole("button", { name: "Look again" }).click();
+  await expect(page.getByText("is looking for names")).toBeVisible();
+  expect(fake.asked).toHaveLength(1);
+});
+
+/** Note each change of the job checks that the page sends, and let `data` show it. */
+async function takeChanges(page: Page, data: Schema<"Matching">) {
+  const sent: Schema<"MatchingUpdate">[] = [];
+  await page.route("**/api/v1/matching", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const body: Schema<"MatchingUpdate"> = route.request().postDataJSON();
+    sent.push(body);
+    if (body.limit) Object.assign(data, { state: "judging", plan: null });
+    if (body.start) data.before_start = null;
+    if (typeof body.enabled === "boolean")
+      Object.assign(data, {
+        enabled: body.enabled,
+        state: body.enabled ? "judging" : "off",
+      });
+    return route.fulfill({ json: data });
+  });
+  return sent;
+}
+
+for (const [press, answer] of [
+  [/^Go on/, "go_on"],
+  [/^Wait/, "stop"],
+] as const)
+  test(`a device answers the question about the plan with ${answer}`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date(2026, 11, 22, 9, 0) });
+    await asDevice(page);
+    const data = await showChecks(page, "quota_reserved", {
+      plan: { ...HELD, long: null },
+    });
+    const sent = await takeChanges(page, data);
+    const refused = refusals(page);
+    const line = page.locator(".ch-line");
+    await goThere(page, "more");
+    await fitsViewport(page);
+    await line.getByRole("button", { name: press }).click();
+    await expect.poll(() => sent).toHaveLength(1);
+    expect(Object.keys(sent[0]!)).toEqual(["limit"]);
+    expect(sent[0]!.limit).toMatchObject({ limit: "short", step: 30, answer });
+    expect(refused).toEqual([]);
+  });
+
+test("a device pauses the job checks and goes on, without their settings", async ({
+  page,
+}) => {
+  await asDevice(page);
+  await showAi(page, { claude: program() });
+  const data = await showChecks(page, "judging");
+  const sent = await takeChanges(page, data);
+  const refused = refusals(page);
+  const main = page.getByRole("main");
+  await goThere(page, "settings");
+  await expect(heading(page)).toHaveText("AI");
+  await settled(page);
+  await expect(
+    main.getByText("You choose the harness, its model and the daily limit"),
+  ).toBeVisible();
+  for (const name of [/^Change$/, /^Save/, /^Take back/, /^Start chai/])
+    await expect(main.getByRole("button", { name })).toHaveCount(0);
+  await expect(main.getByRole("combobox", { name: /model/i })).toHaveCount(0);
+  await expect(main.getByRole("spinbutton")).toHaveCount(0);
+  expect(await findings(page)).toEqual([]);
+  await checkNew(page).click();
+  await expect(checkNew(page)).not.toBeChecked();
+  await turnOn(page);
+  expect(sent).toEqual([
+    { expected_version: 1, enabled: false },
+    { expected_version: 1, enabled: true },
+  ]);
+
+  const sheet = await readWhatGoes(page);
+  await expect(sheet.getByRole("button", { name: /^Save/ })).toHaveCount(0);
   expect(refused).toEqual([]);
 });
 
@@ -381,23 +565,31 @@ test("a device shows the photo and offers no other one", async ({ page }) => {
   await expect(page.getByText("Change photo")).toHaveCount(0);
 });
 
-test("the first steps send a device to no setting of the computer", async ({
+test("the first steps start the search on a device and send it to no setting of the computer", async ({
   page,
 }) => {
   await asDevice(page);
-  // A device cannot give the yes, so the page only reads it.
-  const ai = await showAi(page, {
-    claude: program("signed_in", { permission: null }),
-  });
-  ai.claude = program();
-  await showChecks(page, "off", {
-    before_start: { collection_version: 0, sources: {} },
-  });
+  await showAi(page, { claude: program() });
+  const { items } = await call(page, "/sources?limit=500");
+  const on = items.filter((site: Schema<"SourceView">) => site.enabled);
+  const start = {
+    collection_version: (await call(page, "/collection")).version,
+    sources: Object.fromEntries(
+      on.map(({ id, version }: Schema<"SourceView">) => [id, version]),
+    ),
+  };
+  const data = await showChecks(page, "off", { before_start: start });
+  const sent = await takeChanges(page, data);
   const refused = refusals(page);
   const main = page.getByRole("main");
   await goThere(page, "setup?step=done");
+  await page.reload();
   await expect(heading(page)).toHaveText("Before chai starts");
-  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
+  await expect(
+    main.getByText("You can turn on job checks on the computer"),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "Start looking" }).click();
+  await expect.poll(() => sent).toEqual([{ expected_version: 1, start }]);
 
   await showChecks(page, "off", { harness: "claude" });
   for (const [step, says] of [
@@ -426,45 +618,60 @@ test("another device learns where the setup code is", async ({ page }) => {
   );
 });
 
-test("opening a job on a device looks no company up", async ({ page }) => {
-  const { data, writes, id, section } = await companyAd(page);
-  data.due = true;
+test("opening a job on a device looks its company up", async ({ page }) => {
+  const { state, data, writes, id, section } = await companyAd(page);
   await asDevice(page);
+  // The routes of the computer's address are behind those of the device.
+  await showAi(page, { claude: program() });
+  data.due = true;
+  state.profile = webProfile();
+  await page.route("**/api/v1/profiles**", (route) => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      data.due = false;
+    }
+    return route.fulfill({ json: data });
+  });
+  await page.route(`**/jobs/${id}/employer`, (route) =>
+    route.fulfill({ json: { employer: null, profile: state.profile } }),
+  );
   const refused = refusals(page);
   await page.clock.install();
   await goThere(page, `jobs?job=${id}`);
+  // A reader has to stay for a while.
   await settled(page);
-  await page.clock.fastForward(6_000);
-  await expect(section).toHaveCount(0);
   expect(writes).toEqual([]);
+  await page.clock.fastForward(6_000);
+  await expect.poll(() => writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ action: "open", provider: "claude" });
+  await expect(section).toContainText("route planners");
+  await expect(section.getByText("Forget this")).toHaveCount(0);
   expect(refused).toEqual([]);
 });
 
-test("a CV pasted before stays on a device, and nothing reads it there", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await answerAt(page, PHONE);
-  await showAi(page, { claude: program() });
-  await goThere(page, "profile/import");
-  const text = page.getByLabel("The text of your CV");
-  await text.fill("Alex Morgan\nWard nurse");
-  const goOn = page.getByRole("button", { name: "Go on" });
-  await goOn.click();
-  const readIt = page.getByRole("button", { name: "Read it" });
-  await expect(readIt).toBeVisible();
-
+test("a CV pasted before is read on a device", async ({ page }) => {
   await asDevice(page);
+  const ai = await showClaude(page);
+  const read: Schema<"CVRead">[] = [];
+  await page.route("**/career/import/read", (route) => {
+    read.push(route.request().postDataJSON());
+    const message = "The AI returned no usable answer.";
+    const error = { code: "unusable_answer", message, details: null };
+    return route.fulfill({ status: 409, json: { error } });
+  });
   const refused = refusals(page);
   await goThere(page, "profile/import");
+  const text = "Alex Morgan\nWard nurse";
+  await page.getByLabel("The text of your CV").fill(text);
+  await page.getByRole("button", { name: "Go on" }).click();
+  await page.getByRole("button", { name: "Read it" }).click();
   const main = page.getByRole("main");
-  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
-  await main.getByRole("button", { name: "Change the text" }).click();
-  await expect(text).toHaveValue("Alex Morgan\nWard nurse");
-  await goOn.click();
-  await expect(main.getByText(AT_COMPUTER)).toBeVisible();
-  await expect(readIt).toHaveCount(0);
-  await expect(main.getByText("Compare")).toHaveCount(0);
+  await expect(main).toContainText(WHERE);
+  expect(read).toEqual([]);
+  ai.claude = program();
+  await main.getByRole("button", { name: "Look again" }).click();
+  await expect.poll(() => read).toHaveLength(1);
+  expect(read[0]).toMatchObject({ provider: "claude", text });
   expect(refused).toEqual([]);
 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { onDevice } from "../../api/client";
 import { href, useRoute } from "../../shell/router";
 import { TextButton } from "../../ui/Button";
 import { countryName } from "../../ui/countries";
@@ -272,7 +273,7 @@ export default function Summary({
       <Row title="Which jobs fit?" to="ai">
         {children}
       </Row>
-      <AtLogin review />
+      {!onDevice && <AtLogin review />}
     </div>
   );
 }

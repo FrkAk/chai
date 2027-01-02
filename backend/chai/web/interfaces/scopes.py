@@ -122,8 +122,8 @@ SCOPES = {
 }
 
 # Left out: what erases and has no Undo in the dashboard, keys, backups, the password,
-# updates, the start at login, the devices themselves and all that allows, chooses or asks a
-# harness. A harness the owner allowed for job checks may go on.
+# updates, the start at login, the devices themselves and all that allows or chooses a
+# harness. A device starts every run with a harness the owner allowed at the computer.
 DEVICE = frozenset(
     {
         "workspace_context",
@@ -157,6 +157,7 @@ DEVICE = frozenset(
         "career_prepare_import",
         "career_import",
         "career_import_file",
+        "career_read_import",
         "highlights_list",
         "highlights_save",
         "highlights_create",
@@ -176,14 +177,24 @@ DEVICE = frozenset(
         "files_upload",
         "files_content",
         "cv_latest",
+        "cv_preview",
+        "cv_preview_wish",
+        "cv_start",
+        "cv_change",
         "cv_reopen",
         "cv_edit",
         "cv_stop",
         "chat_read",
+        "chat_search",
+        "chat_preview",
+        "chat_send",
+        "chat_recheck",
         "chat_answer",
         "chat_stop",
         "chat_keep",
         "profile_chat_read",
+        "profile_chat_preview",
+        "profile_chat_send",
         "profile_chat_answer",
         "profile_chat_stop",
         "profile_chat_compare",
@@ -220,11 +231,14 @@ DEVICE = frozenset(
         "source_selection_update",
         "source_selection_review",
         "source_selection_confirm",
+        "search_proposal_preview",
+        "search_proposal_start",
         "search_proposal_get",
         "search_proposal_stop",
         "search_proposal_close",
         "company_offer",
         "company_decide",
+        "profiles_get",
         "matching_get",
         "matching_daily_more",
         "matching_retry",
@@ -236,11 +250,18 @@ DEVICE = frozenset(
         "auth_logout",
     }
 )
-# One address for several actions: those a device may send.
+# One address for several actions: those a device may send. The job checks name no action, so
+# there it is the exact fields: an answer about the plan, the first start, and off or on again.
 DEVICE_ACTIONS = {
     "jobs_bulk": ("shortlisted", "dismissed", "new"),
     "applications_bulk": ("close", "reopen"),
     "sources_bulk": ("enable", "pause", "run", "configure"),
+    "profiles_change": ("open", "check"),
+    "matching_update": (
+        {"limit"},
+        {"expected_version", "start"},
+        {"expected_version", "enabled"},
+    ),
 }
 
 
@@ -266,7 +287,9 @@ async def require_device(name, request):
     if name in DEVICE_ACTIONS:
         # The body is kept by the request: the operation gets the same one.
         try:
-            allowed = (await request.json())["action"] in DEVICE_ACTIONS[name]
+            body = await request.json()
+            action = set(body) if name == "matching_update" else body["action"]
+            allowed = action in DEVICE_ACTIONS[name]
         except ValueError, TypeError, KeyError:
             allowed = False
     if not allowed:

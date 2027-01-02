@@ -186,25 +186,25 @@ export function usePress(
   }
   return {
     press() {
+      ask(undefined);
       if (program?.permission?.current) void go(program);
       else ask(provider);
     },
-    question: asking === provider &&
-      program?.state === "signed_in" &&
-      !program.permission?.current && (
-        <AllowHarness
-          id={provider}
-          program={program}
-          focus
-          onAllowed={() => {
-            ask(undefined);
-            void go(program);
-          }}
-          onNotNow={() => {
-            ask(undefined);
-            onNotNow();
-          }}
-        />
-      ),
+    // A yes given elsewhere leaves it: only a press here goes on.
+    question: asking === provider && program?.state === "signed_in" && (
+      <AllowHarness
+        id={provider}
+        program={program}
+        focus
+        onAllowed={() => {
+          ask(undefined);
+          void go(program);
+        }}
+        onNotNow={() => {
+          ask(undefined);
+          onNotNow();
+        }}
+      />
+    ),
   };
 }

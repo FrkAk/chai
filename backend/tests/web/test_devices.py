@@ -1,5 +1,6 @@
 """A phone signed in with a code from Settings: how it gets in, what it may do and how it ends."""
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -7,6 +8,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from answers import say_yes
+from chai.common import now
+from chai.jobs.discovery import SourceCreate
 from chai.store.operations import restore_database
 from chai.web.interfaces import OPERATIONS
 from chai.web.interfaces.scopes import DEVICE, DEVICE_ACTIONS
@@ -30,13 +34,8 @@ AT_COMPUTER = frozenset(
         *("backup_download", "backup_restore", "backups_download", "export_download"),
         *("updates_get", "updates_choose", "updates_look", "updates_dismiss", "updates_now"),
         *("at_login_get", "at_login_choose", "phone_get", "phone_choose"),
-        # Allowing, choosing or asking a harness.
-        *("ai_update", "matching_update", "preparation_update"),
-        *("profiles_get", "profiles_change"),
-        *("career_read_import", "search_proposal_preview", "search_proposal_start"),
-        *("cv_preview", "cv_preview_wish", "cv_start", "cv_change"),
-        *("chat_search", "chat_preview", "chat_send", "chat_recheck"),
-        *("profile_chat_preview", "profile_chat_send"),
+        # Allowing a harness or choosing its model.
+        *("ai_update", "preparation_update"),
         # Made for agents and scripts: the dashboard does not call them.
         *("changes_list", "skills_get", "skills_file", "capabilities_get"),
         *("examples_get", "jobs_get", "jobs_triage", "jobs_judge", "jobs_link"),
@@ -200,9 +199,61 @@ def test_a_device_puts_a_job_aside_and_changes_count_as_the_owners(app, pair):
     answer = device.post("/api/v1/jobs/bulk", json=body).json()
     assert answer["succeeded"] == 1, answer
     last = workspace.db.one(
-        "SELECT actor FROM events WHERE job_id=? ORDER BY rowid DESC", (job["id"],)
+        "SELECT actor,payload FROM events WHERE job_id=? ORDER BY rowid DESC", (job["id"],)
     )
-    assert last["actor"] == "owner"
+    (known,) = workspace.get_settings("auth")["data"]["devices"]
+    assert last["actor"] == "owner" and json.loads(last["payload"])["device"] == known["id"]
+
+
+def test_a_device_pauses_the_checks_and_changes_none_of_their_settings(app, client, pair):
+    """It answers about the plan, starts to look, and turns on again what the computer chose."""
+    device, workspace, path = pair(), app.state.workspace, "/api/v1/matching"
+
+    def send(http, **fields):
+        """Change the version that the page shows."""
+        return http.patch(
+            path, json=fields | {"expected_version": http.get(path).json()["version"]}
+        )
+
+    board = {"kind": "greenhouse", "config": {"board": "example"}}
+    workspace.discovery.create_source(SourceCreate(name="Example", enabled=True, **board))
+    workspace.set_settings("matching", {"before_start": True})
+    began = send(device, start=device.get(path).json()["before_start"]).json()
+    assert began["before_start"] is None and not began["enabled"]
+    # Until the computer chose a harness there is nothing to go on with.
+    assert send(device, enabled=True).json()["error"]["code"] == "permission"
+    say_yes(workspace)
+    chosen = send(client, enabled=True, provider="claude", daily_limit=20).json()
+    assert send(device, enabled=False).json()["state"] == "off"
+    again = send(device, enabled=True).json()
+    for key in ("harness", "account", "daily_limit", "models"):
+        assert again[key] == chosen[key]
+    for fields in (
+        {"enabled": True, "provider": "codex"},
+        {"enabled": True, "daily_limit": 500},
+        {"daily_limit": 500},
+        {"provider": "claude", "model": "opus"},
+        {"lines": {"facts": []}},
+        {"recheck": "seen"},
+        {"start": "seen", "enabled": True, "provider": "claude"},
+    ):
+        assert send(device, **fields).json()["error"]["code"] == "at_computer", fields
+    assert device.get(path).json()["version"] == again["version"]
+    limit = {"program": "claude", "limit": "long", "until": now(), "step": 30}
+    limit |= {"expected_version": 9, "answer": "go_on"}
+    old = device.patch(path, json={"limit": limit})
+    assert old.status_code == 409 and old.json() == client.patch(path, json={"limit": limit}).json()
+    mixed = device.patch(path, json={"limit": limit, "daily_limit": 500})
+    assert mixed.json()["error"]["code"] == "at_computer"
+    client.patch("/api/v1/ai", json={"provider": "claude", "allowed": False}).raise_for_status()
+    assert send(device, enabled=True).json()["error"]["code"] == "permission"
+
+
+@pytest.mark.parametrize("action", ["on", "off", "delete"])
+def test_a_device_turns_no_company_look_up_on_or_off(pair, action):
+    device = pair()
+    refused = device.post("/api/v1/profiles", json={"action": action})
+    assert refused.json()["error"]["code"] == "at_computer"
 
 
 def test_a_device_reaches_no_mcp_and_writes_only_with_its_session_value(pair):

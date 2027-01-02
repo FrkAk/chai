@@ -129,7 +129,6 @@ function DidNotWork({
         )}
         {run.can_make_pdf && (
           <Button
-            atComputer
             main={!run.waiting}
             busy={again.isPending && "Starting"}
             onClick={() => again.mutate({ run_id: run.id })}

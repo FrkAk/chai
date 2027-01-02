@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, onDevice, type Schema } from "../../api/client";
 import { useAnswer } from "./useAnswer";
 import { Button, CloseButton, TextButton } from "../../ui/Button";
-import { AT_COMPUTER } from "../../ui/computer";
 import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { Field, Textarea } from "../../ui/Field";
 import { useOffline } from "../../ui/Frame";
@@ -286,7 +285,6 @@ export function ChatSheet({
   } = state;
   const last = messages.at(-1);
   const writing = state.stream.answering?.id;
-  const readOnly = sent || (onDevice && !writing);
   const [clearing, clear] = useState<number>();
   const changed = state.profile && clearing !== talk.data?.version;
   const full =
@@ -369,7 +367,6 @@ export function ChatSheet({
         <span className="ch-acts">
           {loaded && (
             <TextButton
-              atComputer
               disabled={busy || choosing}
               onClick={() => (more ? back() : action.mutate("preview"))}
             >
@@ -439,6 +436,7 @@ export function ChatSheet({
                     ))}
                     {!!messages.length && !writing && (
                       <TextButton
+                        atComputer
                         disabled={busy}
                         onClick={() => clear(talk.data!.version)}
                       >
@@ -499,7 +497,7 @@ export function ChatSheet({
                 }}
               />
             )}
-            {!readOnly && !writing && (missing || ai.error) && (
+            {!sent && !writing && (missing || ai.error) && (
               <NoHarness harness={state} others={!more} />
             )}
             {!sent && !more && !full && reminder && (
@@ -538,17 +536,16 @@ export function ChatSheet({
                 Read the talk again.
               </Trouble>
             )}
-            {readOnly ? (
+            {sent ? (
               <p>
-                {sent
-                  ? "You can still read this talk. Chai writes nothing more in it."
-                  : AT_COMPUTER}
+                You can still read this talk. Chai writes nothing more in it.
               </p>
             ) : full && !writing ? (
               <p>
                 You wrote 30 messages. To ask another question, choose{" "}
                 <strong>See what goes</strong>, then{" "}
-                <strong>Delete the talk</strong>.
+                <strong>Delete the talk</strong>
+                {onDevice && " on the computer chai runs on"}.
               </p>
             ) : (
               <>

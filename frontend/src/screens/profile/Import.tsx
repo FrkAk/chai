@@ -2,7 +2,7 @@
 // what was found beside the old lines. Nothing is kept before that.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, call, onDevice, type ApiError } from "../../api/client";
+import { api, call, type ApiError } from "../../api/client";
 import { newKey } from "../../api/key";
 import { usePreparation, usePreviewText } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
@@ -10,7 +10,7 @@ import { queryClient } from "../../query/query";
 import { Main } from "../../shell/Main";
 import { href, navigate, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
-import { AT_COMPUTER, TRY_AGAIN } from "../../ui/computer";
+import { TRY_AGAIN } from "../../ui/computer";
 import { cx } from "../../ui/cx";
 import { Drop } from "../../ui/Drop";
 import { Check, Field, Input, Textarea } from "../../ui/Field";
@@ -262,12 +262,8 @@ function Reader({ paste }: { paste: boolean }) {
   const setup = useFirstSteps();
   if ((harness.choosing || !ai.data) && !ai.error)
     return <Waiting>Looking for a harness</Waiting>;
-  const none = onDevice ? (
-    <p>{AT_COMPUTER}</p>
-  ) : (
-    !(ai.data && readyOf(ai.data).length) && (
-      <NoHarness harness={harness} others={false} />
-    )
+  const none = !(ai.data && readyOf(ai.data).length) && (
+    <NoHarness harness={harness} others={false} />
   );
   if (none && !(paste && (text || ai.error)))
     return (
