@@ -571,6 +571,7 @@ def test_a_browser_gets_the_name_and_a_program_the_number(monkeypatch, capsys):
     monkeypatch.setattr(client, "DEFAULT_URL", f"http://127.0.0.1:{port}")
     number, name = f"http://127.0.0.1:{port}", f"http://chai.localhost:{port}"
     monkeypatch.delenv("CHAI_URL", raising=False)
+    monkeypatch.setattr(local_address.sys, "platform", "linux")
     assert (Client().url, Client().page()) == (number, name)
     monkeypatch.setenv("CHAI_URL", name + "/")
     assert (Client().url, Client().page()) == (number, name)

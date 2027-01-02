@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from chai.assistant import process
+from processes import clock_starts
 
 # Starts one child per way to be missed, then ends or waits. Without Linux, a child with its own
 # session ends only with a CLI that is stopped.
@@ -32,14 +33,15 @@ if sys.platform == "linux" or ending == "waits":
     children.append(subprocess.Popen(sleep, stdout=subprocess.PIPE, **silent))
 for child in children:
     child.stdout.readline()
+if ending in ("waits", "fails"):
+    signal.signal(signal.SIGINT, lambda *_: open(folder + "/asked", "w").close())
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 with open(folder + "/pids.part", "w") as pids:
     json.dump([os.getpid(), *(child.pid for child in children)], pids)
 os.rename(folder + "/pids.part", folder + "/pids")
 if ending == "killed":
     os.kill(os.getpid(), signal.SIGKILL)
 if ending in ("waits", "fails"):
-    signal.signal(signal.SIGINT, lambda *_: open(folder + "/asked", "w").close())
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     time.sleep(600)
 print("done")
 """
@@ -109,18 +111,19 @@ ENDINGS = pytest.mark.parametrize(
 
 
 @ENDINGS
-def test_nothing_is_left_when_execute_returns(tmp_path, ending, result):
+def test_nothing_is_left_when_execute_returns(tmp_path, monkeypatch, ending, result):
     """Children that ignore signals, closed their streams or left the group are ended too."""
+    clock_starts(monkeypatch, (tmp_path / "pids").exists)
     argv = [sys.executable, "-c", CLI, str(tmp_path), ending]
-    timeout = 2 if ending == "waits" else 30
+    timeout = 1 if ending == "waits" else 30
     assert process.execute(argv, dict(os.environ), tmp_path, "", timeout, grace=0.1) == result
     assert_none_left(tmp_path)
 
 
 @ENDINGS
-def test_pipes_of_high_numbers_change_nothing(tmp_path, high, ending, result):
+def test_pipes_of_high_numbers_change_nothing(tmp_path, monkeypatch, high, ending, result):
     """The supervisor watches them like any other."""
-    test_nothing_is_left_when_execute_returns(tmp_path, ending, result)
+    test_nothing_is_left_when_execute_returns(tmp_path, monkeypatch, ending, result)
 
 
 def test_an_error_of_the_supervisor_leaves_nothing(tmp_path, monkeypatch):
@@ -138,17 +141,18 @@ def test_an_error_of_the_supervisor_leaves_nothing(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("grace", [0, 1])
-def test_without_linux_a_stop_ends_detached_children_too(tmp_path, elsewhere, grace):
+def test_without_linux_a_stop_ends_detached_children_too(tmp_path, monkeypatch, elsewhere, grace):
     """Also those of a detached child, and when the CLI follows SIGINT and leaves them alone."""
     elsewhere("/bin/ps")
+    clock_starts(monkeypatch, (tmp_path / "pids").exists)
     detach = "import subprocess, sys; subprocess.run(sys.argv[1:], start_new_session=True)"
     argv = [sys.executable, "-c", detach, sys.executable, "-c", CLI, str(tmp_path), "waits"]
-    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=grace) is None
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 1, grace=grace) is None
     assert_none_left(tmp_path, 5)
 
 
 @pytest.mark.parametrize("ps", ["missing", "hangs", "ends within a line"])
-def test_a_stop_without_an_answer_of_ps_still_ends_the_group(tmp_path, elsewhere, ps):
+def test_a_stop_without_an_answer_of_ps_still_ends_the_group(tmp_path, monkeypatch, elsewhere, ps):
     """The CLI gets its grace, and only the child with a session of its own survives."""
     programs = {
         "hangs": "exec sleep 600",
@@ -160,8 +164,9 @@ def test_a_stop_without_an_answer_of_ps_still_ends_the_group(tmp_path, elsewhere
         program.write_text(f"#!/bin/sh\n{programs[ps]}\n")
         program.chmod(0o700)
     elsewhere(program)
+    clock_starts(monkeypatch, (tmp_path / "pids").exists)
     argv = [sys.executable, "-c", CLI, str(tmp_path), "waits"]
-    assert process.execute(argv, dict(os.environ), tmp_path, "", 5, grace=1) is None
+    assert process.execute(argv, dict(os.environ), tmp_path, "", 1, grace=1) is None
     own = json.loads((tmp_path / "pids").read_text())[-1]
     os.kill(own, signal.SIGKILL)  # fails if it had ended
     assert_none_left(tmp_path, 5)

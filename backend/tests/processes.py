@@ -5,7 +5,10 @@ If ps fails, so does the test. It never takes that for a process that has ended.
 
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+from chai.assistant import process
 
 LINUX = sys.platform == "linux"
 
@@ -56,6 +59,27 @@ def started_with(pid):
         seen = _ps("-E", "-p", str(pid), "-o", "command=")
     assert b"PATH=" in seen, "the system does not show the environment"
     return seen
+
+
+def clock_starts(monkeypatch, ready):
+    """Start the time limit of a CLI only once ``ready()`` is true, or the CLI has ended.
+
+    Otherwise a slow computer could stop the CLI before it has done what the test is about.
+    Until then it gets no input.
+    """
+
+    class Popen(subprocess.Popen):
+        """A program whose start takes as long as it needs."""
+
+        def __init__(self, *args, **options):
+            """Return once the program is ready."""
+            super().__init__(*args, **options)
+            deadline = time.monotonic() + 30
+            while not ready() and self.poll() is None:
+                assert time.monotonic() < deadline, "the CLI did not start"
+                time.sleep(0.02)
+
+    monkeypatch.setattr(process, "Popen", Popen)
 
 
 def given(environment):
