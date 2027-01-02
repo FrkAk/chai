@@ -484,12 +484,15 @@ def test_a_cv_begins_in_the_language_of_the_ad_the_last_cv_or_profile(
         ("French", "hidden"),
         ("Türkisch", "visible"),
         ("English", "visible"),
-        ("Deutsch", "visible"),
+        ("Deutsch C1", "visible"),
+        ("Portuguese", "visible"),
     ):
         entry(career, title, kind="language", visibility=visibility)
     assert proposed(application) == proposed() == "Türkisch"
     checked("de-AT")
-    assert proposed() == "Deutsch"
+    assert proposed() == "Deutsch C1"
+    checked("pt-BR")
+    assert proposed() == "Portuguese"
     checked("nl", "en")
     assert proposed() == "English"
     checked("fr")
@@ -502,10 +505,12 @@ def test_a_cv_begins_in_the_language_of_the_ad_the_last_cv_or_profile(
         )
     assert proposed(application) == proposed() == "Dutch"
     checked("de")
-    assert proposed() == "Deutsch"
+    assert proposed() == "Deutsch C1"
     with workspace.db.transaction() as conn:
         conn.execute("UPDATE jobs SET content_version='another'")
     assert proposed() == "Dutch"
+    entry(career, "Dutch", kind="language", visibility="hidden")
+    assert proposed() == "Türkisch"
 
 
 def test_a_cv_without_any_language_asks_for_one(workspace, career, application):

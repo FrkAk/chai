@@ -351,16 +351,18 @@ export default function MakeCv({
               <a href={href("profile")}>Add a photo in Profile</a>
             )}
             {canChoose && unread.length > 0 && (
-              <div className="stack s">
-                <strong>
+              <div className="stack s" role="group" aria-labelledby="in-short">
+                <strong id="in-short">
                   From “In short” in Profile. May your CVs use it?
                 </strong>
                 {unread}
               </div>
             )}
             {canChoose && shown.ask.length > 0 && (
-              <div className="stack s">
-                <strong>Marked “Ask first”. May this CV use it?</strong>
+              <div className="stack s" role="group" aria-labelledby="ask-first">
+                <strong id="ask-first">
+                  Marked “Ask first”. May this CV use it?
+                </strong>
                 {shown.ask.map((fact) => (
                   <Check
                     key={fact.id}

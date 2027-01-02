@@ -5981,8 +5981,10 @@ test("one press makes the CV, and every choice before it can be changed", async 
   await go(page, `applications/${app.id}?look=papers`);
   await page.reload();
   await open.click();
-  await expect(may).toContainText("Marked “Ask first”. May this CV use it?");
-  await may.getByRole("checkbox").check();
+  const askFirst = may.getByRole("group", {
+    name: "Marked “Ask first”. May this CV use it?",
+  });
+  await askFirst.getByRole("checkbox").check();
   await may.getByText("A wish for this CV").click();
   await may.getByLabel(/bring forward/).fill("My work with customers.");
   const see = may.getByRole("button", { name: "See what goes" });
@@ -6108,6 +6110,10 @@ test("what stands under In short is ticked before a CV uses it", async ({
     tick(/“The story of the Platform engineer\.”/),
   ).not.toBeChecked();
   await expect(tick(/Tutor/)).not.toBeChecked();
+  const inShort = may.getByRole("group", {
+    name: "From “In short” in Profile. May your CVs use it?",
+  });
+  await expect(inShort.getByRole("checkbox")).toHaveCount(2);
   // One that was agreed to is not asked about again, and can be taken back.
   await expect(tick(/Night porter/)).toBeHidden();
   await may.getByRole("button", { name: "Change “In short”" }).click();
@@ -6167,6 +6173,7 @@ test("the harness that checks jobs writes the CV, and another one only when it i
   await may.getByRole("button", { name: "Ask Codex" }).click();
   await may.getByRole("button", { name: "Look again" }).click();
   await expect(may).toContainText("It goes to OpenAI.");
+  await expect(may).toContainText("Codex also sends your own AGENTS.md");
   await makeIt.click();
   await expect(page).toHaveURL(/look=writing$/);
   expect(shown.started).toMatchObject({ provider: "codex", account: null });

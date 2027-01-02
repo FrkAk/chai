@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Literal, NamedTuple, get_args
 
 from ..common import comparable
-from ..language_signals import NAMES, language_name
+from ..language_signals import NAMES, fold, language_name
 from .models import Counts, Level
 from .outgoing import OUTGOING, OUTGOING_LINE, folded, private_words, without
 from .preferences import settings_record
@@ -171,6 +171,14 @@ def _skills(entries, jobs):
     return sorted(skills, key=rank)
 
 
+def languages_in(title) -> set[str]:
+    """The code of each language that a title of Profile names, also beside a level."""
+    words = re.findall(r"[^\W\d_]+", title)
+    # ``folded`` also reads "Franzoesisch", but takes the "ue" of "Portuguese" for an umlaut.
+    codes = {NAMES.get(fold(word)) or NAMES.get(folded(word)[0]) for word in words}
+    return codes - {None}
+
+
 def _languages(entries, ticked, private):
     """The languages in the person's own words, then those that only the preferences name."""
     said, named = [], set()
@@ -178,8 +186,7 @@ def _languages(entries, ticked, private):
         if entry.row["kind"] == "language":
             text = ", ".join(filter(None, (entry.row["title"], entry.row["narrative"])))
             said.append(without(text, private))
-            words = re.findall(r"[^\W\d_]+", entry.row["title"])
-            named |= {NAMES.get(folded(word)[0]) for word in words}
+            named |= languages_in(entry.row["title"])
     return [*filter(None, said), *(language_name(code) for code in ticked if code not in named)]
 
 

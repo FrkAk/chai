@@ -5,7 +5,7 @@ import { useAi, useCheckAi } from "../../query/ai";
 import { useMatching } from "../../query/shell";
 import { Button, TextButton } from "../../ui/Button";
 import { inert } from "../../ui/format";
-import { AllowHarness } from "./AllowHarness";
+import { AllowHarness, Also } from "./AllowHarness";
 import { firstAi } from "./firstAi";
 import { Get } from "./Get";
 import {
@@ -130,6 +130,9 @@ export function WhatGoes({
         . Chai leaves out hidden facts, and your name and contacts where it
         finds them.
       </p>
+      {provider === "codex" && program && (
+        <Also id={provider} program={program} />
+      )}
       {children}
       {harness.others.length > 0 && (
         <div className="ch-acts">
