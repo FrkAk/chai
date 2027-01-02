@@ -41,10 +41,11 @@ from score_judging import INJECTIONS, JUDGING, Posting, score
 
 # Answers by the first of its keys that the prompt holds; "" matches every prompt.
 FAKE = """
-import json, os, signal, subprocess, sys, time
+import json, os, signal, subprocess, sys, time, uuid
 from pathlib import Path
 
 here = Path(sys.argv[0])
+after = dict(zip(sys.argv, sys.argv[1:]))
 answers = json.loads(here.with_suffix(".json").read_text())
 if sys.argv[1:] == ["--version"]:
     print(answers["login"].get("version", ""))
@@ -103,6 +104,16 @@ if "after" in answer and not login:
         answer["hang"] = len(records.readlines()) > answer["after"]
     if answer["hang"] and here.name == "agy":
         print(answer["stdout"][0], flush=True)
+talk = after.get("--resume") or after.get("resume") or after.get("--conversation")
+if talk and here.with_suffix(".gone").exists():
+    sys.exit({
+        "claude": f"No conversation found with session ID: {talk}",
+        "codex": f"Error: no rollout found for thread id {talk}",
+        "agy": f'conversation "{talk}" not found',
+    }[here.name])
+if here.name == "claude" and (talk or "--session-id" in after):
+    talk = talk or after["--session-id"]
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": talk}), flush=True)
 if answer.get("stubborn"):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -111,9 +122,12 @@ if answer.get("hang") or answer.get("stubborn"):
     with here.with_suffix(".pids").open("a") as pids:
         pids.write(f"{os.getpid()} {child.pid} ")
     time.sleep(600)
-if answer.get("output") is not None:
+if answer.get("output") is not None and "--output-last-message" in after:
     Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(answer["output"])
-sys.stdout.write("".join(line + "\\n" for line in answer.get("stdout", [])))
+stdout = "".join(line + "\\n" for line in answer.get("stdout", []))
+if here.name == "codex":
+    stdout = stdout.replace('"t-1"', json.dumps(talk or str(uuid.uuid4())))
+sys.stdout.write(stdout)
 sys.stderr.write(answer.get("stderr", ""))
 sys.exit(answer.get("exit", 0))
 """

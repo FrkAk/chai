@@ -13,9 +13,14 @@ const messages = (page: Page) => page.getByRole("region", { name: "Messages" });
 /** The real profile, with only the program and its conversation replaced. */
 async function setup(page: Page) {
   const programs = await showAi(page, { codex: program() });
-  const data: Schema<"ProfileConversation"> = { version: 0, messages: [] };
+  const data: Schema<"ProfileConversation"> = {
+    version: 0,
+    messages: [],
+    new_talk: null,
+  };
   const seen: Schema<"ProfilePreview"> = {
     sent: "I used SQL.",
+    continues: false,
     unchecked: 0,
     account: "reader@example.org",
     maker: "OpenAI",
@@ -128,6 +133,46 @@ test("the one question comes once for all messages, and a refused change stays o
   await expect(button(page, "Use Codex")).toHaveCount(0);
   expect(sent).toHaveLength(2);
   await fitsViewport(page);
+});
+
+test("the page says what the harness still knows and where a new talk begins", async ({
+  page,
+}) => {
+  const { seen, data } = await setup(page);
+  await open(page);
+  const told = "The harness already has the rest of this talk.";
+  const hidden = "Hidden and unchecked facts";
+  const line = "New talk. The harness does not know the messages above.";
+  await input(page).fill("I used SQL.");
+  await button(page, "See what goes").click();
+  await expect(messages(page)).toContainText(
+    "The harness keeps this talk on this computer, so that it can go on. Chai deletes it there when you delete the talk.",
+  );
+  await expect(messages(page)).not.toContainText(told);
+  await expect(messages(page)).toContainText(hidden);
+  await button(page, "Send").click();
+  await expect(messages(page)).toContainText("left out a change");
+  seen.continues = true;
+  await input(page).fill("Daily, for reports.");
+  await button(page, "See what goes").click();
+  await expect(messages(page)).toContainText(told);
+  await expect(messages(page)).not.toContainText(hidden);
+  seen.continues = false;
+  data.new_talk = 3;
+  await button(page, "Send").click();
+  await expect(messages(page)).toContainText(line);
+  await expect(messages(page)).toHaveText(
+    /I used SQL\..*New talk\..*messages above\.Daily, for reports\./s,
+  );
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+  await button(page, "See what goes").click();
+  await button(page, "Delete the talk").click();
+  await expect(
+    page.getByText(
+      "Chai deletes it here and in the harness. Your saved profile changes stay.",
+    ),
+  ).toBeVisible();
 });
 
 test("a busy preview sends nothing and Escape keeps the draft", async ({

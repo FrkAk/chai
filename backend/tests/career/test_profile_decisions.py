@@ -9,7 +9,6 @@ from chai.actors import OWNER, acting_as, token_actor
 from chai.career import EntryUpdate, HighlightUpdate
 from chai.career.models import CareerReview, HighlightsSave
 from chai.career.profile_changes import checked
-from chai.career.profile_chat import preview
 from chai.career.profile_decisions import compare, save, undo
 from chai.errors import DomainError
 from chai.jobs.verdicts import profile_demands
@@ -19,9 +18,7 @@ from conftest import PASSWORD
 from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
 from preparation_fixtures import career_entry, highlight, review
 
-from .test_profile_chat import shown, turn
-
-TEMPLATE = "{marker} profile\n{profile}\n{marker} jobs\n{demands}\n{messages}"
+from .test_profile_chat import answered, ask, heard, shown, turn
 
 
 def item(kind, text, **fields):
@@ -55,18 +52,10 @@ def owner(app, owner_session):
 def propose(ws, *changes, demands=""):
     """Store the same checked answer that a completed turn leaves locally."""
     with ws.db.transaction() as conn:
-        material = preview(conn, "Help me.", template=TEMPLATE, demands=demands)
+        material = ask(conn, "Help me.", demands=demands)
         reply = {"changes": changes, "reply": "Here.", "question": None}
         parts = [material.sources | {"generation": 0}, *checked(reply, material, [])]
-        chats.save_settings(conn, None, {"turn": 1})
-        chats.reserve(
-            conn, None, "a", text="Help me.", as_sent="Help me.", provider="claude", model="sonnet"
-        )
-        chats.release(conn, None, "a")
-        chats.delivered(conn, None, "a")
-        chats.save(
-            conn, None, "a", state="complete", text="Here.", as_sent="Here.", code=None, parts=parts
-        )
+        answered(conn, "a", material, text="Help me.", reply="Here.", parts=parts)
 
 
 def test_type_and_edits_must_be_seen_and_the_whole_decision_succeeds_once(owner):
@@ -127,6 +116,7 @@ def test_a_rewrite_keeps_the_star_position_and_selection_settings(owner):
     assert json.loads(first["metadata"]) == settings
 
 
+@pytest.mark.parametrize("stopped", [False, True])
 @pytest.mark.parametrize(
     ("label", "replacement", "old"),
     [
@@ -138,22 +128,27 @@ def test_a_rewrite_keeps_the_star_position_and_selection_settings(owner):
         ("W1", [item("wish", "Day work")], "Shift work"),
     ],
 )
-def test_taking_something_back_in_chat_keeps_the_talk(app, owner, label, replacement, old):
-    """Keep the conversation while the profile shows only what the owner kept."""
+def test_taking_something_back_in_chat_keeps_the_talk(app, owner, label, replacement, old, stopped):
+    """The harness heard it, and reads with the next message that the newest profile is without it."""
     ws, request = owner
     job = career_entry(ws.career, "Developer", skills=["Ruby"])
     highlight(ws.career, job, "Maintained maps")
     ws.preferences.update_preferences(
         "looking_for", {"expected_version": 0, "items": [{"text": "Shift work"}]}
     )
+    assert old in shown(app).sent
     propose(ws, change([label], *replacement))
+    assert " profile\n" not in shown(app).sent
+    if stopped:
+        turn(app, "stopped")
+        ws.db.execute("UPDATE chat_messages SET state='stopped' WHERE id='stopped'")
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    sent = shown(app).sent
-    assert old not in sent
+    later = shown(app)
+    assert later.continues and " profile\n" in later.sent and old not in later.sent
     if replacement:
-        assert replacement[0]["text"] in sent
-    assert "1 Person: Help me.\n2 Chai: Here." in sent
+        assert replacement[0]["text"] in later.sent
+    assert heard(app).startswith("Help me.\nHere.")
 
 
 @pytest.mark.parametrize("action", ["hide", "uncheck", "unapprove", "batch", "edit", "show_parent"])
@@ -168,7 +163,7 @@ def test_withdrawing_a_fact_after_hiding_its_entry_in_chat(app, owner, action):
     propose(ws, change(["E1"]))
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    assert "Answer Maintained maps" in shown(app).sent
+    assert "Answer Maintained maps" in heard(app)
     if action in ("hide", "uncheck", "show_parent"):
         update = {"verified": False} if action == "uncheck" else {"visibility": "hidden"}
         items = [{"type": "highlight", "id": line, "expected_version": 2, **update}]
@@ -183,10 +178,9 @@ def test_withdrawing_a_fact_after_hiding_its_entry_in_chat(app, owner, action):
     else:
         edit = {"text": "Drew maps"} if action == "edit" else {"approved": False}
         career.update_highlight(line, HighlightUpdate(expected_version=2, **edit))
+    assert (words in heard(app)) == (action == "edit")
     turn(app, "later")
-    sent = shown(app).sent
-    assert (words in sent) == (action == "edit")
-    assert "Answer later" in sent
+    assert "Answer later" in heard(app)
 
 
 @pytest.mark.parametrize("kind", ["entry", "fact", "skill"])
@@ -199,7 +193,7 @@ def test_deleting_after_a_chat_hide_keeps_the_earlier_talk_local(app, owner, kin
     propose(ws, change(["F1" if kind == "fact" else "E1"]))
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    assert "Answer earlier" in shown(app).sent
+    assert "Answer earlier" in heard(app)
     if kind == "entry":
         ws.career.delete_entry(job, ws.career.get_entry(job)["version"])
     elif kind == "fact":
@@ -207,10 +201,9 @@ def test_deleting_after_a_chat_hide_keeps_the_earlier_talk_local(app, owner, kin
     else:
         version = ws.career.get_entry(job)["version"]
         ws.career.update_entry(job, EntryUpdate(expected_version=version, skills=["Python"]))
+    assert not heard(app)
     turn(app, "recent")
-    sent = shown(app).sent
-    assert "earlier" not in sent and "Here." not in sent and "Help me." not in sent
-    assert "Answer recent" in sent
+    assert heard(app) == "Question recent\nAnswer recent"
     assert len(ws.db.all("SELECT id FROM chat_messages")) == 6
 
 
@@ -225,9 +218,7 @@ def test_an_outside_deletion_still_cuts_the_talk_after_save_and_undo(app, owner,
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
     undo(ws, request, "a", 0)
-    sent = shown(app).sent
-    assert "Here." not in sent and "Help me." not in sent
-    assert "Answer recent" in sent and "Weekends" in sent
+    assert heard(app) == "Question recent\nAnswer recent"
 
 
 def test_a_chat_save_cannot_bring_back_a_turn_cut_by_an_outside_hide(app, owner):
@@ -241,9 +232,7 @@ def test_a_chat_save_cannot_bring_back_a_turn_cut_by_an_outside_hide(app, owner)
     turn(app, "recent")
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    sent = shown(app).sent
-    assert "Here." not in sent and "Help me." not in sent
-    assert "Answer recent" in sent
+    assert heard(app) == "Question recent\nAnswer recent"
 
 
 def test_saving_the_same_wish_again_cannot_restore_a_private_turn(app, owner):
@@ -255,12 +244,10 @@ def test_saving_the_same_wish_again_cannot_restore_a_private_turn(app, owner):
     turn(app, "private")
     ws.preferences.update_preferences("looking_for", {"expected_version": 1, "items": []})
     propose(ws, change([], item("wish", "Shift work")))
-    assert "private" not in shown(app).sent
+    assert "private" not in heard(app)
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    sent = shown(app).sent
-    assert "Shift work" in sent and "Here." in sent
-    assert "private" not in sent
+    assert "Shift work" in shown(app).sent and heard(app) == "Help me.\nHere."
 
 
 def test_saving_a_change_keeps_older_turns_with_current_job_requirements(app, owner):
@@ -276,11 +263,11 @@ def test_saving_a_change_keeps_older_turns_with_current_job_requirements(app, ow
     propose(ws, change(["W1"]), demands=demands)
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    assert "Answer older" in shown(app).sent
+    assert "Answer older" in heard(app)
 
 
 def test_a_merge_and_undo_follow_only_the_talk_still_shared(app, owner, tmp_path):
-    """Keep both sides across a replacement, without reviving an earlier private turn."""
+    """Keep both sides across a replacement, without an earlier private turn or after a restore."""
     ws, request = owner
     job = career_entry(ws.career, "Developer")
     highlight(ws.career, job, "Maintained maps")
@@ -292,19 +279,16 @@ def test_a_merge_and_undo_follow_only_the_talk_still_shared(app, owner, tmp_path
     propose(ws, change(["F1", "F2"], item("fact", "Designed maps and routes")))
     plan = compare(ws, request, "a", 0)
     save(ws, request, "a", 0, plan["digest"])
-    sent = shown(app).sent
-    assert "private" not in sent and "Answer recent" in sent and "Here." in sent
+    talk = heard(app)
+    assert "private" not in talk and "Answer recent" in talk and "Here." in talk
     turn(app, "merged")
     undo(ws, request, "a", 0)
-    sent = shown(app).sent
-    assert "private" not in sent and "Answer recent" in sent and "Answer merged" in sent
+    talk = heard(app)
+    assert "private" not in talk and "Answer recent" in talk and "Answer merged" in talk
     backup = tmp_path / "chat.sqlite"
     ws.db.backup(backup)
     restore_database(ws, backup)
-    sent = shown(app).sent
-    assert "private" not in sent and "Answer merged" in sent
-    ws.career.delete_entry(job, 2)
-    assert "Answer merged" not in shown(app).sent
+    assert not chats.talks(ws.db) and not heard(app)
 
 
 def test_a_skill_list_cannot_be_the_parent_of_a_new_fact(owner):
@@ -651,7 +635,7 @@ def test_taking_the_last_skill_out_hides_the_heading_until_undo(owner, move):
     assert ws.career.get_entry(key)["visibility"] == "hidden"
     assert skill_lists(ws) == ([("Backend", skills)] if move else [])
     with ws.db.connect() as conn:
-        assert "Tools" not in preview(conn, "Next?", template=TEMPLATE, demands="").sent
+        assert "Tools" not in ask(conn, "Next?").sent
     assert plan["from"] == ["S1"] and plan["targets"]["S1"]["index"] is None
     assert line in plan["before"]["entries"][key]["facts"]
     undo(ws, request, "a", 0)
@@ -674,7 +658,7 @@ def test_two_additions_to_an_unchecked_heading_share_a_separate_checked_list(own
     save(ws, request, "a", 1, second["digest"])
     assert skill_lists(ws) == [("Tools", ["Rust"]), ("Tools", ["SQL", "Go"])]
     with ws.db.connect() as conn:
-        sent = preview(conn, "Next?", template=TEMPLATE, demands="").sent
+        sent = ask(conn, "Next?").sent
     assert "SQL" in sent and "Go" in sent and "Rust" not in sent
 
 

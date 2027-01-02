@@ -11,6 +11,7 @@ from assistant.test_cv_run import BODY, LOGIN, READ, allow as say_yes_at
 from assistant.test_helper import until
 from chai.assistant import browser
 from chai.career.preferences import PreferencesService
+from chai.store import chats
 from chai.web import phone as door
 from cli.test_match import FAKE, claude, clis  # noqa: F401
 from desk.test_chat_run import (  # noqa: F401
@@ -93,11 +94,13 @@ def ask_about_the_job(phone):
     return phone.http.post(phone.path, json=press(phone)[1])
 
 
-def ask_about_the_profile(phone):
-    """Write in the chat of the profile."""
-    question = {"provider": "claude", "text": "I use SQL.", "expected_version": 0}
-    seen = phone.http.post(CHAT + "/preview", json=question).raise_for_status().json()
-    return phone.http.post(CHAT, json=question | {key: seen[key] for key in ("digest", "account")})
+def ask_about_the_profile(phone, at=None):
+    """Write in the chat of the profile, on the phone or on another client."""
+    http = at or phone.http
+    version = http.get(CHAT).json()["version"]
+    question = {"provider": "claude", "text": "I use SQL.", "expected_version": version}
+    seen = http.post(CHAT + "/preview", json=question).raise_for_status().json()
+    return http.post(CHAT, json=question | {key: seen[key] for key in ("digest", "account")})
 
 
 def look_up(action):
@@ -174,3 +177,31 @@ def test_a_chat_that_says_nothing_for_a_while_is_not_cut_off(phone, monkeypatch)
     url, _ = pause(phone)
     Timer(1.5, (phone.clis.folder / "claude.go").touch).start()
     assert finished(phone, url)["state"] == "complete"
+
+
+def test_a_phone_goes_on_with_the_talk_of_the_computer(phone):
+    """Only the computer deletes it. Taking the yes back keeps it, and nothing goes meanwhile."""
+    reply = {"changes": [], "reply": "Which project?", "question": None}
+    phone.clis("claude", claude(reply), login=LOGIN)
+
+    def say(at=None):
+        """Wait for the answer and return the talk that the next message goes on with."""
+        ask_about_the_profile(phone, at).raise_for_status()
+        until(lambda: not phone.ws.helper.answers)
+        assert phone.http.get(CHAT).json()["messages"][-1]["state"] == "complete"
+        (talk,) = chats.talks(phone.ws.db) - {None}
+        return talk
+
+    talk = say(phone.computer)
+    assert say() == talk and talk in phone.clis.runs("claude")[-1]["argv"]
+    version = {"expected_version": phone.http.get(CHAT).json()["version"]}
+    refused = phone.http.delete(CHAT, params=version)
+    assert refused.json()["error"]["code"] == "at_computer"
+    phone.computer.patch(AI, json={"provider": "claude", "allowed": False}).raise_for_status()
+    assert ask_about_the_profile(phone).json()["error"]["code"] == "permission"
+    assert len(asked(phone)) == 2
+    say_yes_at(phone.computer, "claude")
+    assert say() == talk
+    version = {"expected_version": phone.http.get(CHAT).json()["version"]}
+    phone.computer.delete(CHAT, params=version).raise_for_status()
+    assert not chats.talks(phone.ws.db) - {None}

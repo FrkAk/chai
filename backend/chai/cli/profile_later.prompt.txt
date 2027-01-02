@@ -1,0 +1,13 @@
+{marker} what they look for now
+{wishes}
+{marker} their profile now, checked by them. It replaces every earlier one, and only its labels count. What you proposed before and does not stand here was not saved.
+{profile}
+{marker} what the jobs chai found for them ask for and the profile does not show now
+{demands}
+{marker} what chai found on the web for this talk
+{web}
+{marker} the talk
+{messages}
+{marker} end
+
+Answer message {number}.

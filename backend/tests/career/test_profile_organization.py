@@ -6,34 +6,24 @@ import pytest
 
 from chai.actors import acting_as, token_actor
 from chai.career import EntryUpdate
-from chai.career.profile_chat import preview
 from chai.career.profile_decisions import compare
 from chai.career.profile_organization import checked, decide, undo
 from chai.desk import profile_chat
 from chai.errors import DomainError
-from chai.store import chats
 from chai.store.operations import backup_file_for
 from preparation_fixtures import career_entry, highlight
 
-from .test_profile_chat import shown, turn
-from .test_profile_decisions import TEMPLATE, owner  # noqa: F401
+from .test_profile_chat import answered, ask, heard, turn
+from .test_profile_decisions import owner  # noqa: F401
 
 
 def propose(ws, **changes):
     """Keep an invented answer with the exact labels the service gave it."""
     with ws.db.transaction() as conn:
-        material = preview(conn, "I joined River Works.", template=TEMPLATE, demands="")
+        material = ask(conn, "I joined River Works.")
         proposal = {"quotes": [], "entries": [], "facts": [], "skills": [], "hide": []} | changes
         parts = [material.sources | {"generation": 0}, checked(proposal, material, [])]
-        chats.save_settings(conn, None, {"turn": 1})
-        chats.reserve(
-            conn, None, "a", text="Help.", as_sent="Help.", provider="claude", model="sonnet"
-        )
-        chats.release(conn, None, "a")
-        chats.delivered(conn, None, "a")
-        chats.save(
-            conn, None, "a", state="complete", text="Here.", as_sent="Here.", code=None, parts=parts
-        )
+        answered(conn, "a", material, text="Help.", reply="Here.", parts=parts)
 
 
 def test_one_press_splits_a_project_into_jobs_and_undo_keeps_the_evidence(owner):  # noqa: F811
@@ -129,7 +119,7 @@ def test_a_join_moves_only_the_selected_facts_and_undo_restores_both_jobs(app, o
     assert ws.career.get_entry(second)["skills"] == ["Brazing"]
     assert ws.career.get_highlight(line)["career_id"] == second
     assert ws.career.get_highlight(other)["visibility"] == "hidden"
-    assert "Here." in shown(app).sent
+    assert "Here." in heard(app)
     undo(ws, request, "a")
     assert ws.career.get_entry(first)["visibility"] == "visible"
     assert ws.career.get_highlight(line)["text"] == "Fixed pumps."
@@ -215,7 +205,7 @@ def test_undo_restores_review_and_visibility_without_touching_unrelated_metadata
     assert not ws.career.get_entry(key)["verified"]
     assert ws.career.get_entry(key)["metadata"] == {"note": "Local"}
     assert not ws.career.get_highlight(line)["approved"]
-    assert "Here." in shown(app).sent
+    assert "Here." in heard(app)
     undo(ws, request, "a")
     restored = ws.career.get_entry(key)
     assert restored["verified"] and restored["visibility"] == "visible"
@@ -287,10 +277,10 @@ def test_moving_the_last_skill_hides_the_group_and_undo_restores_it(app, owner):
     assert plan["after"][group]["visibility"] == "hidden"
     decide(ws, request, "a", plan["digest"])
     assert ws.career.get_entry(job)["skills"] == ["Go"]
-    assert "Here." in shown(app).sent
+    assert "Here." in heard(app)
     turn(app, "moved")
     undo(ws, request, "a")
-    assert "Answer moved" in shown(app).sent
+    assert "Answer moved" in heard(app)
     assert ws.career.get_entry(group)["visibility"] == "visible"
     assert ws.career.get_entry(group)["skills"] == ["Go"]
     assert ws.career.get_entry(job)["skills"] == []
@@ -454,7 +444,7 @@ def test_a_job_comparison_includes_new_hidden_projects_locally(owner):  # noqa: 
     current = decide(ws, request, "a")
     assert current["before"][project]["job_id"] == current["after"][project]["job_id"] == job
     with ws.db.transaction() as conn:
-        assert "Maps" not in preview(conn, "Help.", template=TEMPLATE, demands="").sent
+        assert "Maps" not in ask(conn, "Help.").sent
 
 
 def test_a_detach_includes_the_previous_job(owner):  # noqa: F811

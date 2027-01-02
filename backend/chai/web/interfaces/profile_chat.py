@@ -48,6 +48,9 @@ class ProfilePreview(BaseModel):
     effort: Effort | None
     unchecked: int
     sent: str
+    continues: bool = Field(
+        description="The harness has the earlier part of this talk, so only what is new goes."
+    )
     digest: str
     allowed: bool = Field(description="The owner allowed this harness with this account.")
     code: str | None
@@ -85,6 +88,9 @@ class ProfileMessage(BaseModel):
 class ProfileConversation(BaseModel):
     version: int
     messages: list[ProfileMessage]
+    new_talk: int | None = Field(
+        description="The number of the message that began the harness's talk, if others stand above."
+    )
 
 
 class ProposalIndex(Input):

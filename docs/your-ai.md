@@ -34,17 +34,17 @@ counts toward your daily limit because Codex may have received the ad.
 
 ## What it gets
 
-| When | What goes to Anthropic, OpenAI or Google | When chai asks you |
-|---|---|---|
-| Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once for each harness and account |
-| Company search | Company name, city, careers address | Once per harness and account |
-| Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Once per harness and account |
-| Old CV | The lines you leave in | Once per harness and account |
-| New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Once per harness and account |
-| Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Once per harness and account |
-| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per harness and account |
+| When | What goes to Anthropic, OpenAI or Google |
+|---|---|
+| Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons |
+| Company search | Company name, city, careers address |
+| Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked |
+| Old CV | The lines you leave in |
+| New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish |
+| Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. |
+| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. |
 
-The last six allow switching harnesses.
+Chai asks once for each harness and account. The last six allow switching harnesses.
 
 Desk chat search starts on. Your yes to the harness includes searches with company, title, attached question and current message. Search words can reach other sites.
 
@@ -59,11 +59,12 @@ If you edit or remove a ticked line, it stays out until you tick it again.
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
 Profile chat leaves out saved pay, notes and files. What you type goes with the chat, including pay.
 Chai removes contacts it recognizes. Choose **See what goes** to check the text.
+Your harness keeps the Profile talk here until you delete it.
 Codex can add `AGENTS.override.md` or `AGENTS.md` from its folder. Chai cannot stop that.
 
 Hooks, tool servers and plugins of your own Antigravity may start with each run. Before you agree, chai
 lists those it finds, or says that it could not see them.
-After the run chai deletes its own Antigravity conversation from this computer, and warns you if it may remain.
+After other runs chai deletes its own Antigravity conversation from this computer, and warns you if it may remain.
 Google [stores what Antigravity gets](https://antigravity.google/terms/) and uses it to improve its products.
 People who work for Google may read it. You can change the use in Antigravity's settings.
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import ai_runs
 from ..access import GENERATION, check_owner
-from ..assistant import answer, cv_contacts
+from ..assistant import answer, cv_contacts, talks
 from ..career import profile_chat, profile_decisions, profile_organization
 from ..career.outgoing import chat_line, private_words
 from ..career.profile_changes import proposals
@@ -21,6 +21,13 @@ from .chat_run import preview_for
 
 QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
 
+# What goes once a talk is saved: a later message, and the same one again after a search or after
+# an answer that chai could not use.
+LATER, SEARCHED, AGAIN = (
+    QUESTION.with_name(f"profile_{name}.prompt.txt").read_text()
+    for name in ("later", "searched", "again")
+)
+
 MESSAGES = {"chat_full": "Delete the talk to ask another question."}
 
 
@@ -29,8 +36,11 @@ def _generation(conn):
     return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
 
 
-def _material(conn, body, account, answering=None, *, web="", searched=False):
-    """The text with who receives it, and a digest of both to notice any change."""
+def _material(conn, body, account, talk, answering=None, *, web="", searched=False):
+    """The text with who receives it, and a digest of both to notice any change.
+
+    The saved ``talk`` goes on only with the harness and account that have it.
+    """
     model, effort = ai_runs.choice(conn, "chat", body.provider)
     maker = {"claude": "Anthropic", "codex": "OpenAI"}.get(body.provider)
     if body.provider == "antigravity":
@@ -57,10 +67,17 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
             conn, QUESTION.with_name(template).read_text(), marker, cv.sent if cv else None
         )
     else:
+        # Nobody knows which model Antigravity uses when a talk goes on with another one.
+        kept = model if body.provider == "antigravity" else None
+        holder = fingerprint({"account": answer.identity(body.provider, account), "model": kept})
+        if talk and talk["holder"] != holder:
+            talk = None
         material = profile_chat.preview(
             conn,
             body.text,
             template=QUESTION.read_text(),
+            later=LATER,
+            talk=talk,
             demands=profile_demands(conn),
             marker=marker,
             answering=answering,
@@ -68,11 +85,13 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
             searched=searched,
             search_template=profile_web.QUESTION,
         )
+        material.talk["holder"] = holder
     choice = {"model": model, "effort": effort}
     digest = fingerprint(choice | {"material": material, "receiver": receiver})
     shown = (
         scope | choice | {"digest": digest, "sent": material.sent, "unchecked": material.unchecked}
     )
+    shown["continues"] = material.continues
     shown.update(
         search_model=search_model, search_effort=search_effort, search_text=material.search_text
     )
@@ -93,7 +112,7 @@ def _prepare(ws, conn, request, body, account, code=None):
         code = "chat_full"
     if cv := getattr(body, "cv", None):
         cv_contacts.approved(ws, cv)
-    shown, material = _material(conn, body, account)
+    shown, material = _material(conn, body, account, chats.saved_talk(conn, None))
     shown.update(
         code=code,
         message=(MESSAGES.get(code) or answer.failure(body.provider, code)) if code else None,
@@ -128,11 +147,12 @@ def _reserve(ws, body, request, message_id):
                 if chats.delivery(row) is None:
                     conflict("Chai does not know whether this message arrived.")
                 retry = row["id"]
-        chats.save_settings(conn, None, {"turn": body.expected_version + 1})
+        talk = chats.saved_talk(conn, None)
+        chats.save_settings(conn, None, {"turn": body.expected_version + 1, "talk": talk})
         run = ai_runs.AiRun(
             purpose="chat", program=body.provider, model=shown["model"], effort=shown["effort"]
         )
-        chats.reserve(
+        number = chats.reserve(
             conn,
             None,
             message_id,
@@ -147,12 +167,37 @@ def _reserve(ws, body, request, message_id):
             "UPDATE chat_messages SET parts=? WHERE id=?",
             (encode([material.sources | {"generation": _generation(conn)}]), message_id),
         )
-        return material, run, shown, private_words(conn)
+        return material, run, shown, private_words(conn), talk, number
 
 
-async def _write(ws, body, request, writer, material, run, disclosure, private):
-    """Retry a malformed proposal once. No unvalidated fragments reach the page."""
+async def _write(ws, body, request, writer, material, run, disclosure, private, before, number):
+    """Retry a malformed proposal once. No unvalidated fragments reach the page.
+
+    ``before`` is the saved talk as the preview read it. A talk that starts now begins at ``number``.
+    """
     key = writer.id
+    talk = material.talk and {"from": number} | material.talk
+    begun = material.continues
+
+    def keep(conn, *, answered=False, started=False):
+        """Only an answer proves that the harness has the profile that went along."""
+        if talk and "id" in talk:
+            state = talk if answered else talk | {"profile": None}
+            chats.keep_talk(conn, None, key, state, started=started)
+
+    def told(news):
+        """The harness gave its talk an ID, or counted its tokens."""
+        talk.update(news)
+        with ws.db.transaction() as conn:
+            keep(conn)
+
+    def accepted():
+        """The harness has the message. A talk that starts with it takes the place of the last one."""
+        nonlocal begun
+        with ws.db.transaction() as conn:
+            keep(conn, started=not begun)
+        begun = True
+        chats.delivered(ws.db, None, key)
 
     def check(conn, ready, *, sending=True):
         """Check the attempt throughout and the exact material before each release."""
@@ -160,13 +205,14 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
         if ready:
             if cv := getattr(body, "cv", None):
                 cv_contacts.approved(ws, cv)
-            shown, _ = _material(conn, body, body.account, key)
+            shown, _ = _material(conn, body, body.account, before, key)
             if shown["digest"] != body.digest:
                 conflict("What goes changed. Try again.")
             if not answer.allowed(conn, run.program, body.account):
                 raise permission.not_allowed()
             if sending:
                 chats.release(conn, None, key)
+                keep(conn)
 
     def save(raw, state, code, last):
         """Finish in one transaction, or return false to request a second answer."""
@@ -178,6 +224,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                 parts = json.loads(chats.snapshot(conn, None, key)["parts"])
                 if state == "complete":
                     check_owner(ws, conn, request, "open this conversation")
+                    keep(conn, answered=True)
                     private = private_words(conn)
                     try:
                         pages = dict.fromkeys(
@@ -244,20 +291,27 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
             )
             return True
 
-    def rebuild():
+    def rebuild(talk):
         """Compare the local material once more, adding only outside text."""
         with ws.db.connect() as conn:
             conn.execute("BEGIN")
             check(conn, True, sending=False)
             return _material(
-                conn, body, body.account, key, web="\n".join(outside), searched=searched
-            )[1].sent
+                conn, body, body.account, talk, key, web="\n".join(outside), searched=searched
+            )[1]
+
+    def once_more(template, web=""):
+        """Only what is new, since the harness has the message. The rest must be as it was."""
+        with ws.db.connect() as conn:
+            conn.execute("BEGIN")
+            check(conn, True, sending=False)
+        return template.format(marker=talk["marker"], web=web, number=max(material.messages))
 
     def active(conn, ready):
         """Recheck the original snapshot without releasing a second message."""
         check(conn, ready, sending=False)
 
-    searched = False
+    searched = anew = False
     last = not material.search_text
     try:
         outside = (
@@ -272,8 +326,10 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                 private,
             )
         )
+        if outside:
+            material = await asyncio.to_thread(rebuild, before)
+        sent = material.sent
         while True:
-            sent = await asyncio.to_thread(rebuild) if outside else material.sent
             raw = await writer.run(
                 ws,
                 request,
@@ -283,9 +339,19 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                 profile=True,
                 check=check,
                 background=True,
-                on_sent=lambda: chats.delivered(ws.db, None, key),
+                on_sent=accepted,
+                talk=talk
+                and {"database": talks.database_name(ws.db)}
+                | {name: talk[name] for name in ("id", "used") if name in talk},
+                on_talk=told,
             )
-            if (
+            if writer.outcome == ("failed", "session_gone") and not anew:
+                # The harness took nothing, so the same message starts a new talk.
+                anew, begun = True, False
+                material = await asyncio.to_thread(rebuild, None)
+                talk = {"from": number} | material.talk
+                sent = material.sent
+            elif (
                 writer.outcome[0] == "complete"
                 and isinstance(raw, dict)
                 and raw.get("reply") == chat.SEARCH
@@ -299,15 +365,16 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
                 searched = True
                 try:
                     disclosure["notice"] = await asyncio.to_thread(ws.ai.web_notice, run.program)
-                    outside.extend(
-                        await profile_web.search(ws, request, run, disclosure, active, private)
-                    )
+                    found = await profile_web.search(ws, request, run, disclosure, active, private)
                 except OSError:
-                    outside.append("The search did not finish.")
+                    found = ["The search did not finish."]
+                outside.extend(found)
+                sent = await asyncio.to_thread(once_more, SEARCHED, "\n".join(found))
             elif await asyncio.to_thread(save, raw, *writer.outcome, last):
                 return
             else:
                 last = True
+                sent = await asyncio.to_thread(once_more, AGAIN)
             writer = answer.Answer()
     except InterruptedError, DomainError:
         await asyncio.to_thread(save, None, "stopped", "material_changed", True)
@@ -376,9 +443,12 @@ def read(ws, request):
         conn.execute("BEGIN")
         check_owner(ws, conn, request, "open this conversation")
         generation = _generation(conn)
+        rows = chats.messages(conn, None)
+        talk = chats.saved_talk(conn, None)
         return {
             "version": chats.current(conn, None)["version"],
-            "messages": [_message(row, generation) for row in chats.messages(conn, None)],
+            "messages": [_message(row, generation) for row in rows],
+            "new_talk": talk["from"] if talk and rows[0]["number"] < talk["from"] else None,
         }
 
 
