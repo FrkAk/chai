@@ -8,6 +8,7 @@ import os
 import uvicorn
 
 from ..assistant.helper import Helper, clean_runs
+from .awake import Awake
 from .phone import Door, unavailable
 
 
@@ -36,8 +37,8 @@ def proxy_options(value):
 
 
 class Server(uvicorn.Server):
-    """The server of a native start, with the door for phones and chai's helper unless
-    CHAI_AI_HELPER is off."""
+    """The server of a native start, with the door for phones, what keeps the computer
+    awake and chai's helper unless CHAI_AI_HELPER is off."""
 
     async def startup(self, sockets=None):
         """Start the helper once this server, and no other program, holds the port."""
@@ -47,6 +48,8 @@ class Server(uvicorn.Server):
         clean_runs()
         if not self.should_exit and not unavailable():
             self.config.app.state.workspace.phone = Door(self)
+        if not self.should_exit:
+            self.config.app.state.workspace.awake = Awake(self.config.app.state.workspace)
         if not self.should_exit and os.environ.get("CHAI_AI_HELPER", "on") != "off":
             workspace = self.config.app.state.workspace
             workspace.helper = Helper(workspace)
@@ -56,6 +59,8 @@ class Server(uvicorn.Server):
         """Stop local AI work before waiting for outstanding HTTP requests."""
         if phone := self.config.app.state.workspace.phone:
             await phone.stop()
+        if keeper := self.config.app.state.workspace.awake:
+            await asyncio.to_thread(keeper.stop)
         if helper := self.config.app.state.workspace.helper:
             helper.stop()
             tasks = [run[-1] for run in (helper.writing, helper.proposing) if run]

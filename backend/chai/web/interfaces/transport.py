@@ -4,6 +4,7 @@ Each is listed in ``TRANSPORT_ONLY`` with the reason it is not an operation
 (``test_parity.py`` checks the list against the served routes).
 """
 
+import asyncio
 import os
 import platform
 
@@ -254,6 +255,8 @@ def register_transport(app, router, public_url):
         result = await restore_upload(workspace, request)
         if workspace.phone:
             await workspace.phone.look()
+        if workspace.awake:
+            await asyncio.to_thread(workspace.awake.look)
         return result
 
     @router.get(

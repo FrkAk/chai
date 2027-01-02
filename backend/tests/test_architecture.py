@@ -160,6 +160,13 @@ def runtime_uses(name, tree):
             and member in {"run", "SubprocessError"}
         ):
             continue
+        # The program that keeps the computer awake. The test below pins it.
+        if (
+            name == "web/awake.py"
+            and module == "subprocess"
+            and member in {"DEVNULL", "PIPE", "Popen", "SubprocessError", "TimeoutExpired", "run"}
+        ):
+            continue
         if within(module, banned):
             found.append((name, module))
     for node in ast.walk(tree):
@@ -268,6 +275,21 @@ def test_the_phone_door_only_reads_the_network_tables_of_a_mac():
         ["/usr/sbin/netstat", "-rn", "-f", "inet"],
         ["/usr/sbin/arp", "-an"],
     ]
+
+
+def test_keeping_the_computer_awake_starts_only_fixed_programs():
+    """Nothing from a request or the workspace reaches the commands."""
+    tree = ast.parse((PACKAGE / "web/awake.py").read_text())
+    started = {
+        node.func.id: ast.unparse(node.args[0])
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in {"Popen", "run"}
+    }
+    assert started == {"Popen": "command()", "run": "['pmset', '-g', 'batt']"}
+    [command] = [node for node in tree.body if getattr(node, "name", None) == "command"]
+    assert not ast.unparse(command.args)
+    returned = [node.value for node in ast.walk(command) if isinstance(node, ast.Return)]
+    assert sorted(one.elts[0].value for one in returned) == ["caffeinate", "gnome-session-inhibit"]
 
 
 def test_only_the_runner_imports_its_own_modules():

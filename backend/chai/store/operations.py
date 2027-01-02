@@ -196,14 +196,14 @@ def enter_recovery(conn, cause, *, backup=False):
     """Hold the workspace for its owner, inside the caller's transaction.
 
     A new session secret signs every browser out and voids operation tickets, the
-    devices signed in with a code go, chai closes for phones, the next
-    workspace generation ends every API token, and pending transfer grants go. Unless
-    the cause is in ``COLLECTING`` (an unproven stop), queued and running collect tasks
-    are cancelled and enabled sources turned off. The ``recovery`` record (cause, time,
-    generation and the sources turned off) holds outbound work until the owner
-    completes recovery; it outlives restarts. A hold already under way keeps its cause,
-    unless a cause outside ``COLLECTING`` widens one that let collection run; a record
-    this version does not write counts as none.
+    devices signed in with a code go, chai closes for phones and no longer keeps the
+    computer awake, the next workspace generation ends every API token, and pending
+    transfer grants go. Unless the cause is in ``COLLECTING`` (an unproven stop), queued
+    and running collect tasks are cancelled and enabled sources turned off. The
+    ``recovery`` record (cause, time, generation and the sources turned off) holds
+    outbound work until the owner completes recovery; it outlives restarts. A hold already
+    under way keeps its cause, unless a cause outside ``COLLECTING`` widens one that let
+    collection run; a record this version does not write counts as none.
     """
     stamp = now()
     auth = conn.execute("SELECT data FROM settings WHERE key='auth'").fetchone()
@@ -214,7 +214,7 @@ def enter_recovery(conn, cause, *, backup=False):
     generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0] + 1
     conn.execute(SET_SETTING, ("generation", encode({"value": generation}), stamp))
     conn.execute("DELETE FROM transfer_grants")
-    conn.execute("DELETE FROM settings WHERE key IN ('harnesses','phone')")
+    conn.execute("DELETE FROM settings WHERE key IN ('harnesses','phone','awake')")
     searches = conn.execute("SELECT data FROM settings WHERE key='lookups'").fetchone()
     if searches:
         data = json.loads(searches[0])

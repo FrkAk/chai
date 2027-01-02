@@ -1750,6 +1750,11 @@ class PhoneStatus(BaseModel):
     networks: list[PhoneNetwork]
 
 
+class AwakeStatus(BaseModel):
+    on: bool
+    problem: str | None = Field(description="Why the computer can fall asleep all the same.")
+
+
 class KeptBackup(Out):
     name: str
     kind: str = Field(description="scheduled or pre_upgrade.")

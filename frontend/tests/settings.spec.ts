@@ -1488,6 +1488,36 @@ test("Job sites: resume Arbeitsagentur after a refused preview with no saved sea
   expect(site.policy.enabled).toBe(true);
 });
 
+test("the computer stays awake when I ask, and chai says what stops it", async ({
+  page,
+}) => {
+  const answer = (status: number, json: object) =>
+    page.route("**/api/v1/awake", (route) => route.fulfill({ status, json }));
+  await go(page, "settings?section=account");
+  const part = page.getByRole("region", { name: "Other devices" });
+  const press = part.getByRole("switch", { name: "Keep this computer awake" });
+  await expect(press).toHaveAttribute("aria-checked", "false");
+  await expect(part).toContainText("and so does a closed laptop.");
+  await press.click();
+  await expect(press).toHaveAttribute("aria-checked", "true");
+  await page.reload();
+  await expect(press).toHaveAttribute("aria-checked", "true");
+  await fitsViewport(page);
+  expect(await findings(page)).toEqual([]);
+
+  const problem = "Chai could not keep this computer awake. It tries again.";
+  await answer(200, { on: true, problem });
+  await page.reload();
+  await expect(part.getByText(problem)).toBeVisible();
+  await expect(press).toHaveAttribute("aria-checked", "true");
+
+  const message = "The demo does not keep this computer awake.";
+  await answer(409, { error: { code: "awake", message } });
+  await page.reload();
+  await expect(part.getByText(message)).toBeVisible();
+  await expect(press).toHaveCount(0);
+});
+
 test("Start chai at login can take over from another copy", async ({
   page,
 }) => {
