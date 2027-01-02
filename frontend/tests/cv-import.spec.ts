@@ -758,6 +758,33 @@ for (const code of ["account_changed", "permission"])
     ).toBeFocused();
   });
 
+test("another try begins with the harness that was picked", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program(), codex: program() });
+  let times = 0;
+  await page.route(READ, (route) => {
+    times += 1;
+    if (times === 1)
+      return route.fulfill({
+        status: 429,
+        json: { error: { code: "pending_quota", message: "", details: null } },
+      });
+  });
+  await paste(page, "Ward nurse");
+  const ready = page.getByRole("group", { name: "Bring" });
+  await expect(ready).toContainText("Claude Code reads it.");
+  await page.getByRole("button", { name: "See what goes" }).click();
+  await page.getByRole("button", { name: "Ask Codex" }).click();
+  const readIt = page.getByRole("button", { name: "Read it" });
+  await readIt.click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(ready).toContainText("Codex reads it.");
+  await readIt.click();
+  await page.getByRole("button", { name: "Stop, keep my text" }).click();
+  await expect(ready).toContainText("Codex reads it.");
+});
+
 test("a reading is stopped, or goes on while another page is open", async ({
   page,
 }) => {
@@ -1038,6 +1065,32 @@ test("a missing name waits for the person, and corrections keep the preview", as
       },
     ]);
 });
+
+for (const [what, name, line, presses] of [
+  ["the proposed name", "Alex Morgan", "Alex Morgan", 1],
+  ["no name", "", "Senior Software Engineer", 2],
+] as const)
+  test(`${what} is sent as it stands on the page, without touching the field`, async ({
+    page,
+  }) => {
+    await showAi(page, { claude: program() });
+    await page.goto("/health");
+    const { version } = await call(page, "/career/profile");
+    await call(page, "/career/profile", "PATCH", {
+      expected_version: version,
+      name,
+    });
+    const sent: unknown[] = [];
+    await page.route(READ, (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: ANSWER });
+    });
+    await paste(page, `${line}\nBorn in spring`);
+    await expect(page.getByLabel("Name to take out")).toHaveValue(name);
+    for (let i = 0; i < presses; i++)
+      await page.getByRole("button", { name: "Read it" }).press("Enter");
+    await expect.poll(() => sent).toMatchObject([{ name }]);
+  });
 
 test("the name field comes with chai's proposal, never before it", async ({
   page,
@@ -1663,10 +1716,8 @@ test("edited facts keep only their own old lines through import and review", asy
     .toEqual(["How far ahead did you plan?"]);
 });
 
-test("an old CV is compared at one press without sending it as a chat message", async ({
-  page,
-}) => {
-  await offerReading(page, []);
+/** Answer a comparison with the profile, and note what was sent. */
+async function compares(page: Page) {
   const sent: Schema<"ProfileSend">[] = [];
   await page.route("**/career/chat/preview", (route) =>
     route.fulfill({
@@ -1690,6 +1741,41 @@ test("an old CV is compared at one press without sending it as a chat message", 
     }
     return route.fulfill({ json: { messages: [], version: 0 } });
   });
+  return sent;
+}
+
+test("a double click on Compare is no answer to a missing name", async ({
+  page,
+}) => {
+  await showAi(page, { claude: program() });
+  const sent = await compares(page);
+  await page.goto("/health");
+  const { version } = await call(page, "/career/profile");
+  await call(page, "/career/profile", "PATCH", {
+    expected_version: version,
+    name: "",
+  });
+  await paste(page, "Senior Software Engineer\nHerr Fink\nBorn in spring");
+  for (const name of ["Compare with Profile", "See what Compare sends"]) {
+    await page.getByRole("button", { name }).dblclick();
+    await settled(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(sent).toEqual([]);
+    // Typing asks for the name anew.
+    await page.getByLabel("Name to take out").fill("Mira Fen");
+    await page.getByLabel("Name to take out").clear();
+  }
+  const compare = page.getByRole("button", { name: "Compare with Profile" });
+  await compare.press("Enter");
+  await compare.press("Enter");
+  await expect.poll(() => sent).toMatchObject([{ cv: { name: "" } }]);
+});
+
+test("an old CV is compared at one press without sending it as a chat message", async ({
+  page,
+}) => {
+  await offerReading(page, []);
+  const sent = await compares(page);
   await paste(page, "Built a mill.");
   await expect(
     page.getByText("Compare also sends your checked profile"),

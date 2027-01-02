@@ -256,11 +256,11 @@ function Paste() {
 
 /** Only offer a new reading when a harness can take it. Old drafts stay available. */
 function Reader({ paste }: { paste: boolean }) {
-  const harness = useHarness();
+  const { text, provider } = useBringing();
+  const harness = useHarness(true, provider);
   const { ai } = harness;
   const setup = useFirstSteps();
-  const { text } = useBringing();
-  if (harness.choosing && !ai.error)
+  if ((harness.choosing || !ai.data) && !ai.error)
     return <Waiting>Looking for a harness</Waiting>;
   if (!(ai.data && readyOf(ai.data).length) && !(paste && (text || ai.error)))
     return (
@@ -482,13 +482,17 @@ function Ready({ harness }: { harness: ReturnType<typeof useHarness> }) {
             <div className="ch-acts">
               <Button
                 disabled={pending}
-                onClick={() => withName(() => setCompare("compare"))}
+                onClick={({ detail }) =>
+                  detail < 2 && withName(() => setCompare("compare"))
+                }
               >
                 Compare with Profile
               </Button>
               <TextButton
                 disabled={pending}
-                onClick={() => withName(() => setCompare("look"))}
+                onClick={({ detail }) =>
+                  detail < 2 && withName(() => setCompare("look"))
+                }
               >
                 See what Compare sends
               </TextButton>

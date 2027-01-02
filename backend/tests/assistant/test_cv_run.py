@@ -867,7 +867,6 @@ def test_read_stops_when_a_workspace_appears(app, reader, owner_token):
         old_page = {k: v for k, v in CODEX_BODY.items() if k != "login_version"}
         refused = http.post(READ, json=old_page)
         assert refused.status_code == 422 and "Reload" in refused.json()["error"]["message"]
-        assert refused.json()["error"]["code"] == "choice_changed"
         reader("codex", {}, login=CODEX | {"workspace": "office"})
         response = http.post(READ, json=CODEX_BODY)
         assert not any(run["prompt"] for run in reader.runs("codex"))

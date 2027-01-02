@@ -24,8 +24,11 @@ interface Bringing extends LeftOut {
   sent: Record<string, { position?: number; idempotency_key: string }>;
   /** Why the last try did not work; without it, `read` is still going on. */
   failure: Failure | null;
-  /** The file it came from. Not in the draft: one with another field is not opened any more. */
+  // These two are not in the draft: one with another field is not opened any more.
+  /** The file it came from. */
   file?: { name: string; gaps: string | null };
+  /** The harness that was asked last. Another try begins with it. */
+  provider?: Provider;
 }
 const START: Bringing = {
   name: null,
@@ -48,7 +51,7 @@ export function bring(change: Partial<Bringing>) {
   if (change.text !== undefined && change.text !== now.text)
     change = { ...carryOver(now, now.text, change.text), ...change };
   now = { ...now, ...change };
-  const { file: _, ...kept } = now;
+  const { file: _, provider: __, ...kept } = now;
   if (now.text || now.found) keepDraft(DRAFT, kept);
   else forgetDraft(DRAFT);
   for (const listener of listeners) listener();
@@ -58,7 +61,7 @@ export function bring(change: Partial<Bringing>) {
 export function openDraft() {
   if (running) return;
   const kept = readDraft(DRAFT, START) ?? START;
-  now = { ...kept, file: kept.text === now.text ? now.file : undefined };
+  now = kept.text === now.text ? { ...now, ...kept } : kept;
   // chai was closed, or the page was loaded again, while the AI was reading.
   // Nothing starts by itself: the person says how it goes on.
   if (now.step === "read" && !now.failure)
@@ -98,7 +101,7 @@ export function takeFile(text: string, file: Bringing["file"]) {
 export function startAnew() {
   running?.abort();
   running = null;
-  bring({ ...START, file: undefined });
+  bring({ ...START, file: undefined, provider: undefined });
 }
 
 /** Stop the AI. The text stays. */
@@ -118,7 +121,7 @@ export async function readWithAi(
   if (running) return;
   const mine = new AbortController();
   running = mine;
-  bring({ step: "read", failure: null, again: false });
+  bring({ step: "read", failure: null, again: false, provider });
   aiAsked();
   try {
     const preview = await call(
