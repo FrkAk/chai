@@ -6,6 +6,7 @@ import { part } from "../../shell/part";
 import { Main } from "../../shell/Main";
 import { OldData } from "../../shell/OldData";
 import { href } from "../../shell/router";
+import { TRY_AGAIN } from "../../ui/computer";
 import { formatNumber, plural } from "../../ui/format";
 import { Button, TextButton } from "../../ui/Button";
 import { PickOne } from "../../ui/Choice";
@@ -219,8 +220,7 @@ function List({
           onRetry={() => void failed.refetch()}
           trying={failed.isFetching}
         >
-          Chai did not answer. Nothing is lost. Check that chai is still
-          running, then try again.
+          Chai did not answer. Nothing is lost. {TRY_AGAIN}
         </Trouble>
       </div>
     );
@@ -344,6 +344,7 @@ function Several({ find, open }: { find: Find; open: OpenSheet }) {
               hint: `Deletes ${plural(ids.length, "job")} with ${ids.length === 1 ? "its" : "their"} notes.`,
               disabled: offline,
               last: true,
+              atComputer: true,
               run: () => open({ kind: "forget", jobs: pickedJobs }),
             },
           ]}

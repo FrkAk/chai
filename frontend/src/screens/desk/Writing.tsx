@@ -3,6 +3,7 @@ import { ApiError } from "../../api/client";
 import { href, navigate } from "../../shell/router";
 import { film } from "../../ui/art";
 import { Button, TextButton } from "../../ui/Button";
+import { TRY_AGAIN } from "../../ui/computer";
 import { formatTime } from "../../ui/format";
 import { streetLight } from "../../ui/look";
 import { Reel } from "../../ui/Reel";
@@ -128,6 +129,7 @@ function DidNotWork({
         )}
         {run.can_make_pdf && (
           <Button
+            atComputer
             main={!run.waiting}
             busy={again.isPending && "Starting"}
             onClick={() => again.mutate({ run_id: run.id })}
@@ -175,7 +177,7 @@ export default function Writing({
         >
           {read.error instanceof ApiError
             ? refusal(read.error)
-            : "Chai does not answer. If it was closed, start it again: this page then says what became of the CV. Your papers are as they were."}
+            : `Chai does not answer. ${TRY_AGAIN} This page then says what became of the CV. Your papers are as they were.`}
         </Trouble>
       </Sheet>
     );

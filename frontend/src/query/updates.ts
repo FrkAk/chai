@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, call, type Schema } from "../api/client";
+import { api, call, onDevice, type Schema } from "../api/client";
 import { useApiMutation } from "./mutation";
 import { POLL_MS, queryClient } from "./query";
 
@@ -9,7 +9,7 @@ const queryKey = ["updates"];
 export function useUpdates(enabled = true) {
   return useQuery({
     queryKey,
-    enabled,
+    enabled: enabled && !onDevice,
     queryFn: ({ signal }) =>
       call(
         api.GET("/api/v1/updates", {

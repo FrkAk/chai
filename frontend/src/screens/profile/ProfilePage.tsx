@@ -3,6 +3,7 @@ import { Main } from "../../shell/Main";
 import { href, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Fold } from "../../ui/Fold";
+import { TRY_AGAIN } from "../../ui/computer";
 import { peekDraft } from "../../ui/drafts";
 import { Fact as State } from "../../ui/Marks";
 import { Trouble, Waiting } from "../../ui/Trouble";
@@ -88,7 +89,7 @@ export default function ProfilePage() {
               onRetry={retry}
               trying={trying}
             >
-              Nothing is lost. Check that chai is still running, then try again.
+              Nothing is lost. {TRY_AGAIN}
             </Trouble>
           ) : (
             <Waiting>Opening your profile</Waiting>

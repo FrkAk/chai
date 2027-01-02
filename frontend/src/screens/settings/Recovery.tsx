@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { Schema } from "../../api/client";
+import { onDevice, type Schema } from "../../api/client";
 import { href } from "../../shell/router";
 import { Button } from "../../ui/Button";
+import { AT_COMPUTER } from "../../ui/computer";
 import { plural } from "../../ui/format";
 import { Trouble } from "../../ui/Trouble";
 import { inRecovery, longAgo } from "../sources/waiting";
@@ -106,9 +107,11 @@ export function Recovery({ on }: { on?: "ai" | "sources" | "reviewed" }) {
         Chai noticed it {longAgo(held.detected_at)}. {text}
       </p>
       <p>Until you decide: {turnedOff(held)}</p>
+      {onDevice && <p>{AT_COMPUTER}</p>}
       <div className="ch-acts">
         <Button
           main
+          atComputer
           busy={complete.isPending && "Going on"}
           onClick={() =>
             complete.mutate(undefined, { onSuccess: () => setEnded(held) })
@@ -119,12 +122,14 @@ export function Recovery({ on }: { on?: "ai" | "sources" | "reviewed" }) {
         <a className="ch-link" href={href("street")}>
           Look at my jobs first
         </a>
-        <a
-          className="ch-link"
-          href={href("settings", {}, { section: "data", restore: "1" })}
-        >
-          Put a backup back
-        </a>
+        {!onDevice && (
+          <a
+            className="ch-link"
+            href={href("settings", {}, { section: "data", restore: "1" })}
+          >
+            Put a backup back
+          </a>
+        )}
       </div>
       {complete.isError && (
         <Trouble short="That did not work.">

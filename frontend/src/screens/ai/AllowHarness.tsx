@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { api, ApiError, call, type Schema } from "../../api/client";
+import { api, ApiError, call, onDevice, type Schema } from "../../api/client";
 import { afterRefusal, programsKey, useCheckAi } from "../../query/ai";
 import { useApiMutation } from "../../query/mutation";
 import { queryClient } from "../../query/query";
 import { Button, TextButton } from "../../ui/Button";
+import { AT_COMPUTER } from "../../ui/computer";
 import { refusal } from "../applications/words";
 import { PROGRAMS, reported, type Provider } from "./programs";
 import { startsWith } from "./Startup";
@@ -122,6 +123,7 @@ export function AllowHarness({
         </>
       )}
       {allow.error && <p role="alert">{refusal(allow.error)}</p>}
+      {onDevice && <p>{AT_COMPUTER}</p>}
       <div className="foot ch-acts">
         <TextButton onClick={onNotNow}>Not now</TextButton>
         {unanswered ? (
@@ -135,6 +137,7 @@ export function AllowHarness({
         ) : (
           <Button
             main
+            atComputer
             busy={allow.isPending && "Saving"}
             onClick={(e) => {
               if (e.detail < 2) void allowIt();

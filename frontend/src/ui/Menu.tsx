@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { onDevice } from "../api/client";
 import { cx } from "./cx";
 import { cycleIndex, typeahead } from "./keys";
 import { Button, TextButton } from "./Button";
@@ -24,6 +25,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Below a line, at the foot: what cannot be taken back. */
   last?: boolean;
+  /** It works only at the computer, so a device does not offer it. */
+  atComputer?: boolean;
   run?: () => void;
 }
 
@@ -50,7 +53,8 @@ function Items({
   items: MenuItem[];
   onChoose: (item: MenuItem) => void;
 }) {
-  return items.map((item) => {
+  const offered = items.filter((item) => !(item.atComputer && onDevice));
+  return offered.map((item) => {
     const shared = {
       role: item.on === undefined ? "menuitem" : "menuitemradio",
       "aria-checked": item.on,

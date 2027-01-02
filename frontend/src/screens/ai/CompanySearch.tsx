@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError, call, type Schema } from "../../api/client";
+import { api, ApiError, call, onDevice, type Schema } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import { POLL_MS } from "../../query/query";
 import { Fold } from "../../ui/Fold";
@@ -23,6 +23,7 @@ export function useLookup(query: { job_id?: string; provider?: Provider }) {
   const { say } = useSlip();
   const read = useQuery({
     queryKey: ["profiles", query],
+    enabled: !onDevice,
     queryFn: async ({ signal }) => {
       // A choice in this window may be older than a permission in another.
       const preview = await call(

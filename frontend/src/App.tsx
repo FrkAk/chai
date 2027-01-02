@@ -41,7 +41,7 @@ export default function App() {
   const enter = useCallback((session: Session) => {
     if (session.workspace && ownDrafts(session.workspace))
       return location.reload();
-    setCsrf(session.csrf_token || "", session.workspace);
+    setCsrf(session.csrf_token || "", session.workspace, session.device);
     setSession(session);
   }, []);
   const bootstrap = useCallback(async () => {

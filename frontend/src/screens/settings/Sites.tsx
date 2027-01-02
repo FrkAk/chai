@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, type Schema } from "../../api/client";
+import { ApiError, onDevice, type Schema } from "../../api/client";
 import { isConflict } from "../../query/mutation";
 import { invalidate, POLL_MS } from "../../query/query";
 import { useCheckUpdates, useUpdates } from "../../query/updates";
@@ -8,6 +8,7 @@ import { OldData } from "../../shell/OldData";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Switch } from "../../ui/Choice";
+import { THERE } from "../../ui/computer";
 import { Input } from "../../ui/Field";
 import { dayOf, plural } from "../../ui/format";
 import { useOffline } from "../../ui/Frame";
@@ -364,12 +365,17 @@ export default function Sites() {
           )}
           <Row control={info?.schema_version}>Database</Row>
           <Row control={address.replace(/^https?:\/\//, "")}>Address</Row>
-          <AtLogin />
-          <Row title="Stop and start">
-            You can close your laptop at any time: chai goes on when you open it
-            again. To stop chai, type <code>uv run chai stop</code> in its
-            folder. To start it again, type <code>uv run chai</code>.
-          </Row>
+          {!onDevice && (
+            <>
+              <AtLogin />
+              <Row title="Stop and start">
+                You can close your laptop at any time: chai goes on when you
+                open it again. To stop chai, type <code>uv run chai stop</code>{" "}
+                in its folder{THERE}. To start it again, type{" "}
+                <code>uv run chai</code>.
+              </Row>
+            </>
+          )}
         </div>
         <div className="ch-acts">
           {HELP_LINKS.map((link) => (
@@ -384,7 +390,7 @@ export default function Sites() {
             </a>
           ))}
         </div>
-        {info && !info.demo && (
+        {info && !info.demo && !onDevice && (
           <div className="ch-rows">
             <Updates />
           </div>

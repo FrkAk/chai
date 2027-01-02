@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, type Schema } from "../../api/client";
+import { ApiError, onDevice, type Schema } from "../../api/client";
 import { useAnswer } from "./useAnswer";
 import { Button, CloseButton, TextButton } from "../../ui/Button";
+import { AT_COMPUTER } from "../../ui/computer";
 import { dropDraft, keepDraft, readDraft } from "../../ui/drafts";
 import { Field, Textarea } from "../../ui/Field";
 import { useOffline } from "../../ui/Frame";
@@ -285,6 +286,7 @@ export function ChatSheet({
   } = state;
   const last = messages.at(-1);
   const writing = state.stream.answering?.id;
+  const readOnly = sent || (onDevice && !writing);
   const [clearing, clear] = useState<number>();
   const changed = state.profile && clearing !== talk.data?.version;
   const full =
@@ -367,6 +369,7 @@ export function ChatSheet({
         <span className="ch-acts">
           {loaded && (
             <TextButton
+              atComputer
               disabled={busy || choosing}
               onClick={() => (more ? back() : action.mutate("preview"))}
             >
@@ -496,7 +499,7 @@ export function ChatSheet({
                 }}
               />
             )}
-            {!sent && !writing && (missing || ai.error) && (
+            {!readOnly && !writing && (missing || ai.error) && (
               <NoHarness harness={state} others={!more} />
             )}
             {!sent && !more && !full && reminder && (
@@ -535,9 +538,11 @@ export function ChatSheet({
                 Read the talk again.
               </Trouble>
             )}
-            {sent ? (
+            {readOnly ? (
               <p>
-                You can still read this talk. Chai writes nothing more in it.
+                {sent
+                  ? "You can still read this talk. Chai writes nothing more in it."
+                  : AT_COMPUTER}
               </p>
             ) : full && !writing ? (
               <p>

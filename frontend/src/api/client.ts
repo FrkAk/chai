@@ -18,10 +18,17 @@ type Grant = Schema<"FileGrant"> | Schema<"OperationGrant">;
 
 let csrfToken = "";
 export let signedIn: string | null = null;
+/** Whether a code signed this browser in: the server refuses it some operations (at_computer). */
+export let onDevice = false;
 /** Remember the session's CSRF token and whose workspace it opens (GET /api/v1/auth/session). */
-export function setCsrf(value: string, workspace: string | null = null) {
+export function setCsrf(
+  value: string,
+  workspace: string | null = null,
+  device = false,
+) {
   csrfToken = value;
   signedIn = workspace;
+  onDevice = device;
 }
 
 /** A failed request: the backend's {code, status, message, details}. */

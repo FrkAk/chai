@@ -18,6 +18,17 @@ export const thisComputer = (at = host()) =>
 export const AWAKE =
   "Is the computer that runs chai awake? Is this device in the same network?";
 
+/** What to do when chai did not answer a page that is open already. */
+export const TRY_AGAIN = isHere()
+  ? "Check that chai is still running, then try again."
+  : AWAKE;
+
+/** Follows "a terminal" or "the chai folder", which another device does not have. */
+export const THERE = isHere() ? "" : " on the computer chai runs on";
+
+/** Said once for a part that a device signed in with a code may not use. */
+export const AT_COMPUTER = "This works only on the computer chai runs on.";
+
 export const DEMO_DURATION = "Kept until you stop the demo.";
 
 /** Where a job stays, or how long it stays in the demo. */

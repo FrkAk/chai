@@ -1,19 +1,24 @@
 import type { ComponentProps } from "react";
+import { onDevice } from "../api/client";
 import { cx } from "./cx";
 
 type Props = ComponentProps<"button"> & {
   /** What is happening while it works, such as "Saving". It cannot be pressed. */
   busy?: string | false;
+  /** It works only at the computer, so a device does not offer it. */
+  atComputer?: boolean;
 };
 
 /** The shared behavior: pressed once, and still in its place while it works. */
 function Pressable({
   busy,
+  atComputer,
   onClick,
   type = "button",
   children,
   ...rest
 }: Props) {
+  if (atComputer && onDevice) return null;
   return (
     <button
       // A busy button stays focusable, and a second press sends nothing.

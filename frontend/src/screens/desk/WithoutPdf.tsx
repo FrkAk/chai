@@ -25,6 +25,7 @@ export function WithoutPdf({ all }: { all: Revision[] }) {
       Version {before.revision_number} is no longer in use.
       <div className="ch-acts">
         <Button
+          atComputer
           busy={remove.isPending && "Removing"}
           onClick={() =>
             void remove.mutateAsync({ id, version: version.version }).then(

@@ -407,7 +407,11 @@ export default function Chosen({
           <a className="ch-link" href={href("source", {}, { copy: source.id })}>
             Copy it
           </a>
-          <TextButton disabled={offline} onClick={() => setDeleting(true)}>
+          <TextButton
+            atComputer
+            disabled={offline}
+            onClick={() => setDeleting(true)}
+          >
             Delete, its jobs stay
           </TextButton>
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, call } from "../api/client";
-import { AWAKE, isHere, thisComputer } from "../ui/computer";
+import { AWAKE, isHere, THERE, thisComputer } from "../ui/computer";
 import { EnterCode } from "./EnterCode";
 import { Quiet } from "../screens/setup/Quiet";
 import { Button } from "../ui/Button";
@@ -15,6 +15,7 @@ export interface Session {
   /** A new installation asks for the one-time code printed to its log. */
   setup_code?: boolean;
   authenticated: boolean;
+  device?: boolean;
   csrf_token?: string;
   /** Which workspace is signed in, told apart from others at this address. */
   workspace?: string | null;
@@ -152,11 +153,18 @@ function WithPassword({ configured, setupCode = false, onSuccess }: Props) {
               label="Setup code"
               error={wrong.setup_code}
               hint={
-                <>
-                  Type <code>uv run chai</code> again to open this page without
-                  a code. With <code>uv run chai dashboard</code>, the code is
-                  in the terminal.
-                </>
+                isHere() ? (
+                  <>
+                    Type <code>uv run chai</code> again to open this page
+                    without a code. With <code>uv run chai dashboard</code>, the
+                    code is in the terminal.
+                  </>
+                ) : (
+                  <>
+                    Type <code>uv run chai dashboard</code>
+                    {THERE}. The code is in the terminal there.
+                  </>
+                )
               }
             >
               <Input

@@ -22,6 +22,9 @@ Before you hand it over, ask the five questions of the tea house test.
 - `src/query/` reads and writes through the client in `src/api/`, whose types come from the
   server. Write with `useApiMutation`. For a record with a version, check `isConflict`: when
   it changed elsewhere, the person keeps what they typed, and the page says so.
+- A device signed in with a code may do less (`DEVICE` in `scopes.py`). A button or menu item for
+  what it may not do gets `atComputer` and is left out there. A whole part says `AT_COMPUTER`
+  once (`devices.spec.ts`).
 
 The dashboard has no rules of its own about the data. If it needs one, the server gets it.
 

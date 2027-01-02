@@ -5,6 +5,7 @@ import { isRefusal } from "../../api/refusal";
 import { Main, focusPage } from "../../shell/Main";
 import { href } from "../../shell/router";
 import { isConflict, useApiMutation } from "../../query/mutation";
+import { TRY_AGAIN } from "../../ui/computer";
 import { peekDraft, useDraft } from "../../ui/drafts";
 import { useSlip } from "../../ui/Slip";
 import { Trouble, Waiting } from "../../ui/Trouble";
@@ -44,7 +45,7 @@ export default function Questions() {
               }}
               trying={trying || questions.isFetching}
             >
-              Check that chai is still running, then try again.
+              {TRY_AGAIN}
             </Trouble>
           ) : (
             <Waiting>Reading your profile</Waiting>

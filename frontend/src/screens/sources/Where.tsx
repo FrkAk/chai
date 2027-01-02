@@ -14,6 +14,7 @@ import { href, useRoute } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Select } from "../../ui/Field";
 import { useOffline } from "../../ui/Frame";
+import { TRY_AGAIN } from "../../ui/computer";
 import { formatNumber, plural } from "../../ui/format";
 import { listIndex, plainKey } from "../../ui/keys";
 import { Over } from "../../ui/Over";
@@ -610,8 +611,7 @@ export default function Where() {
               onRetry={() => void sources.refetch()}
               trying={sources.isFetching}
             >
-              Chai did not answer. Nothing is lost. Check that chai is still
-              running, then try again.
+              Chai did not answer. Nothing is lost. {TRY_AGAIN}
             </Trouble>
           ) : (
             <>

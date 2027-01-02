@@ -1,6 +1,7 @@
 // The frame of the two pages of sentences: the way back, the name, and what
 // is said while they are read.
 import type { ReactNode } from "react";
+import { TRY_AGAIN } from "../../ui/computer";
 import {
   usePreferences,
   type SectionName,
@@ -58,7 +59,7 @@ export function Page({
               onRetry={() => void query.refetch()}
               trying={query.isFetching}
             >
-              Nothing is lost. Check that chai is still running, then try again.
+              Nothing is lost. {TRY_AGAIN}
             </Trouble>
           ) : (
             <Waiting>Reading your sentences</Waiting>

@@ -182,6 +182,7 @@ function Files({
               file.id,
               file,
               <TextButton
+                atComputer
                 aria-label={`${out ? "Put back" : "Take out"} ${file.name}`}
                 onClick={() =>
                   onChange({
@@ -399,7 +400,7 @@ export function EditEntry({
         }}
         first={
           entry && (
-            <TextButton onClick={() => setDeleting(true)}>
+            <TextButton atComputer onClick={() => setDeleting(true)}>
               Delete this entry
             </TextButton>
           )

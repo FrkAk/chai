@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, call, type Schema } from "../../api/client";
+import { api, call, onDevice, type Schema } from "../../api/client";
 import { isConflict, useApiMutation } from "../../query/mutation";
 import { Button, TextButton } from "../../ui/Button";
+import { thisComputer } from "../../ui/computer";
 import { Field, Input, useChooser } from "../../ui/Field";
 import { Fields } from "../../ui/Fields";
 import { Over } from "../../ui/Over";
@@ -67,21 +68,24 @@ export function Photo() {
         trying={photo.isFetching}
       />
     );
+  const picture = current?.png && (
+    <img
+      alt=""
+      width={128}
+      height={128}
+      src={`data:image/png;base64,${current.png}`}
+    />
+  );
   return (
     <>
+      {onDevice && picture}
       {current && (
         <TextButton
+          atComputer
           className={current.png ? "stack s" : "ch-row"}
           onClick={() => setOpen(current)}
         >
-          {current.png && (
-            <img
-              alt=""
-              width={128}
-              height={128}
-              src={`data:image/png;base64,${current.png}`}
-            />
-          )}
+          {picture}
           {current.png ? "Change photo" : "Add a photo"}
         </TextButton>
       )}
@@ -185,7 +189,7 @@ function PhotoSheet({
       <p>
         {removing
           ? "The photo will be gone from Profile. Saved CVs and backups keep their copies."
-          : "Only you can add this photo to a CV. It stays on this computer and in your backups."}
+          : `Only you can add this photo to a CV. It stays on ${thisComputer()} and in your backups.`}
       </p>
       <Fields busy={busy}>
         {image ? (

@@ -5,6 +5,7 @@ import { queryClient } from "../query/query";
 import { useUpdates } from "../query/updates";
 import { ReleaseNotes, Update, releaseWords } from "../screens/street/Update";
 import { keepAgain, someUnkept } from "../ui/drafts";
+import { THERE } from "../ui/computer";
 import { Line } from "../ui/Frame";
 import { isTyping } from "../ui/keys";
 import { useSlip } from "../ui/Slip";
@@ -100,7 +101,7 @@ export function UpdateLine({
     : !active
       ? null
       : failureCount && errorUpdatedAt - dataUpdatedAt > 120_000
-        ? "Chai has not returned. Run uv run chai status in the chai folder."
+        ? `Chai has not returned. Run uv run chai status in the chai folder${THERE}.`
         : phase === "restarting"
           ? "Chai is restarting. This page will reload."
           : failureCount

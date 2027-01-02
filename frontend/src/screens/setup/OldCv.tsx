@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { onDevice } from "../../api/client";
 import { useAi } from "../../query/ai";
 import { readyOf } from "../ai/programs";
 import { href, navigate } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
 import { Field, Textarea } from "../../ui/Field";
+import { AT_COMPUTER } from "../../ui/computer";
 import { formatNumber } from "../../ui/format";
 import { addWorkFromSetup } from "../profile/Editing";
 import { bring, MOST, openDraft, useBringing } from "../profile/reading";
@@ -25,7 +27,10 @@ export default function OldCv({
   const [tried, setTried] = useState(false);
   const ai = useAi(true);
   const alone =
-    firstAi()?.provider === "none" || !ai.data || !readyOf(ai.data).length;
+    onDevice ||
+    firstAi()?.provider === "none" ||
+    !ai.data ||
+    !readyOf(ai.data).length;
   // It is being read, or what was found waits to be checked.
   const begun = step === "read" || step === "check";
   const wrong =
@@ -49,7 +54,7 @@ export default function OldCv({
         <h1 className="ch-sign" tabIndex={-1}>
           Your CV
         </h1>
-        <p>A connected harness can read your CV.</p>
+        <p>A connected harness can read your CV. {onDevice && AT_COMPUTER}</p>
         {has && (
           <p className="more">
             You already have profile entries or templates in chai.

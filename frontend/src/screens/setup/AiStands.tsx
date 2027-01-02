@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { onDevice } from "../../api/client";
 import { useMatching } from "../../query/shell";
 import { onceGone } from "../../shell/Main";
 import { href } from "../../shell/router";
@@ -46,6 +47,7 @@ function Stands({ data, stale }: { data: Checks; stale: boolean }) {
     !data.enabled || ["not_allowed", "account_changed"].includes(data.state);
   const allows =
     asks &&
+    !onDevice &&
     ai.ready &&
     !ai.elsewhere &&
     !automation?.paused &&

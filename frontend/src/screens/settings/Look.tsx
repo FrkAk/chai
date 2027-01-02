@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { onDevice } from "../../api/client";
 import { useShell } from "../../shell/context";
 import { href } from "../../shell/router";
 import { Button, TextButton } from "../../ui/Button";
@@ -87,7 +88,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
 /** The password, how chai looks in this browser, and signing out. */
 export default function Look() {
   const { signOut } = useShell();
-  const keys = useTokens().data;
+  const keys = useTokens(!onDevice).data;
   const [look, setLook] = useChoice("look");
   const [street, setStreet] = useChoice("street");
   const [motion, setMotion] = useChoice("motion");
@@ -95,14 +96,18 @@ export default function Look() {
   return (
     <>
       <div className="ch-rows">
-        <Row
-          wrap
-          title="Password"
-          control={<Button onClick={() => setPassword(true)}>Change it</Button>}
-        >
-          {keys?.some(({ state }) => state === "active") &&
-            "The keys of your agents and scripts go on working"}
-        </Row>
+        {!onDevice && (
+          <Row
+            wrap
+            title="Password"
+            control={
+              <Button onClick={() => setPassword(true)}>Change it</Button>
+            }
+          >
+            {keys?.some(({ state }) => state === "active") &&
+              "The keys of your agents and scripts go on working"}
+          </Row>
+        )}
         <Row
           wrap
           title="Light or dark"
@@ -175,10 +180,12 @@ export default function Look() {
           title="Sign out"
           control={<Button onClick={signOut}>Sign out</Button>}
         >
-          In every browser where you used your password
+          {onDevice
+            ? "Only on this device"
+            : "In every browser where you used your password"}
         </Row>
       </div>
-      <Devices />
+      {!onDevice && <Devices />}
       {password && <ChangePassword onClose={() => setPassword(false)} />}
     </>
   );

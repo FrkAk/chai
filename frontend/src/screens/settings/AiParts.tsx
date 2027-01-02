@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react";
+import { THERE } from "../../ui/computer";
 import { Button } from "../../ui/Button";
 import { Code } from "../../ui/Paper";
 import { GoesAndStays } from "../../ui/Sheet";
@@ -62,7 +63,8 @@ export function Problem({
       {text && (
         <p>
           {text}
-          {signIn && " To sign in, open a terminal and paste this line:"}
+          {signIn &&
+            ` To sign in, open a terminal${THERE} and paste this line:`}
         </p>
       )}
       {signIn && <Code>{PROGRAMS[signIn].signIn}</Code>}
