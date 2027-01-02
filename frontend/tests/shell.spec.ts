@@ -1098,11 +1098,13 @@ test("while an AI is signed out, only its settings ask every few seconds", async
 }) => {
   await page.clock.install();
   await showChecks(page, "pending_login");
+  // A read of the page that is open already does not count.
+  await page.goto("about:blank");
   let reads = 0;
   page.on("request", (request) => {
     if (request.url().endsWith("/api/v1/matching")) reads += 1;
   });
-  await page.reload();
+  await go(page, "today");
   await expect(heading(page)).toHaveText("Street");
   await expect.poll(() => reads).toBe(1);
   await page.clock.runFor(20_000);

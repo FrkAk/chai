@@ -1449,6 +1449,10 @@ test("offline an opened job is not kept, and picked ads are not forgotten", asyn
   await titleOf(page, other.title).focus();
   await page.keyboard.press("x");
   await context.setOffline(true);
+  // The line moves a scrolled page, and a menu closes when the page moves.
+  await expect(
+    page.getByText("You are offline.", { exact: true }),
+  ).toBeVisible();
   await picked(page).getByRole("button", { name: /^More/ }).click();
   await expect(
     page.getByRole("menuitem", { name: "Forget for good" }),
