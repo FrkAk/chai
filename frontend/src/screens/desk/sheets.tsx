@@ -65,9 +65,9 @@ export function sheet<Props extends object>(
   return Object.assign(Open, { load: () => queryClient.prefetchQuery(code) });
 }
 
-export const Permission = sheet(
+export const MakeCv = sheet(
   "Let chai put the CV together",
-  () => import("./Permission"),
+  () => import("./MakeCv"),
 );
 /**
  * Let chai put a CV together, on a desk that may have a new one already: that
@@ -80,7 +80,7 @@ export function useByChai(app: Application) {
       app.cv_writing === "review"
         ? navigate(lookAt(app.id, "writing"))
         : setAsking(true),
-    asked: asking && <Permission app={app} onClose={() => setAsking(false)} />,
+    asked: asking && <MakeCv app={app} onClose={() => setAsking(false)} />,
   };
 }
 export const Versions = sheet("Versions", () => import("./Versions"));

@@ -8,13 +8,15 @@ from datetime import datetime
 from pydantic import ValidationError
 
 from ..access import GENERATION
-from ..career.counted import counts_as, studied
+from ..career.counted import counts_as, languages_in, studied
 from ..career.models import DEFAULT_PROFILE, EntryFields
 from ..career.outgoing import private_words, without
 from ..career.records import _setting
 from ..common import encode, now
 from ..dates import day_zone
 from ..errors import DomainError, missing
+from ..jobs.groups import OTHER_AD_SQL
+from ..language_signals import written_languages
 from ..store.operations import SET_SETTING
 from .choosing import fact_numbers, question
 from .headings import format_dates
@@ -378,16 +380,45 @@ def _has_heading(facts):
     return any(e.kind in ("experience", "project", "education") for e in facts.entries)
 
 
+def _usual_language(conn, application_id):
+    """The language a CV begins with: the ad's if Profile has it, else the last CV's unless
+    Profile hides it, else the first in Profile."""
+    titles = conn.execute(
+        "SELECT title,visibility='hidden' FROM knowledge WHERE kind='language' "
+        "ORDER BY position,created_at,id"
+    ).fetchall()
+    spoken = [title for title, hidden in titles if not hidden]
+    withheld = {title for title, hidden in titles if hidden} - {*spoken}
+    ad = conn.execute(
+        "SELECT v.basis->'$.ad' FROM applications a JOIN jobs j ON j.id=a.job_id "
+        f"JOIN job_verdicts v ON v.job_id=j.id WHERE a.id=? AND NOT {OTHER_AD_SQL}",
+        (application_id,),
+    ).fetchone()
+    for code in written_languages(json.loads(ad[0])) if ad and ad[0] else ():
+        for title in spoken:
+            if code in languages_in(title):
+                return title
+    last = conn.execute(
+        "SELECT snapshot->>'$.facts.language' FROM preparation_runs WHERE id="
+        "(SELECT id FROM preparation_runs ORDER BY started_at DESC,rowid DESC LIMIT 1)"
+    ).fetchone()
+    if last and last[0] not in withheld:
+        return last[0]
+    return next(iter(spoken), None)
+
+
 def preview(
     conn, application_id, language, ask_ids, wish="", in_short=None, look=None, with_photo=None
 ):
-    """Build the permission screen and frozen local inputs from one SQLite snapshot.
+    """Build what the CV page shows and the frozen local inputs from one SQLite snapshot.
 
     ``in_short`` has the person's yes or no to texts by their digest.
     """
-    if not language or not language.strip():
-        raise DomainError(422, "validation", "Choose a language for the CV.")
     job, _ = job_data(conn, application_id)
+    if language is None:
+        language = _usual_language(conn, application_id)
+    if not language or not language.strip():
+        raise DomainError(422, "language", "Choose a language for the CV.")
     try:
         raw, sources, _ = _facts(conn, language, sorted(set(ask_ids)))
         facts = _printable(raw)

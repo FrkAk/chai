@@ -203,7 +203,6 @@ export function ProfileTalk({
               ...body,
               account: seen.account!,
               digest: seen.digest,
-              allow: false,
             },
           }),
         );

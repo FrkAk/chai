@@ -123,25 +123,15 @@ def measure(name):
             codex = http.get("/api/v1/ai").raise_for_status().json()["codex"]
             if codex["state"] != "signed_in":
                 raise SystemExit("Codex is not signed in.")
+            sign_in = {
+                "provider": "codex",
+                "account": codex["account"],
+                "login_version": codex.get("login_version"),
+            }
+            http.patch("/api/v1/ai", json=sign_in | {"allowed": True}).raise_for_status()
             started = time.monotonic()
-            run = (
-                http.post(
-                    path,
-                    json={
-                        "provider": "codex",
-                        "language": language,
-                        "allow_once": True,
-                        "account": codex["account"],
-                        "login_version": codex.get("login_version"),
-                        "model": OTHER_DEFAULTS.models["codex"],
-                        "effort": OTHER_DEFAULTS.effort,
-                        "wish": wish,
-                        "digest": preview["digest"],
-                    },
-                )
-                .raise_for_status()
-                .json()
-            )
+            cv = {"language": language, "wish": wish, "digest": preview["digest"]}
+            run = http.post(path, json=sign_in | cv).raise_for_status().json()
             while run["state"] == "running":
                 if time.monotonic() - started > 960:
                     raise SystemExit("Run timed out.")

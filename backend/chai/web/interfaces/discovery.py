@@ -8,7 +8,7 @@ from fastapi import Request
 from pydantic import Field
 
 from ...assistant import search_run
-from ...assistant.cv_run import CVPermission
+from ...assistant.cv_run import RunLogin
 from ...career.preferences import Circle
 from ...jobs.discovery import (
     CollectionWrite,
@@ -61,8 +61,8 @@ from .core import Version
 from .operation import DESTRUCTIVE, OWNER, WRITE, WS, Q, operation
 
 
-class SearchProposalStart(CVPermission):
-    digest: str = Field(pattern="^[0-9a-f]{64}$", description="From the preview they allowed.")
+class SearchProposalStart(RunLogin):
+    digest: str = Field(pattern="^[0-9a-f]{64}$", description="From the preview.")
 
 
 class SearchProposalEnd(Input):

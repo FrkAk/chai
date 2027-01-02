@@ -749,10 +749,10 @@ test("a slow look for the AI holds nobody up, and says nothing for them", async 
   );
 });
 
-test("the AI that was picked is proposed for the names of searches", async ({
+test("the AI that was picked is asked for the names of searches", async ({
   page,
 }) => {
-  await showProposals(page);
+  const fake = await showProposals(page);
   await showAi(page);
   await showChecks(page, "off");
   await go(page, "setup?step=ai");
@@ -760,13 +760,9 @@ test("the AI that was picked is proposed for the names of searches", async ({
   await press(page, "Go on");
   await go(page, "sources/names?from=setup");
   await page.getByRole("button", { name: "Find names of my work" }).click();
-  const question = page.getByRole("dialog");
-  await expect(question).toContainText("May chai send this to OpenAI?");
-  await expect(question).toContainText("signed in as reader@example.org");
-  await expect(question.getByRole("radio")).toHaveCount(0);
-  // Another one is one quiet press away, and the focus goes to the list.
-  await question.getByRole("button", { name: "Ask another AI" }).press("Enter");
-  await expect(question.getByRole("radio", { name: /^Codex/ })).toBeFocused();
+  await expect
+    .poll(() => fake.asked)
+    .toMatchObject([{ provider: "codex", account: "reader@example.org" }]);
 });
 
 test("in a narrow window only the step of now has its name", async ({

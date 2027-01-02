@@ -1857,7 +1857,7 @@ class CVPreview(BaseModel):
 
 class SearchProposalPreview(BaseModel):
     sent: str = Field(description="The exact text the agent would read.")
-    digest: str = Field(description="Send it back to allow this text once.")
+    digest: str = Field(description="Send it back to start with this text.")
     blocked: Literal["search_not_described", "automation_paused", "unavailable"] | None
 
 
@@ -1891,6 +1891,7 @@ class SearchProposal(BaseModel):
             "no_searches",
             "not_installed",
             "pending_quota",
+            "permission",
             "restarted",
             "signed_out",
             "timeout",

@@ -41,7 +41,6 @@ def ask(http):
     assert not seen["allowed"] and QUESTION["text"] in seen["sent"]
     body = QUESTION | {"digest": seen["digest"], "account": seen["account"]}
     assert http.post(CHAT, json=body).json()["error"]["code"] == "permission"
-    assert http.post(CHAT, json=body | {"allow": True}).json()["error"]["code"] == "permission"
     found = allow(http)
     assert found["claude"]["permission"]["current"] and not found["codex"]["permission"]
     started = http.post(CHAT, json=body)

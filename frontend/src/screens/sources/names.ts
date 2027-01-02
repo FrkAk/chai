@@ -6,10 +6,9 @@ import { newKey } from "../../api/key.ts";
 import type { components } from "../../api/schema";
 import { capital, plural } from "../../ui/format.ts";
 import {
-  CHOICE_CHANGED,
   CODEX_WARNING,
   NO_MODEL,
-  DETAILS,
+  signInChanged,
   PROGRAMS,
   type Failure,
 } from "../ai/programs.ts";
@@ -244,10 +243,11 @@ export function whyNot({ code, reset, provider }: Proposal): Failure {
         help: "Sign in, then ask again.",
       };
     case "account_changed":
-      if (provider === "antigravity") return DETAILS.antigravity.changed;
+      return { what: signInChanged(provider), help: "Ask again." };
+    case "permission":
       return {
-        what: `${name} does not show the sign-in you allowed.`,
-        help: "Look at the account, then ask again.",
+        what: `Chai may not use ${name} any more.`,
+        help: "Nothing was sent. Ask again to allow it.",
       };
     case "login_check_failed":
       return {
@@ -303,28 +303,3 @@ export function whyNot({ code, reset, provider }: Proposal): Failure {
       };
   }
 }
-
-/** Why a request for proposals cannot be sent now. */
-export const HELD: Record<string, Failure> = {
-  search_not_described: {
-    what: "Chai does not know what you look for yet.",
-    help: "Say it in a line or two, then ask.",
-  },
-  automation_paused: {
-    what: "Chai is paused.",
-    help: "Let it go on, then ask again.",
-  },
-  unavailable: {
-    what: "Chai cannot ask an AI from here.",
-    help: "You can type the titles yourself.",
-  },
-  changed: {
-    what: "Your text changed.",
-    help: "Read it again before you send it.",
-  },
-  choice_changed: CHOICE_CHANGED,
-  busy: {
-    what: "AI is already looking for names.",
-    help: "Wait until it is done, then ask again.",
-  },
-};

@@ -104,7 +104,7 @@ Add `data-theme="dark"` to `<html>`. The tokens do the rest, so never write a ra
 The interface is in English. What people work on is not always: someone may apply in Germany, Turkey, Britain or anywhere else, often in several places at once.
 
 - **Never translate, correct or restyle** an ad, a CV or a letter unless the person asks. Show it as written.
-- The person chooses the language of each CV.
+- Chai proposes the language of each CV, and the person can change it.
 - Keep pay in the currency and period of the ad, such as “€58.000 brutto/Jahr”.
 - **Customs differ:** photo, date of birth, length, signature and attachments vary by country. Keep what the person has. Do not add or remove these unasked, and do not state a country's custom as a rule.
 - The app’s own dates read “9 January”, so nobody confuses day and month.

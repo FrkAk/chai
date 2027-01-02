@@ -102,7 +102,7 @@ from the same functions: `npm --prefix frontend run api:gen` writes them, and CI
   (`test_preparation_harness.py`, `test_web_run.py`, `test_verdicts.py`).
   Antigravity starts personal hooks and tool servers, so the question for the harness names
   them.
-- chai counts what each agent run used (`ai_runs.py`): a run the person allowed once begins and
+- chai counts what each agent run used (`ai_runs.py`): a run the person started begins and
   ends through `helper.begin` and `helper.end`, and a job check is counted by its
   `matching/report` (`test_ai_runs.py`).
 - Start a harness, or the browser that prints a CV, with `execute` in

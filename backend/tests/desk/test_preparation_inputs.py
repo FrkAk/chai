@@ -6,14 +6,17 @@ from typing import get_args
 
 import pytest
 
+from answers import answered
 from chai.career import CareerService, ProfileUpdate
 from chai.career.models import EntryKind
+from chai.career.preferences import PreferencesService
 from chai.common import encode
 from chai.desk.chat import Talk, facts_of
 from chai.desk.inputs import _facts, chat_facts, preview, remember
 from chai.desk.snapshot import Facts
 from chai.errors import DomainError
 from corpus_fixtures import personas
+from jobs.test_verdicts import LOOKING_FOR, add_job, describe, judge
 from preparation_fixtures import CONTACT_MARKERS, PROFILE, career_entry as entry, highlight
 
 
@@ -452,8 +455,66 @@ def test_what_stands_under_in_short_goes_only_after_a_yes_to_these_words(
         assert not look()[0][0]["agreed"]
 
 
-def test_cv_language_must_be_chosen(workspace, career, application):
-    """An ad and checked facts cannot stand in for the person’s choice."""
+def test_a_cv_begins_in_the_language_of_the_ad_the_last_cv_or_profile(
+    workspace, career, application
+):
+    """The ad's counts only if Profile has it, and a hidden language is never proposed."""
+    describe(PreferencesService(workspace), "looking_for", 0, LOOKING_FOR)
+    job = add_job(workspace, posting="Coordinate arrivals.")
+    answer = answered("fits", ("Coordinate arrivals.", "yes"))
+    judge(workspace, answer | {"job_id": job["id"], "content_version": job["content_version"]})
+    read = workspace.create_application({"job_id": job["id"]})
+
+    def proposed(app=read):
+        """The language that stands on the page before anybody chose one."""
+        with workspace.db.connect() as conn:
+            return preview(conn, app["id"], None, [])[0]["language"]
+
+    def checked(*tags):
+        """The check of the ad read these languages in it."""
+        written = encode([{"tag": tag, "quote": "Coordinate arrivals."} for tag in tags])
+        with workspace.db.transaction() as conn:
+            conn.execute(
+                "UPDATE job_verdicts SET basis=json_set(basis,'$.ad.written_in',json(?))",
+                (written,),
+            )
+
+    entry(career, "Tram", kind="project")
+    for title, visibility in (
+        ("French", "hidden"),
+        ("Türkisch", "visible"),
+        ("English", "visible"),
+        ("Deutsch C1", "visible"),
+        ("Portuguese", "visible"),
+    ):
+        entry(career, title, kind="language", visibility=visibility)
+    assert proposed(application) == proposed() == "Türkisch"
+    checked("de-AT")
+    assert proposed() == "Deutsch C1"
+    checked("pt-BR")
+    assert proposed() == "Portuguese"
+    checked("nl", "en")
+    assert proposed() == "English"
+    checked("fr")
+    assert proposed() == "Türkisch"
+    with workspace.db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO preparation_runs(id,application_id,provider,uses_ai,state,inputs_digest,"
+            "snapshot,started_at) VALUES('1',?,'claude',1,'used','d',?,'2026-01-01')",
+            (application["id"], encode({"facts": {"language": "Dutch"}})),
+        )
+    assert proposed(application) == proposed() == "Dutch"
+    checked("de")
+    assert proposed() == "Deutsch C1"
+    with workspace.db.transaction() as conn:
+        conn.execute("UPDATE jobs SET content_version='another'")
+    assert proposed() == "Dutch"
+    entry(career, "Dutch", kind="language", visibility="hidden")
+    assert proposed() == "Türkisch"
+
+
+def test_a_cv_without_any_language_asks_for_one(workspace, career, application):
+    """An ad and checked facts cannot stand in for a language of the person."""
     ad = (
         "Wir suchen für unser Team in Bonn eine Person, die mit uns den Fahrplan plant. Du hast "
         "Erfahrung mit der Planung und sprichst mit den Kollegen in der Leitstelle. "

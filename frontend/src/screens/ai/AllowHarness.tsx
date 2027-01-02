@@ -24,7 +24,13 @@ export function useAllowHarness() {
 }
 
 /** What else goes or starts with this harness. */
-function Also({ id, program }: { id: Provider; program: Schema<"AIProgram"> }) {
+export function Also({
+  id,
+  program,
+}: {
+  id: Provider;
+  program: Schema<"AIProgram">;
+}) {
   if (id === "codex")
     return <p>Codex also sends your own AGENTS.md, if you have one.</p>;
   if (id !== "antigravity") return null;

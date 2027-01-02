@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from .. import ai_runs
 from ..access import GENERATION, SESSIONS, check_owner, grant_actor
 from ..actors import current_actor, require_owner
-from ..assistant import browser
+from ..assistant import answer, browser
 from ..assistant.cv_run import require_local
 from ..assistant.helper import owned_runs, reserving, run_child
 from ..career.photo import photo_bytes
@@ -32,7 +32,7 @@ from .snapshot import Facts, Look, one_line
 
 
 def preview(ws, application_id, query, request, wish="", in_short=None):
-    """Report blockers before asking the owner for a single disclosure."""
+    """The text that would go, with what it needs from the owner or what blocks it."""
     with ws.db.lock, ws.db.connect() as conn:
         conn.execute("BEGIN")
         check_owner(ws, conn, request, "preview a CV")
@@ -475,7 +475,7 @@ def _error(code, details=None):
 
 
 def _reserve(ws, request, application_id, body, lock, run_id):
-    """Rebuild the approved prompt and reserve the single local writer in one transaction."""
+    """Rebuild the previewed prompt and reserve the single local writer in one transaction."""
     with ws.db.transaction() as conn:
         check_owner(ws, conn, request, "prepare a CV")
         request_digest = fingerprint(body)
@@ -548,8 +548,8 @@ def _reserve(ws, request, application_id, body, lock, run_id):
                 raise _error("changed")
             if blocked := shown["blocked"] or browser.blocked():
                 raise _error(blocked)
-            chosen = ai_runs.allowed(conn, "make_cv", body)
-            ws.ai.check_login(body)
+            answer.check_yes(conn, ws, body)
+            chosen = ai_runs.choice(conn, "make_cv", body.provider)
             inputs.remember(conn, shown["in_short"])
             _remember_look(conn, body, shown["has_photo"])
             record["request"] = request_digest
@@ -619,8 +619,8 @@ def _check(ws, run_id, generation):
         _active(ws, conn, run_id, generation)
 
 
-def _advance(ws, run_id, generation, reply):
-    """Recheck the facts before release and persist the answer before printing."""
+def _advance(ws, run_id, generation, body, reply):
+    """Recheck the facts and the yes before release and persist the answer before printing."""
     with ws.db.transaction() as conn:
         row = _active(ws, conn, run_id, generation)
         if reply is None and row["step"] == "checking":
@@ -630,6 +630,7 @@ def _advance(ws, run_id, generation, reply):
             )
             if fresh["facts"] != record["facts"]:
                 raise _error("facts_changed")
+            answer.check_yes(conn, ws, body)
             conn.execute("UPDATE preparation_runs SET step='choosing' WHERE id=?", (run_id,))
         elif reply and "proposal" in reply and row["step"] == "choosing":
             draft = FreshProposal.model_validate(reply["proposal"])
@@ -638,7 +639,7 @@ def _advance(ws, run_id, generation, reply):
                 (draft.model_dump_json(), encode({"usage": reply.get("usage")}), run_id),
             )
         else:
-            # One permission covers one question.
+            # One press covers one question.
             raise _error("unusable_answer")
 
 
@@ -749,12 +750,11 @@ async def _run(ws, run, work, body, lock):
                         reply = await _message(ws, child, run_id, generation)
                         result = reply or {}
                         if "sha256" not in result:
-                            await asyncio.to_thread(_advance, ws, run_id, generation, reply)
+                            await asyncio.to_thread(_advance, ws, run_id, generation, body, reply)
                             printing = reply is not None
                             if printing and photo:
                                 _put_photo(folder, photo)
                             if reply is None:
-                                ws.ai.check_login(body)
                                 ws.helper.begin(
                                     ai_runs.AiRun(
                                         purpose="make_cv",

@@ -7,11 +7,12 @@ Most circled jobs need a CV.
 You need checked facts in [Profile](profile.md), [Claude Code, Codex or Antigravity](your-ai.md) signed in, and
 Chrome, Edge, Brave or Chromium.
 
-1. Under **More**, choose **Let chai put a CV together**. Pick a language from Profile or type one.
-   Choose a look. **See it large** shows examples. If you added a photo in Profile, choose **With photo** or **Without photo**.
-2. Read **Show the text chai sends**. Check the facts and Writing rules for missed names and
-   addresses. Tick only the **In short** texts you want to share.
-3. Check who gets it, Anthropic, OpenAI or Google, then press **Allow and make it**.
+1. Under **More**, choose **Let chai put a CV together**. Language, look and photo
+   are chosen already. The language is that of a checked ad if Profile has it, else of your last CV.
+   Press another to change it. **See it large** shows examples.
+2. Tick the **In short** texts you want to share. **See what goes** shows who gets the text. Check it for
+   missed names and addresses.
+3. Press **Make it**.
 
 Use **Add a photo** in Profile to crop and save your photo. It stays on your computer and in
 your backups. If you choose **With photo**, chai adds it to the PDF without sending it to the harness.

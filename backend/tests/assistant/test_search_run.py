@@ -62,23 +62,14 @@ def http(app, nurse, owner_token):
 
 
 def allow(http, provider="claude", **changes):
-    """Read the text and make the body that allows it once."""
+    """Allow the harness, read the text and make the body of the press."""
     shown = http.get(PATH + "/preview").raise_for_status().json()
     assert shown["blocked"] is None
-    chosen = http.get("/api/v1/preparation").raise_for_status().json()
     login = http.get("/api/v1/ai").raise_for_status().json()[provider]
-    body = {
-        "provider": provider,
-        "account": login["account"],
-        "login_version": login.get("login_version"),
-        "model": chosen["models"][provider] or chosen["defaults"]["models"][provider],
-        "effort": None
-        if provider == "antigravity"
-        else chosen["efforts"][provider] or chosen["defaults"]["effort"],
-        "allow_once": True,
-        "digest": shown["digest"],
-    }
-    return shown, body | changes
+    sign_in = {key: login.get(key) for key in ("account", "login_version")}
+    sign_in |= {"provider": provider} | changes
+    http.patch("/api/v1/ai", json=sign_in | {"allowed": True}).raise_for_status()
+    return shown, sign_in | {"digest": shown["digest"]}
 
 
 def ended(http):
@@ -414,20 +405,19 @@ def test_a_sign_in_that_ends_during_the_run(http, nurse):
     assert ended(http)["code"] == "signed_out"
 
 
-def test_nothing_starts_without_a_whole_permission(app, http, nurse, token):
-    """Every part of the permission is needed, and only the owner can give it."""
+def test_nothing_starts_without_a_yes_or_with_a_part_missing(app, http, nurse, token):
+    """Every field is needed, and only the owner can start it."""
     body = allow(http)[1]
     for key in body:
         refused = http.post(PATH, json={k: v for k, v in body.items() if k != key})
         assert refused.status_code == 422
         if key == "login_version":
             assert "Reload" in refused.json()["error"]["message"]
-    assert http.post(PATH, json=body | {"allow_once": 1}).status_code == 422
     stale = http.post(PATH, json=body | {"digest": "0" * 64}).json()["error"]
     assert stale["code"] == "changed"
-    http.patch("/api/v1/preparation", json=CHOSEN).raise_for_status()
-    stale = http.post(PATH, json=body).json()["error"]
-    assert stale["code"] == "choice_changed" and http.get(PATH).json() is None
+    http.patch("/api/v1/ai", json={"provider": "claude", "allowed": False}).raise_for_status()
+    refused = http.post(PATH, json=body).json()["error"]
+    assert refused["code"] == "permission" and http.get(PATH).json() is None
     for scope in ("interactive", "discovery", "matching"):
         headers = token(scope=scope)["headers"]
         assert http.post(PATH, json=body, headers=headers).status_code == 403
@@ -452,27 +442,29 @@ def test_a_service_without_its_helper_offers_nothing(app, nurse, owner_token):
     ):
         shown = http.get(PATH + "/preview").json()
         assert shown["blocked"] == "unavailable"
-        body = {"account": None, "login_version": None, "model": "opus", "effort": "medium"}
-        body |= {"provider": "claude", "allow_once": True}
+        body = {"provider": "claude", "account": None, "login_version": None}
         refused = http.post(PATH, json=body | {"digest": shown["digest"]})
         assert refused.json()["error"]["code"] == "unavailable"
 
 
-def test_a_wish_changed_before_it_was_sent(app, http, nurse, monkeypatch):
-    """The person allowed the old text, so no text is sent."""
+@pytest.mark.parametrize("change", ["changed", "permission"])
+def test_a_change_before_the_text_goes_stops_it(app, http, nurse, monkeypatch, change):
+    """The wish changed, or the person took back the yes: no text is sent."""
     begin = search_run.run_child
 
     @asynccontextmanager
     async def change_on_ready(provider, data, name):
-        """Change the wish between the sign-in check and the release."""
+        """Change it between the sign-in check and the release."""
         async with begin(provider, data, name) as child:
             readline = child.stdout.readline
 
             async def receive():
                 """Pass the line on after the change."""
                 line = await readline()
-                if line == b"ready\n":
+                if line == b"ready\n" and change == "changed":
                     wish(app, "Gardener in Bremen")
+                elif line == b"ready\n":
+                    app.state.workspace.set_settings("harnesses", {})
                 return line
 
             child.stdout.readline = receive
@@ -481,7 +473,7 @@ def test_a_wish_changed_before_it_was_sent(app, http, nurse, monkeypatch):
     monkeypatch.setattr(search_run, "run_child", change_on_ready)
     http.post(PATH, json=allow(http)[1]).raise_for_status()
     run = ended(http)
-    assert (run["state"], run["code"]) == ("failed", "changed")
+    assert (run["state"], run["code"]) == ("failed", change)
     assert not nurse.runs("claude")
 
 

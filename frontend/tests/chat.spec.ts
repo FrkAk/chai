@@ -162,7 +162,8 @@ test("the question for the harness stands in the talk, and its yes sends the sam
 }) => {
   const { path, talk, open, input, messages, button, sends, programs } =
     await setup(page);
-  programs.claude = program("signed_in", { permission: null });
+  for (const id of ["claude", "codex"] as const)
+    programs[id] = program("signed_in", { permission: null });
   await page.route("**" + path + "/chat/message-2", (r) => {
     talk.messages[1] = message(2, answer);
     expect(r.request().headers().accept).toBe("application/x-ndjson");
@@ -1257,7 +1258,8 @@ test("Enter sends from the field, except for composition, a line break and the q
 }) => {
   const { open, input, messages, button, sends, path, talk, programs } =
     await setup(page);
-  programs.claude = program("signed_in", { permission: null });
+  for (const id of ["claude", "codex"] as const)
+    programs[id] = program("signed_in", { permission: null });
   await page.route("**" + path + "/chat/message-2", (route) => {
     talk.messages[1] = message(2, "All done.");
     return route.fulfill({ body: JSON.stringify(talk.messages[1]) + "\n" });
@@ -1286,7 +1288,8 @@ test("words typed for a form question stay while the question for the harness st
 }) => {
   await page.clock.install();
   const { path, input, button, sends, programs } = await withForm(page);
-  programs.claude = program("signed_in", { permission: null });
+  for (const id of ["claude", "codex"] as const)
+    programs[id] = program("signed_in", { permission: null });
   await go(page, path.slice(1));
   await button("Ask chai: " + formQuestion).click();
   await input.fill("Keep it short.");

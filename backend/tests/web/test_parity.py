@@ -142,9 +142,6 @@ OWNER_ONLY_CALLS = {
             "provider": "codex",
             "language": "de",
             "digest": "a" * 64,
-            "model": None,
-            "effort": None,
-            "allow_once": True,
         }
     },
     "cv_latest": {},
@@ -206,9 +203,6 @@ OWNER_ONLY_CALLS = {
             "account": "lea@example.org",
             "provider": "claude",
             "digest": "a" * 64,
-            "model": None,
-            "effort": None,
-            "allow_once": True,
         }
     },
     "search_proposal_get": {},

@@ -169,7 +169,7 @@ export async function showWriting(
   });
   await page.route(`**/api/v1/applications/${id}/cv/preview*`, (route) => {
     const {
-      language,
+      language = "English",
       wish,
       look = "classic",
       with_photo = false,

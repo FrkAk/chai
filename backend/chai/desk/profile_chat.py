@@ -23,11 +23,6 @@ QUESTION = Path(__file__).parent.parent / "cli" / "profile_chat.prompt.txt"
 MESSAGES = {"chat_full": "Delete the talk to ask another question."}
 
 
-def _compares(material):
-    """Whether this is the one comparison with an old CV or of the skills, and no talk."""
-    return material.sources["kind"] == "comparison"
-
-
 def _generation(conn):
     """A restore expires outstanding decisions."""
     return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
@@ -45,14 +40,7 @@ def _material(conn, body, account, answering=None, *, web="", searched=False):
     grouping = getattr(body, "group_skills", False)
     if grouping and cv:
         raise DomainError(422, "comparison", "Choose one comparison at a time.")
-    sharing = (
-        "Your numbered CV and checked, visible Profile entries go to the harness once. Hidden or unchecked facts may be proposed again."
-        if cv
-        else "Your checked, visible Profile entries, facts and skills go to the harness once. Your jobs keep their skills."
-        if grouping
-        else ""
-    )
-    scope = {"account": account, "maker": maker, "sharing": sharing}
+    scope = {"account": account, "maker": maker}
     search_model, search_effort = ai_runs.choice(conn, "web_search", body.provider)
     receiver = scope | {
         "provider": body.provider,
@@ -108,8 +96,7 @@ def _prepare(ws, conn, request, body, account, code=None):
     shown.update(
         code=code,
         message=(MESSAGES.get(code) or answer.failure(body.provider, code)) if code else None,
-        # A comparison is still allowed once, each time.
-        allowed=not _compares(material) and answer.allowed(conn, body.provider, account),
+        allowed=answer.allowed(conn, body.provider, account),
     )
     return shown, material
 
@@ -127,7 +114,7 @@ def _reserve(ws, body, request, message_id):
             raise DomainError(409, code, shown["message"])
         if shown["digest"] != body.digest:
             conflict("What goes changed. Try again.")
-        if not shown["allowed"] and not (_compares(material) and body.allow):
+        if not shown["allowed"]:
             raise answer.not_allowed()
         text = (
             "Compare my old CV with my profile."
@@ -175,7 +162,7 @@ async def _write(ws, body, request, writer, material, run, disclosure, private):
             shown, _ = _material(conn, body, body.account, key)
             if shown["digest"] != body.digest:
                 conflict("What goes changed. Try again.")
-            if not _compares(material) and not answer.allowed(conn, run.program, body.account):
+            if not answer.allowed(conn, run.program, body.account):
                 raise answer.not_allowed()
             if sending:
                 chats.release(conn, None, key)

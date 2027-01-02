@@ -76,6 +76,12 @@ export const DETAILS = {
   },
 } satisfies Record<Provider, object>;
 
+/** The sign-in, or what starts with Antigravity, is not what the run began with. */
+export const signInChanged = (id: Provider) =>
+  id === "antigravity"
+    ? DETAILS.antigravity.changed.what
+    : `${PROGRAMS[id].name} does not show the same sign-in any more.`;
+
 /** The models a program is offered with: the name it takes, and the short one. */
 const MODELS = {
   claude: new Map([

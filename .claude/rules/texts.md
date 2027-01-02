@@ -15,7 +15,8 @@ next step.
 - Code, API, dashboard, skills and guides are in American English. The dashboard has no second
   language (`shell.spec.ts`).
 - Ads, CVs, letters and what a person wrote keep their own language. chai never translates or
-  corrects them unasked. The person chooses the language of each CV.
+  corrects them unasked. Chai proposes the language of each CV, and the
+  person can change it.
 - Dates have the month as a word ("9 January"), so nobody mixes up day and month. Pay stays in
   the currency and period of the ad.
 

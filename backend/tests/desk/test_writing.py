@@ -95,40 +95,34 @@ def desk(app, clis, owner_token, monkeypatch):  # noqa: F811
 
 
 def press(http, path, provider="claude"):
-    """Read the permission screen and prepare the exact body of its confirmation."""
+    """Allow the harness, read the CV page and prepare the body of its press."""
     wish = "Focus on routes. Mara Grünwald 0170 555 0198"
     preview = http.post(path + "/preview", json={"language": "en", "wish": wish}).json()
-    chosen = http.get("/api/v1/preparation").json()
     login = http.get("/api/v1/ai").json()[provider]
     assert preview["blocked"] is None, preview
-    return preview, {
-        "provider": provider,
-        "account": login["account"],
-        "login_version": login.get("login_version"),
-        "model": chosen["models"][provider] or chosen["defaults"]["models"][provider],
-        "effort": None
-        if provider == "antigravity"
-        else chosen["efforts"][provider] or chosen["defaults"]["effort"],
+    sign_in = {key: login.get(key) for key in ("account", "login_version")}
+    sign_in["provider"] = provider
+    http.patch("/api/v1/ai", json=sign_in | {"allowed": True}).raise_for_status()
+    return preview, sign_in | {
         "language": "en",
-        "allow_once": True,
         "digest": preview["digest"],
         "wish": wish,
     }
 
 
-def test_preview_and_start_require_the_cv_language(app, desk, owner_token, monkeypatch):
-    """Both previews and start refuse a missing language without starting work."""
+def test_a_preview_proposes_a_language_and_a_start_names_it(app, desk, owner_token, monkeypatch):
+    """The page begins with a language from Profile. What starts always says which one."""
     monkeypatch.setattr(browser, "blocked", lambda: None)
     path, _, _ = desk
     with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
         _, body = press(http, path)
         del body["language"]
-        for response in (
+        for shown in (
             http.get(path + "/preview"),
             http.post(path + "/preview", json={"wish": ""}),
-            http.post(path, json=body),
         ):
-            assert response.status_code == 422
+            assert shown.raise_for_status().json()["language"] == "Esperanto C1"
+        assert http.post(path, json=body).status_code == 422
         assert http.get(path).json() is None
 
 
@@ -392,8 +386,6 @@ def test_an_unusable_answer_and_one_disclosure(
             chosen = {"provider": "claude", "effort": "high"}
             http.patch("/api/v1/preparation", json=chosen).raise_for_status()
             preview, body = press(http, path, name)
-            old = http.post(path, json=body | {"model": "other"}).json()["error"]
-            assert old["code"] == "choice_changed" and http.get(path).json() is None
             refused = http.post(path, json=body | {"wish": "Something else."})
             assert refused.json()["error"]["code"] == "changed"
             start = http.post(path, json=body)
@@ -422,6 +414,35 @@ def test_an_unusable_answer_and_one_disclosure(
         assert marker not in str(seen) and marker not in caplog.text
     assert "FICTION999" not in str((seen["argv"], seen["env"], caplog.text))
     assert not (chai_home() / "runs/write").exists()
+
+
+def test_a_cv_needs_the_yes_until_its_text_goes(app, desk, clis, owner_token, monkeypatch):  # noqa: F811
+    """Nothing starts without it. Taken back while chai still checks, the text stays here."""
+    monkeypatch.setattr(browser, "blocked", lambda: None)
+    path, answer, _ = desk
+    clis("claude", claude(answer), login=LOGIN)
+    advance = writing._advance
+    with native(app) as url, httpx.Client(base_url=url, headers=owner_token["headers"]) as http:
+
+        def take_back():
+            """Press Take back in Settings."""
+            no = {"provider": "claude", "allowed": False}
+            http.patch("/api/v1/ai", json=no).raise_for_status()
+
+        def too_late(*args):
+            """Take it back just before the last check."""
+            take_back()
+            advance(*args)
+
+        _, body = press(http, path)
+        take_back()
+        assert http.post(path, json=body).json()["error"]["code"] == "permission"
+        assert http.get(path).json() is None
+        _, body = press(http, path)
+        monkeypatch.setattr(writing, "_advance", too_late)
+        http.post(path, json=body).raise_for_status()
+        assert finished(http, path)["code"] == "permission"
+    assert not any(run["prompt"] for run in clis.runs("claude"))
 
 
 def test_a_workspace_change_needs_a_new_yes(app, desk, clis, owner_token, monkeypatch):  # noqa: F811
@@ -485,10 +506,10 @@ def test_a_workspace_switch_during_the_last_database_check_stops_writing(
     clis("codex", {}, login=login | {"workspace": "home"})
     advance = writing._advance
 
-    def switch(ws, run_id, generation, reply):
+    def switch(*args):
         """Switch after preflight while the service still holds the release."""
-        advance(ws, run_id, generation, reply)
-        if reply is None:
+        advance(*args)
+        if args[-1] is None:
             clis("codex", {}, login=login | {"workspace": "office"})
 
     monkeypatch.setattr(writing, "_advance", switch)
@@ -1057,9 +1078,6 @@ def test_opening_rejected_before_launch(client, suffix):
             provider="claude",
             account=ACCOUNT,
             login_version="a" * 64,
-            model=None,
-            effort=None,
-            allow_once=True,
             digest="b" * 64,
             language="en",
         )

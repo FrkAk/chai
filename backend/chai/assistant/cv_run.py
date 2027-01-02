@@ -40,17 +40,23 @@ MESSAGES = {
 }
 
 
-class CVPermission(Input):
+class RunLogin(Input):
+    """The sign-in that the page names for a run."""
+
     provider: Harness
     account: str | None = Field(
         pattern=r"\S",
         max_length=500,
-        description="Account shown before allowing this run. Explicit null states that none was shown.",
+        description="Account shown before this run. Explicit null states that none was shown.",
     )
     login_version: str | None = Field(
         pattern="^[0-9a-f]{64}$",
         description="The login_version shown with the account, or null if none was shown.",
     )
+
+
+class CVRead(RunLogin, CVSource):
+    sent: str = Field(min_length=1, max_length=800000)
     model: str | None = Field(
         max_length=60,
         description="Model shown before allowing this run. Use the default from preparation if none was chosen.",
@@ -67,10 +73,6 @@ class CVPermission(Input):
         if value is not True:
             raise ValueError("Allow this run once.")
         return value
-
-
-class CVRead(CVPermission, CVSource):
-    sent: str = Field(min_length=1, max_length=800000)
 
 
 def known_code(code):

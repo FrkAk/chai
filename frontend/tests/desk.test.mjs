@@ -605,7 +605,7 @@ test("what did not work says the next step", () => {
   const refused = (code, status = 409) =>
     startRefused(new ApiError({ code, message: "No." }, status), "codex").what;
   assert.match(refused("changed"), /changed meanwhile/);
-  assert.match(refused("choice_changed"), /model or the effort has changed/);
+  assert.match(refused("permission"), /may not use Codex any more/);
   assert.match(refused("busy"), /another CV/);
   assert.match(refused("no_ad_text"), /no text for this ad/);
   assert.match(refused("no_facts"), /job, project or degree/);

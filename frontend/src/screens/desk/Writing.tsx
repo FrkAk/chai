@@ -21,7 +21,7 @@ import {
   type Run,
 } from "./cv";
 import { failure, interrupted } from "./cvWords";
-import { Permission } from "./sheets";
+import { MakeCv } from "./sheets";
 import { lookAt } from "./where";
 
 const STEPS = [
@@ -147,7 +147,7 @@ function DidNotWork({
           Add my own PDF
         </a>
       </div>
-      {asking && <Permission app={app} onClose={() => setAsking(false)} />}
+      {asking && <MakeCv app={app} onClose={() => setAsking(false)} />}
     </Sheet>
   );
 }

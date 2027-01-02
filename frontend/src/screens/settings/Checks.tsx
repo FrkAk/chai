@@ -14,9 +14,7 @@ import { cx } from "../../ui/cx";
 import { Input } from "../../ui/Field";
 import { answersTo, OLDEST_CHECKED, openLimits } from "../../shell/limit";
 import { formatDay } from "../../ui/format";
-import { Over } from "../../ui/Over";
 import { Code } from "../../ui/Paper";
-import { GoesAndStays } from "../../ui/Sheet";
 import { useSlip } from "../../ui/Slip";
 import { Startup } from "../ai/Startup";
 import { Get } from "../ai/Get";
@@ -312,36 +310,6 @@ function StartLine({ needed }: { needed: boolean }) {
   );
 }
 
-/** What a CV sends, for which chai asks each time. */
-function PaperSharing({ id, onClose }: { id: Provider; onClose: () => void }) {
-  return (
-    <Over title="What a CV sends" onClose={onClose}>
-      <p>
-        Chai asks you each time before {PROGRAMS[id].name} puts one together.
-      </p>
-      <GoesAndStays
-        to={PROGRAMS[id].company}
-        goes={[
-          "The job ad",
-          "Your checked facts, in the language of the CV",
-          "What stands under “What I am” in Profile",
-          "Your wish, if you write one",
-        ]}
-        stays={[
-          "Your name, email, phone and links from your profile",
-          "Facts you have hidden",
-          "Your notes",
-        ]}
-      />
-      <p>Facts marked “Ask first” go only if you say so for that one CV.</p>
-      <p>
-        For an old CV, chai finds your name and contact details here. You can
-        take more out of the text before you let AI read it.
-      </p>
-    </Over>
-  );
-}
-
 /** How many checks a day. */
 function Limits({
   used,
@@ -438,7 +406,6 @@ export function Running({
 }) {
   const { harness } = data;
   const [typed, setTyped] = useState<string>();
-  const [papers, setPapers] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const limit = typed ?? String(data.daily_limit);
   /** What is typed goes along, unless it cannot be right. */
@@ -517,17 +484,6 @@ export function Running({
           </section>
           {covers && <Background id={given} data={data} />}
           {limits}
-          <div className="ch-row wrap last">
-            <span className="grow">
-              Putting a CV together asks for its own permission.
-            </span>
-            <TextButton onClick={() => setPapers(true)}>
-              What that sends
-            </TextButton>
-          </div>
-          {papers && (
-            <PaperSharing id={given} onClose={() => setPapers(false)} />
-          )}
         </>
       )}
     </>

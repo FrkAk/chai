@@ -61,8 +61,8 @@ import { Employment, Failed } from "./sheets";
 import { NO_CV_LINE, OldLines } from "./OldLines";
 import "./profile.css";
 
-const CompareOnce = part(
-  () => import("./CompareOnce"),
+const AskProfile = part(
+  () => import("./AskProfile"),
   <Waiting>Opening the sheet</Waiting>,
 );
 
@@ -292,7 +292,8 @@ function Reader({ paste }: { paste: boolean }) {
 /** Show what goes to the chosen harness before asking for permission. */
 function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
   const { text, name, omitted, again } = useBringing();
-  const [compare, setCompare] = useState(false);
+  /** The window that compares, or shows the text before that. */
+  const [compare, setCompare] = useState<"compare" | "look">();
   const [none, setNone] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   const settledName = usePreviewText(name);
@@ -501,19 +502,25 @@ function Allow({ ai }: { ai: ReturnType<typeof useWhichAi> }) {
                       </p>
                       <Button
                         disabled={pending}
-                        onClick={() => setCompare(true)}
+                        onClick={() => setCompare("compare")}
                       >
                         Compare with Profile
                       </Button>
+                      <TextButton
+                        disabled={pending}
+                        onClick={() => setCompare("look")}
+                      >
+                        See what goes
+                      </TextButton>
                       {compare && (
-                        <CompareOnce
+                        <AskProfile
                           question={{
                             text: "Compare my old CV with my profile.",
-                            provider,
                             cv: { text, name, sent: sent.join("\n") },
                           }}
-                          program={program}
-                          onClose={() => setCompare(false)}
+                          provider={provider}
+                          look={compare === "look"}
+                          onClose={() => setCompare(undefined)}
                           onSent={() => {
                             navigate(href("profile", {}, { talk: "1" }));
                           }}

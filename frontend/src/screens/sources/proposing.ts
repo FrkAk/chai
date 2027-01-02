@@ -1,49 +1,10 @@
-// Asking the person's own AI for names of their work, and adding the searches
-// they chose. A proposal adds nothing: that is the person's press.
-import { useQuery } from "@tanstack/react-query";
+// Ending a request for names of the person's work, and adding the searches they
+// chose. A proposal adds nothing: that is the person's press.
 import { api, ApiError, call, type Schema } from "../../api/client";
 import { useApiMutation } from "../../query/mutation";
 import { writeSection } from "../../query/preferences";
-import { aiAsked } from "../../query/shell";
 import { sending, type Row } from "./names";
 import { TOUCHES } from "./queries";
-
-/** A program that was just stopped needs a moment to end. */
-const ENDING_MS = 5000;
-const AGAIN_MS = 500;
-
-/** Everything that would be sent, before the person allows it. */
-export function usePreview() {
-  return useQuery({
-    queryKey: ["sources", "proposal-preview"],
-    // What is allowed must be what is shown: never an older one.
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      call(api.GET("/api/v1/sources/proposal/preview", { signal })),
-  });
-}
-
-/** Allow the text once, and start. */
-export function useAsk() {
-  return useApiMutation({
-    // A refusal can mean that another model was chosen: that is read again too.
-    touches: ["sources", "preparation"],
-    networkMode: "always",
-    onSuccess: aiAsked,
-    mutationFn: async (body: Schema<"SearchProposalStart">) => {
-      const until = Date.now() + ENDING_MS;
-      for (;;)
-        try {
-          return await call(api.POST("/api/v1/sources/proposal", { body }));
-        } catch (error) {
-          const ending = error instanceof ApiError && error.code === "busy";
-          if (!ending || Date.now() > until) throw error;
-          await new Promise((done) => setTimeout(done, AGAIN_MS));
-        }
-    },
-  });
-}
 
 /** Stop the run, or forget its searches once the person decided. */
 export function useEnd(how: "stop" | "close") {

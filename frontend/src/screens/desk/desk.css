@@ -317,7 +317,6 @@
     overflow-wrap: anywhere;
   }
   .desk-words,
-  .desk-sent,
   .desk-text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -335,12 +334,6 @@
   .desk-to {
     color: inherit;
     font-weight: 700;
-  }
-  .desk-sent {
-    max-height: 320px;
-    overflow: auto;
-    padding: 12px 14px;
-    border: var(--line-control);
   }
   .desk-brief h2 {
     font-size: 28px;

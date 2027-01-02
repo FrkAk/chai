@@ -62,12 +62,11 @@ export const screens: Screen[] = [
           .click();
         const may = page.getByRole("dialog");
         if (step !== "choose") {
-          await may
-            .getByRole("button", { name: "English", exact: true })
-            .click();
           await expect(
-            may.getByRole("button", { name: "Allow and make it" }),
+            may.getByRole("button", { name: "Make it" }),
           ).toBeEnabled();
+          if (step === "preview")
+            await may.getByRole("button", { name: "See what goes" }).click();
           if (step === "large") {
             await may.getByRole("button", { name: "See it large" }).click();
             await expect(
@@ -75,6 +74,7 @@ export const screens: Screen[] = [
             ).toBeVisible();
           }
         } else {
+          await may.getByRole("button", { name: "Another language" }).click();
           await expect(
             may.getByText("Choose a language to continue."),
           ).toBeVisible();

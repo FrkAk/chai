@@ -16,7 +16,6 @@ async function setup(page: Page) {
   const data: Schema<"ProfileConversation"> = { version: 0, messages: [] };
   const seen: Schema<"ProfilePreview"> = {
     sent: "I used SQL.",
-    sharing: "",
     unchecked: 0,
     account: "reader@example.org",
     maker: "OpenAI",
@@ -1012,12 +1011,10 @@ for (const cv of [true, false])
     page,
   }) => checkNewFacts(page, cv));
 
-test("Group skills asks once and opens the comparison in Profile chat", async ({
+test("Group skills starts at one press and opens the comparison in Profile chat", async ({
   page,
 }) => {
   const { seen, sent } = await setup(page);
-  seen.sharing =
-    "Your checked, visible Profile entries, facts and skills go to the harness once. Your jobs keep their skills.";
   seen.sent = "Group my skills.";
   await page.route("**/api/v1/career/entries?*", async (r) => {
     const { items } = await (await r.fetch()).json();
@@ -1038,16 +1035,16 @@ test("Group skills asks once and opens the comparison in Profile chat", async ({
     });
   });
   await go(page, "profile");
-  await button(page, "Group skills").click();
+  const see = button(page, "See what goes to group skills");
+  await see.click();
   const dialog = page.getByRole("dialog", { name: "Group skills" });
-  await expect(dialog).toContainText("Your jobs keep their skills.");
-  await dialog.getByText("Show the text chai sends").click();
+  await expect(dialog).toContainText("It goes to");
   await expect(dialog).toContainText(seen.sent);
   await fitsViewport(page);
+  await button(page, "Not now").click();
+  await expect(see).toBeFocused();
   expect(sent).toHaveLength(0);
-  await button(page, "Allow and group once").click();
+  await button(page, "Group skills").click();
   await expect(input(page)).toBeVisible();
-  expect(sent).toMatchObject([
-    { group_skills: true, text: seen.sent, allow: true },
-  ]);
+  expect(sent).toMatchObject([{ group_skills: true, text: seen.sent }]);
 });

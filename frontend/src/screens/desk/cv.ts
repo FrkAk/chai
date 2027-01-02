@@ -34,10 +34,10 @@ export const nowWriting = (id: string, cv_writing: Application["cv_writing"]) =>
     (app) => app && { ...app, cv_writing },
   );
 
-/** Everything that would be sent, before the person allows it. */
+/** What a CV would be made with. Without a language the service proposes one; null waits. */
 export function usePreview(
   id: string,
-  language: string | undefined,
+  language: string | null | undefined,
   ask: string[],
   wish: string,
   in_short: Answers,
@@ -56,20 +56,21 @@ export function usePreview(
       look,
       with_photo,
     ],
-    // What is allowed must be what is shown: never an older one.
+    // What goes must be what is shown: never an older one.
     gcTime: 0,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
-    queryFn: language
-      ? ({ signal }) =>
-          call(
-            api.POST("/api/v1/applications/{application_id}/cv/preview", {
-              params: { path: { application_id: id } },
-              body: { ask, language, wish, in_short, look, with_photo },
-              signal,
-            }),
-          )
-      : skipToken,
+    queryFn:
+      language !== null
+        ? ({ signal }) =>
+            call(
+              api.POST("/api/v1/applications/{application_id}/cv/preview", {
+                params: { path: { application_id: id } },
+                body: { ask, language, wish, in_short, look, with_photo },
+                signal,
+              }),
+            )
+        : skipToken,
   });
 }
 
@@ -116,11 +117,10 @@ export function useRefreshDesk(run: Run | null | undefined) {
   }, [state, run?.id, run?.code]);
 }
 
-/** Allow it once, and start. */
+/** Start it. */
 export function useStart(id: string) {
   return useApiMutation({
-    // A refusal can mean that another model was chosen: that is read again too.
-    touches: ["applications", "preparation"],
+    touches: ["applications"],
     onSuccess: aiAsked,
     mutationFn: (body: Schema<"CVStart">) =>
       call(

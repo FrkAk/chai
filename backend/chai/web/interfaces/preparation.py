@@ -1,11 +1,11 @@
-"""One permission for one CV. The owner reviews the result."""
+"""One press for one CV. The owner reviews the result."""
 
 from typing import Annotated, Literal
 
 from fastapi import Request
 from pydantic import Field
 
-from ...assistant.cv_run import CVPermission
+from ...assistant.cv_run import RunLogin
 from ...desk import writing
 from ...desk.snapshot import Line, Look
 from ...models import Identifier, Input, Language, Versioned
@@ -26,7 +26,11 @@ Answers = Annotated[
 class CVQuery(Input):
     look: Look | None = None
     with_photo: bool | None = None
-    language: Language
+    language: Language | None = Field(
+        default=None,
+        description="Left out: the ad's language if Profile has it, else that of the last CV, else "
+        "the first one in Profile.",
+    )
     ask: list[Identifier] = Field(default_factory=list)
 
 
@@ -35,7 +39,7 @@ class CVWish(CVQuery):
     in_short: Answers
 
 
-class CVStart(CVPermission):
+class CVStart(RunLogin):
     look: Look = Look.CLASSIC
     with_photo: bool = False
     language: Language
@@ -84,7 +88,7 @@ def cv_preview_wish(ws: WS, application_id: str, body: CVWish, request: Request)
     mcp=False,
 )
 async def cv_start(ws: WS, application_id: str, body: CVStart, request: Request) -> CVRun:
-    """Allow one request to write the whole CV for this job. Read the draft before using it."""
+    """Write the whole CV for this job with one request. Read the draft before using it."""
     return await writing.start(ws, application_id, body, request)
 
 
