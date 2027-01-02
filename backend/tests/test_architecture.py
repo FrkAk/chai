@@ -43,13 +43,15 @@ RUNNER = {
 HELPER = "assistant/helper.py"
 PROCESS_IMPORTS = {"PIPE", "Popen", "TimeoutExpired"}
 # The look whether the port is free on ::1, the CLI's REST client, the server listener and
-# its local control socket, and the separate request for chai's latest release.
+# its local control socket, the listeners for phones, and the separate request for chai's
+# latest release.
 TRANSPORT = {
     "updates.py": {"httpx"},
     "local_address.py": {"socket"},
     "cli/client.py": {"httpx"},
     "cli/start.py": {"socket"},
     "web/background.py": {"socket"},
+    "web/phone.py": {"socket"},
 }
 
 
@@ -307,7 +309,12 @@ def test_local_sockets_only_listen_or_connect_over_unix():
             if not isinstance(node, ast.Call):
                 continue
             function = ast.unparse(node.func)
-            if not function.startswith("socket.") or function == "socket.create_server":
+            if name == "web/phone.py":
+                assert not function.endswith(("connect", "connect_ex", "connection")), name
+            if not function.startswith("socket.") or function in {
+                "socket.create_server",
+                "socket.if_nametoindex",
+            }:
                 continue
             assert function == "socket.socket", name
             assert (node.args and ast.unparse(node.args[0]) == "socket.AF_UNIX") or any(

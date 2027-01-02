@@ -6308,6 +6308,10 @@ export interface components {
     PhoneStatus: {
       networks: Array<components["schemas"]["PhoneNetwork"]>;
       on: boolean;
+      /**
+       * Why chai knows no network and is closed.
+       */
+      problem: string | null;
     };
     PhotoUpdate: { expected_version: number; png: string };
     PlaceMatch: {

@@ -6,7 +6,8 @@ import ipaddress
 import logging
 import os
 import re
-import sqlite3
+import socket
+import struct
 import sys
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -18,6 +19,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from ..common import encode, now
 from ..errors import DomainError, conflict
@@ -32,6 +34,8 @@ PRIVATE = [
     for one in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
 ]
 LOOK_SECONDS = 5
+# How long chai waits for a phone that sends and takes nearly nothing.
+PATIENCE = 10
 
 
 def private(address):
@@ -72,7 +76,7 @@ def routers():
 
 
 def networks():
-    """This computer's private networks as (network, address), those with a router first.
+    """This computer's private networks as (network, address, card), those with a router first.
 
     A network is its address range with its router. Without a router it is only the address,
     which another network can give this computer too.
@@ -89,10 +93,10 @@ def networks():
             if name in known:
                 if known[name]:
                     area = ipaddress.ip_network(f"{ip.ip}/{ip.network_prefix}", strict=False)
-                    found.append((f"{area} {known[name]}", ip.ip))
+                    found.append((f"{area} {known[name]}", ip.ip, name))
             elif not Path(f"/sys/class/net/{name}/bridge").exists():
                 # A bridge without a router leads to containers on this computer.
-                found.append((ip.ip, ip.ip))
+                found.append((ip.ip, ip.ip, name))
     return sorted(found, key=lambda one: one[0] == one[1])
 
 
@@ -147,6 +151,91 @@ def check(request):
         raise DomainError(403, "at_computer", "This works only on the computer chai runs on.")
 
 
+class Entrance(socket.socket):
+    """The socket of one listener. It answers only computers in the network of its card."""
+
+    def __init__(self, address, port, card):
+        """Take the address, or raise OSError."""
+        super().__init__(socket.AF_INET, socket.SOCK_STREAM)
+        self.taken = []
+        try:
+            # Without this, another network that the computer is in reaches the address too.
+            if sys.platform == "darwin":
+                # IP_BOUND_IF, which Python does not name: answers leave only by this card.
+                self.setsockopt(socket.IPPROTO_IP, 25, socket.if_nametoindex(card))
+            else:
+                self.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, card.encode())
+            self.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.bind((address, port))
+        except OSError:
+            self.close()
+            raise
+
+    def accept(self):
+        """Hang up at once while 64 others are open: chai may open only so many files.
+
+        Counted here, because a protocol does not see who never ends the TLS handshake. After
+        this error asyncio goes on with the next connection.
+        """
+        connection, sender = super().accept()
+        self.taken = [one for one in self.taken if one.fileno() != -1]
+        if len(self.taken) >= 64:
+            connection.close()
+            raise ConnectionAbortedError
+        self.taken.append(connection)
+        return connection, sender
+
+    def drop(self):
+        """Let every connection end with a reset: the system forgets what still waits to be sent."""
+        for one in self.taken:
+            if one.fileno() != -1:
+                one.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+
+class Line(H11Protocol):
+    """A connection of a phone. It ends when chai waits for the phone and hardly anything comes."""
+
+    def __init__(self, **options):
+        """Take uvicorn's own options. What a phone asks for is not in the access log."""
+        super().__init__(**options)
+        self.access_log = False
+        self.seen, self.moved = None, 0
+
+    def connection_made(self, transport):
+        """Begin to look."""
+        super().connection_made(transport)
+        self._look()
+
+    def connection_lost(self, exc):
+        """End the look."""
+        self.timer.cancel()
+        super().connection_lost(exc)
+
+    def data_received(self, data):
+        """Count what the phone sends."""
+        self.moved += len(data)
+        super().data_received(data)
+
+    def resume_writing(self):
+        """The phone took most of what waited for it."""
+        self.moved += 20_000
+        super().resume_writing()
+
+    def _look(self):
+        """Hang up when the same thing waited for the phone all the time and under 20 kB moved."""
+        cycle = self.cycle
+        waits = (
+            cycle is None
+            or cycle.response_complete
+            or self.flow.write_paused
+            or (cycle.more_body and not self.flow.read_paused)
+        )
+        if waits and self.seen == (cycle,) and self.moved < 20_000:
+            return self.transport.abort()
+        self.seen, self.moved = (cycle,) if waits else None, 0
+        self.timer = self.loop.call_later(PATIENCE, self._look)
+
+
 class Door:
     """The listeners for phones, beside the one on 127.0.0.1 and with the same life."""
 
@@ -156,7 +245,7 @@ class Door:
         self.workspace = server.config.app.state.workspace
         self.file = self.workspace.db.path.with_suffix(".phone.pem")
         self.port = server.servers[0].sockets[0].getsockname()[1]
-        self.listeners, self.problems = {}, {}
+        self.listeners, self.problems, self.fault = {}, {}, None
         # Chai answers 24 requests at once. Strangers in the network cannot take them all.
         self.slots = asyncio.Semaphore(12)
         self.lock = asyncio.Lock()
@@ -171,8 +260,8 @@ class Door:
                 await asyncio.sleep(LOOK_SECONDS)
         finally:
             async with self.lock:
-                for address in list(self.listeners):
-                    self._close(address)
+                for place in list(self.listeners):
+                    self._close(place)
 
     async def stop(self):
         """Close for good, before the workspace closes."""
@@ -185,23 +274,34 @@ class Door:
         ``switch`` reads the networks even while none is confirmed.
         """
         async with self.lock:
+            fault = None
             try:
                 found, chosen = await asyncio.to_thread(self._read, switch)
-            except OSError, ValueError, sqlite3.Error:
+            except Exception as error:  # noqa: BLE001 - whatever it is, close and try again
                 found, chosen = [], []
-            wanted = {address for network, address in found if network in chosen}
+                fault = "Chai could not look at the networks of this computer. It tries again."
+                if not self.fault:
+                    LOG.warning("Could not read the networks for phones (%s).", reason(error))
+            self.fault = fault
+            # Two cards in one network: Linux takes a packet for either address on both.
+            wanted = {
+                (address, card)
+                for network, address, _ in found
+                for other, _, card in found
+                if network == other and network in chosen
+            }
             if self.watch.done():
                 wanted = set()
-            for address in self.listeners.keys() - wanted:
-                self._close(address)
+            for place in self.listeners.keys() - wanted:
+                self._close(place)
             problems = {}
-            for address in wanted - self.listeners.keys():
+            for place in wanted - self.listeners.keys():
                 try:
-                    await self._open(address)
-                except OSError as error:
-                    problems[address] = "Chai could not open this address. It tries again."
-                    if address not in self.problems:
-                        LOG.warning("Could not open chai for phones: %s", error)
+                    await self._open(*place)
+                except Exception as error:  # noqa: BLE001 - whatever it is, try again
+                    problems[place] = "Chai could not open this address. It tries again."
+                    if place not in self.problems:
+                        LOG.warning("Could not open chai for phones (%s).", reason(error))
             self.problems = problems
             return found
 
@@ -210,7 +310,7 @@ class Door:
         chosen = confirmed(self.workspace)
         return networks() if chosen or switch else [], chosen
 
-    async def _open(self, address):
+    async def _open(self, address, card):
         """Listen with TLS on one address, at chai's own port or the next free one."""
         await asyncio.to_thread(certificate, self.file)
         config = uvicorn.Config(
@@ -218,44 +318,51 @@ class Door:
             interface="asgi3",
             ssl_certfile=self.file,
             log_config=None,
-            access_log=False,
             proxy_headers=False,
             ws="none",
         )
         config.load()
         # The shared state lets a stop and an update count these requests too.
         protocol = partial(
-            config.http_protocol_class,
+            Line,
             config=config,
             server_state=self.server.server_state,
             app_state=self.server.lifespan.state,
         )
         for port in range(self.port, min(self.port + 10, 65536)):
             try:
-                self.listeners[address] = await self.loop.create_server(
-                    protocol, address, port, ssl=config.ssl, ssl_handshake_timeout=10
+                entrance = Entrance(address, port, card)
+                listener = await self.loop.create_server(
+                    protocol, sock=entrance, ssl=config.ssl, ssl_handshake_timeout=PATIENCE
                 )
+                self.listeners[address, card] = listener, entrance
                 return
             except OSError as error:
                 if error.errno != errno.EADDRINUSE:
                     raise
         raise OSError(errno.EADDRINUSE, "These ports are in use.")
 
-    def _close(self, address):
-        """Take no new connection and cut the open ones."""
-        listener = self.listeners.pop(address)
+    def _close(self, place):
+        """Take no new connection and cut the open ones, also in the middle of a file."""
+        listener, entrance = self.listeners.pop(place)
         listener.close()
-        listener.close_clients()
+        entrance.drop()
+        listener.abort_clients()
 
     async def _app(self, scope, receive, send):
         """Mark the request as a phone's. Nothing a phone sends can set or remove the mark."""
         async with self.slots:
             await self.server.config.app({**scope, "phone": True}, receive, send)
 
-    def url(self, address):
+    def url(self, address, card):
         """Where a phone finds chai at this address, while it is open."""
-        if listener := self.listeners.get(address):
-            return f"https://{address}:{listener.sockets[0].getsockname()[1]}"
+        if place := self.listeners.get((address, card)):
+            return f"https://{address}:{place[1].getsockname()[1]}"
+
+
+def reason(error):
+    """What the log says of a fault. The text of an error can name an address."""
+    return getattr(error, "strerror", None) or type(error).__name__
 
 
 def confirmed(ws):
@@ -282,16 +389,17 @@ def status(ws, request):
     chosen = confirmed(ws)
     return {
         "on": bool(chosen),
+        "problem": door.fault,
         "networks": [
             {
                 "network": network,
                 "address": address,
                 "by_address": network == address,
                 "confirmed": network in chosen,
-                "url": door.url(address),
-                "problem": door.problems.get(address),
+                "url": door.url(address, card),
+                "problem": door.problems.get((address, card)),
             }
-            for network, address in found
+            for network, address, card in found
         ],
     }
 

@@ -3,10 +3,14 @@
 Its listeners are real and stay on 127.0.0.1: the networks are invented.
 """
 
+import asyncio
+import errno
+import logging
 import socket
 import ssl
 import sys
-from contextlib import contextmanager
+import time
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
 from ipaddress import ip_network
 from pathlib import Path
@@ -16,9 +20,12 @@ from types import SimpleNamespace
 import httpx
 import ifaddr
 import pytest
+import uvicorn
 from cryptography import x509
+from starlette.requests import Request
 
 from assistant.test_helper import native, until
+from chai.errors import DomainError
 from chai.store.operations import open_continuity, seal_continuity
 from chai.web import phone
 from chai.web.app import create_app
@@ -26,13 +33,14 @@ from conftest import PASSWORD
 
 HOME = "192.168.50.0/24 02:00:5e:10:00:01"
 CAFE = "192.168.50.0/24 02:00:5e:10:00:99"
+LOOPBACK = "lo0" if sys.platform == "darwin" else "lo"
 PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"
 
 
 @pytest.fixture
 def here(monkeypatch):
     """The networks this computer is in, for a test to change."""
-    found = [(HOME, "127.0.0.1")]
+    found = [(HOME, "127.0.0.1", LOOPBACK)]
     monkeypatch.setattr(phone, "networks", lambda: list(found))
     monkeypatch.setattr(phone, "PRIVATE", [*phone.PRIVATE, ip_network("127.0.0.0/8")])
     monkeypatch.setattr(phone, "LOOK_SECONDS", 0.05)
@@ -81,6 +89,58 @@ def sign_in(computer, url):
         session = browser.get("/api/v1/auth/session").json()
         browser.headers["X-CSRF-Token"] = session["csrf_token"]
         yield browser
+
+
+@contextmanager
+def line(url, buffer=None):
+    """An open TLS connection. ``buffer`` keeps what it takes unread small."""
+    url = httpx.URL(url)
+    with socket.socket() as plain:
+        plain.settimeout(5)
+        if buffer:
+            plain.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, buffer)
+        plain.connect((url.host, url.port))
+        with ssl._create_unverified_context().wrap_socket(plain) as secured:
+            yield secured
+
+
+def head(url, request, **headers):
+    """The first lines of a request."""
+    lines = [f"{request} HTTP/1.1", f"Host: {httpx.URL(url).netloc.decode()}"]
+    lines += [f"{name.replace('_', '-')}: {value}" for name, value in headers.items()]
+    return ("\r\n".join(lines) + "\r\n\r\n").encode()
+
+
+def half_sent(url):
+    """A sign-in whose body never comes."""
+    return head(url, "POST /api/v1/auth/device", Content_Type="application/json", Content_Length=9)
+
+
+def ended(line):
+    """Whether the other side hangs up, after what was still on its way."""
+    try:
+        while line.recv(65536):
+            pass
+    except TimeoutError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
+def phones(app):
+    """The open connections at the door, and every request that is running."""
+    state = app.state.workspace.phone.server.server_state
+    return [one for one in state.connections if one.scheme == "https"], state.tasks
+
+
+def reserve(browser, size):
+    """The address and the headers for one upload of a phone."""
+    wish = {"title": "Synthetic analyst", "posting": "Model data."}
+    job = browser.post("/api/v1/jobs", json=wish).raise_for_status().json()
+    grant = {"owner_type": "job", "owner_id": job["id"], "name": "paper.pdf", "size": size}
+    grant = browser.post("/api/v1/files/uploads", json=grant).raise_for_status().json()
+    return httpx.URL(grant["url"]).path, grant["headers"]
 
 
 def reached(url):
@@ -156,6 +216,38 @@ def test_the_password_does_not_work_at_the_door(computer):
             assert refused.json()["error"]["code"] == "at_computer"
 
 
+def test_a_sign_in_with_the_password_counts_for_nothing_at_the_door(app, computer):
+    url = choose(computer, HOME)["networks"][0]["url"]
+    owner = {"Cookie": f"{app.state.auth.cookie}={computer.cookies[app.state.auth.cookie]}"}
+    owner |= {"X-CSRF-Token": computer.headers["X-CSRF-Token"], "Origin": url}
+    with through(url, headers=owner) as browser:
+        assert browser.get("/api/v1/auth/session").json()["authenticated"] is False
+        for path in ("jobs", "backup", "tokens", "devices"):
+            assert browser.get(f"/api/v1/{path}").status_code == 401
+        key = {"name": "Synthetic", "kind": "owner"}
+        assert browser.post("/api/v1/tokens", json=key).status_code == 401
+    assert computer.get("/tokens").json()["items"] == []
+
+
+def test_a_second_host_line_is_refused():
+    headers = [(b"host", b"192.168.50.20:24240"), (b"host", b"chai.example.org")]
+    scope = {"type": "http", "path": "/", "headers": headers, "server": ("192.168.50.20", 24240)}
+    with pytest.raises(DomainError) as refused:
+        phone.check(Request(scope | {"client": ("192.168.50.77", 5000)}))
+    assert refused.value.status == 421
+
+
+def test_the_door_believes_no_forwarded_sender_and_opens_no_websocket(computer, monkeypatch):
+    opened = []
+    monkeypatch.setitem(uvicorn.config.WS_PROTOCOLS, "auto", lambda **_: opened.append(1))
+    url = choose(computer, HOME)["networks"][0]["url"]
+    upgrade = {"Connection": "Upgrade", "Upgrade": "websocket"}
+    with through(url) as browser:
+        for headers in ({"X-Forwarded-For": "203.0.113.9"}, upgrade):
+            assert browser.get("/health", headers=headers).status_code == 200
+    assert not opened
+
+
 def test_a_sender_from_the_internet_is_refused(computer, monkeypatch):
     url = choose(computer, HOME)["networks"][0]["url"]
     monkeypatch.setattr(phone, "PRIVATE", [ip_network("192.168.0.0/16")])
@@ -168,28 +260,52 @@ def test_the_door_follows_the_confirmed_networks_by_itself(app, computer, here):
     writes = "SELECT (SELECT count(*) FROM events),(SELECT max(updated_at) FROM settings)"
     before = app.state.workspace.db.one(writes)
     # The same addresses behind another router are another network.
-    here[:] = [(CAFE, "127.0.0.1")]
+    here[:] = [(CAFE, "127.0.0.1", LOOPBACK)]
     until(lambda: not reached(url))
     state = computer.get("/phone").json()
     assert state["on"] and not state["networks"][0]["confirmed"]
     # No network at all, then the Wi-Fi comes back.
     here.clear()
-    assert computer.get("/phone").json() == {"on": True, "networks": []}
-    here[:] = [(HOME, "127.0.0.1")]
+    assert computer.get("/phone").json() == {"on": True, "problem": None, "networks": []}
+    here[:] = [(HOME, "127.0.0.1", LOOPBACK)]
     until(lambda: reached(url))
     assert app.state.workspace.db.one(writes) == before
 
-    here[:] = [(CAFE, "127.0.0.1")]
+    here[:] = [(CAFE, "127.0.0.1", LOOPBACK)]
     until(lambda: not reached(url))
     assert choose(computer, CAFE)["networks"][0]["url"]
     here.clear()
     until(lambda: not reached(url))
-    here[:] = [(HOME, "127.0.0.1")]
+    here[:] = [(HOME, "127.0.0.1", LOOPBACK)]
     until(lambda: reached(url))
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux refuses the packet itself")
+def test_the_door_answers_only_at_the_card_of_the_confirmed_network(app, computer, here):
+    others = [name for _, name in socket.if_nameindex() if name != LOOPBACK]
+    if not others:
+        pytest.skip("this computer has only one card")
+    here[:] = [(HOME, "127.0.0.1", others[0])]
+    url = choose(computer, HOME)["networks"][0]["url"]
+    # These packets come in by the loopback card.
+    assert url and not reached(url)
+    # Two cards in one network: a packet for either address can come in by both.
+    here[:] = [(HOME, "127.0.0.1", others[0]), (HOME, "127.0.0.2", LOOPBACK)]
+    until(lambda: reached(url))
+    assert len(app.state.workspace.phone.listeners) == 4
+    here[:] = [(HOME, "127.0.0.1", others[0]), (CAFE, "127.0.0.2", LOOPBACK)]
+    until(lambda: not reached(url))
+
+
+def test_a_system_that_refuses_the_card_keeps_the_door_closed(computer, here, caplog):
+    here[:] = [(HOME, "127.0.0.1", "missing0")]
+    (network,) = choose(computer, HOME)["networks"]
+    assert network["url"] is None and network["problem"]
+    assert "Could not open chai for phones" in caplog.text and "127.0.0.1" not in caplog.text
+
+
 def test_a_press_confirms_only_the_network_the_person_saw(computer, here):
-    here[:] = [(CAFE, "127.0.0.1")]
+    here[:] = [(CAFE, "127.0.0.1", LOOPBACK)]
     refused = computer.patch("/phone", json={"network": HOME})
     assert (refused.status_code, refused.json()["error"]["code"]) == (409, "conflict")
     assert computer.get("/phone").json()["on"] is False
@@ -212,21 +328,31 @@ def test_only_the_browser_at_the_computer_has_the_switch(app, computer, token):
     assert reached(url)
 
 
-def test_switching_off_cuts_open_connections_and_forgets_every_network(app, computer):
-    url = httpx.URL(choose(computer, HOME)["networks"][0]["url"])
-    context = ssl._create_unverified_context()
-    with (
-        # Shorter than the time after which chai ends an idle connection by itself.
-        socket.create_connection((url.host, url.port), timeout=2) as plain,
-        context.wrap_socket(plain) as line,
-    ):
-        line.sendall(f"GET /health HTTP/1.1\r\nHost: {url.netloc.decode()}\r\n\r\n".encode())
-        assert line.recv(9) == b"HTTP/1.1 "
+def test_switching_off_cuts_every_connection_and_forgets_every_network(app, computer):
+    url = choose(computer, HOME)["networks"][0]["url"]
+    with sign_in(computer, url) as browser:
+        size = 8 * 1024**2
+        path, headers = reserve(browser, size)
+        stored = browser.put(path, content=bytes(size), headers=headers).raise_for_status().json()
+        path, headers = reserve(browser, 30)
+        cookie = "; ".join(f"{one.name}={one.value}" for one in browser.cookies.jar)
+    with line(url) as idle, line(url, 4096) as reader, line(url) as sender:
+        idle.sendall(head(url, "GET /health"))
+        assert idle.recv(9) == b"HTTP/1.1 "
+        reader.sendall(head(url, f"GET /api/v1/files/{stored['id']}/content", Cookie=cookie))
+        assert reader.recv(9) == b"HTTP/1.1 "
+        sender.sendall(head(url, f"PUT {path}", Content_Length=30, **headers) + b"half of it")
+        open_lines, running = phones(app)
+        until(lambda: len(running) == 2)
         state = choose(computer, None)
         assert state["on"] is False and not state["networks"][0]["confirmed"]
-        while line.recv(4096):
-            pass  # what was on its way, then the end
-    assert not reached(str(url))
+        # At once: the reader still takes nothing and the sender has not hung up.
+        until(lambda: not phones(app)[0] and not running, seconds=2)
+        assert len(open_lines) >= 3 and ended(idle) and ended(sender)
+        with pytest.raises(ConnectionResetError):
+            while reader.recv(65536):
+                pass
+    assert not reached(url)
     assert computer.get("/auth/session").json()["authenticated"]
 
 
@@ -276,7 +402,7 @@ def test_a_copy_without_its_marker_opens_nothing(app):
 def test_a_door_that_cannot_open_leaves_chai_alone_and_tries_again(computer, monkeypatch, caplog):
     def full(path):
         """A disk without room for the certificate."""
-        raise OSError("No space left on device")
+        raise OSError(errno.ENOSPC, "No space left on device")
 
     with monkeypatch.context() as patch:
         patch.setattr(phone, "certificate", full)
@@ -289,7 +415,7 @@ def test_a_door_that_cannot_open_leaves_chai_alone_and_tries_again(computer, mon
     until(lambda: computer.get("/phone").json()["networks"][0]["url"])
 
 
-def test_networks_that_cannot_be_read_close_the_door(computer, monkeypatch):
+def test_networks_that_cannot_be_read_close_the_door(computer, monkeypatch, caplog):
     url = choose(computer, HOME)["networks"][0]["url"]
 
     def unreadable():
@@ -306,29 +432,113 @@ def test_networks_that_cannot_be_read_close_the_door(computer, monkeypatch):
         """A fault nobody expects."""
         raise RuntimeError
 
-    monkeypatch.setattr(phone, "networks", broken)
-    until(lambda: not reached(url))
+    with monkeypatch.context() as patch:
+        patch.setattr(phone, "networks", broken)
+        until(lambda: not reached(url))
+        state = computer.get("/phone").json()
+        assert state["on"] and state["problem"] and state["networks"] == []
+        assert caplog.text.count("(RuntimeError)") == 1
+    until(lambda: reached(url))
+    with monkeypatch.context() as patch:
+        patch.setattr(phone, "certificate", lambda path: broken())
+        choose(computer, None)
+        assert choose(computer, HOME)["networks"][0]["problem"]
+    until(lambda: computer.get("/phone").json()["networks"][0]["url"])
+
+
+def test_the_door_opens_nothing_after_its_end(app, computer):
+    door = app.state.workspace.phone
+    asyncio.run_coroutine_threadsafe(door.stop(), door.loop).result(timeout=5)
+    assert choose(computer, HOME)["networks"][0]["url"] is None
+
+
+def test_the_log_of_requests_goes_on_and_names_no_phone(app, here, owner_session, caplog):
+    with running(app, owner_session) as computer:
+        log = logging.getLogger("uvicorn.access")
+        log.addHandler(caplog.handler)
+        log.setLevel(logging.INFO)
+        url = choose(computer, HOME)["networks"][0]["url"]
+        assert reached(url)
+        computer.get("/jobs").raise_for_status()
+        log.removeHandler(caplog.handler)
+    asked = [record.getMessage() for record in caplog.records if record.name == "uvicorn.access"]
+    assert "/jobs" in asked[-1] and not any("/health" in one for one in asked)
 
 
 def test_slow_strangers_do_not_take_the_computers_place(app, computer):
-    url = httpx.URL(choose(computer, HOME)["networks"][0]["url"])
+    url = choose(computer, HOME)["networks"][0]["url"]
     app.state.device_guard.per_client = 1000
-    context, lines = ssl._create_unverified_context(), []
-    try:
+    with ExitStack() as held:
         for _ in range(30):
-            line = context.wrap_socket(socket.create_connection((url.host, url.port), timeout=5))
-            lines.append(line)
-            head = f"POST /api/v1/auth/device HTTP/1.1\r\nHost: {url.netloc.decode()}\r\n"
-            line.sendall(
-                f"{head}Content-Type: application/json\r\nContent-Length: 9\r\n\r\n".encode()
-            )
+            held.enter_context(line(url)).sendall(half_sent(url))
         # A stop and an update count them like every other request.
-        state = app.state.workspace.phone.server.server_state
-        until(lambda: len(state.tasks) == 30)
+        until(lambda: len(phones(app)[1]) == 30)
         assert computer.get("/jobs", timeout=5).status_code == 200
-    finally:
-        for line in lines:
-            line.close()
+
+
+def test_who_sends_or_takes_nearly_nothing_is_cut_off(app, computer, monkeypatch):
+    url = choose(computer, HOME)["networks"][0]["url"]
+    with sign_in(computer, url) as browser:
+        size = 8 * 1024**2
+        path, headers = reserve(browser, size)
+        stored = browser.put(path, content=bytes(size), headers=headers).raise_for_status().json()
+        cookie = "; ".join(f"{one.name}={one.value}" for one in browser.cookies.jar)
+    monkeypatch.setattr(phone, "PATIENCE", 0.3)
+    app.state.device_guard.per_client = 1000
+    choose(computer, None)
+    url = choose(computer, HOME)["networks"][0]["url"]
+    with ExitStack() as held:
+        address = (httpx.URL(url).host, httpx.URL(url).port)
+        silent = held.enter_context(socket.create_connection(address, timeout=3))
+        secured, begun = held.enter_context(line(url)), held.enter_context(line(url))
+        begun.sendall(b"GET /health HTTP/1.1\r\n")
+        reader = held.enter_context(line(url, 4096))
+        reader.sendall(head(url, f"GET /api/v1/files/{stored['id']}/content", Cookie=cookie))
+        for _ in range(14):
+            held.enter_context(line(url)).sendall(half_sent(url))
+        assert ended(silent) and ended(secured) and ended(begun)
+        # They still hold their ends, and no place, no request and no connection is left.
+        until(lambda: not phones(app)[0] and not phones(app)[1], seconds=3)
+        assert reached(url)
+
+
+def test_a_slow_upload_and_a_long_answer_are_not_cut_off(app, computer, monkeypatch):
+    monkeypatch.setattr(phone, "PATIENCE", 0.3)
+    url = choose(computer, HOME)["networks"][0]["url"]
+    documents = app.state.workspace.documents
+    files = documents.list_files
+
+    def slowly(**query):
+        """Work that takes chai longer than it waits for a phone."""
+        time.sleep(1)
+        return files(**query)
+
+    def pieces():
+        """A paper over a slow Wi-Fi."""
+        for _ in range(6):
+            yield bytes(30_000)
+            time.sleep(0.2)
+
+    with sign_in(computer, url) as browser:
+        path, headers = reserve(browser, 180_000)
+        headers |= {"Content-Length": "180000"}
+        assert browser.put(path, content=pieces(), headers=headers).status_code < 300
+        monkeypatch.setattr(documents, "list_files", slowly)
+        assert browser.get("/api/v1/files").status_code == 200
+
+
+def test_strangers_cannot_use_up_what_chai_may_open(computer):
+    url = choose(computer, HOME)["networks"][0]["url"]
+    address = (httpx.URL(url).host, httpx.URL(url).port)
+    with ExitStack() as held:
+        # None of them begins the TLS handshake.
+        first, *_ = [
+            held.enter_context(socket.create_connection(address, timeout=2)) for _ in range(64)
+        ]
+        assert ended(held.enter_context(socket.create_connection(address, timeout=2)))
+        assert computer.get("/jobs").status_code == 200
+        first.close()
+        until(lambda: reached(url))
 
 
 @pytest.mark.parametrize("reason", ["container", "CHAI_PUBLIC_URL", "CHAI_TRUSTED_PROXIES"])
@@ -454,7 +664,7 @@ def test_only_private_ipv4_networks_are_offered(monkeypatch):
     monkeypatch.setattr(phone, "routers", lambda: {"wlan0": "02:00:5e:10:00:01", "eth0": None})
     monkeypatch.setattr(Path, "exists", lambda path: str(path) == "/sys/class/net/docker0/bridge")
     assert phone.networks() == [
-        (HOME, "192.168.50.20"),
-        (HOME, "192.168.50.21"),
-        ("100.101.102.103", "100.101.102.103"),
+        (HOME, "192.168.50.20", "wlan0"),
+        (HOME, "192.168.50.21", "wlan0"),
+        ("100.101.102.103", "100.101.102.103", "tailscale0"),
     ]

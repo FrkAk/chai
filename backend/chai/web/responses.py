@@ -1743,6 +1743,7 @@ class PhoneNetwork(BaseModel):
 
 class PhoneStatus(BaseModel):
     on: bool
+    problem: str | None = Field(description="Why chai knows no network and is closed.")
     networks: list[PhoneNetwork]
 
 
