@@ -836,8 +836,9 @@ def test_the_job_checks_go_on_beside_an_answer_and_a_cv(page, app, owner_token, 
     """While two runs that the person started hang, job after job is handed out and checked."""
     monkeypatch.setattr(browser, "blocked", lambda: None)
     page.clis("claude", {"hang": True}, Ahorn=claude(FITS), Birke=claude(FITS))
+    say_yes(page.ws, test_answer.test_match.ACCOUNT)
     at_work = page.ws.helper.running
-    send(page, press(page)[1] | {"allow": True})
+    send(page, press(page)[1])
     cv = f"/api/v1/applications/{page.key}/cv"
     page.http.post(cv, json=test_writing.press(page.http, cv)[1]).raise_for_status()
     until(lambda: set(at_work) == {"chat", "make_cv"})
