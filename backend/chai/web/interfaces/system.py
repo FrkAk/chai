@@ -14,7 +14,7 @@ from ...desk import settings as preparation
 from ...jobs.judging import permission
 from ...models import Harness, Input
 from ...store import backups
-from .. import installation
+from .. import installation, phone
 from ..responses import (
     AIPrograms,
     AtLoginStatus,
@@ -25,6 +25,7 @@ from ..responses import (
     DeviceList,
     OperationGrant,
     PasswordChanged,
+    PhoneStatus,
     Preparation,
     Token,
     TokenList,
@@ -50,6 +51,29 @@ def at_login_get(ws: WS, request: Request) -> AtLoginStatus:
 def at_login_choose(ws: WS, request: Request, body: AtLoginChoice) -> AtLoginStatus:
     """Choose whether this copy of chai starts at login without opening a browser."""
     return installation.login(ws, request, body.on)
+
+
+class PhoneChoice(Input):
+    network: str | None = Field(
+        max_length=64,
+        description="The network of GET /phone to open chai in. null closes it in every network.",
+    )
+
+
+@operation("GET /phone", access=OWNER, tags=["owner"])
+def phone_get(ws: WS, request: Request) -> PhoneStatus:
+    """Check in which networks chai is open for a phone."""
+    return phone.status(ws, request)
+
+
+@operation("PATCH /phone", access=OWNER, tags=["owner"])
+def phone_choose(ws: WS, request: Request, body: PhoneChoice) -> PhoneStatus:
+    """Open chai for phones in one more network of now, or close it everywhere.
+
+    Only a browser on this computer that is signed in with the password can, not a token.
+    Chai opens by itself whenever the computer is in such a network again.
+    """
+    return phone.choose(ws, request, body.network)
 
 
 class UpdateChoice(Input):

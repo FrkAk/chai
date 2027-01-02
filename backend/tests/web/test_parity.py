@@ -162,6 +162,8 @@ OWNER_ONLY_CALLS = {
     "backups_list": {},
     "at_login_get": {},
     "at_login_choose": {"json": {"on": True}},
+    "phone_get": {},
+    "phone_choose": {"json": {"network": None}},
     "updates_get": {},
     "updates_choose": {"json": {"daily": True, "expected_version": 0}},
     "updates_look": {},

@@ -151,6 +151,13 @@ def runtime_uses(name, tree):
             and member in {"Popen", "run", "DEVNULL", "STDOUT", "SubprocessError"}
         ):
             continue
+        # How a Mac tells its router. The test below pins the commands.
+        if (
+            name == "web/phone.py"
+            and module == "subprocess"
+            and member in {"run", "SubprocessError"}
+        ):
+            continue
         if within(module, banned):
             found.append((name, module))
     for node in ast.walk(tree):
@@ -238,6 +245,26 @@ def test_installation_only_checks_git_and_starts_the_update_command():
             "[sys.executable, '-P', '-c', 'from chai.cli.update import detached; detached()', str(fd)]",
         ),
         ("run", "['git', *args]"),
+    ]
+
+
+def test_the_phone_door_only_reads_the_network_tables_of_a_mac():
+    """Both commands are fixed, and nothing from a request reaches them."""
+    tree = ast.parse((PACKAGE / "web/phone.py").read_text())
+    [call] = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "run"
+    ]
+    assert ast.unparse(call.args[0]) == "command"
+    commands = [
+        ast.literal_eval(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.List) and node.elts and ast.unparse(node).startswith("['/")
+    ]
+    assert commands == [
+        ["/usr/sbin/netstat", "-rn", "-f", "inet"],
+        ["/usr/sbin/arp", "-an"],
     ]
 
 

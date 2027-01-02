@@ -12,6 +12,8 @@ dependencies = [
   "httpx==0.29.0", "httpcore==1.0.9", "idna==3.22", "itsdangerous==2.2.0",
   # Readable text of a PDF-only CV or letter revision: pure Python, no TeX or system library.
   "pypdf==7.4.2",
+  # Opening chai on a phone: this computer's addresses and the certificate for them.
+  "ifaddr==0.2.0", "cryptography==50.0.0",
   # Browser time zones that the host's zoneinfo files do not include.
   "tzdata==2026.6",
 ]

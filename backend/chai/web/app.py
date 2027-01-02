@@ -44,6 +44,7 @@ from ..street import lookups
 from ..street.stats import StatsService
 from ..worker import Worker
 from ..workspace import Workspace
+from . import phone
 from .auth import Auth, LoginGuard
 from .context import ContextService
 from .interfaces import bind_mcp, bind_rest, register_prompts, register_transport
@@ -152,7 +153,8 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
     workspace = Workspace(database or os.environ.get("CHAI_DATABASE", "data/chai.sqlite"))
     workspace.maintenance = False
     workspace.demo = demo
-    workspace.helper = None  # only the server of a native start sets it (__main__.py)
+    # Only the server of a native start sets these (web/server.py).
+    workspace.helper = workspace.phone = None
     with opening(workspace.db.path):
         auth = Auth(workspace)
         career = CareerService(workspace)
@@ -258,7 +260,9 @@ def create_app(database=None, start_worker=True, demo=False, *, startup_lock=Non
             # Every route, setup and sign-in included: a site whose name an attacker
             # points at this machine (DNS rebinding) reaches none of them.
             host = request.headers.get("host", "")
-            if not host_allowed(host, allowed_hosts):
+            if request.scope.get("phone"):
+                phone.check(request)
+            elif not host_allowed(host, allowed_hosts):
                 code = "mcp_host" if path.startswith("/mcp") else "host"
                 raise refused_host(request, code, public_url)
             if workspace.maintenance and path.startswith(("/api/v1", "/mcp")):

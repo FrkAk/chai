@@ -249,7 +249,10 @@ def register_transport(app, router, public_url):
         sign-in, API token and pending link ends, and the workspace starts in recovery.
         """
         require_owner("restore a backup")
-        return await restore_upload(workspace, request)
+        result = await restore_upload(workspace, request)
+        if workspace.phone:
+            await workspace.phone.look()
+        return result
 
     @router.get(
         API_PREFIX + "/backups/{name}",

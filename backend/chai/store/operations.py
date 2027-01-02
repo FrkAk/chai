@@ -196,7 +196,7 @@ def enter_recovery(conn, cause, *, backup=False):
     """Hold the workspace for its owner, inside the caller's transaction.
 
     A new session secret signs every browser out and voids operation tickets, the
-    devices signed in with a code go, the next
+    devices signed in with a code go, chai closes for phones, the next
     workspace generation ends every API token, and pending transfer grants go. Unless
     the cause is in ``COLLECTING`` (an unproven stop), queued and running collect tasks
     are cancelled and enabled sources turned off. The ``recovery`` record (cause, time,
@@ -214,7 +214,7 @@ def enter_recovery(conn, cause, *, backup=False):
     generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0] + 1
     conn.execute(SET_SETTING, ("generation", encode({"value": generation}), stamp))
     conn.execute("DELETE FROM transfer_grants")
-    conn.execute("DELETE FROM settings WHERE key='harnesses'")
+    conn.execute("DELETE FROM settings WHERE key IN ('harnesses','phone')")
     searches = conn.execute("SELECT data FROM settings WHERE key='lookups'").fetchone()
     if searches:
         data = json.loads(searches[0])
@@ -500,7 +500,7 @@ def locked_workspace(path):
             os.close(handle)
 
 
-def _write_marker(marker, content):
+def write_private(marker, content):
     """Replace the private file durably before advancing to the next step."""
     staged = marker.with_name(marker.name + ".tmp")
     staged.unlink(missing_ok=True)
@@ -523,13 +523,13 @@ def _rotate(db, previous, *, running):
     """Keep both values until SQLite commits, then retire the previous one."""
     marker = db.path.with_suffix(".continuity")
     secret = secrets.token_bytes(32)
-    _write_marker(marker, previous + secret)
+    write_private(marker, previous + secret)
     record = {"digest": hashlib.sha256(secret).hexdigest()}
     if running:
         record["running"] = True
     with db.transaction() as conn:
         conn.execute(SET_SETTING, ("continuity", encode(record), now()))
-    _write_marker(marker, secret)
+    write_private(marker, secret)
 
 
 def _matching_secret(content, digest, *, first):

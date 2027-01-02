@@ -1836,6 +1836,29 @@ export interface paths {
     patch: operations["notes_update"];
     trace?: never;
   };
+  "/api/v1/phone": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * Check in which networks chai is open for a phone.
+     * Check in which networks chai is open for a phone.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["phone_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Open chai for phones in one more network of now, or close it everywhere.
+     * Only a browser on this computer that is signed in with the password can, not a token. Chai opens by itself whenever the computer is in such a network again.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    patch: operations["phone_choose"];
+    trace?: never;
+  };
   "/api/v1/preferences": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     /**
@@ -6252,6 +6275,39 @@ export interface components {
        */
       max_results: number;
       offices: Record<string, Array<string>>;
+    };
+    PhoneChoice: {
+      /**
+       * The network of GET /phone to open chai in. null closes it in every network.
+       */
+      network: string | null;
+    };
+    /**
+     * A private network this computer is in now.
+     */
+    PhoneNetwork: {
+      address: string;
+      /**
+       * Chai knows this network only by the computer's address in it. Another network that gives the computer the same address counts as this one.
+       */
+      by_address: boolean;
+      confirmed: boolean;
+      /**
+       * What to send to open chai in it.
+       */
+      network: string;
+      /**
+       * Why it is not open in a confirmed network.
+       */
+      problem: string | null;
+      /**
+       * Where a phone opens chai, while it is open there.
+       */
+      url: string | null;
+    };
+    PhoneStatus: {
+      networks: Array<components["schemas"]["PhoneNetwork"]>;
+      on: boolean;
     };
     PhotoUpdate: { expected_version: number; png: string };
     PlaceMatch: {
@@ -15541,6 +15597,97 @@ export interface operations {
        * not_found
        */
       404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  phone_get: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["PhoneStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  phone_choose: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["PhoneChoice"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["PhoneStatus"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };
