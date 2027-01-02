@@ -110,6 +110,9 @@ export function useUpdateMatching() {
       void client.invalidateQueries({ queryKey });
     },
     onSettled: (_, __, change) => {
+      // A yes to job checks counts for the chats too, and the harness list shows it.
+      if (change.allowed !== undefined)
+        void client.invalidateQueries({ queryKey: ["ai"] });
       if (change.start) return invalidate(["sources", "collection", "tasks"]);
     },
   });

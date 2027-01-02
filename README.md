@@ -52,7 +52,7 @@ The first start installs and builds what chai needs, which takes a few minutes. 
 
 ## What stays yours
 
-Your [profile](docs/profile.md), CVs, jobs and applications are in one folder on your computer. Text goes to Anthropic, OpenAI or Google only after you allow it, and chai shows you first what is sent. See [what goes](docs/your-ai.md). A [connected agent or script](docs/your-harness.md) can read more.
+Your [profile](docs/profile.md), CVs, jobs and applications are in one folder on your computer. Text goes to Anthropic, OpenAI or Google only after you allow your harness. See [what goes](docs/your-ai.md). A [connected agent or script](docs/your-harness.md) can read more.
 
 Chai never applies for you and never writes to an employer. You send each application yourself.
 

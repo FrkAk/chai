@@ -13,7 +13,6 @@ import { Sheet } from "../../ui/Sheet";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { refusal } from "../applications/words";
 import {
-  DETAILS,
   usesWords,
   PROGRAMS,
   notReady,
@@ -23,6 +22,7 @@ import {
 } from "./programs";
 import { Get } from "./Get";
 import { firstAi } from "./firstAi";
+import { AllowHarness } from "./AllowHarness";
 import { Startup } from "./Startup";
 import { conversation } from "./talk";
 import "./chat.css";
@@ -139,13 +139,28 @@ export function useChat<M extends Message>(
   const [typed, setText] = useState(() => readDraft(key, ""));
   const text = typed ?? retry?.text ?? "";
   const program = ai.data?.[provider];
-  /** A preview can be newer than the cached list of hooks and servers. */
-  const changedLogin = ({ account }: Preview) =>
-    provider === "antigravity" &&
-    !!account &&
-    (typeof account === "string" ||
-      !account.login_version ||
-      account.login_version !== program?.login_version);
+  /** What was pressed waits for the yes to this harness. */
+  const [asking, ask] = useState<{ provider: Provider; again: () => void }>();
+  /** Whether chai may send now. Without a yes the question comes, and the words stay. */
+  async function mayGo(shown: Preview, again: () => void) {
+    if (shown.code || !shown.account)
+      throw new ApiError(
+        {
+          code: shown.code ?? undefined,
+          message:
+            shown.message ?? "Chai could not check your sign-in. Try again.",
+        },
+        409,
+      );
+    if (!shown.allowed) {
+      // The question names the account of this preview, not one read earlier.
+      await check.mutateAsync(false);
+      pick(provider);
+      setMore(false);
+      ask({ provider, again });
+    }
+    return shown.allowed;
+  }
   const limit = id === undefined ? 20_000 : 2_000;
   const length = [...text].length;
   const tooLong = length > limit;
@@ -173,7 +188,9 @@ export function useChat<M extends Message>(
     choosing,
     elsewhere: choice.elsewhere,
     program,
-    changedLogin,
+    asking: asking?.provider === provider ? asking : undefined,
+    ask,
+    mayGo,
     more,
     setMore,
     typed,
@@ -195,17 +212,18 @@ export function useChat<M extends Message>(
   };
 }
 
-/** The account, notices and model are part of both permissions. */
+/** Who gets the text, with which model and as which account. */
 export function ChatAccount({
   shown,
   program,
   provider,
-  again = false,
+  asks = false,
 }: {
   shown: Preview;
   program?: Schema<"AIProgram">;
   provider: Provider;
-  again?: boolean;
+  /** A comparison still needs a yes each time. */
+  asks?: boolean;
 }) {
   const { account } = shown;
   const { company, name } = PROGRAMS[provider];
@@ -216,9 +234,9 @@ export function ChatAccount({
   return (
     <>
       <h2 className="ch-sign">
-        {shown.code || !account
-          ? "What goes to " + company
-          : "May chai send this to " + company + "?"}
+        {asks
+          ? "May chai send this to " + company + "?"
+          : "What goes to " + company}
       </h2>
       <p>
         {name} uses {usesWords(provider, shown, program)}.{" "}
@@ -234,36 +252,25 @@ export function ChatAccount({
           "Chai could not read the account."
         )}
       </p>
-      {!shown.code && account && (!shown.allowed || again) && (
-        <Startup id={provider} program={program} />
-      )}
-      {shown.code && (
-        <p role="alert">
-          {shown.code === "busy"
-            ? "Chai is busy. Read again in a moment."
-            : shown.code === "signed_out"
-              ? "Sign in and read again."
-              : "This preview is only for reading."}
-        </p>
-      )}
+      {!shown.code && account && <Startup id={provider} program={program} />}
+      {shown.message && <p role="alert">{shown.message}</p>}
     </>
   );
 }
 
-/** Keep the same tab order, permission controls and composer in both places. */
+/** Keep the same tab order, question and composer in both places. */
 export function ChatSheet({
   state,
   talk,
   action,
   preview,
   back,
-  permission,
+  goes,
   children,
   reminder,
   attached,
   search,
   retrying,
-  recheck = false,
   phone,
   active,
   close,
@@ -282,13 +289,13 @@ export function ChatSheet({
   };
   preview?: Preview;
   back: (stayOpen?: boolean) => void;
-  permission: ReactNode;
+  /** What See what goes shows. */
+  goes: ReactNode;
   children: ReactNode;
   reminder?: ReactNode;
   attached?: ReactNode;
   search?: ReactNode;
   retrying: boolean;
-  recheck?: boolean;
   phone: boolean;
   active: boolean;
   close: () => void;
@@ -323,8 +330,9 @@ export function ChatSheet({
   const missing = ai.data && notReady(ai.data[provider], provider);
   const offline = useOffline() && state.profile;
   const unavailable = choosing || !!missing || tooLong || !ai.data || offline;
-  const moved = preview && state.changedLogin(preview);
-  const readOnly = preview && (!!preview.code || !preview.account || moved);
+  /** The yes sends the words that stand in the field, so they stay as they are until then. */
+  const waiting = !writing && !missing && state.asking;
+  const asking = !more && waiting;
 
   const loaded = !!talk.data;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -341,7 +349,18 @@ export function ChatSheet({
     const list = box.current;
     if (!list || !active) return;
     if (!more && bottom.current) list.scrollTop = list.scrollHeight;
-  }, [messages, active, more, phone, writing, text, box, bottom, reminder]);
+  }, [
+    messages,
+    active,
+    more,
+    phone,
+    writing,
+    text,
+    box,
+    bottom,
+    reminder,
+    asking,
+  ]);
 
   useLayoutEffect(() => {
     if (!active || !loaded) return;
@@ -362,17 +381,13 @@ export function ChatSheet({
   /** A delivered turn stays in the talk. Trying again starts a new one. */
   function sendLabel() {
     if (writing) return "Stop";
-    if (readOnly) return "Read again";
-    if (preview && !preview.allowed)
-      return recheck ? "Allow and check" : "Allow and send";
-    if (recheck) return "Check again";
     if (retrying) return "Send again";
     return state.retry && state.delivered && state.typed === null
       ? "Try again"
       : "Send";
   }
   const prompt = "Write to chai";
-  const enterSends = !more && !writing && !busy && !cannotSend;
+  const enterSends = !more && !writing && !busy && !asking && !cannotSend;
   const sheet = (
     <Sheet
       className={
@@ -431,30 +446,10 @@ export function ChatSheet({
           >
             {more && (
               <>
-                {action.error && (
-                  <p role="alert">
-                    {provider === "antigravity" &&
-                    action.error instanceof ApiError &&
-                    action.error.code === "account_changed"
-                      ? DETAILS.antigravity.changed.what
-                      : state.profile &&
-                          action.error instanceof ApiError &&
-                          action.error.currentVersion !== undefined
-                        ? "This talk changed in another window. Read it again before you go on."
-                        : refusal(action.error)}
-                  </p>
-                )}
-                {moved ? (
-                  <p role="alert">
-                    {DETAILS.antigravity.changed.what} Read again before you
-                    allow it.
-                  </p>
-                ) : (
-                  permission
-                )}
+                {goes}
                 {!sent && (
                   <div className="ch-acts">
-                    {!preview &&
+                    {(!preview || preview.code) &&
                       !writing &&
                       !full &&
                       !unavailable &&
@@ -493,9 +488,7 @@ export function ChatSheet({
                     title="Delete the talk"
                     onClose={() => clear(undefined)}
                   >
-                    <h2 className="ch-sign">
-                      Delete the talk and its permission?
-                    </h2>
+                    <h2 className="ch-sign">Delete this talk?</h2>
                     {changed && (
                       <p role="alert">
                         This talk changed. Read it again before deleting it.
@@ -526,10 +519,22 @@ export function ChatSheet({
             )}
             <div className="chat-history" hidden={more}>
               {children}
-              {writing && action.error && (
-                <p role="alert">{refusal(action.error)}</p>
-              )}
             </div>
+            {asking && (
+              <AllowHarness
+                id={provider}
+                program={ai.data![provider]}
+                focus
+                onAllowed={() => {
+                  state.ask(undefined);
+                  asking.again();
+                }}
+                onNotNow={() => {
+                  state.ask(undefined);
+                  input.current?.focus();
+                }}
+              />
+            )}
             {!sent && !writing && (missing || ai.error) && (
               <>
                 {state.elsewhere ? (
@@ -577,6 +582,15 @@ export function ChatSheet({
             )}
           </div>
           <div className="stack s chat-write">
+            {action.error && (
+              <p role="alert">
+                {state.profile &&
+                action.error instanceof ApiError &&
+                action.error.currentVersion !== undefined
+                  ? "This talk changed in another window. Read it again before you go on."
+                  : refusal(action.error)}
+              </p>
+            )}
             {writing && state.stream.broken && (
               <Trouble
                 title="The connection broke"
@@ -592,7 +606,7 @@ export function ChatSheet({
               <p>
                 You can still read this talk. Chai writes nothing more in it.
               </p>
-            ) : full && !writing && !recheck ? (
+            ) : full && !writing ? (
               <p>
                 You wrote 30 messages. To ask another question, choose{" "}
                 <strong>See what goes</strong>, then{" "}
@@ -600,55 +614,53 @@ export function ChatSheet({
               </p>
             ) : (
               <>
-                {!recheck && attached}
-                {!recheck && (
-                  <Field
-                    label={prompt}
-                    hint={
-                      state.profile && length >= limit * 0.9
-                        ? `${formatNumber(length)} of ${formatNumber(limit)} characters`
-                        : !phone &&
-                          !touch &&
-                          "Enter sends. Shift+Enter starts a new line."
-                    }
-                    error={
-                      tooLong &&
-                      `Write at most ${formatNumber(limit)} characters.`
-                    }
-                  >
-                    <div className="chat-input">
-                      <Textarea
-                        ref={input}
-                        rows={phone ? 1 : 2}
-                        placeholder={phone ? prompt : undefined}
-                        value={text}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key !== "Enter" ||
-                            e.shiftKey ||
-                            e.nativeEvent.isComposing ||
-                            e.keyCode === 229 ||
-                            touch
-                          )
-                            return;
-                          e.preventDefault();
-                          if (enterSends && !e.repeat) action.mutate("send");
-                        }}
-                        readOnly={busy}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          if (more && !busy) back();
-                          state.type(next);
-                        }}
-                      />
-                      {search}
-                    </div>
-                  </Field>
-                )}
+                {attached}
+                <Field
+                  label={prompt}
+                  hint={
+                    state.profile && length >= limit * 0.9
+                      ? `${formatNumber(length)} of ${formatNumber(limit)} characters`
+                      : !phone &&
+                        !touch &&
+                        "Enter sends. Shift+Enter starts a new line."
+                  }
+                  error={
+                    tooLong &&
+                    `Write at most ${formatNumber(limit)} characters.`
+                  }
+                >
+                  <div className="chat-input">
+                    <Textarea
+                      ref={input}
+                      rows={phone ? 1 : 2}
+                      placeholder={phone ? prompt : undefined}
+                      value={text}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key !== "Enter" ||
+                          e.shiftKey ||
+                          e.nativeEvent.isComposing ||
+                          e.keyCode === 229 ||
+                          touch
+                        )
+                          return;
+                        e.preventDefault();
+                        if (enterSends && !e.repeat) action.mutate("send");
+                      }}
+                      readOnly={busy || !!waiting}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        if (more && !busy) back();
+                        state.type(next);
+                      }}
+                    />
+                    {search}
+                  </div>
+                </Field>
                 <Button
                   main={!writing}
                   busy={busy && "Working"}
-                  disabled={!writing && !recheck && cannotSend}
+                  disabled={!writing && (cannotSend || !!asking)}
                   onClick={(e) => {
                     if (e.detail < 2) action.mutate(writing ? "stop" : "send");
                   }}

@@ -5,7 +5,7 @@ import { api, call, type Schema } from "../api/client";
 import { queryClient } from "./query";
 import { useApiMutation } from "./mutation";
 
-const programsKey = ["ai", "programs"] as const;
+export const programsKey = ["ai", "programs"] as const;
 
 const readAi = (refresh: boolean, signal: AbortSignal) =>
   call(api.GET("/api/v1/ai", { params: { query: { refresh } }, signal }));

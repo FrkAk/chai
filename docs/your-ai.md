@@ -8,7 +8,7 @@ Claude Code starts with Sonnet for job checks and Opus for the rest. Effort star
 To use less of your plan, choose Luna or Haiku for job checks in Settings.
 For Antigravity, chai starts with Gemini Helium at medium effort. Other models may appear after you allow
 Antigravity to check jobs or look up companies.
-If the model or effort changes, chai asks again before the next search or message.
+If the model or effort changes, chai asks again before the next company search.
 
 Without a supported sign-in, sort jobs yourself and add PDFs.
 
@@ -18,7 +18,9 @@ Without a supported sign-in, sort jobs yourself and add PDFs.
    [Codex](https://developers.openai.com/codex/cli) or
    [Antigravity's command line](https://antigravity.google/docs/getting-started/?tab=cli).
 2. Sign in, in a terminal: `claude auth login`, `codex login` or `agy login`.
-3. In **First steps**, or in **Settings** after you start, choose one and check the account under **See what goes**.
+3. In **First steps**, choose one and press **Use**. Chats ask again only after you change the harness or
+   account, or restore a backup. **Take back** is in **Settings** under **AI**.
+4. For job checks, check the account under **See what goes** in **First steps** or **Settings**.
    In **Review**, untick any lines you want to keep here. **Back to review** keeps your choice until
    you leave the page. In First steps, **Start search and checks** or **Start job checks** gives permission.
    Your employer may see what goes through a work account.
@@ -40,12 +42,12 @@ counts toward your daily limit because Codex may have received the ad.
 | Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Each time |
 | Old CV | The lines you leave in the preview | Each time |
 | New CV (one request) | Ad, checked facts in any language, **What I am** from Profile, ticked **In short** texts, Writing rules for CVs and your wish | Each time |
-| Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Per application, until something changes |
-| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once per chat, until something changes |
+| Desk chat | Ad, questions, checked facts, Writing rules except those for CVs, talk and company findings. Chai may send the last complete draft for a second read. | Once for each harness and account |
+| Profile chat | Visible checked entries, employers, facts, skills, languages, wishes, gaps from job checks and the talk. Chai can ask again once if the answer has the wrong form. | Once for each harness and account |
 
 The last five allow switching harnesses.
 
-Desk chat search starts on. Your yes includes searches with company, title, attached question and current message. Search words can reach other sites.
+Desk chat search starts on. Your yes to the harness includes searches with company, title, attached question and current message. Search words can reach other sites.
 
 Chai removes your name and contacts. Names like Will can disappear from sentences too. Check for missed details. Job checks keep employer contacts.
 

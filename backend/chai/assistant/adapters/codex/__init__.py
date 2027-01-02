@@ -28,7 +28,7 @@ MESSAGES = {
     "update_required": "Your Codex is too old for this. Update it, then try again.",
     "isolation_failed": "Chai could not make sure that Codex works closed off here. Check your Codex settings and try again.",
     "login_check_failed": "Chai could not check the Codex account and workspace. Check your connection and sign-in, then try again.",
-    "account_changed": "The Codex account or workspace changed. Check both before allowing another answer.",
+    "account_changed": "The Codex account or workspace changed. Try again.",
     "signed_out": "Sign in to Codex with ChatGPT, then try again.",
 }
 

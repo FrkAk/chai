@@ -36,7 +36,6 @@ class ChatQuestion(Input):
 class ChatSend(ChatQuestion):
     digest: str = Field(pattern="^[0-9a-f]{64}$")
     account: str | dict[str, str | None]
-    allow: StrictBool = False
 
 
 class ChatSwitch(Input):
@@ -60,7 +59,7 @@ def chat_read(ws: WS, application_id: str, request: Request) -> Conversation:
 
 @operation(f"PATCH {CHAT}", access=OWNER, tags=["applications"])
 def chat_search(ws: WS, application_id: str, body: ChatSwitch, request: Request) -> Conversation:
-    """Let this talk ask for a web search or turn it off. This grants no permission."""
+    """Let this talk ask for a web search or turn it off."""
     return conversation.switch(ws, application_id, body, request)
 
 
@@ -74,7 +73,7 @@ async def chat_preview(
 
 @operation(f"POST {CHAT}", access=OWNER, status=202, tags=["applications"])
 async def chat_send(ws: WS, application_id: str, body: ChatSend, request: Request) -> ChatStarted:
-    """Send the previewed words. Set allow only for the talk and any search shown as on."""
+    """Send the previewed words with the harness the owner allowed."""
     return await chat_run.send(ws, application_id, body, request)
 
 

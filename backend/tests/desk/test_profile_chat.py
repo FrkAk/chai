@@ -18,11 +18,20 @@ from chai.career.profile_changes import checked
 from chai.desk import profile_chat
 from chai.errors import DomainError
 from chai.store import chats
+from cli import test_match
 from cli.test_match import antigravity, claude, clis, counted  # noqa: F401
 from jobs.test_verdicts import LOOKING_FOR, RULED_OUT, add_job, describe, stored
 from preparation_fixtures import career_entry, highlight, review
 
-page = test_answer.page
+answering = test_answer.page
+
+
+@pytest.fixture
+def page(answering):
+    """The owner allowed each harness before the talk."""
+    test_answer.say_yes(answering.ws, test_match.ACCOUNT)
+    return answering
+
 
 ITEM = {
     "kind": "skill",
@@ -43,7 +52,7 @@ async def shown(page, provider="claude", version=0, text="I use SQL."):
     body = SimpleNamespace(provider=provider, text=text, expected_version=version)
     with acting_as(OWNER):
         seen = await profile_chat.preview(page.ws, body, page.request)
-    body.account, body.digest, body.allow = seen["account"], seen["digest"], False
+    body.account, body.digest = seen["account"], seen["digest"]
     return seen, body
 
 
@@ -70,11 +79,13 @@ async def test_only_the_preview_goes_and_a_new_fact_does_not_need_another_yes(pa
             '{"models":{"codex":"sample"},"efforts":{"codex":"low"}}',1,'now')""")
     else:
         page.clis(program, (claude if program == "claude" else antigravity)(REPLY))
+    yes = page.ws.get_settings("harnesses")["data"]
+    page.ws.set_settings("harnesses", {})
     seen, body = await shown(page, program)
     assert not seen["allowed"] and not seen["code"]
-    with pytest.raises(DomainError, match="allow"):
+    with pytest.raises(DomainError, match="Allow"):
         await send(page, body)
-    body.allow = True
+    page.ws.set_settings("harnesses", yes)
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", dict(reply)
@@ -98,7 +109,6 @@ async def test_an_invalid_change_gets_one_retry_then_only_the_reply(page, labels
     change = CHANGE | {"from": labels, "into": [ITEM | {"kind": "fact"}]}
     page.clis("claude", claude(REPLY | {"changes": [change]}))
     seen, body = await shown(page)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert [r["prompt"] for r in page.clis.runs("claude")] == [seen["sent"]] * 2
@@ -144,7 +154,6 @@ async def test_an_answer_survives_changes_after_delivery(page, monkeypatch, chan
     page.clis("claude", claude(REPLY | {"changes": changes}))
     seen, body = await shown(page, version=2)
     assert "2 Chai: Here." in seen["sent"]
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", reply["code"]
@@ -160,7 +169,7 @@ async def test_an_answer_survives_changes_after_delivery(page, monkeypatch, chan
 async def test_a_change_during_search_blocks_the_next_send_but_keeps_history(
     app, page, monkeypatch
 ):
-    """Rebuilding after the web step still needs the exact material the owner allowed."""
+    """Rebuilding after the web step still needs the exact material of the preview."""
     turn(app, "earlier")
     page.clis("claude", claude(REPLY | {"reply": "<search/>", "changes": []}))
 
@@ -171,12 +180,27 @@ async def test_a_change_during_search_blocks_the_next_send_but_keeps_history(
 
     monkeypatch.setattr(profile_chat.profile_web, "search", search)
     _, body = await shown(page, version=2)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert reply["code"] == "material_changed" and len(page.clis.runs("claude")) == 1
     again, _ = await shown(page, version=4, text="What else?")
     assert "Answer earlier" in again["sent"] and "Mechanic" in again["sent"]
+
+
+async def test_taking_the_yes_back_during_a_search_blocks_the_next_send(page, monkeypatch):
+    """The first text has gone. The one with the pages it asked for does not."""
+    page.clis("claude", claude(REPLY | {"reply": "<search/>", "changes": []}))
+
+    async def search(*args):
+        """Take the yes back while the search runs."""
+        page.ws.set_settings("harnesses", {})
+        return ["https://example.org/work\nWork on pumps."]
+
+    monkeypatch.setattr(profile_chat.profile_web, "search", search)
+    _, body = await shown(page)
+    await send(page, body)
+    reply = await finished(page)
+    assert reply["code"] == "material_changed" and len(page.clis.runs("claude")) == 1
 
 
 async def test_an_edit_during_the_answer_still_requires_a_fresh_comparison(app, page, monkeypatch):
@@ -210,7 +234,6 @@ async def test_an_edit_during_the_answer_still_requires_a_fresh_comparison(app, 
     }
     page.clis("claude", claude(REPLY | {"changes": [entry], "organization": organization}))
     _, body = await shown(page, version=2)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", reply["code"]
@@ -235,7 +258,6 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(app, page, e
     page.clis("claude", {"hang": True})
     turn(app, "earlier")
     _, body = await shown(page, version=2)
-    body.allow = True
     if end == "timeout":
         monkeypatch.setattr(answer, "TIMEOUT", 3)
     results = await asyncio.gather(send(page, body), send(page, body), return_exceptions=True)
@@ -258,15 +280,14 @@ async def test_a_waiting_run_stops_without_a_retry_or_a_late_change(app, page, e
 
 
 async def test_changed_material_and_account_cannot_use_an_old_preview(page):
-    """The grant covers an account, but a send still covers just one copy."""
+    """A send covers just the copy and the account of its preview."""
     page.clis("claude", claude(REPLY), login=LOGIN)
+    test_answer.say_yes(page.ws)
     _, body = await shown(page)
     career_entry(page.ws.career, "Mechanic")
-    body.allow = True
     with pytest.raises(DomainError, match="changed"):
         await send(page, body)
     _, body = await shown(page)
-    body.allow = True
     login = {"stdout": [LOGIN["stdout"][0].replace(ACCOUNT, "other@example.org")]}
     page.clis("claude", claude(REPLY), login=login)
     await send(page, body)
@@ -330,48 +351,22 @@ def test_new_facts_and_skills_take_their_place_from_where():
             checked(REPLY | {"changes": [bad]}, material, [])
 
 
-def test_permission_tracks_the_account_workspace_and_maker(page, monkeypatch):
-    """Reuse a grant for another model from the same maker only."""
+def test_another_model_or_maker_asks_nothing_and_another_account_does(page, monkeypatch):
+    """The yes names a harness and an account. An edit of the talk changes nothing about it."""
     from chai import ai_runs
 
     body = SimpleNamespace(provider="antigravity", text="I use SQL.", expected_version=0)
-    account = {"email": ACCOUNT, "workspace_digest": "one"}
-    with acting_as(OWNER), page.ws.db.transaction() as conn:
+    with acting_as(OWNER), page.ws.db.connect() as conn:
 
-        def grant_for(model, identity=account):
-            """Read the standing permission and its separate exact turn digest."""
+        def allowed(model, email=test_match.ACCOUNT, startup="one"):
+            """Whether this message may go as it stands."""
             monkeypatch.setattr(ai_runs, "choice", lambda *_: (model, None))
-            return profile_chat._material(conn, body, identity)
+            account = {"email": email, "workspace_digest": startup}
+            return profile_chat._prepare(page.ws, conn, page.request, body, account)[0]["allowed"]
 
-        shown_first, _, grant = grant_for("gemini-alpha")
-        shown_second, _, same = grant_for("gemini-beta")
-        assert same == grant and shown_first["digest"] != shown_second["digest"]
-        assert grant_for("claude-alpha")[2] != grant
-        assert grant_for("gemini-alpha", account | {"workspace_digest": "two"})[2] != grant
-        assert grant_for("gemini-alpha", account | {"email": "other@example.org"})[2] != grant
-        _, _, unknown = grant_for("unknown")
-        chats.save_settings(conn, None, {"chat": unknown})
-        body.expected_version = 1
-        assert not profile_chat._prepare(page.ws, conn, page.request, body, account)[0]["allowed"]
-
-
-def test_a_new_recipient_needs_permission_for_the_talk_after_an_edit(app, page):
-    """The preview includes the talk, but a different account or program needs its own yes."""
-    ws = page.ws
-    job = career_entry(ws.career, "Mechanic")
-    turn(app, "previous")
-    body = SimpleNamespace(provider="claude", text="What next?", expected_version=2)
-    with acting_as(OWNER), ws.db.transaction() as conn:
-        _, _, grant = profile_chat._material(conn, body, ACCOUNT)
-        chats.save_settings(conn, None, {"chat": grant})
-    ws.career.update_entry(job, EntryUpdate(expected_version=2, narrative="Repair work"))
-    body.expected_version = 3
-    with acting_as(OWNER), ws.db.connect() as conn:
-        for provider, account in (("claude", "other@example.org"), ("codex", ACCOUNT)):
-            body.provider = provider
-            seen, _, _ = profile_chat._prepare(ws, conn, page.request, body, account)
-            assert not seen["code"] and not seen["allowed"]
-            assert "Answer previous" in seen["sent"] and "Repair work" in seen["sent"]
+        assert all(allowed(model) for model in ("gemini-alpha", "claude-alpha", "unknown"))
+        assert allowed("gemini-alpha", startup="two")
+        assert not allowed("gemini-alpha", email="other@example.org")
 
 
 async def test_a_completed_reply_can_save_only_its_chosen_change(page):
@@ -391,7 +386,6 @@ async def test_a_completed_reply_can_save_only_its_chosen_change(page):
         ),
     )
     _, body = await shown(page)
-    body.allow = True
     posted = await send(page, body)
     reply = await finished(page)
     assert reply["id"] == posted["message_id"]
@@ -447,7 +441,6 @@ async def test_typed_pages_are_read_once_and_only_a_request_searches(page, monke
         and not searches
         and "what chai found on the web for this talk" not in seen["sent"]
     )
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete", dict(reply)
@@ -490,7 +483,6 @@ async def test_reply_links_and_independent_changes_survive_bad_words(page):
         ),
     )
     _, body = await shown(page)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert "https://example.org/work" in reply["text"] and "left out" in reply["text"]
@@ -555,7 +547,7 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
     assert "Mechanic" in seen["sent"] and "2: SQL" in seen["sent"]
     assert all(word not in seen["sent"] for word in ("Secret", "Example Person", "Local"))
     body.account, body.digest, body.allow = seen["account"], seen["digest"], False
-    with pytest.raises(DomainError, match="allow"):
+    with pytest.raises(DomainError, match="Allow"):
         await send(page, body)
     body.allow = True
     await send(page, body)
@@ -568,7 +560,7 @@ async def test_old_cv_uses_only_approved_lines_and_checks_each_quote(page):
         plan = decide(page.ws, page.request, reply["id"])
     assert plan["cv"] and not plan["pages"]
     after, _ = await shown(page, version=2, text="More?")
-    assert not after["allowed"] and "SQL" not in after["sent"]
+    assert "SQL" not in after["sent"]
 
 
 async def test_group_skills_compares_once_and_keeps_job_evidence(page):
@@ -699,7 +691,6 @@ async def test_no_proposal_for_an_existing_skill(page):
     }
     page.clis("claude", claude(REPLY | {"changes": [], "organization": proposal}))
     _, body = await shown(page)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     assert reply["state"] == "complete"
@@ -725,7 +716,6 @@ async def test_identical_replacements_leave_the_original_alone(page):
     }
     page.clis("claude", claude(REPLY | {"changes": [*changes, revised]}))
     _, body = await shown(page)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     parts = json.loads(reply["parts"])
@@ -743,7 +733,6 @@ async def test_new_skills_on_a_named_entry_keep_their_quotes_and_choices(page, k
     change = CHANGE | {"where": where, "into": [ITEM, ITEM | {"text": "Go"}]}
     page.clis("claude", claude(REPLY | {"changes": [change]}))
     _, body = await shown(page)
-    body.allow = True
     await send(page, body)
     reply = await finished(page)
     parts = json.loads(reply["parts"])

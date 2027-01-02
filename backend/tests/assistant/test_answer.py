@@ -18,6 +18,7 @@ from chai.assistant.helper import Helper
 from chai.errors import DomainError
 from chai.home import chai_home
 from chai.jobs.judging import account_digest
+from cli import test_match
 from cli.test_match import clis, counted, running  # noqa: F401
 
 QUESTION = "Describe my work at Fir. $fir-private @/example/private"
@@ -28,6 +29,21 @@ APPROVED = {
     "user_digest": account_digest("codex-user", "user-1"),
     "workspace_digest": account_digest("codex-workspace", "workspace-1"),
 }
+
+
+def say_yes(ws, claude=ACCOUNT):
+    """The owner allowed each harness with the account its stand-in shows."""
+    at = "2027-01-01T08:00:00.000000+00:00"
+    accounts = {
+        "claude": (claude, None),
+        "codex": (ACCOUNT, APPROVED["workspace_digest"]),
+        "antigravity": (test_match.ACCOUNT, None),
+    }
+    yes = {
+        name: {"account": account, "workspace": workspace, "at": at}
+        for name, (account, workspace) in accounts.items()
+    }
+    ws.set_settings("harnesses", yes)
 
 
 def delta(text):

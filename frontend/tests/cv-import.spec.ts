@@ -1833,7 +1833,7 @@ test("an old CV can be compared once without sending it as a chat message", asyn
   await page.getByRole("button", { name: "Compare with Profile" }).click();
   const dialog = page.getByRole("dialog", { name: "Compare with Profile" });
   await expect(dialog).toContainText("Hidden or unchecked");
-  await dialog.getByText("Show the exact text").click();
+  await dialog.getByText("Show the text chai sends").click();
   await expect(dialog).toContainText("1: Built a mill.");
   expect(sent).toHaveLength(0);
   await fitsViewport(page);

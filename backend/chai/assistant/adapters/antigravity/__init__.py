@@ -22,9 +22,7 @@ PATHS = ()
 AUTH_METHOD = "google_oauth"
 EXACT_WORKSPACE = True
 NOTICE_ERROR = None
-MESSAGES = {
-    "account_changed": "The Antigravity account or startup settings changed. Check both and allow the run again."
-}
+MESSAGES = {"account_changed": "The Antigravity account or what starts with it changed. Try again."}
 DEFAULT_MODEL = "gemini-helium-medium"
 SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,59}")
 

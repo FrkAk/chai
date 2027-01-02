@@ -8,11 +8,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from assistant.test_answer import APPROVED, delta, final, server
-from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN
+from assistant.test_cv_run import CODEX, LOGIN
 from assistant.test_helper import until
 from assistant.test_preparation_harness import items, stream
 from assistant.test_web_run import URL, action, hits
-from chai import ai_runs
 from chai.assistant.adapters import codex
 from chai.assistant.adapters.codex import runner as codex_runner
 from chai.desk import chat, chat_web
@@ -75,7 +74,7 @@ def test_antigravity_search_uses_the_same_login_and_only_the_public_question(pag
         **{ASKS_SEARCH: antigravity({"lines": []}), chat.SEARCH_RULE: antigravity(chat.SEARCH)},
     )
     shown, body = press(page, provider="antigravity", text="")
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["state"] == "complete" and result["search_state"] == "failed"
     first, web, again = page.clis.runs("antigravity")
     assert first["prompt"] == shown["sent"] and web["prompt"] == shown["search_text"]
@@ -86,10 +85,9 @@ def test_an_attached_question_alone_can_search_but_a_web_line_is_not_a_personal_
     """Only the reported source goes with the answer. No form contact or other material goes out."""
     program(page, last="Read https://example.net/fake\n<draft>I ran 37 routes.</draft>")
     shown, body = press(page, text="")
-    assert shown["search"] and not shown["allowed"]
-    assert page.http.get(page.path).json()["search"]
+    assert shown["search"] and page.http.get(page.path).json()["search"]
     assert chat.SEARCH in shown["sent"]
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["state"] == "complete", result
     assert result["search_state"] == "found" and result["sources"] == [URL]
     assert "example.net" not in str(result["parts"])
@@ -113,31 +111,25 @@ def test_an_attached_question_alone_can_search_but_a_web_line_is_not_a_personal_
     assert press(page)[0]["allowed"]
 
 
-def test_a_chat_grant_without_search_never_covers_it(page):  # noqa: F811
-    """Changing the switch invalidates an old preview and persists until the talk is deleted."""
+def test_switching_the_search_off_holds_until_the_talk_is_deleted(page):  # noqa: F811
+    """Changing the switch invalidates an old preview. The one yes covers both."""
     program(page)
     _, old = press(page)
     assert not switch(page, False)["search"]
-    assert page.http.post(page.path, json=old | {"allow": True}).status_code == 409
+    assert page.http.post(page.path, json=old).status_code == 409
     shown, body = press(page, text="My old answer.")
     assert not shown["search"] and chat.SEARCH not in shown["sent"] and shown["search_text"]
-    finished(page, send(page, body | {"allow": True}))
+    finished(page, send(page, body))
     assert len(runs(page)) == 1 and not page.http.get(page.path).json()["search"]
     switch(page, True)
     shown, body = press(page)
-    assert not shown["allowed"] and "My old answer" not in shown["search_text"]
+    assert "My old answer" not in shown["search_text"]
     assert "I planned routes." in shown["search_text"] and "Mara" not in shown["search_text"]
     assert "example.org" not in shown["search_text"]
-    assert page.http.post(page.path, json=body).json()["error"]["code"] == "permission"
-    assert finished(page, send(page, body | {"allow": True}))["search_state"] == "found"
-    switch(page, False)
-    assert press(page)[0]["allowed"]
-    switch(page, True)
-    assert press(page)[0]["allowed"]
+    assert finished(page, send(page, body))["search_state"] == "found"
     version = switch(page, False)["version"]
     page.http.delete(page.path, params={"expected_version": version}).raise_for_status()
-    shown, _ = press(page)
-    assert shown["search"] and not shown["allowed"]
+    assert press(page)[0]["search"]
 
 
 @pytest.mark.parametrize(
@@ -147,7 +139,7 @@ def test_only_the_mark_by_itself_can_search(page, text):  # noqa: F811
     """An ordinary reply or quoted request does not start the tool."""
     program(page, first=text)
     _, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert not result["sources"] and not result["search_state"]
     assert len(runs(page)) == 1
 
@@ -164,7 +156,7 @@ def test_nothing_found_or_a_failed_search_still_gets_one_answer(page, mode, monk
     shown, body = press(page)
     if mode == "limit":
         monkeypatch.setattr(chat, "MOST", len(shown["sent"]))
-    answer = finished(page, send(page, body | {"allow": True}))
+    answer = finished(page, send(page, body))
     assert len(runs(page)) == 3 and not answer["sources"]
     assert "Nothing was found on the web" in runs(page)[-1]["prompt"]
     if mode == "again":
@@ -179,7 +171,7 @@ def test_reload_then_switch_off_or_stop_an_active_search(page, stop):  # noqa: F
     """Stop ends the turn. Switching off ends just the public search."""
     program(page, result={"hang": True})
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     until(lambda: len(runs(page)) == 2)
     talk = page.http.get(page.path).json()
     assert talk["messages"][-1]["search_state"] == "searching"
@@ -254,7 +246,7 @@ def test_a_failed_public_question_is_not_repeated(page, monkeypatch, code):  # n
     search = AsyncMock(return_value={"code": code})
     monkeypatch.setattr(chat_web.web_run, "search", search)
     shown, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["search_state"] == "failed"
     assert "Nothing was found on the web" in runs(page)[-1]["prompt"]
     search.assert_awaited_once()
@@ -270,7 +262,7 @@ def test_the_ad_cannot_supply_a_query_or_start_a_search(page):  # noqa: F811
     program(page, first=REPLY)
     shown, body = press(page, text="Make it shorter.")
     assert "SecretAddress" in shown["sent"] and "SecretAddress" not in shown["search_text"]
-    assert finished(page, send(page, body | {"allow": True}))["state"] == "complete"
+    assert finished(page, send(page, body))["state"] == "complete"
     assert len(runs(page)) == 1
 
 
@@ -289,7 +281,7 @@ def test_the_second_answer_adds_only_web_lines_to_the_approved_material(page):  
     """No newly fitting history or extra disclosure, even when removing the decision instruction."""
     program(page, last="Their timetable: https://example.net/fake")
     shown, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     first, public, second = runs(page)
     marker = first["prompt"].split(" the ad\n")[0].splitlines()[-1]
     extra = chat.company_text([LINE | {"site": "example.org"}], marker)
@@ -312,11 +304,11 @@ def test_the_first_turn_has_the_saved_company_lines_without_a_search(page):  # n
     page.ws.save_company_profile(
         job, "claude", [LINE | {"kind": "product", "text": "They run 39 routes."}]
     )
-    assert page.http.post(page.path, json=body | {"allow": True}).status_code == 409
+    assert page.http.post(page.path, json=body).status_code == 409
     switch(page, False)
     shown, body = press(page, text="")
     assert "39 routes" in shown["sent"] and chat.SEARCH not in shown["sent"]
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["sources"] == [URL] and len(runs(page)) == 1
 
 
@@ -327,32 +319,13 @@ def test_mentions_and_currency_do_not_block_the_search_or_change_the_chat(page):
     assert "$25" in shown["sent"]
     assert "$" not in shown["search_text"] and "@" not in shown["search_text"]
     assert "25" in shown["search_text"] and "example.org" not in shown["search_text"]
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["search_state"] == "found"
     assert runs(page)[1]["prompt"] == shown["search_text"]
 
 
-def test_a_new_search_model_needs_permission_only_when_search_is_on(page, monkeypatch):  # noqa: F811
-    """Changing just the search model leaves permission for the writer intact."""
-    program(page, first=REPLY)
-    _, body = press(page)
-    finished(page, send(page, body | {"allow": True}))
-    choice = ai_runs.choice
-
-    def changed(conn, purpose, provider):
-        """Keep the same writer while the search model changes."""
-        return ("sonnet", None) if purpose == "web_search" else choice(conn, purpose, provider)
-
-    monkeypatch.setattr(ai_runs, "choice", changed)
-    shown, body = press(page)
-    assert not shown["allowed"]
-    assert page.http.post(page.path, json=body).json()["error"]["code"] == "permission"
-    switch(page, False)
-    assert press(page)[0]["allowed"]
-
-
 def test_a_changed_codex_notice_cannot_reuse_the_preview(page, monkeypatch):  # noqa: F811
-    """The search notice belongs to the exact account and disclosure the person allowed."""
+    """The search takes the notice of the preview, so a later one starts again."""
     server(page, "ordinary")
     monkeypatch.setattr(page.ws.ai, "web_notice", lambda _: "Your Codex instructions go too.")
     shown, body = press(page, provider="codex")
@@ -360,7 +333,7 @@ def test_a_changed_codex_notice_cannot_reuse_the_preview(page, monkeypatch):  # 
     assert (shown["model"], shown["effort"]) == ("gpt-6.2-sol", "medium")
     assert (shown["search_model"], shown["search_effort"]) == ("gpt-6-luna", None)
     monkeypatch.setattr(page.ws.ai, "web_notice", lambda _: None)
-    assert page.http.post(page.path, json=body | {"allow": True}).status_code == 409
+    assert page.http.post(page.path, json=body).status_code == 409
     assert not counted(page.ws, "web_search")
 
 
@@ -369,7 +342,7 @@ def test_only_the_public_question_loses_unknown_handles(page):  # noqa: F811
     page.ws.db.execute("UPDATE jobs SET title='Engineer @Abendbus', posting='Used @tools/vision.'")
     program(page)
     _, body = press(page)
-    finished(page, send(page, body | {"allow": True}))
+    finished(page, send(page, body))
     shown, body = press(
         page,
         text="I am @nightbus37 on GitHub and (@night.bus-2) elsewhere. Do they use @tools/vision?",
@@ -397,7 +370,7 @@ def test_addresses_leave_every_answer_and_an_employers_name_survives(page, mode)
         result=empty if mode == "empty" else None,
     )
     _, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["state"] == "complete"
     assert result["parts"][-1]["text"] == "I worked at Abendbus.example.net in Bremen."
     assert result["parts"][0]["text"] == "See [address removed] and [address removed]. More"
@@ -414,7 +387,7 @@ def test_words_and_punctuation_around_addresses_survive_the_draft_and_reload(pag
         last=f"{words}\n{URL}! {URL}/other?\n<draft>{draft}</draft>\n<draft>1. https://unknown.example.org</draft>",
     )
     _, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["state"] == "complete"
     intro, profile, numbered = result["parts"]
     assert (
@@ -475,7 +448,7 @@ def test_a_bare_unknown_address_is_a_visible_answer_with_search_off(page):  # no
     program(page, last=URL)
     shown, body = press(page, text="Did they use @tools/vision?")
     assert "@tools/vision" in shown["sent"] and "tools/vision" not in shown["search_text"]
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert result["state"] == "complete" and result["parts"][0]["text"] == "[address removed]"
 
 
@@ -517,7 +490,7 @@ def test_the_second_writer_uses_only_the_approved_lines_or_stops(page, monkeypat
     monkeypatch.setattr(chat_web.web_run, "search", refresh)
     program(page, last="<draft>I worked there.</draft>")
     _, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     if forget:
         assert len(runs(page)) == 2 and result["state"] == "stopped"
     else:
@@ -543,7 +516,7 @@ def test_a_chat_blocked_by_a_company_search_never_claims_to_search(page, monkeyp
     _, body = press(page)
     with (chai_home() / "web.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        result = finished(page, send(page, body | {"allow": True}))
+        result = finished(page, send(page, body))
     assert len(seen) == 1 and "searching" not in seen[0]
     assert result["state"] == "complete" and result["search_state"] == "busy"
     assert result["parts"][0]["text"] == REPLY and len(runs(page)) == 2
@@ -566,15 +539,15 @@ def test_forget_between_a_draft_and_its_second_look_keeps_the_draft_local(page, 
     monkeypatch.setattr(chat_web.answer.Answer, "run", forget_before_check)
     program(page, first="<draft>I worked there.</draft>")
     _, body = press(page)
-    result = finished(page, send(page, body | {"allow": True}))
+    result = finished(page, send(page, body))
     assert len(runs(page)) == 1
     (draft,) = result["parts"]
     assert draft["text"] == "I worked there." and not draft["looked"]
     assert "changed" in draft["look_reason"]
 
 
-@pytest.mark.parametrize("change", ["new lines", "ad", "forget", "account"])
-def test_allow_and_check_never_authorizes_a_new_chat_request(page, change):  # noqa: F811
+@pytest.mark.parametrize("change", ["new lines", "ad", "forget"])
+def test_a_second_look_sends_neither_the_ad_nor_the_public_question(page, change):  # noqa: F811
     """A check shows neither the chat prompt nor the public question."""
     job = employer(page)
     line = LINE | {"kind": "product"}
@@ -587,23 +560,11 @@ def test_allow_and_check_never_authorizes_a_new_chat_request(page, change):  # n
         **{NUMBERED: claude({"sentences": 7})},
     )
     _, body = press(page)
-    url = send(page, body | {"allow": True})
+    url = send(page, body)
     draft = finished(page, url)
     assert not draft["parts"][1]["looked"]
     switch(page, False)
-
-    def permission():
-        """The chat and web grants and the turn Stop addresses."""
-        row = page.ws.db.one("SELECT permission FROM chats WHERE application_id=?", (page.key,))
-        return json.loads(row["permission"])
-
-    before = permission()
-    assert before["chat"] and before["web"]
-
-    login = LOGIN
-    if change == "account":
-        login = {"stdout": [LOGIN["stdout"][0].replace(ACCOUNT, "other@example.org")]}
-    elif change == "ad":
+    if change == "ad":
         page.ws.db.execute("UPDATE jobs SET posting='A different ad' WHERE id=?", (job,))
     else:
         if change == "forget":
@@ -611,19 +572,11 @@ def test_allow_and_check_never_authorizes_a_new_chat_request(page, change):  # n
                 profiles.forget(conn, profiles.company(conn, job)[0])
         page.ws.save_company_profile(job, "claude", [line])
 
-    page.clis("claude", claude({"sentences": [said(1)]}), login=login)
+    page.clis("claude", claude({"sentences": [said(1)]}), login=LOGIN)
     shown, check = press(page, text="", question_id=None, message_id=draft["id"], part=1)
-    assert not shown["allowed"] and not shown["sent"] and not shown["search_text"]
+    assert shown["allowed"] and not shown["sent"] and not shown["search_text"]
     assert FACT not in shown["second_look"] and "A different ad" not in shown["second_look"]
-    started = (
-        page.http.post(page.path + "/recheck", json=check | {"allow": True})
-        .raise_for_status()
-        .json()
-    )
+    page.http.post(page.path + "/recheck", json=check).raise_for_status()
     assert finished(page, url)["parts"][1]["looked"]
     assert runs(page)[-1]["prompt"] == shown["second_look"]
-    preview, next_body = press(page, text="What else?")
-    refused = page.http.post(page.path, json=next_body | {"allow": False})
-    assert refused.status_code == 409 and refused.json()["error"]["code"] == "permission"
-    assert not preview["allowed"] and len(runs(page)) == 3
-    assert permission() == before | {"turn": started["version"]}
+    assert len(runs(page)) == 3

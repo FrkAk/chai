@@ -4,7 +4,7 @@ import { call, comeBack, settled } from "./session";
 
 type Program = Schema<"AIProgram">;
 
-/** What `GET /ai` says of a program: by default signed in with an invented account. */
+/** What `GET /ai` says of a program: by default signed in with an invented, allowed account. */
 export const program = (
   state: Program["state"] = "signed_in",
   more: Partial<Program> = {},
@@ -19,12 +19,20 @@ export const program = (
   models: null,
   cleanup_warning: false,
   startup: null,
+  permission:
+    state === "signed_in"
+      ? {
+          account: more.account ?? "reader@example.org",
+          at: "2026-12-01T09:00:00+00:00",
+          current: true,
+        }
+      : null,
   ...more,
 });
 
 /**
  * Answer `GET /ai` with invented programs: the tests' server finds none. The
- * returned object can be changed, for the next read.
+ * returned object can be changed, for the next read. `PATCH /ai` changes the yes.
  */
 export async function showAi(
   page: Page,
@@ -39,9 +47,17 @@ export async function showAi(
     antigravity: program("not_installed"),
     ...programs,
   };
-  await page.route(/\/api\/v1\/ai(\?|$)/, (route) =>
-    route.fulfill({ json: shown }),
-  );
+  await page.route(/\/api\/v1\/ai(\?|$)/, (route) => {
+    if (route.request().method() === "PATCH") {
+      const body: Schema<"HarnessPermission"> = route.request().postDataJSON();
+      const { account = null, allowed, provider } = body;
+      const at = new Date().toISOString();
+      shown[provider].permission = allowed
+        ? { account, at, current: true }
+        : null;
+    }
+    return route.fulfill({ json: shown });
+  });
   return shown;
 }
 

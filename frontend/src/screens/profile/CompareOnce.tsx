@@ -79,10 +79,11 @@ export default function CompareOnce({
             shown={seen}
             provider={question.provider}
             program={program}
+            asks={!seen.code && !!seen.account}
           />
           <p>{seen.sharing}</p>
           <p>Review the changes in Profile chat. You choose what to save.</p>
-          <Fold title="Show the exact text">
+          <Fold title="Show the text chai sends">
             <div className="talk-copy">{inert(seen.sent)}</div>
           </Fold>
           {seen.code || !seen.account ? (

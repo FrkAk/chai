@@ -11,6 +11,7 @@ from ... import ai_runs, updates
 from ...assistant import plan
 from ...common import now
 from ...desk import settings as preparation
+from ...jobs.judging import permission
 from ...models import Harness, Input
 from ...store import backups
 from .. import installation
@@ -262,7 +263,27 @@ def ai_get(ws: WS, refresh: bool = False) -> AIPrograms:
     The owner can request a fresh check with refresh=true. Otherwise results are
     reused for 30 seconds. No model is called.
     """
-    return ws.ai.read(refresh, ws.demo)
+    return _programs(ws, refresh)
+
+
+def _programs(ws, refresh=False):
+    """Each harness with the owner's yes, read fresh beside the remembered sign-in."""
+    found = ws.ai.read(refresh, ws.demo)
+    with ws.db.connect() as conn:
+        return {
+            name: login | {"permission": permission.read(conn, name, login)}
+            for name, login in found.items()
+        }
+
+
+@operation("PATCH /ai", access=OWNER, tags=["owner"])
+def ai_update(ws: WS, request: Request, body: permission.HarnessPermission) -> AIPrograms:
+    """Allow chai to use one harness with the account shown, or take that back.
+
+    Taking it back also ends job checks and company searches with this harness.
+    """
+    permission.update(ws, request, body)
+    return _programs(ws)
 
 
 @operation("GET /ai/plan", access=OWNER, tags=["owner"])

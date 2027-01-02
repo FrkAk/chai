@@ -212,9 +212,9 @@ def enter_recovery(conn, cause, *, backup=False):
     generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0] + 1
     conn.execute(SET_SETTING, ("generation", encode({"value": generation}), stamp))
     conn.execute("DELETE FROM transfer_grants")
-    conn.execute("DELETE FROM settings WHERE key='lookups'")
+    conn.execute("DELETE FROM settings WHERE key IN ('lookups','harnesses')")
     conn.execute("""UPDATE chats SET permission=CASE WHEN application_id IS NOT NULL AND json_valid(permission)
-        AND json_extract(permission,'$.on')=0 THEN '{"on":false,"chat":""}' END""")
+        AND json_extract(permission,'$.on')=0 THEN '{"on":false}' END""")
     conn.execute(STOP_CHAT)
     stop_interrupted_cvs(conn)
     # A backup can repeat "allowed" and stamp it with the new generation.

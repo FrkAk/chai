@@ -16,12 +16,13 @@ import {
   usesWords,
   type Provider,
 } from "../ai/programs";
+import { AllowHarness } from "../ai/AllowHarness";
 import { AiList } from "../ai/WhichAi";
 import { Problem } from "../settings/AiParts";
-import { Employer, NoneHere, Problems } from "../settings/Ask";
+import { NoneHere, Problems } from "../settings/Ask";
 import { useChoice, type Checks } from "../settings/useYourAi";
 
-/** Keep the answer, which allows nothing by itself, and return to the review or go on to the CV. */
+/** Keep the choice for the next pages and return to the review or go on to the CV. */
 function goOn(
   provider: Provider | "none" | null,
   account: string | null,
@@ -62,14 +63,18 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
     rest.data &&
     usesOf(data, id).model === usesOf(rest.data, id).model;
 
+  const asks = id && !found![id].permission?.current;
+  const next = () => goOn(ai.chosen, id && found![id].account, review);
+
   /** Keep what was picked and go on. */
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (asks) return;
     if (!found) return goOn(null, null, review);
     if (!some || ai.none) return goOn("none", null, review);
     setTried(true);
     if (!ai.chosen) return;
-    goOn(ai.chosen, id && found[id].account, review);
+    next();
   }
   return (
     <form className="contents" noValidate onSubmit={submit}>
@@ -108,7 +113,6 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
               any time in Settings under AI.
             </p>
           )}
-          {!ai.none && <Employer />}
           {tried && !ai.none && !ai.chosen && (
             <p role="alert">
               <strong>Pick one first.</strong> Chai works without an AI, too.
@@ -133,19 +137,28 @@ function Asked({ data, stale }: { data: Checks; stale: boolean }) {
             </>
           ) : (
             <>
-              <strong>This sends nothing yet.</strong> Chai asks before{" "}
-              {PROGRAMS[id].name} reads your old CV. At the end it asks if{" "}
-              {PROGRAMS[id].name} may check new jobs, and shows what goes.
+              <strong>This sends nothing yet.</strong> Job checks start at the
+              end, when you press Start.
             </>
           )}
         </p>
       )}
-      <div className="foot">
-        <span />
-        <Button main type="submit">
-          {!found || (some && !ai.none) ? "Go on" : "Go on without an AI"}
-        </Button>
-      </div>
+      {asks ? (
+        <AllowHarness
+          key={id}
+          id={id}
+          program={found![id]}
+          onAllowed={next}
+          onNotNow={next}
+        />
+      ) : (
+        <div className="foot">
+          <span />
+          <Button main type="submit">
+            {!found || (some && !ai.none) ? "Go on" : "Go on without an AI"}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
