@@ -23,7 +23,7 @@ import { Get } from "../ai/Get";
 import { planWords, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { atTime } from "../sources/waiting";
 import { canStart, matchCommand, planHold, standing, usageLine } from "./ai";
-import { NEW_ISSUE } from "./model";
+import { NEW_ISSUE } from "./shared";
 import { useCreateToken, useRetryMatching, useTokens } from "./queries";
 import { Held, LookAgain, Problem, ProgramProblem, Sharing } from "./AiParts";
 import Background from "./Background";

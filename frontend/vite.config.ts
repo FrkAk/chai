@@ -17,10 +17,12 @@ export default defineConfig({
       "/mcp": backend,
     },
   },
-  // The manifest lists every chunk and its imports for scripts/budget.mjs.
   build: {
     target: "es2022",
+    // It lists every chunk and its imports for scripts/budget.mjs.
     manifest: true,
+    // Every browser with popovers, which the dashboard needs, preloads modules.
+    modulePreload: { polyfill: false },
     rollupOptions: {
       output: {
         codeSplitting: {
@@ -49,10 +51,10 @@ export default defineConfig({
               name: "files",
               test: /src[\\/](ui[\\/]files|api[\\/]upload)\.ts$/,
             },
-            // Whether checks run, and what stands still after a recovery.
+            // Whether checks run, and what they wait for.
             {
               name: "standing-still",
-              test: /screens[\\/](settings[\\/](gate|Recovery)|sources[\\/]waiting)\.tsx?$/,
+              test: /screens[\\/](settings[\\/]gate|sources[\\/]waiting)\.tsx?$/,
             },
             // Count hints on the desk without loading the PDF viewer.
             {

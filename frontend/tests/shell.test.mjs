@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 const routes = await import("../src/shell/routes.ts");
 const shortcuts = await import("../src/shell/shortcuts.ts");
 const gestures = await import("../src/ui/gestures.ts");
-const settings = await import("../src/screens/settings/model.ts");
+const settings = await import("../src/screens/settings/shared.ts");
 
 test("every page has one address; an unknown one stays and says so", () => {
   const cases = {

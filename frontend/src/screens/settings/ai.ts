@@ -26,7 +26,7 @@ import {
   usesOf,
   type Provider,
 } from "../ai/programs.ts";
-import { DEFAULT_ORIGIN } from "./model.ts";
+import { DEFAULT_ORIGIN } from "./shared.ts";
 
 // What the settings say of the AI on this computer and of its checks. No React:
 // tests/settings.test.mjs runs it directly.

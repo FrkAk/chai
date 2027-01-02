@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 // Node strips the types of the source file; it has no React.
 const settings = {
   ...(await import("../src/screens/settings/model.ts")),
+  ...(await import("../src/screens/settings/shared.ts")),
   ...(await import("../src/screens/settings/ai.ts")),
 };
 const { chooseAi, HINT, notReady, planWords, problemOf, reported } =
