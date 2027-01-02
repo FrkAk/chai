@@ -260,6 +260,7 @@ test("a job that waits for its check has no serious accessibility finding", asyn
     expect(await findings(page), theme).toEqual([]);
     await fitsViewport(page);
     await press(page, "Take it back").click();
+    await expect(press(page, "Check it now")).toBeVisible();
   }
   expect(sent.length).toBeGreaterThan(1);
 });
