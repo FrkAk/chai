@@ -12,15 +12,13 @@ import {
 import { href, navigate } from "../../shell/router";
 import { building, film, moves, person, plot, type Light } from "../../ui/art";
 import { AtDoor } from "../../ui/AtDoor";
-import { TextButton } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { formatNumber } from "../../ui/format";
-import { Line } from "../../ui/Frame";
 import { isStill, useChoice, useStreetLight } from "../../ui/look";
 import { Air, Reel } from "../../ui/Reel";
 import { languageOf, nameOf, type ApplicationRow } from "../applications/words";
 import { buildingState, buildingWords, signOf, streetOf } from "./model";
-import { bring, inSight, walk } from "./walk";
+import { bring } from "./walk";
 import "./street.css";
 
 /** The street is whole without them, so nothing says that they did not load. */
@@ -148,36 +146,6 @@ function Person({ at, light }: { at: number; light: Light }) {
   );
 }
 
-/** Which of its buildings stand whole in the window: "4 to 9 of 15 buildings". */
-function useWhereabouts(
-  walkway: RefObject<HTMLDivElement | null>,
-  count: number,
-) {
-  const [words, setWords] = useState("");
-  useLayoutEffect(() => {
-    const street = walkway.current!;
-    /** Look again. The tea house is no building of theirs. */
-    const look = () => {
-      const { from, to } = inSight(street);
-      const first = Math.min(Math.max(from, 1), count);
-      const last = Math.min(to - 1, count);
-      setWords(
-        last > first
-          ? `${first} to ${last} of ${count} buildings`
-          : `building ${first} of ${count}`,
-      );
-    };
-    look();
-    street.addEventListener("scroll", look, { passive: true });
-    window.addEventListener("resize", look);
-    return () => {
-      street.removeEventListener("scroll", look);
-      window.removeEventListener("resize", look);
-    };
-  }, [walkway, count]);
-  return words;
-}
-
 /** The closed applications, in the list. */
 const CLOSED = href("applications", {}, { stage: "closed" });
 
@@ -204,7 +172,6 @@ export function Street({
   const still = isStill();
   const { shown, long, corner } = streetOf(apps ?? []);
   const read = !!apps;
-  const whereabouts = useWhereabouts(walkway, shown.length);
   const at = shown.findIndex((app) => app.id === picked) + 1;
 
   // Where the person goes is in the window, also when chai opens there.
@@ -216,85 +183,62 @@ export function Street({
   }, [walkway, read, at]);
 
   return (
-    <>
-      {long && (
-        <Line>
-          <span>You are looking at {whereabouts}.</span>
-          <TextButton onClick={() => walk(walkway.current!, -1)}>
-            Walk back
-          </TextButton>
-          <TextButton onClick={() => walk(walkway.current!)}>
-            Walk on
-          </TextButton>
-          {corner > 0 && (
-            <a className="ch-link" href={CLOSED}>
-              Round the corner: {formatNumber(corner)} closed
-            </a>
-          )}
-        </Line>
-      )}
-      <section className="str" aria-label="Your street">
-        <Air light={light} />
-        <div ref={walkway} className={`walkway ${light}`}>
-          <div className="row">
-            <Suspense>
-              {read && (
-                <Cats
-                  apps={shown}
-                  person={at}
-                  walkway={walkway}
-                  light={light}
-                />
-              )}
-            </Suspense>
+    <section className="str" aria-label="Your street">
+      <Air light={light} />
+      <div ref={walkway} className={`walkway ${light}`}>
+        <div className="row">
+          <Suspense>
+            {read && (
+              <Cats apps={shown} person={at} walkway={walkway} light={light} />
+            )}
+          </Suspense>
+          <Lot
+            name="Chai house"
+            label="Chai house, today"
+            here={!at}
+            onClick={() => onPick(null)}
+          >
+            <Reel src={film("teahouse-open", light)} />
+          </Lot>
+          {shown.map((app, index) => (
             <Lot
-              name="Chai house"
-              label="Chai house, today"
-              here={!at}
-              onClick={() => onPick(null)}
+              key={app.id}
+              // Without movement a long sign would only show its beginning.
+              name={still ? nameOf(app) : signOf(app)}
+              title={signOf(app)}
+              slides={!still}
+              lang={languageOf(app)}
+              label={buildingWords(app)}
+              here={at === index + 1}
+              onClick={() => onPick(app.id)}
             >
-              <Reel src={film("teahouse-open", light)} />
+              <Building app={app} light={light} />
             </Lot>
-            {shown.map((app, index) => (
-              <Lot
-                key={app.id}
-                // Without movement a long sign would only show its beginning.
-                name={still ? nameOf(app) : signOf(app)}
-                title={signOf(app)}
-                slides={!still}
-                lang={languageOf(app)}
-                label={buildingWords(app)}
-                here={at === index + 1}
-                onClick={() => onPick(app.id)}
-              >
-                <Building app={app} light={light} />
-              </Lot>
-            ))}
-            {apps?.length === 0 && (
-              <Lot
-                name="Your first job"
-                label="Empty plot, find your first job"
-                onClick={() => navigate(href("jobs"))}
-              >
-                <img src={plot(light)} alt="" />
-              </Lot>
-            )}
-            {long && corner > 0 && (
-              <Lot
-                name={`${formatNumber(corner)} closed`}
-                label={`Round the corner: ${formatNumber(corner)} closed`}
-                onClick={() => navigate(CLOSED)}
-              >
-                <img src={building("citygate", "closed", light)} alt="" />
-              </Lot>
-            )}
-            {/* They stand there from the start, and walk only when asked to. */}
-            <Person key={String(read)} at={at} light={light} />
-          </div>
+          ))}
+          {apps?.length === 0 && (
+            <Lot
+              name="Your first job"
+              label="Empty plot, find your first job"
+              onClick={() => navigate(href("jobs"))}
+            >
+              <img src={plot(light)} alt="" />
+            </Lot>
+          )}
+          {long && corner > 0 && (
+            <Lot
+              name={`${formatNumber(corner)} closed`}
+              label={`Round the corner: ${formatNumber(corner)} closed`}
+              onClick={() => navigate(CLOSED)}
+            >
+              <img src={building("citygate", "closed", light)} alt="" />
+            </Lot>
+          )}
+          {/* They stand there from the start, and walk only when asked to. */}
+          <Person key={String(read)} at={at} light={light} />
         </div>
-        <Reel className="tram" src={film("tram-munich", light)} />
-        <Reel className="tram back" src={film("tram-istanbul", light)} />
-      </section>
-    </>
+      </div>
+      <Reel className="tram" src={film("tram-munich", light)} />
+      <Reel className="tram back" src={film("tram-istanbul", light)} />
+    </section>
   );
 }

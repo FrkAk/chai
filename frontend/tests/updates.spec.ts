@@ -84,7 +84,9 @@ for (const action of ["scroll", "type", "focus"]) {
     await go(page, "today");
     const note = page.locator(".ch-note");
     await expect(note).toBeVisible();
-    await expect(page.getByRole("button", { name: "Walk on" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Walk along the street" }),
+    ).toBeVisible();
     if (action === "scroll") {
       await page.evaluate(() => scrollTo(0, 100));
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);

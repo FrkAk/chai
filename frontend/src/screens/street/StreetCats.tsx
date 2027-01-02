@@ -14,7 +14,7 @@ import { cx } from "../../ui/cx";
 import type { ApplicationRow } from "../applications/words";
 import { dice, gather, goOn, POSES, type Cat, type Lot } from "./cats";
 import { buildingState } from "./model";
-import { inSight } from "./walk";
+import { lotWidth } from "./walk";
 import "./cats.css";
 
 /** One cat, for as long as it does one thing. Then `onDone`. */
@@ -64,7 +64,7 @@ function Gathered({
   /** The street as it is now, with what of it is in the window. */
   const look = () => {
     const { scrollLeft, clientWidth } = walkway.current!;
-    const pixel = inSight(walkway.current!).lot / 60;
+    const pixel = lotWidth(walkway.current!) / 60;
     // Whole art pixels: a walk of a part of one has no steps.
     const from = Math.floor(scrollLeft / pixel);
     const to = from + Math.ceil(clientWidth / pixel);
