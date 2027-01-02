@@ -17,7 +17,8 @@ Only the newest version gets repairs.
 - **Sign-in.** Everything personal needs your password, a key or a device you signed in with a code.
   They are stored as hashes, keys expire, and repeated wrong passwords and codes are slowed down.
 - **Devices.** A code from Settings signs in one device, once, within two minutes. The device cannot delete
-  for good, or change your password, keys, backups or harnesses. You can sign it out in Settings.
+  jobs, applications, papers or chats for good, or change your password, keys, backups or harnesses.
+  You can sign it out in Settings.
 - **Other websites.** Chai answers only at its own address and refuses writes that come from
   another site's page. The dashboard runs only its own scripts.
 - **Keys.** A key does only what its kind allows. A **Help me** key cannot make a backup,

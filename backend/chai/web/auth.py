@@ -244,7 +244,7 @@ class Auth:
         return session
 
     def logout(self):
-        """Revoke every browser session; API/MCP tokens and devices remain valid.
+        """Revoke every browser session and an open device code; API/MCP tokens and devices stay.
 
         A device signs out only itself. A token, an owner token too, is refused.
         """
@@ -260,6 +260,7 @@ class Auth:
                 {"token_kind": actor.token_kind, "required": "session"},
             )
         with withdrawal(self.workspace.db), self.workspace.db.lock:
+            self.device_code = None
             setting = self.workspace.get_settings("auth")
             data = setting["data"]
             if data.get("password_hash"):
@@ -293,9 +294,11 @@ class Auth:
         return [one for one in data.get("devices", []) if one["last_used_at"] > oldest]
 
     def new_device_code(self):
-        """A code that signs one device in, for a browser that used the password."""
-        actor = current_actor()
-        if actor.kind != "owner" or actor.device:
+        """A code that signs one device in, for a browser that used the password.
+
+        ``route_scope`` refuses a device before this.
+        """
+        if current_actor().kind != "owner":
             raise DomainError(
                 403, "forbidden", "Sign in with your password to make a code for a device."
             )

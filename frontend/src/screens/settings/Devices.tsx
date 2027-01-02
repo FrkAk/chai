@@ -67,9 +67,9 @@ export function Devices() {
         Other devices
       </h2>
       <p>
-        Sign in your phone with a code. It cannot delete for good, or change
-        your password, keys, backups or harnesses. It stays signed in until 90
-        days after its last use.
+        Sign in your phone with a code. It cannot delete jobs, applications,
+        papers or chats for good, or change your password, keys, backups or
+        harnesses. It stays signed in until 90 days after its last use.
       </p>
       {devices.isError ? (
         <Trouble

@@ -121,9 +121,9 @@ SCOPES = {
     "matching": frozenset({"jobs_judge", "matching_next", "matching_report"}),
 }
 
-# Left out: what nobody can take back, keys, backups, the password, updates, the start at
-# login, the devices themselves and all that allows, chooses or asks a harness. A harness
-# the owner allowed for job checks may go on.
+# Left out: what erases and has no Undo in the dashboard, keys, backups, the password,
+# updates, the start at login, the devices themselves and all that allows, chooses or asks a
+# harness. A harness the owner allowed for job checks may go on.
 DEVICE = frozenset(
     {
         "workspace_context",
@@ -147,7 +147,6 @@ DEVICE = frozenset(
         "profile_get",
         "profile_update",
         "photo_get",
-        "photo_save",
         "career_list",
         "career_background",
         "career_create",

@@ -209,8 +209,9 @@ def devices_list(ws: WS) -> DeviceList:
 def devices_code(ws: WS) -> DeviceCode:
     """Make a code that signs one device in, in place of any earlier code.
 
-    Only a browser signed in with the password can, not a token. The device gets fewer
-    rights: what nobody can take back and the setup of chai stay at the computer.
+    Only a browser signed in with the password can, not a token. The device cannot
+    delete jobs, applications, papers or chats for good, or change the password, keys, backups
+    or harnesses.
     """
     return ws.auth.new_device_code()
 

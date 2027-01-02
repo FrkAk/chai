@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,8 +21,8 @@ AT_COMPUTER = frozenset(
     {
         # Nobody can take it back.
         *("jobs_delete", "jobs_merge", "notes_delete", "applications_delete", "career_delete"),
-        *("templates_delete", "documents_delete", "files_delete", "photo_delete"),
-        *("sources_delete", "chat_clear", "profile_chat_clear"),
+        *("templates_delete", "documents_delete", "files_delete"),
+        *("photo_save", "photo_delete", "sources_delete", "chat_clear", "profile_chat_clear"),
         # Keys, devices, password, backups, updates and the start at login.
         *("tokens_list", "tokens_create", "tokens_revoke"),
         *("devices_list", "devices_code", "devices_revoke", "owner_password_update"),
@@ -88,17 +89,37 @@ def test_a_code_signs_one_device_in_and_a_new_code_ends_the_old_one(app, client)
     assert client.get("/api/v1/devices").json()["total"] == 1
 
 
-def test_a_code_ends_after_two_minutes_and_with_the_password(app, client, monkeypatch):
-    auth = app.state.auth
+def test_a_code_ends_after_two_minutes(app, client, monkeypatch):
+    clock = SimpleNamespace(monotonic=lambda: 1000)
+    monkeypatch.setattr("chai.web.auth.time", clock)
     code = client.post("/api/v1/devices/code").json()["code"]
-    clock = auth.device_code[2]
-    with monkeypatch.context() as later:
-        later.setattr("chai.web.auth.time.monotonic", lambda: clock)
-        with pytest.raises(Exception, match="does not work"):
-            auth.sign_in_device(code, PHONE)
+    clock.monotonic = lambda: 1000 + 120
+    assert enter(app, code) == (403, "device_code")
+    code = client.post("/api/v1/devices/code").json()["code"]
+    clock.monotonic = lambda: 1120 + 119
+    assert enter(app, code) == (200, None)
+
+
+def test_a_code_ends_with_the_password_and_with_signing_out(app, client):
+    code = client.post("/api/v1/devices/code").json()["code"]
     change = {"current_password": PASSWORD, "password": "another synthetic password"}
     assert client.post("/api/v1/auth/password", json=change).status_code == 200
     assert enter(app, code) == (403, "device_code")
+
+    browser = TestClient(app, base_url=BASE_URL)
+    browser.post("/api/v1/auth/login", json={"password": change["password"]})
+    browser.headers["X-CSRF-Token"] = browser.get("/api/v1/auth/session").json()["csrf_token"]
+    code = browser.post("/api/v1/devices/code").json()["code"]
+    assert browser.post("/api/v1/auth/logout").status_code == 200
+    assert enter(app, code) == (403, "device_code")
+
+
+def test_a_page_of_another_site_cannot_use_a_code(app, client):
+    code = client.post("/api/v1/devices/code").json()["code"]
+    browser = TestClient(app, base_url=BASE_URL, headers={"Origin": "https://example.org"})
+    refused = browser.post("/api/v1/auth/device", json={"code": code})
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "csrf")
+    assert enter(app, code) == (200, None)
 
 
 def test_only_a_browser_with_the_password_makes_a_code(app, pair, owner_token, agent_token):
