@@ -27,15 +27,20 @@ INHIBIT = """#!/bin/sh
 echo "$$ $*" >> "$0.log"
 cat
 """
+PMSET = """#!/bin/sh
+echo "$*" >> "$0.log"
+exec cat "$0.says"
+"""
 CAT = """#!/bin/sh
 echo "$$ $*" >> "$0.log"
-exec {cat}
+exec {cat} "$@"
 """
 CHAI = """
 import sys, time
 from chai.web import awake
 sys.platform = sys.argv[1]
 awake.plugged = awake.chosen = lambda *_: True
+awake.in_container = lambda: False
 awake.Awake(None)
 time.sleep(60)
 """
@@ -49,14 +54,14 @@ def programs(tmp_path, monkeypatch):
     for name, text in {
         "caffeinate": CAFFEINATE,
         "gnome-session-inhibit": INHIBIT,
-        "systemd-inhibit": INHIBIT,
+        "pmset": PMSET,
         "cat": CAT.format(cat=shutil.which("cat")),
     }.items():
         (folder / name).write_text(text)
         (folder / name).chmod(0o755)
     (folder / "sleep").symlink_to(shutil.which("sleep"))
     monkeypatch.setenv("PATH", str(folder))
-    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(awake, "in_container", lambda: False)
     monkeypatch.setattr(awake, "SUPPLIES", tmp_path / "supplies")
@@ -64,7 +69,7 @@ def programs(tmp_path, monkeypatch):
     return folder
 
 
-def started(folder, name="systemd-inhibit"):
+def started(folder, name="gnome-session-inhibit"):
     """The process number and the arguments of every start so far."""
     log = folder / f"{name}.log"
     lines = log.read_text().splitlines() if log.exists() else []
@@ -84,14 +89,16 @@ def awake_now(folder):
     """Whether the last stand-in and the ``cat`` it runs are both there."""
     return all(
         (runs := started(folder, name)) and alive(runs[-1][0])
-        for name in ("systemd-inhibit", "cat")
+        for name in ("gnome-session-inhibit", "cat")
     )
 
 
 def asleep(folder):
     """Whether nothing that was ever started is left."""
     return not any(
-        alive(number) for name in ("systemd-inhibit", "cat") for number, _ in started(folder, name)
+        alive(number)
+        for name in ("gnome-session-inhibit", "cat")
+        for number, _ in started(folder, name)
     )
 
 
@@ -103,12 +110,11 @@ def switch(computer, on):
 @pytest.mark.parametrize(
     "system, desktop, name, arguments",
     [
-        ("darwin", "", "caffeinate", "-s -w {chai}"),
+        ("darwin", "", "caffeinate", "-i -w {chai}"),
         (
             *("linux", "ubuntu:GNOME", "gnome-session-inhibit"),
             f"--app-id chai --reason {WHY} --inhibit suspend cat",
         ),
-        ("linux", "KDE", "systemd-inhibit", f"--what=idle --who=Chai --why={WHY} cat"),
     ],
 )
 def test_the_program_ends_with_a_chai_that_was_killed(
@@ -146,7 +152,7 @@ def test_on_battery_the_computer_sleeps_as_before(app, programs, owner_session):
     battery, mouse = (awake.SUPPLIES / name / "uevent" for name in ("BAT0", "hidpp_battery_0"))
     for file in (battery, mouse):
         file.parent.mkdir(parents=True)
-    battery.write_text("POWER_SUPPLY_STATUS=Discharging\n")
+    battery.write_bytes(b"POWER_SUPPLY_MANUFACTURER=\xff\nPOWER_SUPPLY_STATUS=Discharging\n")
     mouse.write_text("POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_SCOPE=Device\n")
     with running(app, owner_session) as computer:
         assert switch(computer, True) == {"on": True, "problem": None}
@@ -157,8 +163,29 @@ def test_on_battery_the_computer_sleeps_as_before(app, programs, owner_session):
         until(lambda: asleep(programs))
 
 
+def test_a_mac_is_asked_for_its_power(app, programs, owner_session, monkeypatch):
+    says = programs / "pmset.says"
+    says.write_text("Now drawing from 'Battery Power'\n")
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    def runs():
+        """Whether each program so far still runs."""
+        return [alive(number) for number, _ in started(programs, "caffeinate")]
+
+    with running(app, owner_session) as computer:
+        assert switch(computer, True) == {"on": True, "problem": None}
+        assert runs() == []
+        says.write_text("Now drawing from 'AC Power'\n")
+        until(lambda: runs() == [True])
+        # Without an answer it may be on battery.
+        says.unlink()
+        until(lambda: runs() == [False])
+        until(lambda: computer.get("/awake").json()["problem"])
+    assert set((programs / "pmset.log").read_text().splitlines()) == {"-g batt"}
+
+
 def test_a_system_that_refuses_is_named_and_asked_again(app, programs, owner_session, caplog):
-    program = programs / "systemd-inhibit"
+    program = programs / "gnome-session-inhibit"
     program.write_text("#!/bin/sh\nexit 1\n")
     with running(app, owner_session) as computer, caplog.at_level(logging.WARNING, "chai"):
         problem = "Chai could not keep this computer awake. It tries again."
@@ -171,7 +198,7 @@ def test_a_system_that_refuses_is_named_and_asked_again(app, programs, owner_ses
         until(lambda: len(started(programs)) == 2 and awake_now(programs))
     assert asleep(programs)
     assert [one.message for one in caplog.records if one.name == awake.__name__] == [
-        "The system did not let chai keep this computer awake."
+        "Could not keep this computer awake."
     ]
 
 
@@ -206,8 +233,10 @@ def test_it_needs_no_phone(app, programs, owner_session, monkeypatch):
         ("container", "Chai runs in a container, so it cannot keep this computer awake."),
         (
             "program",
-            "Chai cannot keep this computer awake, because systemd-inhibit is not installed.",
+            "Chai cannot keep this computer awake, because gnome-session-inhibit is not installed.",
         ),
+        ("KDE", "Chai cannot keep this computer awake on this desktop."),
+        ("", "Chai cannot keep this computer awake on this desktop."),
         ("demo", "The demo does not keep this computer awake."),
     ],
 )
@@ -215,7 +244,9 @@ def test_a_chai_that_cannot_do_it_says_why(client, programs, monkeypatch, reason
     if reason == "container":
         monkeypatch.setattr(awake, "in_container", lambda: True)
     elif reason == "program":
-        (programs / "systemd-inhibit").unlink()
+        (programs / "gnome-session-inhibit").unlink()
+    elif reason != "demo":
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", reason)
     for refused in (
         client.get("/api/v1/awake"),
         client.patch("/api/v1/awake", json={"on": True}),

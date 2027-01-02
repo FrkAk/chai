@@ -1,8 +1,9 @@
 """Keep this computer from falling asleep by itself while it has mains power.
 
 The system's own program does it, and only while it runs, so no setting of the system changes.
-It ends with chai, also after a crash: ``caffeinate`` watches the process of chai, and the two
-of Linux run ``cat``, which ends once chai no longer holds the other end of its input.
+It ends with chai, also after a crash: ``caffeinate`` watches the process of chai, and
+``gnome-session-inhibit`` runs ``cat``, which ends once chai no longer holds the other end of its
+input.
 """
 
 import logging
@@ -13,7 +14,7 @@ import sys
 import threading
 from contextlib import suppress
 from pathlib import Path
-from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
+from subprocess import DEVNULL, PIPE, Popen, SubprocessError, TimeoutExpired, run
 
 from ..common import encode, now
 from ..errors import DomainError
@@ -27,28 +28,26 @@ LOOK_SECONDS = 30
 
 
 def command():
-    """The program of this system. Each leaves a closed laptop alone and asks for no password."""
+    """The program of a Mac or of GNOME. It leaves a closed laptop alone."""
     if sys.platform == "darwin":
-        # The system itself counts -s only on mains power.
-        return ["caffeinate", "-s", "-w", str(os.getpid())]
+        # Not -s: with it a closed Mac on mains power would not sleep.
+        return ["caffeinate", "-i", "-w", str(os.getpid())]
     why = "Chai checks jobs and opens on your phone"
-    if "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":"):
-        # GNOME decides itself when to sleep and does not look at the locks of systemd.
-        asked = ["--app-id", "chai", "--reason", why, "--inhibit", "suspend"]
-        return ["gnome-session-inhibit", *asked, "cat"]
-    # A lock on "sleep" would also refuse the person and, in KDE, a closed lid.
-    return ["systemd-inhibit", "--what=idle", "--who=Chai", f"--why={why}", "cat"]
+    asked = ["--app-id", "chai", "--reason", why, "--inhibit", "suspend"]
+    return ["gnome-session-inhibit", *asked, "cat"]
 
 
 def plugged():
-    """Whether no battery of this computer is in use. A Mac has no such files and needs none."""
+    """Whether the computer has mains power. OSError or SubprocessError if it does not say."""
+    if sys.platform == "darwin":
+        said = run(["pmset", "-g", "batt"], capture_output=True, check=True, timeout=2)
+        return b"'AC Power'" in said.stdout
     for supply in SUPPLIES.glob("*/uevent"):
-        with suppress(OSError):  # it has just been taken out
-            lines = supply.read_text().splitlines()
-            # The battery of a wireless mouse has this scope.
-            own = "POWER_SUPPLY_SCOPE=Device" not in lines
-            if own and "POWER_SUPPLY_STATUS=Discharging" in lines:
-                return False
+        lines = supply.read_bytes().splitlines()
+        # The battery of a wireless mouse has this scope.
+        own = b"POWER_SUPPLY_SCOPE=Device" not in lines
+        if own and b"POWER_SUPPLY_STATUS=Discharging" in lines:
+            return False
     return True
 
 
@@ -77,12 +76,17 @@ class Awake:
         """Start or end the program, as the switch and the power are now."""
         with self.lock:
             wanted = not (self.over.is_set() or unavailable()) and chosen(self.workspace)
-            wanted = wanted and plugged()
+            failed = False
+            try:
+                wanted = wanted and plugged()
+            except OSError, SubprocessError:  # it may be on battery, so it sleeps as before
+                wanted, failed = False, True
             if self.process and (not wanted or self.process.poll() is not None):
                 self._end()
-            failed = wanted and not self.process and not self._start()
+            if wanted and not self.process:
+                failed = not self._start()
             if failed and not self.failed:
-                LOG.warning("The system did not let chai keep this computer awake.")
+                LOG.warning("Could not keep this computer awake.")
             self.failed = failed
 
     def _start(self):
@@ -124,6 +128,10 @@ def unavailable():
     """Why this chai cannot keep the computer awake, or None."""
     if in_container():
         return "Chai runs in a container, so it cannot keep this computer awake."
+    # Others do not ask this program. A lock of systemd would keep the screen of KDE unlocked.
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+    if sys.platform != "darwin" and "GNOME" not in desktops:
+        return "Chai cannot keep this computer awake on this desktop."
     if not shutil.which(program := command()[0]):
         return f"Chai cannot keep this computer awake, because {program} is not installed."
 

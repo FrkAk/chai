@@ -201,9 +201,9 @@ def enter_recovery(conn, cause, *, backup=False):
     transfer grants go. Unless the cause is in ``COLLECTING`` (an unproven stop), queued
     and running collect tasks are cancelled and enabled sources turned off. The
     ``recovery`` record (cause, time, generation and the sources turned off) holds
-    outbound work until the owner completes recovery; it outlives restarts. A hold already under way keeps its cause,
-    unless a cause outside ``COLLECTING`` widens one that let collection run; a record
-    this version does not write counts as none.
+    outbound work until the owner completes recovery; it outlives restarts. A hold already
+    under way keeps its cause, unless a cause outside ``COLLECTING`` widens one that let
+    collection run; a record this version does not write counts as none.
     """
     stamp = now()
     auth = conn.execute("SELECT data FROM settings WHERE key='auth'").fetchone()

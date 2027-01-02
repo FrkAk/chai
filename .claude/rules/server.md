@@ -67,9 +67,10 @@ process as the listener on 127.0.0.1. Every request through it is marked in its 
 
 ## Keeping the computer awake
 
-`web/awake.py` runs one fixed program of the system while the switch is on and the computer has
-mains power. It changes no setting, leaves a closed laptop alone and ends with chai, also after a
-crash. Never run the real program in a test (`test_awake.py`).
+On a Mac and in GNOME, `web/awake.py` runs one fixed program of the system while the switch is on
+and the computer has mains power. It changes no setting, leaves a closed laptop alone and ends with
+chai, also after a crash. Other desktops have no switch. Never run the real program in a test
+(`test_awake.py`).
 
 ## Applications
 
