@@ -121,8 +121,8 @@ def add_parser(subparsers):
         description="Check waiting jobs with the CLI chosen in Settings › AI and your "
         f"subscription. Up to {len(CHECK_FOLDERS)} agents work at the same time, and each reads "
         "one job. Each check sends the ad, What I look for and I rule out "
-        "as you wrote them, the languages you speak, up to eight earlier decisions and, once "
-        "you allow it, facts from your profile without your name, contacts, employers and "
+        "as you wrote them, the languages you speak, up to eight earlier decisions and "
+        "facts from your profile without your name, contacts, employers and "
         "schools to Anthropic, OpenAI or Google. "
         f"Chai skips ads over {MAX_AD_AGE_DAYS} days old. For undated ads, "
         "chai counts from the day it first saw them. "
@@ -624,14 +624,9 @@ def _wait_line(answer, watch, login):
         case "off":
             return "Automatic checking of new jobs is off. Turn it on in Settings › AI."
         case "not_allowed":
-            return "Allow job checks in Settings › AI."
+            return "Turn on Check new jobs in Settings › AI."
         case "account_changed":
-            if name == "antigravity":
-                return "Check the Antigravity account and startup settings, then allow checks again in Settings › AI."
-            return (
-                f"{cli} does not show the sign-in you allowed. "
-                "Check it and allow checks again in Settings › AI."
-            )
+            return f"{cli} does not show the sign-in you allowed. Check it in Settings › AI."
         case "search_not_described":
             return "First write a sentence on What I look for."
         case "codex_warning":

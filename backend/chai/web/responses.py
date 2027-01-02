@@ -1016,9 +1016,7 @@ class Background(Out):
     """The owner's background for comparing jobs: Profile with totals, without its name fields."""
 
     text: str
-    person_version: str = Field(
-        description="Names this text and what goes beside it when the owner allows job checks."
-    )
+    person_version: str = Field(description="Names this text and what goes beside it.")
     facts: list[JobFact]
     lines: list[BackgroundLine]
     unchecked: int = Field(description="Visible entries that wait for the owner and are not in it.")
@@ -1584,9 +1582,6 @@ class Matching(BaseModel):
         description="Null uses defaults.effort except for Antigravity, which takes no separate effort."
     )
     account: str | None = Field(description="The account allowed to check jobs, or null if none.")
-    background: bool = Field(
-        description="Whether the owner read their background and lets this account receive it."
-    )
     state: (
         MatchingWait | Literal["judging", "starting", "helper_failed", "helper_busy", "no_runner"]
     ) = Field(

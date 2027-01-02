@@ -20,6 +20,7 @@ import httpx
 import pytest
 import uvicorn
 
+from answers import say_yes
 from chai import __version__, local_address
 from chai.assistant import detection
 from chai.assistant.adapters.codex import CODEX_UNTRACKED
@@ -904,7 +905,7 @@ def test_the_same_address_in_another_workspace_is_another_login(
     clis("codex", signed_in | {"account/read": shows(account, allowed)})
     seen.programs = {"codex": detection.probe("codex", details=True)}
     assert "private" not in str(seen.programs)
-    login = login_id(account, seen.workspace("codex", account))
+    login = login_id(account, seen.programs["codex"].get("workspace"))
     clis("codex", signed_in | {"account/read": shows(account, shown)})
     expected = account_digest(permission, login) if permission else login
     found = detection.probe("codex", account=expected, permission=permission)
@@ -980,23 +981,17 @@ def test_demo_never_probes_an_account(app, server, clis, owner_token):
     )
 
 
-def test_status_names_the_program_checking_jobs(server, owner_token, clis, monkeypatch, chai):
+def test_status_names_the_program_checking_jobs(app, server, owner_token, clis, monkeypatch, chai):
     """The job-check account takes priority over an old document preference."""
     monkeypatch.setenv("CHAI_TOKEN", owner_token["token"])
     choose(server, owner_token, "codex")
     clis("claude", {"auth status --json": {"stdout": '{"authMethod":"claude.ai"}'}})
+    say_yes(app.state.workspace)
     httpx.patch(
         server["url"] + "/api/v1/matching",
         headers=owner_token["headers"],
         timeout=10,
-        json={
-            "expected_version": 0,
-            "provider": "claude",
-            "account": "lea@example.org",
-            "allowed": True,
-            "enabled": True,
-            "daily_limit": 5,
-        },
+        json={"expected_version": 0, "provider": "claude", "enabled": True, "daily_limit": 5},
     ).raise_for_status()
     code, out, err = chai("status")
     assert (code, err) == (0, "") and "Claude Code, signed in" in out

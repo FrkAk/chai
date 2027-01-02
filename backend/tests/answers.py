@@ -1,7 +1,7 @@
 """Answers about a job, in the form of ``jobs_judge`` and of a run of ``chai match``, and the
-owner's yes to what a run reads."""
+owner's yes to a harness."""
 
-from chai.ai_runs import CHECK_DEFAULTS, effective
+from chai.common import now
 from chai.demo.postings import NOTHING_STATED
 from chai.jobs.judging.person import person
 
@@ -14,16 +14,10 @@ def person_version(ws):
         return person(conn)["person_version"]
 
 
-def agreed(http, url="", provider="claude"):
-    """The yes to all that goes as it stands, which every new grant needs."""
-    seen = http.get(url + "/api/v1/career/background").raise_for_status().json()
-    checks = http.get(url + "/api/v1/matching").raise_for_status().json()
-    model, effort = effective(checks, provider, CHECK_DEFAULTS)
-    return {
-        "person_version": seen["person_version"],
-        "model": model,
-        "effort": effort,
-    }
+def say_yes(ws, provider="claude", account="owner@example.org", workspace=None):
+    """The one yes to a harness with this account, as PATCH /ai saves it."""
+    yes = {"account": account, "workspace": workspace, "at": now()}
+    ws.set_settings("harnesses", ws.get_settings("harnesses")["data"] | {provider: yes})
 
 
 def answered(verdict, *points, broken=None, reason=REASON, ad=None):

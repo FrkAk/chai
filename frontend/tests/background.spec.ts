@@ -11,13 +11,7 @@ import {
   entryByTitle,
   linesOf,
 } from "./cv";
-import {
-  allowChecks,
-  program,
-  readWhatGoes,
-  showAi,
-  whatGoes,
-} from "./matching";
+import { program, readWhatGoes, showAi, turnOn, whatGoes } from "./matching";
 import {
   call,
   describeSearch,
@@ -28,7 +22,7 @@ import {
   judgedJobs,
 } from "./session";
 
-// What the AI may know of the person: Profile without its name fields, read before the yes.
+// What the AI may know of the person: Profile without its name fields, one press away.
 
 // Profile can cache the harness list before Settings opens.
 test.beforeEach(async ({ page }) => {
@@ -39,20 +33,17 @@ test.beforeEach(async ({ page }) => {
 async function open(page: Page) {
   await go(page, "settings?section=preparation");
 }
-/** The button that opens the same sheet after the yes. */
-const look = (page: Page) =>
-  page.getByRole("button", { name: "Look at the text" });
-const allowText = (page: Page) =>
-  whatGoes(page).getByRole("button", { name: "Allow this text" });
+/** The button that keeps the ticks. */
+const save = (page: Page) =>
+  whatGoes(page).getByRole("button", { name: "Save" });
 
-test("one yes covers the checks and the text, without the line that was taken out", async ({
+test("a line that is unticked stays out, before checks start and after", async ({
   page,
 }) => {
   await open(page);
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
+  const sheet = await readWhatGoes(page);
   await expect(sheet).toContainText(
-    "This is the exact text. Chai leaves out your name, your contacts and the fields with your employers and schools.",
+    "This is the text chai sends. Chai leaves out the name and contacts from your profile, and the fields with your employers and schools.",
   );
   await expect(sheet).toContainText(
     "Unchanged lines from imports without AI can go unchecked, a job only with its employer.",
@@ -64,19 +55,18 @@ test("one yes covers the checks and the text, without the line that was taken ou
   await expect(text).toContainText(SENIOR);
   await expect(text).not.toContainText("Example Labs");
   await expect(sheet).toContainText(
-    "If you allow it, this goes to Anthropic, as reader@example.org, with each ad",
+    "It goes to Anthropic, as reader@example.org, with each ad that Claude Code checks. Claude Code adds the email address of your account.",
   );
   await fitsViewport(page);
   expect(await findings(page)).toEqual([]);
-  await sheet.getByRole("checkbox", { name: /40 million/ }).uncheck();
-  await allow.click();
+  const line = sheet.getByRole("checkbox", { name: /40 million/ });
+  await expect(save(page)).toHaveCount(0);
+  await line.uncheck();
+  await save(page).click();
   await expect(sheet).toHaveCount(0);
-  expect(await call(page, "/matching")).toMatchObject({
-    version: 1,
-    enabled: true,
-    background: true,
-    account: "reader@example.org",
-  });
+  await expect(
+    page.getByRole("button", { name: "See what goes" }),
+  ).toBeFocused();
   expect((await call(page, "/career/background")).text).not.toContain(
     "40 million",
   );
@@ -84,163 +74,43 @@ test("one yes covers the checks and the text, without the line that was taken ou
   expect(JSON.stringify(await call(page, "/career/highlights"))).toContain(
     "40 million",
   );
-  await expect(page.getByText("knows your background")).toBeVisible();
-
-  const line = whatGoes(page).getByRole("checkbox", { name: /40 million/ });
-  await look(page).click();
+  await turnOn(page);
+  await readWhatGoes(page);
   await expect(line).not.toBeChecked();
-  await expect(whatGoes(page)).toContainText(
-    "It goes to Anthropic, as reader@example.org, with each ad",
-  );
-  expect(await findings(page)).toEqual([]);
-  // Another choice is a new yes.
-  await expect(allowText(page)).toHaveCount(0);
   await line.check();
-  await allowText(page).click();
-  await expect(whatGoes(page)).toHaveCount(0);
-  await expect(look(page)).toBeFocused();
+  await save(page).click();
+  await expect(sheet).toHaveCount(0);
   expect((await call(page, "/career/background")).text).toContain("40 million");
-  await page.getByRole("button", { name: "Take back permission" }).click();
-  await expect(look(page)).toHaveCount(0);
-  expect(await call(page, "/matching")).toMatchObject({
-    background: false,
-    enabled: false,
-    harness: null,
-  });
+  expect((await call(page, "/matching")).enabled).toBe(true);
 });
 
-test("what is open stays as it is, and is read again before the yes", async ({
+test("a fact that changed while the sheet was open is read again", async ({
   page,
 }) => {
   await open(page);
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
-  await expect(sheet).toContainText(SENIOR);
-  await changeEntry(page, SENIOR, { title: "Principal data engineer" });
-  await allow.click();
-  await expect(page.locator(".ch-slip")).toContainText("nothing was saved");
-  await expect(sheet.getByRole("alert")).toContainText(
-    "Your change was not saved. Nothing is sent until you allow it.",
-  );
-  expect((await call(page, "/matching")).version).toBe(0);
-  await expect(sheet).not.toContainText("Principal data engineer");
-  await expect(allow).toHaveCount(0);
-  await sheet.getByRole("button", { name: "Read it again" }).click();
-  await expect(sheet).toContainText("Principal data engineer");
-  await allow.click();
-  await expect(sheet).toHaveCount(0);
-  expect((await call(page, "/matching")).background).toBe(true);
-});
-
-test("the country stands in the text, and a later one goes along", async ({
-  page,
-}) => {
-  const live = async (country: string) => {
-    const { settings } = await call(page, "/preferences");
-    await call(page, "/settings", "PATCH", {
-      expected_version: settings.version,
-      country,
+  const put = async (text: string) => {
+    const { sections } = await call(page, "/preferences");
+    await call(page, "/preferences/facts", "PUT", {
+      expected_version: sections.find(
+        (one: { section: string }) => one.section === "facts",
+      ).version,
+      items: [{ text }],
     });
   };
-  await open(page);
-  await live("DE");
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
-  await expect(sheet).toContainText("Lives in: Germany");
-  await expect(sheet).toContainText(
-    "Later changes to this background, including your country, go too, without another question.",
+  await put("I need a work permit.");
+  const sheet = await readWhatGoes(page);
+  await sheet.getByRole("checkbox", { name: "I need a work permit." }).check();
+  await put("I have a work permit.");
+  const { version } = await call(page, "/matching");
+  await save(page).click();
+  await expect(page.locator(".ch-slip")).toContainText(
+    "Your Facts about me changed. Read them again.",
   );
-  // Until the yes only the text on the screen can be allowed.
-  await live("AT");
-  await allow.click();
-  await expect(page.locator(".ch-slip")).toContainText("nothing was saved");
-  expect((await call(page, "/matching")).background).toBe(false);
-  await sheet.getByRole("button", { name: "Read it again" }).click();
   await expect(
-    sheet.locator(".ch-note").filter({ hasText: "New since you read this" }),
-  ).toContainText("Lives in: Austria");
-  await allow.click();
-  await expect(sheet).toHaveCount(0);
-  await live("CH");
-  expect((await call(page, "/matching")).background).toBe(true);
-});
-
-test("a wish and a decision made meanwhile are shown before the yes", async ({
-  page,
-}) => {
-  await page.goto("/health");
-  await judgedJobs(page, "Names");
-  await describeSearch(page, { looking_for: ["Quiet work"], ruled_out: [] });
-  await open(page);
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
-  await expect(sheet).toContainText("Quiet work");
-  await describeSearch(page, {
-    looking_for: ["Quiet work", "Close to Lake Example"],
-    ruled_out: [],
-  });
-  await putAside(page);
-  await allow.click();
-  await expect(sheet.getByRole("alert")).toContainText("Read it again first.");
-  expect((await call(page, "/matching")).version).toBe(0);
-  await sheet.getByRole("button", { name: "Read it again" }).click();
-  const added = sheet
-    .locator(".ch-note")
-    .filter({ hasText: "New since you read this" });
-  await expect(added.getByRole("listitem")).toHaveText([
-    "Close to Lake Example",
-    /you put it aside: Too close to Birkensteg$/,
-  ]);
-  await fitsViewport(page);
-  expect(await findings(page)).toEqual([]);
-  await allow.click();
-  await expect(sheet).toHaveCount(0);
-  expect((await call(page, "/matching")).state).not.toBe("not_allowed");
-});
-
-test("a refused change leaves the earlier permission in place", async ({
-  page,
-}) => {
-  await open(page);
-  await allowChecks(page);
-  await look(page).click();
-  const line = whatGoes(page).getByRole("checkbox", { name: /40 million/ });
-  await line.uncheck();
-  await changeEntry(page, SENIOR, { title: "Principal data engineer" });
-  await allowText(page).click();
-  const alert = whatGoes(page).getByRole("alert");
-  await expect(alert).toContainText("Your change was not saved.");
-  await expect(alert).toContainText(
-    "Job checks still have permission to use your background.",
-  );
-  await expect(line).not.toBeChecked();
-  expect((await call(page, "/matching")).background).toBe(true);
-  await whatGoes(page).getByRole("button", { name: "Read it again" }).click();
-  await expect(line).toBeChecked();
-});
-
-test("a permission from before the background was asked for is asked for again", async ({
-  page,
-}) => {
-  await page.goto("/health");
-  await call(page, "/matching", "PATCH", {
-    expected_version: 0,
-    enabled: true,
-    allowed: true,
-    provider: "claude",
-    account: "reader@example.org",
-    daily_limit: 150,
-  });
-  await open(page);
-  await expect(page.getByRole("main")).toContainText(
-    "What goes about you has changed. Nothing is sent until you allow it.",
-  );
-  await allowChecks(page);
-  await expect(page.getByText("knows your background")).toBeVisible();
-  expect(await call(page, "/matching")).toMatchObject({
-    background: true,
-    enabled: true,
-  });
+    sheet.getByRole("checkbox", { name: "I have a work permit." }),
+  ).not.toBeChecked();
+  await expect(save(page)).toHaveCount(0);
+  expect((await call(page, "/matching")).version).toBe(version);
 });
 
 /** A search that names an employer, and a decision with its reason. */
@@ -281,7 +151,6 @@ test("what a person wrote stands there word for word", async ({ page }) => {
   await expect(sheet).toContainText(
     "you put it aside: Too close to Birkensteg",
   );
-  await expect(sheet).toContainText("A job you ask for on its page");
   expect(await findings(page)).toEqual([]);
 });
 
@@ -312,21 +181,16 @@ test("the sheet works with the keyboard alone and on a narrow screen", async ({
   await expect(line).toBeInViewport();
   await page.keyboard.press("Space");
   await expect(line).not.toBeChecked();
-  const allow = sheet.getByRole("button", { name: "Allow and turn on" });
-  await tabTo(allow);
-  await expect(allow).toBeInViewport();
+  await tabTo(save(page));
+  await expect(save(page)).toBeInViewport();
   expect(await findings(page)).toEqual([]);
-  // Closed with a key, nothing is allowed and the reading goes on where it was.
+  // Closed with a key, nothing is kept and the reading goes on where it was.
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(opens).toBeFocused();
   expect((await call(page, "/matching")).version).toBe(0);
   await page.keyboard.press("Enter");
   await expect(line).toBeChecked();
-  await tabTo(allow);
-  await page.keyboard.press("Enter");
-  await expect(sheet).toHaveCount(0);
-  expect((await call(page, "/matching")).background).toBe(true);
 });
 
 test("job checks leave out edited work until the person confirms it", async ({
@@ -375,8 +239,7 @@ test("job checks leave out edited work until the person confirms it", async ({
     verified: false,
   });
   await open(page);
-  const allow = await readWhatGoes(page);
-  const sheet = whatGoes(page);
+  const sheet = await readWhatGoes(page);
   const left = sheet.getByRole("article", { name: title });
   await expect(left).toContainText("Tested the first release.");
   await expect(sheet).toContainText("The totals leave out");
@@ -398,7 +261,7 @@ test("job checks leave out edited work until the person confirms it", async ({
   await expect(left).toHaveCount(0);
   await expect(line).not.toBeChecked();
   await expect(sheet).toContainText("2001-01 until 2001-12");
-  await allow.click();
+  await save(page).click();
   await expect(sheet).toHaveCount(0);
   expect((await call(page, "/career/background")).text).not.toContain(
     "40 million",
@@ -708,7 +571,7 @@ test("job checks get only the facts I tick, for as long as those words stay", as
   page,
 }) => {
   await open(page);
-  await allowChecks(page);
+  await turnOn(page);
   const put = async (pay: string) => {
     const { sections } = await call(page, "/preferences");
     await call(page, "/preferences/facts", "PUT", {
@@ -723,7 +586,7 @@ test("job checks get only the facts I tick, for as long as those words stay", as
     });
   };
   await put("At least EUR 45,000 a year");
-  await look(page).click();
+  await readWhatGoes(page);
   const sheet = whatGoes(page);
   const permit = sheet.getByRole("checkbox", {
     name: "I need a work permit.",
@@ -734,10 +597,10 @@ test("job checks get only the facts I tick, for as long as those words stay", as
   await expect(pay).not.toBeChecked();
   await permit.check();
   await pay.check();
-  await allowText(page).click();
+  await save(page).click();
   await expect(sheet).toHaveCount(0);
   await put("At least EUR 50,000 a year");
-  await look(page).click();
+  await readWhatGoes(page);
   await expect(permit).toBeChecked();
   await expect(pay).not.toBeChecked();
   await expect(

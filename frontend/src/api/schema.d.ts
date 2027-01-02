@@ -1745,8 +1745,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Start looking, change job checks, stop (enabled false) or revoke (allowed false).
-     * Send expected_version. First time, add start from before_start. For checks add enabled and allowed true, provider, account, login_version, daily_limit and agreed (person_version, model and effort as shown). Send limit alone.
+     * Start looking, turn job checks on or off, or change their limit, model and lines.
+     * Send expected_version. First time, add start from before_start. Checks need enabled true and a provider that ai_update allowed. Send limit alone.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -1806,7 +1806,7 @@ export interface paths {
     put?: never;
     /**
      * Look for waiting jobs now, and start chai's own checking again after it failed.
-     * Without a job, resume after a Codex warning. Name a job to have it checked first. What stops its check is the error code.
+     * Without a job, resume after a Codex warning or another sign-in. Name a job to have it checked first. What stops its check is the error code.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -2813,24 +2813,6 @@ export interface components {
        */
       written_in?: Array<components["schemas"]["WrittenLanguage"]> | null;
     };
-    Agreed: {
-      effort?: "low" | "medium" | "high" | null;
-      /**
-       * Only the ticked ids from Facts about me.
-       * @default []
-       */
-      facts: Array<string>;
-      model?: string | null;
-      /**
-       * Names all that the owner has just read (GET /career/background).
-       */
-      person_version: string;
-      /**
-       * Ids of the lines of Profile that do not go.
-       * @default []
-       */
-      without: Array<string>;
-    };
     /**
      * A harness at work now. Its account is left out: only the owner reads that.
      *
@@ -3354,7 +3336,7 @@ export interface components {
       facts: Array<components["schemas"]["JobFact"]>;
       lines: Array<components["schemas"]["BackgroundLine"]>;
       /**
-       * Names this text and what goes beside it when the owner allows job checks.
+       * Names this text and what goes beside it.
        */
       person_version: string;
       text: string;
@@ -5653,6 +5635,21 @@ export interface components {
        */
       until: string;
     };
+    /**
+     * Which lines go with each ad. Whatever is not named here goes.
+     */
+    Lines: {
+      /**
+       * Only the ticked ids from Facts about me.
+       * @default []
+       */
+      facts: Array<string>;
+      /**
+       * Ids of the lines of Profile that do not go.
+       * @default []
+       */
+      without: Array<string>;
+    };
     LinkInput: {
       /**
        * same: one vacancy (owner only). different: two.
@@ -5773,10 +5770,6 @@ export interface components {
        * The jobs the owner asked to check now, the next one first. A failed one has changed nothing and stays for a day.
        */
       asked: Array<components["schemas"]["AskedJob"]>;
-      /**
-       * Whether the owner read their background and lets this account receive it.
-       */
-      background: boolean;
       before_start?: components["schemas"]["FirstStart"] | null;
       /**
        * Whether the CLI is reading a job right now.
@@ -5988,26 +5981,17 @@ export interface components {
         | "unsent";
     };
     /**
-     * A start replaces the sole permission. Stop retains it, withdrawal ends it.
+     * A start uses the owner's one yes for the harness (``permission.py``). Stop keeps it.
      */
     MatchingUpdate: {
-      /**
-       * Account shown before allowing checks. Without one they cannot be allowed.
-       */
-      account?: string | null;
-      /**
-       * Allow all that goes of the owner with each ad. Checks wait until this is allowed too.
-       */
-      agreed?: components["schemas"]["Agreed"] | null;
-      /**
-       * Allow the provider to receive each ad, both search sections, spoken languages and up to eight earlier decisions.
-       */
-      allowed?: boolean | null;
       daily_limit?: number | null;
       /**
        * An empty string uses the default.
        */
       effort?: "low" | "medium" | "high" | "" | null;
+      /**
+       * True needs the provider, and that it is allowed (PATCH /ai).
+       */
       enabled?: boolean | null;
       /**
        * Required, except with limit.
@@ -6017,7 +6001,10 @@ export interface components {
        * Lets checks go on past a step of the plan, or stops them until the limit starts again. Send it in a call of its own. An answer about an earlier state is refused.
        */
       limit?: components["schemas"]["LimitAnswerInput"] | null;
-      login_version?: string | null;
+      /**
+       * Change which lines go from the next check on.
+       */
+      lines?: components["schemas"]["Lines"] | null;
       /**
        * Model name, or an empty string to use the default.
        */

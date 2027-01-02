@@ -5,16 +5,19 @@ import { TextButton } from "../../ui/Button";
 import { formatDay } from "../../ui/format";
 import { useSlip } from "../../ui/Slip";
 import { AllowHarness, useAllowHarness } from "../ai/AllowHarness";
-import { PROGRAMS, PROVIDERS, reported } from "../ai/programs";
+import { PROGRAMS, PROVIDERS, reported, type Provider } from "../ai/programs";
 import { refusal } from "../applications/words";
 import { Row } from "./Row";
 
 /** Each harness chai may use and its account, with the way to take that back. */
 export default function Allowed({
   programs,
+  asked,
   onGone,
 }: {
   programs: Schema<"AIPrograms">;
+  /** Another account of this harness is asked about beside the job checks. */
+  asked: Provider | null;
   onGone: () => void;
 }) {
   const { say } = useSlip();
@@ -72,13 +75,16 @@ export default function Allowed({
                 )}
                 . Allowed on {formatDay(at)}.
               </Row>
-              {!current && program.state === "signed_in" && later !== other && (
-                <AllowHarness
-                  id={id}
-                  program={program}
-                  onNotNow={() => leave(other)}
-                />
-              )}
+              {!current &&
+                program.state === "signed_in" &&
+                id !== asked &&
+                later !== other && (
+                  <AllowHarness
+                    id={id}
+                    program={program}
+                    onNotNow={() => leave(other)}
+                  />
+                )}
             </div>
           );
         })}

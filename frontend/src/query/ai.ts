@@ -1,7 +1,7 @@
 // The AI programs on this computer, and the model each one works with.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, call, type Schema } from "../api/client";
+import { api, ApiError, call, type Schema } from "../api/client";
 import { queryClient } from "./query";
 import { useApiMutation } from "./mutation";
 
@@ -46,6 +46,11 @@ async function refreshAi() {
     queryFn: ({ signal }) => readAi(true, signal),
   });
 }
+
+/** Whether a press was refused because the harness has no yes for who is signed in. */
+export const asksForHarness = (error: unknown) =>
+  error instanceof ApiError &&
+  ["permission", "account_changed"].includes(error.code ?? "");
 
 /** A refused sign-in may still be in the service's memory for half a minute, a yes in this page's. */
 export function afterRefusal(code?: string | null) {

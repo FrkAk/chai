@@ -16,15 +16,14 @@ import { answersTo, OLDEST_CHECKED, openLimits } from "../../shell/limit";
 import { formatDay } from "../../ui/format";
 import { Code } from "../../ui/Paper";
 import { useSlip } from "../../ui/Slip";
-import { Startup } from "../ai/Startup";
 import { Get } from "../ai/Get";
 import { planWords, PROGRAMS, reported, type Provider } from "../ai/programs";
 import { atTime } from "../sources/waiting";
 import { canStart, matchCommand, planHold, standing, usageLine } from "./ai";
 import { NEW_ISSUE } from "./shared";
 import { useCreateToken, useRetryMatching, useTokens } from "./queries";
-import { Held, LookAgain, Problem, ProgramProblem, Sharing } from "./AiParts";
-import Background from "./Background";
+import { LookAgain, Problem, ProgramProblem } from "./AiParts";
+import { CheckNew } from "./CheckNew";
 import type { Checks, Chosen, Saving } from "./useYourAi";
 
 /** When chai looks for jobs again, and so when there is something to check. */
@@ -44,30 +43,29 @@ function Report() {
   );
 }
 
-/** How the checks stand, with Turn off or Turn on, and what helps. */
+/** How the checks stand, and what helps. */
 function Status({
   data,
   ai,
   stale,
   asks,
-  saving: { save, saving },
   onHelp,
-  onTurnOn,
 }: {
   data: Checks;
   ai: Chosen;
   stale: boolean;
   asks: boolean;
-  saving: Saving;
   onHelp: (event: MouseEvent) => void;
-  onTurnOn: () => void;
 }) {
   const { say } = useSlip();
   const again = useRetryMatching();
   const { lead, text, step } = standing(
     data,
     new Date(),
-    data.harness ? ai.programs.data?.[data.harness] : undefined,
+    // While the sign-in is read again, nobody knows whether the allowed one is back.
+    data.harness && !(data.state === "account_changed" && ai.reading)
+      ? ai.programs.data?.[data.harness]
+      : undefined,
   );
   const daily = !stale && !data.checking && data.daily_more;
   const hold = planHold(data);
@@ -79,7 +77,6 @@ function Status({
     openLimits(data).includes(hold) &&
     answersTo(data.plan![hold]!).some(([answer]) => answer === "go_on");
   const status = useRef<HTMLDivElement>(null);
-  const Stop = daily || planMore ? TextButton : Button;
   const link = (id: "preferences" | "sources", name: string) => (
     <a className="ch-btn" href={href(id)}>
       {name}
@@ -139,40 +136,6 @@ function Status({
             onLost={() => status.current?.focus({ preventScroll: true })}
           />
         )}
-        <Held>
-          {data.enabled ? (
-            <Stop
-              key={`stop ${data.version}`}
-              data-stop=""
-              busy={saving?.enabled === false && "Turning off"}
-              onClick={() => save({ enabled: false })}
-            >
-              Turn off
-            </Stop>
-          ) : (
-            !asks &&
-            ai.ready && (
-              <Button
-                main
-                key={JSON.stringify([
-                  ai.chosen,
-                  ai.account,
-                  ai.loginVersion,
-                  data.version,
-                ])}
-                busy={
-                  saving?.enabled
-                    ? "Turning on"
-                    : ai.reading && "Looking who it is"
-                }
-                disabled={ai.unsure && !ai.reading}
-                onClick={onTurnOn}
-              >
-                Turn on
-              </Button>
-            )
-          )}
-        </Held>
       </div>
       {step === "sign_in" && <Code>{PROGRAMS[data.harness!].signIn}</Code>}
       {help && <div className="ch-acts">{help}</div>}
@@ -202,7 +165,7 @@ function Which({
   return (
     <>
       <p>
-        {name}, signed in as{" "}
+        {name}, {ai.same ? "signed in as" : "allowed for"}{" "}
         <strong>
           <bdi>{reported(data.account)}</bdi>
         </strong>
@@ -408,13 +371,6 @@ export function Running({
   const [typed, setTyped] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   const limit = typed ?? String(data.daily_limit);
-  /** What is typed goes along, unless it cannot be right. */
-  function save(change: Parameters<Saving["save"]>[0]) {
-    if (form.current?.reportValidity() === false) return;
-    saving.save({ ...change, daily_limit: Number(limit) }, () =>
-      setTyped(undefined),
-    );
-  }
   const limits = (
     <Limits
       used={stale ? undefined : data.used_today}
@@ -424,36 +380,17 @@ export function Running({
       busy={!!saving.saving}
       onType={setTyped}
       onUndo={() => setTyped(undefined)}
-      onSave={() => save({})}
+      onSave={() =>
+        saving.save({ daily_limit: Number(limit) }, () => setTyped(undefined))
+      }
     />
   );
   if (data.before_start) return limits;
   const given = !asks && harness;
-  /** Whether the permission covers a check: it needs the background too. */
-  const covers = harness && data.background;
   return (
     <>
-      {given && !data.enabled && ai.ready && (
-        <Startup id={given} program={ai.programs.data?.[given]} />
-      )}
-      <Status
-        data={data}
-        ai={ai}
-        stale={stale}
-        asks={asks}
-        saving={saving}
-        onHelp={onHelp}
-        onTurnOn={() =>
-          save({
-            enabled: true,
-            allowed: true,
-            provider: harness,
-            account: ai.account,
-            login_version: ai.loginVersion,
-          })
-        }
-      />
-      {asks && covers && data.state !== "account_changed" && (
+      <Status data={data} ai={ai} stale={stale} asks={asks} onHelp={onHelp} />
+      {asks && harness && (
         <p>
           Allowed now: {PROGRAMS[harness].name} for{" "}
           <strong>
@@ -462,27 +399,29 @@ export function Running({
           .
         </p>
       )}
-      {given && <Which id={given} data={data} ai={ai} onChange={onChange} />}
+      {given && (
+        <>
+          <CheckNew
+            id={given}
+            ai={ai}
+            data={data}
+            saving={saving}
+            onTurnOn={async () => {
+              if (form.current?.reportValidity() === false) return;
+              await saving.turnOn({
+                provider: given,
+                daily_limit: Number(limit),
+              });
+              setTyped(undefined);
+            }}
+          />
+          <Which id={given} data={data} ai={ai} onChange={onChange} />
+        </>
+      )}
       {harness && <StartLine needed={!asks && data.state === "no_runner"} />}
       {given && (
         <>
           {uses}
-          <section className="stack" aria-labelledby="gets">
-            <h2 className="ch-sign" id="gets">
-              What it gets
-            </h2>
-            <Sharing id={given} ai={ai} />
-            <Held className="ch-acts">
-              <Button
-                key={`back ${data.version}`}
-                busy={saving.saving?.allowed === false && "Taking back"}
-                onClick={() => saving.save({ allowed: false, enabled: false })}
-              >
-                Take back permission
-              </Button>
-            </Held>
-          </section>
-          {covers && <Background id={given} data={data} />}
           {limits}
         </>
       )}

@@ -76,16 +76,10 @@ const HELD: Record<NeedsYou | "automation_paused", Hold> = {
 
 /** What keeps new jobs from being checked; null while they are, or will be by themselves. */
 export function holdOf(
-  checks: Pick<Checks, "enabled" | "state" | "resume_at" | "harness">,
+  checks: Pick<Checks, "enabled" | "state" | "resume_at">,
 ) {
   if (!checks.enabled || checks.state === "off") return OFF;
   if (checks.state === "automation_paused") return HELD.automation_paused;
-  if (checks.state === "account_changed" && checks.harness === "antigravity")
-    return {
-      why: "The permission needs updating.",
-      act: "Review permission",
-      to: yourAi,
-    };
   return needsYou(checks) ? HELD[checks.state] : null;
 }
 

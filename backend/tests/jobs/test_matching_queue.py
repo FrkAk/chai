@@ -8,17 +8,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from answers import answered, person_version
+from answers import answered, person_version, say_yes
 from chai import ai_runs
 from chai.access import HELPER
 from chai.actors import acting_as, current_actor, token_actor
-from chai.assistant import detection
 from chai.career import EntryCreate, ProfileUpdate, background
 from chai.common import encode
 from chai.errors import DomainError
 from chai.jobs import groups, job_changes, verdicts
 from chai.jobs.evidence import POSTING_CHARS
-from chai.jobs.judging import CHECK_SECONDS, login_ids, order, queue, settings
+from chai.jobs.judging import CHECK_SECONDS, login_ids, order, permission, queue, settings
 from chai.jobs.judging.person import went
 from chai.models import AdLanguage, BrokenLine, JobJudge
 from chai.store.operations import SET_SETTING, restore_database
@@ -73,24 +72,17 @@ def ws(app, owner_token, clock):
         yield ws
 
 
-def change(ws, **fields):
-    """Apply a current owner edit."""
-    current = ws.get_settings("matching")
-    version = current["version"]
-    if fields.get("allowed"):
-        fields = {
-            "enabled": True,
-            "account": "owner@example.org",
-            "daily_limit": current["data"].get("daily_limit", 150),
-            **fields,
-        }
-        with ws.db.connect() as conn:
-            model, effort = ai_runs.choice(conn, "check_job", fields["provider"])
-        fields["agreed"] = {
-            "person_version": person_version(ws),
-            "model": fields.get("model", model),
-            "effort": fields.get("effort", effort),
-        }
+def change(ws, *, allowed=None, account="owner@example.org", **fields):
+    """Apply a current owner edit, after a yes to the harness or instead of it."""
+    provider = fields.get("provider") or settings.read(ws, None)["harness"]
+    if allowed is False:
+        yes = permission.HarnessPermission(provider=provider, allowed=False)
+        permission.update(ws, None, yes)
+        return settings.read(ws, None)
+    if allowed:
+        say_yes(ws, provider, account)
+        fields = {"enabled": True, **fields}
+    version = ws.get_settings("matching")["version"]
     return settings.update(ws, None, settings.MatchingUpdate(expected_version=version, **fields))
 
 
@@ -567,22 +559,21 @@ def test_only_the_allowed_inputs_leave(ws, runner, app, clock):
     }
 
 
-def test_the_background_goes_only_with_its_yes(ws, runner, app):
-    """A grant from before it was asked for covers no check. The yes covers later changes too."""
+def test_a_changed_profile_wish_or_model_goes_without_another_yes(ws, runner, app):
+    """The yes is to the harness and its account, not to a text."""
     career, words = app.state.career, "Rebuilt the ward plan."
     career_entry(career, "Ward nurse", organization="Example Works", narrative=words)
-    change(ws, provider="claude", allowed=True, account="reader@example.org")
-    grant = ws.get_settings("matching")["data"]
-    del grant["allowed"]["background"]
-    ws.set_settings("matching", grant)
+    add(ws, "Clerk")
+    assert "Head nurse" not in take(ws, runner)["background"]
     first = add(ws, "Nurse")
-    check_wait(ws, runner, "not_allowed")
-    change(ws, provider="claude", allowed=True, account="reader@example.org")
     career_entry(career, "Head nurse", organization="Example Works")
+    look_for(ws, "Nursing in Graz")
+    change(ws, provider="claude", model="opus")
     task = take(ws, runner)
     assert task["job"]["id"] == first
     assert words in task["background"] and "Head nurse" in task["background"]
     assert "Example Works" not in task["background"]
+    assert task["looking_for"] == ["Nursing in Graz"] and task["model"] == "opus"
 
 
 def test_only_recent_owner_corrections_are_examples(ws, runner):
@@ -1340,7 +1331,7 @@ def test_permission_can_be_withdrawn_with_damaged_history(ws, runner, broken):
     assert refused.value.code == "matching_runtime"
     assert "permission" in refused.value.message and "24 hours" in refused.value.message
     assert change(ws, allowed=False)["state"] == "off"
-    assert "allowed" not in ws.get_settings("matching")["data"]
+    assert not ws.get_settings("matching")["data"]["allowed"]
 
 
 def test_clock_change_drops_a_report_with_a_stale_start(ws, runner, clock):
@@ -1843,103 +1834,42 @@ def test_owner_can_reconfirm_original_login_after_a_mismatch(ws, runner):
 
 @pytest.mark.parametrize("hold", ["model_unavailable", "pending_quota"])
 @pytest.mark.parametrize(
-    ("before", "shown", "press", "allowed", "ends", "keeps_hold"),
-    [
-        (None, None, "turn on", None, False, True),
-        (None, None, "new yes", None, False, True),
-        (None, "A", "turn on", "A", True, True),
-        (None, "A", "new yes", "A", True, True),
-        (None, "B", "turn on", "B", True, True),
-        (None, "B", "new yes", "B", True, True),
-        ("A", None, "turn on", "A", False, True),
-        ("A", None, "new yes", "A", False, True),
-        ("A", "A", "turn on", "A", False, True),
-        ("A", "A", "new yes", "A", False, True),
-        ("A", "B", "turn on", "A", False, True),
-        ("A", "B", "new yes", "B", True, False),
-    ],
+    ("before", "now_in"), [(None, None), (None, "A"), ("A", None), ("A", "A"), ("A", "B")]
 )
-def test_which_workspace_can_check_the_next_job(
-    ws, runner, clock, monkeypatch, before, shown, press, allowed, ends, keeps_hold, hold
-):
-    """Only a new yes to a different known workspace moves the checks and drops a hold."""
+def test_which_workspace_can_check_the_next_job(ws, runner, before, now_in, hold):
+    """A yes for another workspace ends what the one before got, and drops its hold."""
     account = "owner@example.org"
-    place = before
 
-    def probe(name, *, details):
-        """Show the same address, sometimes without a workspace."""
-        return detection._empty("signed_in") | {"account": account, "workspace": place}
+    def allow(workspace):
+        """Say yes to this workspace and turn checks on."""
+        say_yes(ws, "codex", account, workspace)
+        return change(ws, enabled=True, provider="codex")
 
-    def allow(*, agree=True):
-        """Turn on checks for the sign-in shown, with or without a new yes."""
-        login = ws.ai.read(True, ws.demo)["codex"]
-        yes = {"person_version": person_version(ws), "model": "gpt-6.1-terra", "effort": "medium"}
-        fields = {"agreed": yes} if agree else {}
-        value = settings.MatchingUpdate(
-            expected_version=ws.get_settings("matching")["version"],
-            enabled=True,
-            provider="codex",
-            account=account,
-            login_version=login["login_version"],
-            allowed=True,
-            daily_limit=150,
-            **fields,
-        )
-        return settings.update(ws, None, value)
-
-    monkeypatch.setattr(detection, "probe", probe)
-    allow()
-    career_entry(ws.career, "Teacher", kind="experience", narrative="Taught chemistry")
-    untick(ws)
+    allow(before)
     first = add(ws, "Instructor")
-    assert "Taught chemistry" not in take(ws, runner)["background"]
+    assert take(ws, runner)["job"]
     refused = add(ws, "Tutor")
     task = take(ws, runner)
-    assert task["job"]["id"] == refused
     report(ws, runner, hold, refused, harness="codex", model=task["model"])
     assert settings.read(ws, None)["state"] == hold
     old = ws.get_settings("matching")["data"]["allowed"]["id"]
 
-    place = shown
-    view = allow(agree=press == "new yes")
+    view, ends = allow(now_in), before != now_in
     grant = ws.get_settings("matching")["data"]["allowed"]
-    assert grant.get("workspace") == allowed
-    assert (grant["id"] != old) == ends
+    assert (grant.get("workspace"), grant["id"] != old) == (now_in, ends)
     history = ws.get_settings("matching_runtime")["data"]
     assert set(history["pending"]) == (set() if ends else {first})
     assert view["used_today"] == 1
-    assert ("codex" in history["reports"]) == keeps_hold
-    if keeps_hold:
+    if not ends:
         assert view["state"] == take(ws, runner)["wait"] == hold
-        clock.advance(86400 if hold == "model_unavailable" else 3600)
-
-    job = add(ws, "Math teacher")
+        return
     with acting_as(runner):
-        challenge = queue.next_job(ws, old if ends else None)
+        challenge = queue.next_job(ws, old)
     assert challenge["wait"] == "check_cli" and "job" not in challenge
-    permission = challenge["permission"]
     for workspace in (None, "A", "B"):
-        matches = challenge["account_digest"] in login_ids(account, workspace, permission)
-        assert matches == (allowed is None or workspace == allowed)
-    with acting_as(runner):
-        handout = queue.next_job(ws, permission)
-    assert handout["job"]["id"] == job
-    assert ("Taught chemistry" in handout["background"]) == (press == "new yes")
-
-    if before and not shown and press == "new yes":
-        # On the next check Codex names no workspace again. The runner cannot confirm A.
-        another = add(ws, "Chemistry teacher")
-        with acting_as(runner):
-            assert queue.next_job(ws)["permission"] == permission
-        report(ws, runner, "account_changed", harness="codex")
-        check_wait(ws, runner, "account_changed")
-        assert allow()["state"] == "judging"
-        with acting_as(runner):
-            again = queue.next_job(ws, permission)
-        assert again["wait"] == "check_cli"
-        assert again["account_digest"] in login_ids(account, None, again["permission"])
-        with acting_as(runner):
-            assert queue.next_job(ws, again["permission"])["job"]["id"] == another
+        ids = login_ids(account, workspace, challenge["permission"])
+        assert (challenge["account_digest"] in ids) == (now_in in (None, workspace))
+    assert take(ws, runner)["job"]
 
 
 @pytest.mark.parametrize("late", [False, True])
@@ -2227,10 +2157,9 @@ def test_only_the_facts_allowed_word_for_word_go_to_a_job_check(ws, runner, cloc
     assert [fact["text"] for fact in seen["facts"]] == ["I need a work permit.", pay, notice]
     assert not any(fact["goes"] for fact in seen["facts"])
     facts = [fact["id"] for fact in seen["facts"][:2]]
-    yes = {"person_version": seen["person_version"], "facts": facts}
-    with pytest.raises(DomainError, match="Choose only facts"):
-        change(ws, agreed=yes | {"facts": ["not-shown"]})
-    change(ws, agreed=yes)
+    with pytest.raises(DomainError, match="changed"):
+        change(ws, lines={"facts": ["not-shown"]})
+    change(ws, lines={"facts": facts})
     second = add(ws, "Second")
     rest(ws, clock)
     task = MatchingInput.model_validate(take(ws, runner))
@@ -2245,7 +2174,7 @@ def test_only_the_facts_allowed_word_for_word_go_to_a_job_check(ws, runner, cloc
     report(ws, runner, "ready", second)
     write(1, "Permit changed", notice)
     with pytest.raises(DomainError, match="changed"):
-        change(ws, agreed=yes)
+        change(ws, lines={"facts": facts})
     write(2, permit, pay, notice)
     assert went(person_version(ws)) == before
     assert ws.get_job(second)["verdict"]["rows"][0]["line"] == ""
@@ -2310,7 +2239,7 @@ def test_taking_permission_back_does_not_schedule_a_second_check(ws, runner, clo
         "facts", {"expected_version": 0, "items": [{"text": "I need a work permit."}]}
     )
     seen = client.get("/api/v1/career/background").json()
-    change(ws, agreed={"person_version": seen["person_version"], "facts": [seen["facts"][0]["id"]]})
+    change(ws, lines={"facts": [seen["facts"][0]["id"]]})
     job = add(ws, "Already checked")
     judge(ws, job, "fits")
     change(ws, allowed=False)

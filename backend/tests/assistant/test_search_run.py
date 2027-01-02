@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from answers import agreed
+from answers import say_yes
 from assistant.test_cv_run import ACCOUNT, CODEX, LOGIN, UNSEEN, stopped
 from assistant.test_helper import (
     children,
@@ -506,10 +506,9 @@ def test_a_plan_that_is_left_to_the_person_stops_nothing_they_start(app, http, n
     """The background checks wait at their share, and the run the person asked for goes ahead."""
     ws = app.state.workspace
     ws.ingest_job({"title": "Pflegefachkraft", "company": "Ahorn", "posting": "Tagdienst."})
-    allowed = {"provider": "claude", "account": ACCOUNT, "daily_limit": 5, "expected_version": 0}
-    allowed["agreed"] = agreed(http)
-    checks = http.patch("/api/v1/matching", json=allowed | {"allowed": True, "enabled": True})
-    assert checks.is_success
+    say_yes(ws, "claude", ACCOUNT)
+    checks = {"provider": "claude", "enabled": True, "daily_limit": 5, "expected_version": 0}
+    http.patch("/api/v1/matching", json=checks).raise_for_status()
     fill_plan(ws)
     until(lambda: http.get("/api/v1/matching").json()["state"] == "quota_reserved")
     before = len(nurse.runs("claude"))

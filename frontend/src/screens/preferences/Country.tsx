@@ -22,8 +22,8 @@ export function Country({
   disabled?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const reader = useMatching(({ background, harness }) =>
-    background && harness ? PROGRAMS[harness].name : "",
+  const reader = useMatching(({ harness }) =>
+    harness ? PROGRAMS[harness].name : "",
   ).data;
   const offered = value ? "" : countryIn(from);
   return (

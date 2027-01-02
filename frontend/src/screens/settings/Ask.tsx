@@ -1,12 +1,11 @@
-import { useRef } from "react";
 import { href } from "../../shell/router";
-import { Button, TextButton } from "../../ui/Button";
+import { Button } from "../../ui/Button";
 import { Trouble, Waiting } from "../../ui/Trouble";
 import { Get } from "../ai/Get";
 import { isDemo, PROVIDERS, readyOf } from "../ai/programs";
 import { AiList } from "../ai/WhichAi";
 import { LookAgain, Problem, ProgramProblem } from "./AiParts";
-import { AllowChecks } from "./Background";
+import { CheckNew } from "./CheckNew";
 import type { Checks, Chosen, Saving } from "./useYourAi";
 import { thisComputer } from "../../ui/computer";
 
@@ -47,15 +46,7 @@ export function Problems({ ai }: { ai: Chosen }) {
   );
 }
 
-/** Whose account it may be. */
-export const Employer = () => (
-  <p>
-    Is this an account from your employer? Then they may be able to see what is
-    sent.
-  </p>
-);
-
-/** The first page: which AI is here, what it would get, and the permission. */
+/** Which AI is here, and the switch for the one that is picked. */
 export function Ask({
   ai,
   data,
@@ -69,7 +60,6 @@ export function Ask({
   onBack?: () => void;
 }) {
   const { programs, chosen } = ai;
-  const heading = useRef<HTMLHeadingElement>(null);
   const known = !!programs.data;
   if (!known && !programs.isError)
     return <Waiting>{`Looking for the AI on ${thisComputer()}.`}</Waiting>;
@@ -90,14 +80,6 @@ export function Ask({
         text="Its jobs are checked already, and it asks no AI."
       />
     );
-  const takeBack = data.harness && (
-    <TextButton
-      busy={saving.saving?.allowed === false && "Taking back"}
-      onClick={() => saving.save({ allowed: false, enabled: false })}
-    >
-      Take back permission
-    </TextButton>
-  );
   return (
     <>
       {ai.elsewhere ? (
@@ -117,7 +99,7 @@ export function Ask({
         </>
       ) : (
         <section className="stack" aria-labelledby="which">
-          <h2 className="ch-sign" id="which" ref={heading} tabIndex={-1}>
+          <h2 className="ch-sign" id="which">
             Which AI may chai ask?
           </h2>
           <AiList
@@ -125,43 +107,28 @@ export function Ask({
             programs={programs.data}
             value={chosen ?? "none"}
             onPick={ai.pick}
-            none
+            none={!data.harness}
           />
-          {ai.none && data.harness ? (
-            <p>
-              Taking back permission stops job checks. Company searches have
-              their own permission.
-            </p>
-          ) : (
-            <Employer />
-          )}
+          <p>
+            Is this an account from your employer? Then they may be able to see
+            what is sent.
+          </p>
           <Problems ai={ai} />
         </section>
       )}
-      {chosen && ai.ready && !ai.elsewhere ? (
-        <AllowChecks id={chosen} ai={ai} data={data} saving={saving}>
-          {onBack ? (
-            <TextButton onClick={onBack}>Not now</TextButton>
-          ) : (
-            takeBack || (
-              <TextButton
-                onClick={() => {
-                  ai.pick("none");
-                  heading.current?.focus();
-                }}
-              >
-                Not now
-              </TextButton>
-            )
-          )}
-        </AllowChecks>
-      ) : (
-        (onBack || takeBack) && (
-          <div className="ch-acts">
-            {onBack && <Button onClick={onBack}>Leave it as it is</Button>}
-            {takeBack}
-          </div>
-        )
+      {chosen && ai.ready && !ai.elsewhere && (
+        <CheckNew
+          key={chosen}
+          id={chosen}
+          ai={ai}
+          data={data}
+          saving={saving}
+        />
+      )}
+      {onBack && (
+        <div className="ch-acts">
+          <Button onClick={onBack}>Leave it as it is</Button>
+        </div>
       )}
     </>
   );

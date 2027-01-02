@@ -1,7 +1,7 @@
 import { goTimed, job } from "./ads";
 import { companySearch, notice, webProfile } from "./company";
 import { expect, test, type Page } from "./fixtures";
-import { antigravity, agreed, program, showChecks } from "./matching";
+import { allow, antigravity, program, showChecks } from "./matching";
 import {
   call,
   comeBack,
@@ -126,14 +126,11 @@ test("changing the Claude model suspends its company searches and keeps Stop", a
   const { data, writes } = await companySearch(page);
   data.allowed = "claude";
   await page.goto("/health");
+  await allow(page, "codex");
   await call(page, "/matching", "PATCH", {
     expected_version: 0,
     enabled: true,
-    allowed: true,
     provider: "codex",
-    daily_limit: 150,
-    account: "reader@example.org",
-    agreed: await agreed(page, "codex"),
   });
   await go(page, "settings?section=preparation");
   const section = page.getByRole("region", { name: "Company searches" });

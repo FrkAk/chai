@@ -12,7 +12,7 @@ import type { Typed } from "./ModelChoice";
 import { PlanNow } from "./PlanNow";
 import { Recovery } from "./Recovery";
 import { Used } from "./Used";
-import { useChoice, useSave, useShownLogin, type Checks } from "./useYourAi";
+import { useChoice, useSave, type Checks } from "./useYourAi";
 
 const Allowed = part(() => import("./Allowed"), null);
 const Companies = part(() => import("./Companies"), null);
@@ -25,7 +25,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   const [changing, setChanging] = useState(false);
   const [typed, setTyped] = useState<Typed>({});
   // What was pressed is replaced: the reading goes on at what it led to.
-  const next = useRef<"stop" | "status" | "top" | null>(null);
+  const next = useRef<"switch" | "status" | "top" | null>(null);
   const top = useRef<HTMLDivElement>(null);
   /** The button that is pressed goes with what it helps with. */
   const onHelp = (event: MouseEvent) =>
@@ -36,19 +36,12 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
       )?.focus({ preventScroll: true }),
     );
   const ai = useChoice(data, stale, onHelp);
-  const login = useShownLogin(
-    !data.enabled && ai.same ? data.harness : null,
-    data.harness ? ai.programs.data?.[data.harness] : undefined,
-  );
   const saving = useSave(data, (change) => {
     // A limit that is saved leaves alone what is being chosen meanwhile.
     if (change.enabled === undefined) return;
-    if (change.provider === "antigravity" && change.allowed) ai.refresh(false);
-    login.reset();
     ai.pick(undefined);
     setChanging(false);
-    next.current =
-      change.allowed === false ? "top" : change.enabled ? "stop" : "status";
+    next.current = "switch";
   });
   useEffect(() => {
     if (!next.current || !top.current) return;
@@ -56,21 +49,17 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
       next.current === "top"
         ? top.current
         : top.current.querySelector<HTMLElement>(
-            next.current === "stop" ? "[data-stop]" : "[role=status]",
+            next.current === "switch"
+              ? "[aria-labelledby=check-new]"
+              : "[role=status]",
           );
     if (!place) return;
     next.current = null;
     place.focus({ preventScroll: true });
   });
 
-  // An account or AI that was not allowed yet is asked for on the first page.
-  const asks =
-    !data.account ||
-    login.moved ||
-    changing ||
-    data.state === "account_changed" ||
-    data.state === "not_allowed" ||
-    (ai.ready && !ai.same);
+  // Which AI it is stands on the first page.
+  const asks = !data.account || changing;
   const running = !!data.harness || data.enabled;
   const model = (
     <Model
@@ -83,7 +72,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   );
   const used = (
     <>
-      <PlanNow data={data} ai={ai} stale={stale || asks} />
+      <PlanNow data={data} ai={ai} stale={stale || asks || !ai.same} />
       <Used />
     </>
   );
@@ -163,6 +152,7 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
       {ai.programs.data && (
         <Allowed
           programs={ai.programs.data}
+          asked={ai.chosen}
           onGone={() => top.current?.focus({ preventScroll: true })}
         />
       )}

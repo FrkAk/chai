@@ -7,7 +7,7 @@ By default, Codex checks jobs with Terra and writes with Sol. Company and chat w
 Claude Code starts with Sonnet for job checks and Opus for the rest. Effort starts at medium except for Codex web searches.
 To use less of your plan, choose Luna or Haiku for job checks in Settings.
 For Antigravity, chai starts with Gemini Helium at medium effort. Other models may appear after you allow
-Antigravity to check jobs or look up companies.
+Antigravity.
 If the model or effort changes, chai asks again before the next company search.
 
 Without a supported sign-in, sort jobs yourself and add PDFs.
@@ -21,10 +21,9 @@ Without a supported sign-in, sort jobs yourself and add PDFs.
 3. In **First steps**, choose one and press **Use**. Chats, CVs and search suggestions ask
    again only after you change the harness or account, or restore a backup. **Take back** is in
    **Settings** under **AI**.
-4. For job checks, check the account under **See what goes** in **First steps** or **Settings**.
-   In **Review**, untick any lines you want to keep here. **Back to review** keeps your choice until
-   you leave the page. In First steps, **Start search and checks** or **Start job checks** gives permission.
-   Your employer may see what goes through a work account.
+4. For job checks, press **Start search and checks** or **Start job checks** at the end of **First steps**,
+   or turn on **Check new jobs** in **Settings**. Under **See what goes**, untick any lines you want to
+   keep here and press **Save**. Your employer may see what goes through a work account.
 
 Job checks read plan usage. Changing accounts requires permission again.
 If you switch Codex workspaces, check the sign-in and allow the request again, even if
@@ -38,7 +37,7 @@ counts toward your daily limit because Codex may have received the ad.
 
 | When | What goes to Anthropic, OpenAI or Google | When chai asks you |
 |---|---|---|
-| Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once, until turned off |
+| Job check | The ad, your wishes, languages, background, ticked facts and up to eight earlier decisions with reasons | Once for each harness and account |
 | Company search | Company name, city, careers address | Once, under **Company searches** in **Settings**, until stopped |
 | Search suggestions | What you look for and rule out, your languages, titles and skills from checked lines or unchanged ones from imports without AI (jobs without an employer only if checked), never lines you unchecked | Once per harness and account |
 | Old CV | The lines you leave in | Once per harness and account |
@@ -55,8 +54,8 @@ Chai removes your name and contacts. Names like Will can disappear from sentence
 Background leaves out your employers and schools. Titles, lines, wishes and reasons keep names. Untick what should not go. If chai cannot see which account the harness uses, it checks no jobs: update the harness or sign in again.
 
 In **Facts about me**, tick your work permit and lowest pay to send them with each ad.
-To add them later, choose **Look at the text** in Settings, then **Allow this text**.
-If you edit or remove a ticked line, it stays out until you allow it again.
+To add them later, choose **See what goes** in Settings, then **Save**.
+If you edit or remove a ticked line, it stays out until you tick it again.
 
 Your files and notes stay here unless a [connected agent or script](your-harness.md) reads them.
 Profile chat leaves out saved pay, notes and files. What you type goes with the chat, including pay.

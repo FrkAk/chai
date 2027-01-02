@@ -18,7 +18,6 @@ import {
 } from "../../ui/format.ts";
 import { isHere, thisComputer } from "../../ui/computer.ts";
 import {
-  DETAILS,
   modelsOf,
   modelName,
   PROGRAMS,
@@ -62,12 +61,6 @@ export function signedInSummary(programs: Programs) {
     : "No AI is signed in yet.";
 }
 
-/** Whether Codex sends global instructions, or runs where chai cannot see them. */
-export const addsInstructions = (program: Program | undefined) =>
-  !program ||
-  program.state === "not_installed" ||
-  program.adds_global_instructions;
-
 type Checks = Schema<"Matching">;
 /** The account that a permission is for: without one nothing can be allowed. */
 export function permissionFor(
@@ -82,7 +75,7 @@ export function permissionFor(
       : null;
   // One that is not known now is no other one than the allowed.
   const account = seen && reported(seen) ? seen : allowed;
-  const same = !!account && account === allowed && checks.background;
+  const same = !!account && account === allowed;
   return { account, same };
 }
 
@@ -164,17 +157,18 @@ export function standing(
     case "not_allowed":
       return {
         lead: "Checking waits for your permission",
-        text: `${data.harness ? "What goes about you has changed. " : ""}Nothing is sent until you allow it.`,
+        text: "Turn on Check new jobs to go on. Nothing is sent before.",
       };
     case "account_changed":
-      if (data.harness === "antigravity")
+      if (program?.permission?.current)
         return {
-          lead: DETAILS.antigravity.changed.what,
-          text: "Check what starts with each run. Nothing is sent until you allow it again.",
+          lead: `${name} showed another sign-in`,
+          text: "The one you allowed is back. Nothing is sent before you go on.",
+          step: "retry",
         };
       return {
         lead: `${name} does not show the sign-in you allowed`,
-        text: `You allowed it only for ${reported(data.account)}. It can show another account or workspace now, or none. Nothing is sent until you allow it again.`,
+        text: `You allowed it only for ${reported(data.account)}. It can show another account or workspace now, or none. Nothing is sent until you allow it.`,
       };
     case "providers_closed":
       return { lead: "This is a demo", text: "It asks no AI." };
@@ -341,11 +335,9 @@ function notKnown(
   plan: Schema<"Plan"> | undefined,
 ) {
   const { harness, state } = data;
-  if (!harness) return "Chai asks for this once you allow job checks.";
+  if (!harness) return "Chai asks for this once job checks are on.";
   if (isOtherAccount(data, program))
-    return harness === "antigravity"
-      ? "Chai asks for this again once you renew permission for job checks."
-      : "Chai asks for this again once you allow the new account.";
+    return "Chai asks for this again once you allow the new account.";
   const { name } = PROGRAMS[harness];
   if (state === "pending_login" || program?.state === "signed_out")
     return `${name} is signed out, so chai cannot ask it.`;

@@ -198,7 +198,7 @@ TABLE = {
     other_account: "None None None None",
     pause: "None None None None",
     other_setting: "waiting running None failed",
-    turn_on: "waiting running None None",
+    turn_on: "waiting running None failed",
     put_aside: "None running None None",
     own_agent: "None None None None",
     again: "waiting running waiting waiting",

@@ -5,12 +5,12 @@ import json
 from pydantic import Field, model_validator
 
 from ...access import GENERATION, check_owner
-from ...common import encode, now
+from ...common import encode, new_id, now
 from ...errors import DomainError
 from ...models import Harness, Input
 from ...store import events
 from ...store.operations import SET_SETTING, withdrawal
-from . import cancel_handouts
+from . import account_key, cancel_handouts
 
 
 class HarnessPermission(Input):
@@ -40,30 +40,96 @@ def _workspace(provider, login):
     return None if provider == "antigravity" else login.get("workspace")
 
 
-def read(conn, provider, login):
-    """The yes for this harness, and whether it covers who is signed in now.
+def _generation(conn):
+    """The number that every restore raises."""
+    return conn.execute(f"SELECT {GENERATION}").fetchone()[0]
 
-    A yes to job checks counts as well, since the same kind of text goes. One to company searches
-    does not: it names far less.
+
+def _saved(conn, provider):
+    """The yes for this harness, whoever is signed in now.
+
+    An older yes to job checks counts as well, since the same kind of text goes. One to company
+    searches does not: it names far less.
     """
-    signed_in = login.get("state") == "signed_in"
-    now_in = login.get("account") or None, _workspace(provider, login)
-    yes = _setting(conn, "harnesses").get(provider)
-    if not yes:
-        checks = _setting(conn, "matching").get("allowed", {})
-        generation = conn.execute(f"SELECT {GENERATION}").fetchone()[0]
-        if (
-            checks.get("provider") == provider
-            and checks.get("account")
-            and checks.get("generation") == generation
-        ):
-            # Older job checks did not always know the workspace.
-            place = _workspace(provider, checks) or now_in[1]
-            yes = {"account": checks["account"], "workspace": place, "at": checks["at"]}
+    if yes := _setting(conn, "harnesses").get(provider):
+        return yes
+    checks = _setting(conn, "matching").get("allowed", {})
+    if (
+        checks.get("provider") != provider
+        or not checks.get("account")
+        or checks.get("generation") != _generation(conn)
+    ):
+        return None
+    yes = {"account": checks["account"], "at": checks["at"]}
+    # Older job checks did not always know the workspace.
+    place = _workspace(provider, checks)
+    return yes | {"workspace": place} if place else yes
+
+
+def read(conn, provider, login):
+    """The yes for this harness, and whether it covers who is signed in now."""
+    yes = _saved(conn, provider)
     if not yes:
         return None
-    covers = signed_in and (yes["account"], yes["workspace"]) == now_in
-    return {"account": yes["account"], "at": yes["at"], "current": covers}
+    now_in = login.get("account") or None, _workspace(provider, login)
+    covers = (yes["account"], yes.get("workspace", now_in[1])) == now_in
+    signed_in = login.get("state") == "signed_in"
+    return {"account": yes["account"], "at": yes["at"], "current": signed_in and covers}
+
+
+def for_checks(conn, old, provider, stamp):
+    """What job checks go by: ``old`` while it has the account of the yes, else a new permission.
+
+    A new one ends what the old one handed out. Its ID tells a runner to look at the sign-in again.
+    """
+    yes = _saved(conn, provider)
+    if not yes:
+        raise DomainError(409, "permission", "Allow this harness with this account first.")
+    if not yes["account"]:
+        raise DomainError(
+            409,
+            "account_unknown",
+            "Job checks need to see the account. Update the harness or sign in again.",
+        )
+    if old.get("provider") not in (None, provider):
+        # A yes from before this version stood only here.
+        kept = {old["provider"]: _saved(conn, old["provider"])}
+        saved = encode(kept | _setting(conn, "harnesses"))
+        conn.execute(SET_SETTING, ("harnesses", saved, stamp))
+    place = yes.get("workspace")
+    mismatch = conn.execute(
+        "SELECT json_extract(data,'$.changed_permission')=? FROM settings "
+        "WHERE key='matching_runtime'",
+        (old.get("id"),),
+    ).fetchone()
+    if (
+        (old.get("provider"), old.get("account")) == (provider, yes["account"])
+        and _workspace(provider, old) == place
+        and not (mismatch and mismatch[0])
+    ):
+        return old
+    new = {
+        "provider": provider,
+        "account": yes["account"],
+        "generation": _generation(conn),
+        "id": new_id(),
+        "at": stamp,
+    }
+    if place:
+        new["workspace"] = place
+    # A new permission must not be a way round a limit until the next reading.
+    key = f"$.{provider}"
+    conn.execute(
+        "UPDATE settings SET data=json_set(data,?,?),version=version+1,updated_at=? "
+        "WHERE key='ai_plan' AND json_extract(data,?)=?",
+        (key + ".grant", new["id"], stamp, key + ".account", account_key(new)),
+    )
+    # What a runner said of a harness belongs to the sign-in it had then.
+    conn.execute(
+        "UPDATE settings SET data=json_remove(data,'$.reports') WHERE key='matching_runtime'"
+    )
+    cancel_handouts(conn)
+    return new
 
 
 def not_allowed():
@@ -99,16 +165,21 @@ def update(ws, request, body):
             saved[body.provider] = {"account": body.account, "workspace": place, "at": stamp}
         else:
             saved.pop(body.provider, None)
-            checks = _setting(conn, "matching")
-            if checks.get("allowed", {}).get("provider") == body.provider:
-                del checks["allowed"]
-                checks["enabled"] = False
-                conn.execute(SET_SETTING, ("matching", encode(checks), stamp))
-                cancel_handouts(conn)
             if _setting(conn, "lookups").get("grant", {}).get("provider") == body.provider:
                 conn.execute(SET_SETTING, ("lookups", "{}", stamp))
         conn.execute(SET_SETTING, ("harnesses", encode(saved), stamp))
+        checks = _setting(conn, "matching")
+        old = checks.get("allowed", {})
+        if old.get("provider") == body.provider:
+            if not body.allowed:
+                # The ticks under Facts about me end with the yes.
+                checks = checks | {"allowed": {}, "facts": [], "enabled": False}
+                cancel_handouts(conn)
+            elif body.account:
+                checks = checks | {"allowed": for_checks(conn, old, body.provider, stamp)}
+            if checks["allowed"] != old:
+                conn.execute(SET_SETTING, ("matching", encode(checks), stamp))
         kind = "harness_allowed" if body.allowed else "harness_taken_back"
         events.record(conn, kind, ("settings", "harnesses"), {"provider": body.provider})
-    if ws.helper and not body.allowed:
+    if ws.helper:
         ws.helper.retry()

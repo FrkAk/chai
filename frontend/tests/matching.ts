@@ -1,6 +1,6 @@
 import type { Schema } from "../src/api/client";
 import { expect, type Page } from "./fixtures";
-import { call, comeBack, settled } from "./session";
+import { comeBack, settled } from "./session";
 
 type Program = Schema<"AIProgram">;
 
@@ -30,9 +30,29 @@ export const program = (
   ...more,
 });
 
+/** Save or end the yes on the server of the open page too, which sees no harness itself. */
+export async function allow(
+  page: Page,
+  provider: keyof Schema<"AIPrograms">,
+  account: string | null = "reader@example.org",
+  allowed = true,
+) {
+  const query = new URLSearchParams({
+    provider,
+    allowed: String(allowed),
+    ...(account && { account }),
+  });
+  const address = `/__e2e__/harness?${query}`;
+  const saved = await page.request.post(
+    page.url().startsWith("http") ? new URL(address, page.url()).href : address,
+  );
+  if (!saved.ok()) throw Error("Could not save the yes to the harness.");
+}
+
 /**
  * Answer `GET /ai` with invented programs: the tests' server finds none. The
- * returned object can be changed, for the next read. `PATCH /ai` changes the yes.
+ * returned object can be changed, for the next read. `PATCH /ai` changes the yes, which the
+ * server knows as well.
  */
 export async function showAi(
   page: Page,
@@ -47,7 +67,11 @@ export async function showAi(
     antigravity: program("not_installed"),
     ...programs,
   };
-  await page.route(/\/api\/v1\/ai(\?|$)/, (route) => {
+  for (const provider of ["claude", "codex", "antigravity"] as const) {
+    const { permission } = shown[provider];
+    if (permission) await allow(page, provider, permission.account);
+  }
+  await page.route(/\/api\/v1\/ai(\?|$)/, async (route) => {
     if (route.request().method() === "PATCH") {
       const body: Schema<"HarnessPermission"> = route.request().postDataJSON();
       const { account = null, allowed, provider } = body;
@@ -55,38 +79,29 @@ export async function showAi(
       shown[provider].permission = allowed
         ? { account, at, current: true }
         : null;
+      await allow(page, provider, account, allowed);
     }
     return route.fulfill({ json: shown });
   });
   return shown;
 }
 
-/** All that goes with a job check, which stands beside the yes to it. */
+/** The switch of the job checks. */
+export const checkNew = (page: Page) =>
+  page.getByRole("switch", { name: "Check new jobs" });
+/** Turn the job checks on as a person does. */
+export async function turnOn(page: Page) {
+  await checkNew(page).press("Enter");
+  await expect(checkNew(page)).toBeChecked();
+}
+/** The text chai sends with each ad. */
 export const whatGoes = (page: Page) =>
   page.getByRole("dialog", { name: /gets for each ad$/ });
-/** Read what goes, and the button that allows it. */
+/** Open it. */
 export async function readWhatGoes(page: Page) {
   await page.getByRole("button", { name: "See what goes" }).press("Enter");
-  return whatGoes(page).getByRole("button", { name: "Allow and turn on" });
+  return whatGoes(page);
 }
-/** Allow the job checks as a person does. */
-export async function allowChecks(page: Page) {
-  await (await readWhatGoes(page)).press("Enter");
-  await expect(whatGoes(page)).toHaveCount(0);
-}
-/** The yes to all that goes as it stands, for a grant without the page. */
-export const agreed = async (
-  page: Page,
-  provider: keyof Schema<"AIPrograms"> = "claude",
-) => ({
-  model: {
-    claude: "sonnet",
-    codex: "gpt-6.1-terra",
-    antigravity: "gemini-helium-medium",
-  }[provider],
-  effort: provider === "antigravity" ? null : "medium",
-  person_version: (await call(page, "/career/background")).person_version,
-});
 
 /** While a new job is checked: only then the AI works. */
 export const CHECKING: Partial<Schema<"Matching">> = {
@@ -170,7 +185,6 @@ export async function showChecks(
     daily_limit: 150,
     daily_more: null,
     account: harness ? "reader@example.org" : null,
-    background: !!harness,
     models: { claude: null, codex: null, antigravity: null },
     efforts: { claude: null, codex: null, antigravity: null },
     defaults: {

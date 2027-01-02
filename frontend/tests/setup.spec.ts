@@ -1,12 +1,13 @@
 import { hold } from "./ads";
-import { offerReading, changeEntry, entryByTitle, review } from "./cv";
+import { offerReading, changeEntry, review } from "./cv";
 import type { Schema } from "../src/api/client";
 import { test, expect, type Locator, type Page } from "./fixtures";
 import { startServer, type Server } from "./server";
 import { fakeDirectory, inRecovery, MANY } from "./directory";
 import {
+  allow,
   antigravity,
-  agreed,
+  checkNew,
   program,
   readWhatGoes,
   showAi,
@@ -463,8 +464,7 @@ async function permissions(page: Page) {
     Object.assign(checks, {
       enabled: true,
       harness: asked.provider,
-      account: asked.account,
-      background: true,
+      account: "reader@example.org",
       state: "nothing_waiting",
       version: checks.version + 1,
     });
@@ -580,28 +580,20 @@ test("the first step asks for the harness, and the last one for the job checks w
   await expect(sheet(page)).toContainText(
     "Claude Code checks no new jobs yet.",
   );
-  const allow = await readWhatGoes(page);
+  await readWhatGoes(page);
   await expect(whatGoes(page)).toContainText("Goes to Anthropic");
   await expect(
     whatGoes(page).getByRole("heading", { name: "Your background" }),
   ).toBeVisible();
-  await expect(allow).toBeVisible();
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
-  expect(sent).toEqual([]);
-  await allow.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(whatGoes(page)).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await checkNew(page).press("Enter");
+  await expect(checkNew(page)).toHaveCount(0);
   expect(sent).toEqual([
-    {
-      expected_version: 1,
-      enabled: true,
-      allowed: true,
-      provider: "claude",
-      account: "reader@example.org",
-      login_version,
-      daily_limit: 150,
-      agreed: { ...(await agreed(page)), facts: [], without: [] },
-    },
+    { expected_version: 1, enabled: true, provider: "claude" },
   ]);
   // It is not asked for twice, and the reading goes on at how it stands.
   await expect(page.locator(":focus")).toContainText(
@@ -644,7 +636,7 @@ test("of two programs none is picked", async ({ page }) => {
   expect(sent).toEqual([]);
 });
 
-test("a permission that chai did not take is asked for again", async ({
+test("job checks that chai could not turn on can be turned on again", async ({
   page,
 }) => {
   await showAi(page, { claude: program() });
@@ -653,10 +645,9 @@ test("a permission that chai did not take is asked for again", async ({
     route.request().method() === "PATCH" ? route.abort() : route.fallback(),
   );
   await atTheEnd(page);
-  const allow = await readWhatGoes(page);
-  await allow.press("Enter");
+  await checkNew(page).press("Enter");
   await expect(page.locator(".ch-slip")).toContainText("Chai did not answer.");
-  await expect(allow).toBeVisible();
+  await expect(checkNew(page)).not.toBeChecked();
 });
 
 for (const [what, change] of [
@@ -672,21 +663,20 @@ for (const [what, change] of [
     (page: Page) => page.route(/\/api\/v1\/ai(\?|$)/, (route) => route.abort()),
   ],
 ] as const)
-  test(`what cannot be allowed any more has no button: ${what}`, async ({
+  test(`what cannot be turned on any more has no switch: ${what}`, async ({
     page,
   }) => {
     await page.clock.install();
     const sent = await permissions(page);
     await showAi(page, { claude: program() });
     await atTheEnd(page);
-    const allow = await readWhatGoes(page);
-    await expect(allow).toBeVisible();
+    await expect(checkNew(page)).toBeVisible();
     await change(page);
     await comeBack(page);
     // What fails is tried two times more.
     await expect(async () => {
       await page.clock.runFor(1_000);
-      await expect(allow).toHaveCount(0, { timeout: 200 });
+      await expect(checkNew(page)).toHaveCount(0, { timeout: 200 });
     }).toPass();
     expect(sent).toEqual([]);
   });
@@ -1279,8 +1269,7 @@ const storedCountry = async (page: Page) =>
 test("a country is offered, and counts only once it is pressed", async ({
   page,
 }) => {
-  const checks = await showChecks(page, "nothing_waiting");
-  checks.background = false;
+  await showChecks(page, "nothing_waiting");
   await go(page, "setup?step=about&ask=place");
   await expect(lives(page)).toHaveValue("");
   // The home names it, not the place they want to work.
@@ -2051,17 +2040,6 @@ test.describe("a new workspace", () => {
     return shown;
   }
 
-  /** Keep the selection on the sheet only, using the keyboard. */
-  async function read(page: Page) {
-    await sheet(page)
-      .getByRole("button", { name: "See what goes" })
-      .press("Enter");
-    await whatGoes(page)
-      .getByRole("button", { name: "Back to review" })
-      .press("Enter");
-    await expect(whatGoes(page)).toHaveCount(0);
-  }
-
   test("Review saves Start chai at login only when I ask", async ({ page }) => {
     await developer(page);
     const writes: unknown[] = [];
@@ -2133,25 +2111,95 @@ test.describe("a new workspace", () => {
     ).toBeVisible();
   });
 
-  test("Review cannot start checks after the displayed model changes", async ({
+  test("one press in Review starts the search and the job checks", async ({
     page,
   }) => {
     await developer(page);
-    await chooseHarness(page);
-    await read(page);
-    await page.route("**/api/v1/matching", (route) => {
-      if (route.request().method() !== "PATCH") return route.fallback();
-      const body = route.request().postDataJSON();
-      expect(body.agreed).toMatchObject({ model: "sonnet", effort: "medium" });
-      body.agreed.model = "haiku";
-      return route.continue({ postData: JSON.stringify(body) });
+    const sent: unknown[] = [];
+    const before = await call(page, "/matching");
+    page.on("request", (r) => {
+      if (r.method() === "PATCH" && r.url().endsWith("/matching"))
+        sent.push(r.postDataJSON());
     });
-    await press(page, "Start search and checks");
-    await expect(sheet(page).getByRole("alert")).toContainText(
-      "Load the page again",
-    );
-    expect((await call(page, "/matching")).before_start).toBeTruthy();
+    await chooseHarness(page);
+    for (const word of [
+      "Deniz Kaya, Backend developer",
+      "English, German",
+      "1 entry",
+      "2 skills",
+      "All facts checked",
+      "Night shifts",
+      "Birkensteg",
+      "every hour",
+      "Claude Code",
+      "Sonnet with medium effort",
+      "deniz@example.org",
+      "150 automatic checks",
+    ])
+      await expect(sheet(page)).toContainText(word);
+    await expect(
+      sheet(page).getByRole("link", { name: "Facts about me" }),
+    ).toHaveAttribute("href", /#writing\?from=review/);
+    const start = sheet(page).getByRole("button", {
+      name: "Start search and checks",
+    });
+    await start.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    expect(sent).toEqual([]);
+    await page.keyboard.up("Enter");
+    await expect(page).toHaveURL(/#today$/);
+    expect(sent).toEqual([
+      {
+        expected_version: before.version,
+        start: before.before_start,
+        enabled: true,
+        provider: "claude",
+      },
+    ]);
+    expect(await call(page, "/matching")).toMatchObject({
+      enabled: true,
+      harness: "claude",
+      account: "deniz@example.org",
+      before_start: null,
+    });
+    expect((await call(page, "/collection/runs")).total).toBe(1);
   });
+
+  for (const has of ["no yes", "a yes for another account"])
+    test(`with ${has} Start asks the one question, and its yes starts both`, async ({
+      page,
+    }) => {
+      await developer(page);
+      const shown = await chooseHarness(page);
+      if (has === "no yes") {
+        await allow(page, "claude", null, false);
+        shown.claude.permission = null;
+      } else {
+        await allow(page, "claude", "another@example.org");
+        shown.claude.permission = {
+          ...shown.claude.permission!,
+          account: "another@example.org",
+          current: false,
+        };
+      }
+      await page.reload();
+      await press(page, "Start search and checks");
+      const question = sheet(page).getByRole("region", {
+        name: /May chai use Claude Code/,
+      });
+      await expect(question).toContainText("deniz@example.org");
+      expect((await call(page, "/matching")).before_start).toBeTruthy();
+      await fitsViewport(page);
+      expect(await findings(page)).toEqual([]);
+      await question.getByRole("button", { name: "Use Claude Code" }).click();
+      await expect(page).toHaveURL(/#today$/);
+      expect(await call(page, "/matching")).toMatchObject({
+        enabled: true,
+        account: "deniz@example.org",
+      });
+      expect((await call(page, "/collection/runs")).total).toBe(1);
+    });
 
   test("Review waits for a job check setting that is still being saved", async ({
     page,
@@ -2180,163 +2228,24 @@ test.describe("a new workspace", () => {
     await expect(sheet(page).getByRole("alert")).toHaveCount(0);
   });
 
-  test("Review holds the lines, sites and account until Start, even on a second press", async ({
+  test("a line that is unticked in Review stays out of the checks it starts", async ({
     page,
   }) => {
     await developer(page);
-    const sent: unknown[] = [];
-    const checks = await call(page, "/matching");
-    const text = await call(page, "/career/background");
-    await page.route("**/api/v1/matching", (route) => {
-      if (route.request().method() !== "PATCH") return route.fallback();
-      sent.push(route.request().postDataJSON());
-      return route.fulfill({
-        json: {
-          ...checks,
-          version: checks.version + 1,
-          before_start: null,
-          enabled: true,
-        },
-      });
-    });
-    const shown = await chooseHarness(page);
-    for (const word of [
-      "Deniz Kaya, Backend developer",
-      "English, German",
-      "1 entry",
-      "2 skills",
-      "All facts checked",
-      "Night shifts",
-      "Birkensteg",
-      "every hour",
-      "Claude Code",
-      "Sonnet with medium effort",
-      "deniz@example.org",
-      "150 automatic checks",
-    ])
-      await expect(sheet(page)).toContainText(word);
-    await press(page, "See what goes");
-    await whatGoes(page).getByRole("button", { name: "Not now" }).click();
-    await expect(
-      sheet(page).getByRole("button", { name: /^Start/ }),
-    ).toHaveCount(0);
+    await chooseHarness(page);
     await press(page, "See what goes");
     const line = whatGoes(page).getByRole("checkbox", {
       name: /replay orders/,
     });
     await line.uncheck();
-    await whatGoes(page)
-      .getByRole("button", { name: "Back to review" })
-      .click();
-    await press(page, "See what goes");
-    await expect(line).not.toBeChecked();
-    await whatGoes(page)
-      .getByRole("button", { name: "Back to review" })
-      .click();
-    expect(sent).toEqual([]);
-    const start = sheet(page).getByRole("button", {
-      name: "Start search and checks",
-    });
-    await start.focus();
-    await page.keyboard.down("Enter");
-    await page.keyboard.down("Enter");
-    expect(sent).toEqual([]);
-    await page.keyboard.up("Enter");
-    await expect(page).toHaveURL(/#today$/);
-    expect(sent).toEqual([
-      {
-        expected_version: checks.version,
-        start: checks.before_start,
-        enabled: true,
-        allowed: true,
-        provider: "claude",
-        account: "deniz@example.org",
-        login_version: shown.claude.login_version,
-        daily_limit: 150,
-        agreed: {
-          person_version: text.person_version,
-          model: "sonnet",
-          effort: "medium",
-          facts: [],
-          without: [
-            text.lines.find((line: { text: string }) =>
-              line.text.includes("replay orders"),
-            ).id,
-          ],
-        },
-      },
-    ]);
-  });
-
-  for (const close of ["Escape", "Close", "Not now", "Look again"])
-    test(`Review keeps an exclusion after ${close} in the text allowed at Start`, async ({
-      page,
-    }) => {
-      await developer(page);
-      await chooseHarness(page);
-      await read(page);
-      await press(page, "See what goes");
-      const preview = whatGoes(page);
-      const line = preview.getByRole("checkbox", { name: /replay orders/ });
-      await line.uncheck();
-      if (close === "Look again") {
-        await preview.getByRole("button", { name: "Back to review" }).click();
-        await call(page, "/matching", "PATCH", {
-          expected_version: (await call(page, "/matching")).version,
-          daily_limit: 8,
-        });
-        await press(page, "Start search and checks");
-        await press(page, "Look again");
-        await expect(sheet(page)).toContainText("8 automatic checks");
-      } else if (close === "Escape") await page.keyboard.press("Escape");
-      else
-        await preview.getByRole("button", { name: close, exact: true }).click();
-      await expect(preview).toHaveCount(0);
-      await expect(
-        sheet(page).getByRole("button", { name: /^Start/ }),
-      ).toHaveCount(0);
-      await press(page, "See what goes");
-      await expect(line).not.toBeChecked();
-      await preview.getByRole("button", { name: "Back to review" }).click();
-      await press(page, "Start search and checks");
-      await expect(page).toHaveURL(/#today$/);
-      const { text } = await call(page, "/career/background");
-      expect(text).toContain("Backend developer");
-      expect(text).not.toContain("replay orders");
-    });
-
-  test("changed and new lines wait for a tick even when the previous words could go", async ({
-    page,
-  }) => {
-    await developer(page);
-    await chooseHarness(page);
-    await read(page);
-    await changeEntry(page, "Backend developer", {
-      narrative: "Maintained the order system.",
-    });
-    const job = await entryByTitle(page, "Backend developer");
-    await review(page, "entry", job, { verified: true });
-    const line = await call(page, "/career/highlights", "POST", {
-      career_id: job.id,
-      text: "Tested new releases.",
-    });
-    await review(page, "highlight", line, { verified: true });
-    await press(page, "Start search and checks");
-    await press(page, "Look again");
-    await press(page, "See what goes");
-    const preview = whatGoes(page);
-    const changed = preview.getByRole("checkbox", { name: /order system/ });
-    await expect(changed).not.toBeChecked();
-    await expect(
-      preview.getByRole("checkbox", { name: /new releases/ }),
-    ).not.toBeChecked();
-    await changed.check();
-    await preview.getByRole("button", { name: "Back to review" }).click();
+    await whatGoes(page).getByRole("button", { name: "Save" }).click();
+    await expect(whatGoes(page)).toHaveCount(0);
+    expect((await call(page, "/matching")).before_start).toBeTruthy();
     await press(page, "Start search and checks");
     await expect(page).toHaveURL(/#today$/);
     const { text } = await call(page, "/career/background");
-    expect(text).toContain("order system");
-    expect(text).not.toContain("new releases");
+    expect(text).toContain("Backend developer");
+    expect(text).not.toContain("replay orders");
   });
 
   test("Review counts a skill named only by its title and links back from Preferences", async ({
@@ -2374,45 +2283,28 @@ test.describe("a new workspace", () => {
     await expect(page.getByLabel("Checks a day")).toHaveValue("150");
   });
 
-  test("Review asks again after a fact, a wish or the account changes", async ({
+  test("Review asks for another look after a wish changes, not after a fact", async ({
     page,
   }) => {
     await developer(page, false);
-    const shown = await chooseHarness(page);
-    // The browser saw a different sign-in from the one the server will find at Start.
-    shown.claude.login_version = "a".repeat(64);
-    await page.reload();
-    await read(page);
-    await changeEntry(page, "Backend developer", {
-      title: "Platform developer",
-    });
-    await press(page, "Start job checks");
-    await expect(sheet(page).getByRole("alert")).toContainText("Look again");
-    await press(page, "Look again");
-    await expect(sheet(page)).toContainText("Platform developer");
-    await read(page);
+    await chooseHarness(page);
     await describeSearch(page, {
       looking_for: ["Backend in Graz"],
       ruled_out: [],
     });
     await press(page, "Start job checks");
+    await expect(sheet(page).getByRole("alert")).toContainText(
+      "Your wishes changed.",
+    );
+    expect((await call(page, "/matching")).enabled).toBe(false);
     await press(page, "Look again");
     await expect(sheet(page)).toContainText("Backend in Graz");
-    await read(page);
-    shown.claude = program("signed_in", {
-      account: "another@example.org",
-      login_version: "b".repeat(64),
+    await changeEntry(page, "Backend developer", {
+      title: "Platform developer",
     });
     await press(page, "Start job checks");
-    await expect(sheet(page).getByRole("alert")).toHaveText(
-      "Check the signed-in account again before you start.",
-    );
-    await press(page, "Look again");
-    await expect(sheet(page)).toContainText("another@example.org");
-    await expect(
-      sheet(page).getByRole("button", { name: "See what goes" }),
-    ).toBeVisible();
-    expect((await call(page, "/matching")).enabled).toBe(false);
+    await expect(page).toHaveURL(/#today$/);
+    expect((await call(page, "/matching")).enabled).toBe(true);
   });
 
   test("a signed-out harness can be checked or changed and one pasted ad can be read without AI", async ({
@@ -2557,7 +2449,6 @@ test.describe("a new workspace", () => {
       const shown = await chooseHarness(page);
       shown.claude.account = "a".repeat(90) + "@example.org";
       await page.reload();
-      await read(page);
       await expect(sheet(page)).toContainText(shown.claude.account);
       await fitsViewport(page);
       expect(await findings(page)).toEqual([]);
@@ -2619,13 +2510,12 @@ test.describe("a new workspace", () => {
   }) => {
     await developer(page);
     await chooseHarness(page);
-    await read(page);
     let release!: () => void;
     const wait = new Promise<void>((resolve) => {
       release = resolve;
     });
     await page.route(
-      "**/api/v1/career/background",
+      "**/api/v1/career/profile",
       async (route) => {
         await wait;
         await route.fallback();
@@ -2637,7 +2527,7 @@ test.describe("a new workspace", () => {
       if (r.method() === "PATCH" && r.url().endsWith("/matching"))
         requests.push(r.postDataJSON());
     });
-    const pending = page.waitForRequest("**/api/v1/career/background");
+    const pending = page.waitForRequest("**/api/v1/career/profile");
     await press(page, "Start search and checks");
     await pending;
     await sheet(page).getByRole("link", { name: "Go on tomorrow" }).click();

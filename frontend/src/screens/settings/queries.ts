@@ -110,9 +110,6 @@ export function useUpdateMatching() {
       void client.invalidateQueries({ queryKey });
     },
     onSettled: (_, __, change) => {
-      // A yes to job checks counts for the chats too, and the harness list shows it.
-      if (change.allowed !== undefined)
-        void client.invalidateQueries({ queryKey: ["ai"] });
       if (change.start) return invalidate(["sources", "collection", "tasks"]);
     },
   });
@@ -136,11 +133,7 @@ export function useUsage() {
 }
 
 /** Only an explicit tick can add a fact. The other ticks exclude lines of Profile. */
-export function permission(text: Schema<"Background">, out: Set<string>) {
-  const facts = text.facts.filter(({ id }) => !out.has(id)).map(({ id }) => id);
-  return {
-    person_version: text.person_version,
-    without: text.lines.flatMap(({ id }) => (id && out.has(id) ? [id] : [])),
-    facts,
-  };
-}
+export const linesOf = (text: Schema<"Background">, out: Set<string>) => ({
+  without: text.lines.flatMap(({ id }) => (id && out.has(id) ? [id] : [])),
+  facts: text.facts.flatMap(({ id }) => (out.has(id) ? [] : [id])),
+});

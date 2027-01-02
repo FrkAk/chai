@@ -411,14 +411,17 @@ class PreferencesService:
             (encode(items), version, stamp, actor.label, section),
         )
         if section == "facts":
-            # Removing a line ends its permission, even if somebody adds it again later.
+            # Removing a line ends its tick, even if somebody adds it again later.
             matching = _setting(conn, "matching", {})
-            grant = matching["data"].get("allowed", {})
-            if allowed := grant.get("facts"):
+            # Before this version the ticks stood in the permission.
+            ticked = matching["data"]
+            if "facts" not in ticked:
+                ticked = ticked.get("allowed", {})
+            if allowed := ticked.get("facts"):
                 remaining = job_facts(encode(items), private_words(conn))
                 kept = [key for key in allowed if key in remaining]
                 if kept != allowed:
-                    grant["facts"] = kept
+                    ticked["facts"] = kept
                     _write_setting(conn, "matching", matching["data"], matching["version"] + 1)
         events.record(
             conn,

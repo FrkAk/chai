@@ -1,6 +1,7 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useId, useState } from "react";
-import { api, ApiError, call, type Schema } from "../../api/client";
+import { api, call } from "../../api/client";
+import { asksForHarness } from "../../query/ai";
 import { usePreferences } from "../../query/preferences";
 import { shellKeys, useMatching } from "../../query/shell";
 import { loaded } from "../../shell/Broken";
@@ -12,16 +13,16 @@ import { Trouble, Waiting } from "../../ui/Trouble";
 import { useEntries, useHighlights, useProfile } from "../profile/data";
 import { firstAi, forgetFirstAi, keepFirstAi } from "../ai/firstAi";
 import {
-  DETAILS,
   PROGRAMS,
   problemOf,
   reported,
   usesOf,
   usesWords,
 } from "../ai/programs";
+import { usePress } from "../ai/useHarness";
 import { Held } from "../settings/AiParts";
-import { WhatGoes } from "../settings/Background";
-import { permission, useUpdateMatching } from "../settings/queries";
+import { WhatGoes } from "../settings/CheckNew";
+import { useUpdateMatching } from "../settings/queries";
 import { useChoice, type Checks } from "../settings/useYourAi";
 import type { SourceView } from "../sources/model";
 
@@ -72,7 +73,6 @@ function useReview(checks: ReturnType<typeof useMatching<Checks>>) {
         list,
         collection,
         automation,
-        text,
       ] = await Promise.all([
         profile.refetch(fresh),
         entries.refetch(fresh),
@@ -82,7 +82,6 @@ function useReview(checks: ReturnType<typeof useMatching<Checks>>) {
         sites(signal),
         call(api.GET("/api/v1/collection", { signal })),
         call(api.GET("/api/v1/automation", { signal })),
-        call(api.GET("/api/v1/career/background", { signal })),
       ]);
       signal.throwIfAborted();
       return {
@@ -94,7 +93,6 @@ function useReview(checks: ReturnType<typeof useMatching<Checks>>) {
         list,
         collection,
         automation,
-        text,
       };
     },
   });
@@ -131,89 +129,44 @@ function difference(seen: Seen, now: Seen) {
     return "Your job check settings changed.";
   if (seen.checks.waiting !== now.checks.waiting)
     return "The number of ads waiting changed.";
-  // The query shares unchanged records between reads, including facts that stay here.
-  if (
-    seen.entries !== now.entries ||
-    seen.highlights !== now.highlights ||
-    seen.profile !== now.profile
-  )
-    return "Your profile changed.";
-  if (
-    seen.wishes !== now.wishes ||
-    seen.text.person_version !== now.text.person_version
-  )
-    return "Your wishes or what goes with each ad changed.";
+  // The query shares unchanged records between reads.
+  if (seen.wishes !== now.wishes) return "Your wishes changed.";
   return "";
 }
 
-/** Numbering can change when another line is added. Only the same words keep a tick. */
-const words = (text: string) => text.replace(/^\d+ /, "");
-
-type Ticks = Map<string, string>;
-
-/** Looking again keeps the checked words, but never permission to start. */
+/** Looking again reads every choice anew. */
 export default function Review() {
-  const [{ visit, ticks }, again] = useState<{ visit: number; ticks?: Ticks }>({
-    visit: 0,
-  });
-  return (
-    <Choices
-      key={visit}
-      previous={ticks}
-      restart={(ticks) => again({ visit: visit + 1, ticks })}
-    />
-  );
+  const [visit, again] = useState(0);
+  return <Choices key={visit} restart={() => again(visit + 1)} />;
 }
 
-/** One press permits exactly what was shown, or asks for another look. */
-function Choices({
-  previous,
-  restart,
-}: {
-  previous?: Ticks;
-  restart: (ticks?: Ticks) => void;
-}) {
+/** One press starts the search, and the job checks with it if a harness was chosen. */
+function Choices({ restart }: { restart: () => void }) {
   const live = useMatching();
   const review = useReview(live);
   const update = useUpdateMatching();
   const { say } = useSlip();
-  const [agreed, accept] = useState(false);
   const [open, show] = useState(false);
-  const [all, showAll] = useState(false);
   const [picked, pick] = useState(() => firstAi()?.provider);
   const id = picked === "none" ? null : picked;
   const ai = useChoice(live.data!, live.isError, () => {}, id ?? "none");
-  const [snapshot, hold] = useState<{
-    seen: Seen;
-    out: Set<string>;
-    login?: Schema<"AIProgram">;
-  }>();
-  if (!snapshot && review.data && (!id || !ai.reading))
-    hold({
-      seen: review.data,
-      out: new Set(
-        [...review.data.text.lines, ...review.data.text.facts].flatMap(
-          ({ id, text, goes }) =>
-            id && (previous ? previous.get(id) !== words(text) : !goes)
-              ? [id]
-              : [],
-        ),
-      ),
-      login: id && !ai.programs.isError ? ai.programs.data?.[id] : undefined,
-    });
-  if (!snapshot)
+  const [seen, hold] = useState<Seen>();
+  if (!seen && review.data && (!id || ai.programs.isFetched)) hold(review.data);
+  const program = id ? ai.programs.data?.[id] : undefined;
+  const press = usePress(
+    { provider: id || "claude", program, check: ai.check },
+    begin,
+    () => {},
+  );
+  if (!seen)
     return review.isError ? (
-      <Trouble
-        title="Could not read your choices"
-        onRetry={() => restart(previous)}
-      >
+      <Trouble title="Could not read your choices" onRetry={restart}>
         Look again before you start.
       </Trouble>
     ) : (
       <Waiting>Reading your choices.</Waiting>
     );
-  const { seen, login, out } = snapshot;
-  const { checks, text, wishes, automation, collection } = seen;
+  const { checks, wishes, automation, collection } = seen;
   const start = checks.before_start;
   const sites = !!start?.reviewed || seen.list.some((site) => site.enabled);
   const described = wishes.sections.some(
@@ -221,80 +174,42 @@ function Choices({
   );
   const unread = id && ai.programs.isError;
   const connected =
-    !unread &&
-    id &&
-    login?.state === "signed_in" &&
-    login.login_version &&
-    reported(login.account);
+    !unread && program?.state === "signed_in" && reported(program.account);
   const may = connected && described;
   const busy = update.isPending || review.isFetching;
-  const current = id && ai.programs.data?.[id];
-  const changedLogin =
-    id === "antigravity"
-      ? login?.state !== current?.state ||
-        login?.login_version !== current?.login_version
-      : login !== current;
   const changed =
-    (id === "antigravity" &&
-    update.error instanceof ApiError &&
-    update.error.code === "account_changed"
-      ? DETAILS.antigravity.changed.what
-      : update.error?.message) ||
+    (!asksForHarness(update.error) && update.error?.message) ||
     (live.isError || !review.data || review.isError
       ? "Chai could not read your choices again."
       : !sameSites(seen, start) || !sameSites(seen, live.data?.before_start)
         ? "Your sites changed."
         : checks.version !== live.data?.version
           ? "Your job check settings changed."
-          : id && !unread && login && changedLogin
-            ? id === "antigravity"
-              ? DETAILS.antigravity.changed.what
-              : "Your sign-in changed."
-            : difference(seen, review.data));
-  const program = id && PROGRAMS[id];
+          : difference(seen, review.data));
+  const named = id && PROGRAMS[id];
   const action = !may
     ? "Start looking"
     : sites
       ? "Start search and checks"
       : "Start job checks";
 
-  /** Carry only lines that still have a tick to the next reading. */
-  function reload() {
-    const ticks: Ticks = new Map();
-    for (const { id, text: line } of [...text.lines, ...text.facts])
-      if (id && !out.has(id)) ticks.set(id, words(line));
-    restart(ticks);
-  }
-
-  /** Recheck even the facts and wishes that search alone does not send. */
+  /** Recheck the sites and wishes the person saw, then start. */
   async function begin() {
     const address = location.hash;
     const latest = await review.refetch();
     if (
+      !seen ||
       !latest.isSuccess ||
       difference(seen, latest.data) ||
       address !== location.hash
     )
       return;
-    const saved = await update
-      .mutateAsync({
-        expected_version: checks.version,
-        start,
-        ...(may &&
-          agreed &&
-          id &&
-          login && {
-            enabled: true,
-            allowed: true,
-            provider: id,
-            account: login.account,
-            login_version: login.login_version,
-            daily_limit: checks.daily_limit,
-            agreed: { ...usesOf(checks, id), ...permission(text, out) },
-          }),
-      })
-      .catch(() => null);
-    if (!saved || address !== location.hash) return;
+    await update.mutateAsync({
+      expected_version: checks.version,
+      start,
+      ...(may && id && { enabled: true, provider: id }),
+    });
+    if (address !== location.hash) return;
     forgetFirstAi();
     navigate(href("street"));
     say({
@@ -308,16 +223,10 @@ function Choices({
   }
   /** A failed sign-in check needs a fresh read of the harness itself. */
   function lookAgain() {
-    if (id && !connected) ai.refresh(false, { onSuccess: reload });
-    else reload();
+    if (id && !connected) ai.refresh(false, { onSuccess: restart });
+    else restart();
   }
 
-  const Trigger = agreed ? TextButton : Button;
-  const preview = (
-    <Trigger main={!agreed || undefined} onClick={() => show(true)}>
-      See what goes
-    </Trigger>
-  );
   return (
     <>
       <h1 className="ch-sign" tabIndex={-1}>
@@ -326,45 +235,31 @@ function Choices({
       <Suspense fallback={<Waiting>Opening your choices.</Waiting>}>
         {open && id && (
           <WhatGoes
-            now={checks}
-            ai={ai}
             id={id}
-            all={all}
-            onAll={() => showAll(true)}
+            account={ai.account}
+            program={program}
+            data={live.data!}
+            from="review"
+            onSaved={restart}
             onClose={() => show(false)}
-            review={{
-              text,
-              out,
-              tick(id, checked) {
-                const next = new Set(out);
-                if (checked) next.delete(id);
-                else next.add(id);
-                hold({ ...snapshot, out: next });
-                accept(false);
-              },
-              accept() {
-                accept(true);
-                show(false);
-              },
-            }}
           />
         )}
         <Summary seen={seen}>
-          {program && id ? (
+          {named && id ? (
             <>
               {connected ? (
                 <>
                   <p>
-                    {program.name} · {usesWords(id, usesOf(checks, id), login)}
+                    {named.name} · {usesWords(id, usesOf(checks, id), program)}
                   </p>
                   <p>
-                    <bdi>{reported(login.account)}</bdi>
+                    <bdi>{reported(program.account)}</bdi>
                   </p>
                   {described ? (
                     <>
                       <p>
-                        {program.name} tells you why a job may fit. For each
-                        check, {program.company} gets the ad, your wishes,
+                        {named.name} tells you why a job may fit. For each
+                        check, {named.company} gets the ad, your wishes,
                         languages, background and earlier decisions. Later edits
                         go too.
                       </p>
@@ -374,6 +269,17 @@ function Choices({
                           in 24 hours
                         </strong>{" "}
                         on your plan.
+                      </p>
+                      <p>
+                        An ad can rule you out by work permit or pay. Add them
+                        in{" "}
+                        <a
+                          className="ch-link"
+                          href={href("writing", {}, { from: "review" })}
+                        >
+                          Facts about me
+                        </a>
+                        , then tick them under <strong>See what goes</strong>.
                       </p>
                     </>
                   ) : (
@@ -386,12 +292,12 @@ function Choices({
                 <p>
                   {unread
                     ? "Chai could not check your sign-in."
-                    : login && login.state !== "signed_in"
-                      ? problemOf(id, login.state).title + "."
+                    : program && program.state !== "signed_in"
+                      ? problemOf(id, program.state).title + "."
                       : "Chai could not see your signed-in account."}{" "}
                   Job checks stay off.{" "}
                   {!unread &&
-                    login?.state === "signed_out" &&
+                    program?.state === "signed_out" &&
                     "Sign in there, then look again."}{" "}
                   {!changed && (
                     <Button onClick={lookAgain} busy={ai.looking && "Looking"}>
@@ -401,7 +307,11 @@ function Choices({
                 </p>
               )}
               <div className="ch-acts">
-                {may && agreed && !changed && !busy && preview}
+                {may && !changed && (
+                  <TextButton disabled={busy} onClick={() => show(true)}>
+                    See what goes
+                  </TextButton>
+                )}
                 {!connected && (
                   <a
                     className="ch-link"
@@ -415,7 +325,6 @@ function Choices({
                   onClick={() => {
                     keepFirstAi({ provider: "none", account: null });
                     pick("none");
-                    accept(false);
                   }}
                 >
                   Without AI
@@ -441,44 +350,45 @@ function Choices({
             {!update.error && " Look again before you start."}
           </p>
         )}
-        <div className="foot">
-          <TextButton
-            onClick={() => navigate(href("setup", {}, { step: "jobs" }))}
-          >
-            Back
-          </TextButton>
-          {changed ? (
-            <Button main onClick={lookAgain} busy={ai.looking && "Looking"}>
-              Look again
-            </Button>
-          ) : automation.paused ||
-            automation.recovery ||
-            !collection.enabled ? null : !sites && !checks.waiting ? (
-            <a
-              className="ch-btn main"
-              href={href("setup", {}, { step: "jobs", from: "review" })}
+        {(!changed && press.question) || (
+          <div className="foot">
+            <TextButton
+              onClick={() => navigate(href("setup", {}, { step: "jobs" }))}
             >
-              Add a job or site
-            </a>
-          ) : !sites && !may ? (
-            <a className="ch-btn main" href={href("jobs")}>
-              Read in Jobs
-            </a>
-          ) : may && !agreed ? (
-            preview
-          ) : (
-            <Held>
-              <Button
-                main
-                autoFocus={agreed}
-                busy={busy && "Starting"}
-                onClick={begin}
-              >
-                {action}
+              Back
+            </TextButton>
+            {changed ? (
+              <Button main onClick={lookAgain} busy={ai.looking && "Looking"}>
+                Look again
               </Button>
-            </Held>
-          )}
-        </div>
+            ) : automation.paused ||
+              automation.recovery ||
+              !collection.enabled ? null : !sites && !checks.waiting ? (
+              <a
+                className="ch-btn main"
+                href={href("setup", {}, { step: "jobs", from: "review" })}
+              >
+                Add a job or site
+              </a>
+            ) : !sites && !may ? (
+              <a className="ch-btn main" href={href("jobs")}>
+                Read in Jobs
+              </a>
+            ) : (
+              <Held>
+                <Button
+                  main
+                  busy={busy && "Starting"}
+                  onClick={() =>
+                    may ? press.press() : void begin().catch(() => {})
+                  }
+                >
+                  {action}
+                </Button>
+              </Held>
+            )}
+          </div>
+        )}
       </Suspense>
     </>
   );

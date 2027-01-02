@@ -21,8 +21,7 @@ from .counted import Counted, counted, time_of
 from .outgoing import private_words, without
 from .preferences import countries
 
-# What the owner agrees to is this form. It goes up with every new kind of fact, and the old yes
-# no longer counts.
+# Goes up with every new kind of fact, so that an answer from before counts as an older one.
 FORM = 1
 # What begins the name of this form in a version.
 VERSION = f"{FORM}."

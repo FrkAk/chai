@@ -132,16 +132,6 @@ def effective(data, program: Harness, defaults: RunDefaults) -> tuple[str, Effor
     return model, chosen["efforts"][program] or defaults.effort
 
 
-def check_shown(permission, chosen):
-    """Refuse an old page before sending anything or saving its permission."""
-    if (permission.model, permission.effort) != chosen:
-        raise DomainError(
-            409,
-            "choice_changed",
-            "The model or effort changed. Load the page again before you allow it.",
-        )
-
-
 class Usage(Input):
     """The tokens of one run. The cached ones are part of ``input_tokens``."""
 

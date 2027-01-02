@@ -21,11 +21,10 @@ def matching_get(ws: WS, request: Request) -> Matching:
 
 @operation("PATCH /matching", access=OWNER, tags=["matching"])
 def matching_update(ws: WS, request: Request, body: settings.MatchingUpdate) -> Matching:
-    """Start looking, change job checks, stop (enabled false) or revoke (allowed false).
+    """Start looking, turn job checks on or off, or change their limit, model and lines.
 
-    Send expected_version. First time, add start from before_start. For checks add
-    enabled and allowed true, provider, account, login_version, daily_limit and
-    agreed (person_version, model and effort as shown). Send limit alone.
+    Send expected_version. First time, add start from before_start. Checks need enabled
+    true and a provider that ai_update allowed. Send limit alone.
     """
     if body.limit:
         return settings.answer_limit(ws, request, body.limit)
@@ -42,7 +41,8 @@ def matching_daily_more(ws: WS, request: Request, body: settings.DailyMore) -> M
 def matching_retry(ws: WS, request: Request, body: settings.MatchingAsk | None = None) -> Matching:
     """Look for waiting jobs now, and start chai's own checking again after it failed.
 
-    Without a job, resume after a Codex warning. Name a job to have it checked first.
+    Without a job, resume after a Codex warning or another sign-in. Name a job to have it
+    checked first.
     What stops its check is the error code.
     """
     settings.ask(ws, request, body)

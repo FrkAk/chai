@@ -25,7 +25,6 @@ from chai import __main__ as entrypoint
 from chai.access import HELPER
 from chai.assistant import helper as module, search_run
 from chai.assistant.helper import Helper
-from chai.career import background
 from chai.desk import writing
 from chai.home import chai_home
 from chai.jobs.judging import queue
@@ -208,8 +207,6 @@ def test_a_new_job_is_judged_without_a_second_command(served, clis, caplog):  # 
 def test_changed_login_stops_native_checks_until_a_new_grant(served, clis):  # noqa: F811
     """No posting goes to the replacement login before the owner explicitly allows it."""
     served.allow()
-    decision = {"provider": "claude", "enabled": True, "allowed": True, "daily_limit": 5}
-    served.change(**decision, account="reader@example.org")
     clis(
         "claude",
         claude(FITS),
@@ -218,15 +215,13 @@ def test_changed_login_stops_native_checks_until_a_new_grant(served, clis):  # n
     job = served.add("Birke")
     served.sees("account_changed", "chai")
     assert served.view()["used_today"] == 0 and not clis.runs("claude")
-    served.change(**decision, account="other@example.org")
+    served.permit("claude")
     until(lambda: served.verdict(job))
     assert len(clis.runs("claude")) == 1
 
 
-@pytest.mark.parametrize(
-    "change", [{"enabled": False}, {"provider": "claude", "allowed": False}], ids=["off", "revoked"]
-)
-def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # noqa: F811
+@pytest.mark.parametrize("revoke", [False, True], ids=["off", "revoked"])
+def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, revoke):  # noqa: F811
     """The CLI, the helper and its token are gone."""
     clis("claude", {"hang": True})
     served.allow()
@@ -234,7 +229,7 @@ def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # 
     hanging(clis)
     assert served.view()["checking"] is True
     pid = served.helper.process.pid
-    served.change(**change)
+    served.permit("claude", allowed=False) if revoke else served.change(enabled=False)
     gone(clis)
     until(lambda: not running(pid) and not served.tokens())
     view = served.view()
@@ -567,7 +562,6 @@ def ready(app, owner_token, clis):  # noqa: F811
     grant = {
         "provider": "claude",
         "account": "reader@example.org",
-        "background": background.FORM,
         "id": "a" * 32,
         "generation": 0,
         "at": "2026-01-01T00:00:00+00:00",

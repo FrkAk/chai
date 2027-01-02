@@ -925,9 +925,9 @@ test("Settings answers plan limits beside their readings, including after Stop",
   });
   const short = plan.getByRole("listitem").filter({ hasText: "5 hours:" });
   const long = plan.getByRole("listitem").filter({ hasText: "Week:" });
-  const box = page.locator(".ch-trouble").filter({
-    has: page.getByRole("button", { name: "Turn off", exact: true }),
-  });
+  const box = page
+    .locator(".ch-trouble")
+    .filter({ has: page.getByRole("status") });
   const goOn = (row: typeof short) =>
     row.getByRole("button", { name: /^Go on, / });
   await expect(short).toContainText("29% used");
@@ -953,9 +953,6 @@ test("Settings answers plan limits beside their readings, including after Stop",
   await expect(box).toContainText("No automatic checks before 18:00");
   await expect(plan).not.toContainText("No automatic checks before");
   await expect(goOn(box)).toHaveClass(/ch-btn main/);
-  await expect(
-    box.getByRole("button", { name: "Turn off", exact: true }),
-  ).toHaveClass(/ch-link/);
   await expect(box.getByRole("button", { name: /^Wait, / })).toHaveCount(0);
   await expect(long.getByRole("button")).toHaveCount(0);
   await goOn(box).click();
@@ -1087,9 +1084,6 @@ test("the daily stop can go on in the header or Settings", async ({ page }) => {
     ),
   ).toBeVisible();
   await expect(button).toHaveClass(/ch-btn main/);
-  await expect(page.getByRole("button", { name: "Turn off" })).toHaveClass(
-    /ch-link/,
-  );
   await expect(button).toHaveCount(1);
   await expect(
     page.getByRole("spinbutton", { name: "Checks a day" }),

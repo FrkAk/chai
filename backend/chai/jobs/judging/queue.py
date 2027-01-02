@@ -16,7 +16,7 @@ from ...models import Harness, Identifier, Input
 from ...store import events
 from ...store.operations import SET_SETTING, withdrawal
 from ..evidence import POSTING_CHARS
-from . import Refusal, ReportState, account_digest, settings
+from . import Refusal, ReportState, account_digest, login_of, settings
 from .head import open_to, pay_field, released_ad
 from .person import person, still_so, went
 
@@ -128,9 +128,7 @@ def next_job(workspace, ready=None):
             checks = view["state"] == "check_cli"
             return answer | {
                 "permission": permission,
-                "account_digest": account_digest(permission, settings.login_of(grant))
-                if checks
-                else None,
+                "account_digest": account_digest(permission, login_of(grant)) if checks else None,
             }
 
         answer["handout"] = history["handouts"][job_id]

@@ -5,9 +5,8 @@ from contextlib import contextmanager
 import pytest
 from fastapi.testclient import TestClient
 
-from answers import agreed
+from answers import say_yes
 from chai.actors import OWNER, acting_as
-from chai.assistant import detection
 from chai.career import CareerImport
 from chai.jobs.discovery import SourceCreate, SourcePatch
 from chai.jobs.judging import settings
@@ -160,34 +159,21 @@ def test_only_the_owner_can_see_and_start_the_search(fresh):
     assert client.get(changes, headers=headers).json()["total"] == 0
 
 
-def test_a_job_and_the_sites_start_together_only_for_the_account_and_text_shown(fresh, monkeypatch):
+def test_a_job_and_the_sites_start_together_after_the_yes_to_the_harness(fresh):
     """Even a matching key with a job waiting has nothing to take or spend before Start."""
     client, ws = fresh
-    account = GRANT["account"]
-
-    def probe(name, *, details):
-        """Show the current invented login, with no executable or model."""
-        return detection._empty("signed_in") | {"account": account}
-
-    monkeypatch.setattr(detection, "probe", probe)
     job = add(ws, "Teacher")
     site(ws)
     token = ws.auth.create_token("Fake runner", scope="matching")
     runner = {"Authorization": "Bearer " + token["token"]}
     start = review(client)
-    grant = GRANT | {
-        "agreed": agreed(client),
-        "daily_limit": 17,
-        "login_version": client.get("/api/v1/ai").json()["claude"]["login_version"],
-    }
-    for missing in ("agreed", "login_version"):
-        partial = {key: value for key, value in grant.items() if key != missing}
-        assert client.patch(PATH, json=start | partial).status_code == 422
+    grant = GRANT | {"daily_limit": 17}
+    assert client.patch(PATH, json=start | grant).json()["error"]["code"] == "permission"
+    say_yes(ws)
     assert client.patch(PATH, json=start | grant).json()["error"]["code"] == "search_not_described"
     ws.preferences.update_preferences(
         "ruled_out", {"expected_version": 0, "items": [{"text": "Night shifts"}]}
     )
-    assert client.patch(PATH, json=start | grant).json()["error"]["code"] == "person_changed"
     entry = {
         "kind": "experience",
         "title": "Teacher",
@@ -198,10 +184,7 @@ def test_a_job_and_the_sites_start_together_only_for_the_account_and_text_shown(
         ws.career.import_entries(CareerImport(entries=[entry]))
     text = client.get(BACKGROUND).json()
     (line,) = [line["id"] for line in text["lines"] if line["id"]]
-    grant["agreed"] = agreed(client) | {"without": [line]}
-    account = "other@example.org"
-    assert client.patch(PATH, json=start | grant).json()["error"]["code"] == "account_changed"
-    account = GRANT["account"]
+    grant["lines"] = {"without": [line]}
     assert (
         client.patch(PATH, json=grant | {"expected_version": start["expected_version"]}).status_code
         == 409
@@ -218,7 +201,7 @@ def test_a_job_and_the_sites_start_together_only_for_the_account_and_text_shown(
     assert not ws.get_settings("ai_usage")["data"]
     assert not ws.discovery.claim_task("worker")
     saved = client.patch(PATH, json=start | grant).raise_for_status().json()
-    assert saved["account"] == account and saved["daily_limit"] == 17 and saved["background"]
+    assert saved["account"] == "owner@example.org" and saved["daily_limit"] == 17
     assert saved["before_start"] is None and saved["enabled"]
     assert ws.discovery.claim_task("worker")
     permission = ws.get_settings("matching")["data"]["allowed"]["id"]
@@ -232,57 +215,15 @@ def test_a_job_and_the_sites_start_together_only_for_the_account_and_text_shown(
     assert client.get(PATH).json()["used_today"] == 1
 
 
-@pytest.mark.parametrize("first", [True, False], ids=["first-steps", "settings"])
-@pytest.mark.parametrize(
-    "shown", [{}, {"model": "haiku", "effort": "medium"}, {"model": "sonnet", "effort": "low"}]
-)
-def test_an_old_page_cannot_allow_unseen_job_checks(fresh, monkeypatch, first, shown):
-    """Neither approval can start work with a missing or stale model or effort."""
-    client, ws = fresh
-    monkeypatch.setattr(
-        detection,
-        "probe",
-        lambda *args, **kwargs: detection._empty("signed_in") | {"account": GRANT["account"]},
-    )
-    site(ws)
-    ws.preferences.update_preferences(
-        "looking_for", {"expected_version": 0, "items": [{"text": "Days"}]}
-    )
-    if not first:
-        client.patch(PATH, json=review(client)).raise_for_status()
-    before = client.get(PATH).json()
-    body = GRANT | {
-        "expected_version": before["version"],
-        "agreed": {"person_version": client.get(BACKGROUND).json()["person_version"], **shown},
-        "login_version": client.get("/api/v1/ai").json()["claude"]["login_version"],
-    }
-    if first:
-        body["start"] = before["before_start"]
-    refused = client.patch(PATH, json=body)
-    assert refused.status_code == 409 and refused.json()["error"]["code"] == "choice_changed"
-    assert "Load the page again" in refused.json()["error"]["message"]
-    assert client.get(PATH).json() == before
-    if first:
-        assert not ws.discovery.claim_task("worker")
-
-
-def test_start_with_only_a_pasted_ad_needs_the_current_model_and_permission(fresh, monkeypatch):
+def test_start_with_only_a_pasted_ad_needs_the_current_settings_and_permission(fresh):
     """An eligible ad needs no site, but a model edit still invalidates an old Start."""
     client, ws = fresh
-    monkeypatch.setattr(
-        detection,
-        "probe",
-        lambda *args, **kwargs: detection._empty("signed_in") | {"account": GRANT["account"]},
-    )
     ws.preferences.update_preferences(
         "looking_for", {"expected_version": 0, "items": [{"text": "Days"}]}
     )
     add(ws, "Teacher")
     start = review(client)
-    grant = GRANT | {
-        "agreed": agreed(client),
-        "login_version": client.get("/api/v1/ai").json()["claude"]["login_version"],
-    }
+    say_yes(ws)
     assert client.patch(PATH, json=start).status_code == 409
     client.patch(
         PATH,
@@ -292,9 +233,8 @@ def test_start_with_only_a_pasted_ad_needs_the_current_model_and_permission(fres
             "model": "haiku",
         },
     ).raise_for_status()
-    assert client.patch(PATH, json=start | grant).status_code == 409
-    grant["agreed"] = agreed(client)
-    saved = client.patch(PATH, json=review(client) | grant).raise_for_status().json()
+    assert client.patch(PATH, json=start | GRANT).status_code == 409
+    saved = client.patch(PATH, json=review(client) | GRANT).raise_for_status().json()
     assert saved["enabled"] and saved["before_start"] is None
 
 
@@ -377,45 +317,6 @@ def test_an_old_manual_visit_does_not_take_the_first_visit(fresh, running, monke
     service.run_task(service.claim_task("worker"), "worker")
     assert visits == (["example", "different"] if running else ["different"])
     assert not service.claim_task("worker")
-
-
-@pytest.mark.parametrize("refresh", [False, True])
-def test_another_workspace_cannot_take_a_replayed_yes(fresh, monkeypatch, refresh):
-    """Even a second tab or a failed press cannot change the login the owner reviewed."""
-    client, ws = fresh
-    place = "one"
-
-    def probe(name, *, details):
-        """Show one email in two different workspaces."""
-        return detection._empty("signed_in") | {"account": GRANT["account"], "workspace": place}
-
-    monkeypatch.setattr(detection, "probe", probe)
-    site(ws)
-    ws.preferences.update_preferences(
-        "looking_for", {"expected_version": 0, "items": [{"text": "Teacher"}]}
-    )
-    shown = client.get("/api/v1/ai").json()["codex"]
-    body = (
-        review(client) | GRANT | {"provider": "codex", "agreed": agreed(client, provider="codex")}
-    )
-    body["login_version"] = shown["login_version"]
-    place = "two"
-    if refresh:
-        client.get("/api/v1/ai?refresh=true").raise_for_status()
-    for _ in range(2):
-        refused = client.patch(PATH, json=body)
-        assert refused.status_code == 409
-        assert refused.json()["error"]["code"] == "account_changed"
-        assert not ws.discovery.claim_task("worker")
-    if refresh:
-        # The same approval is required after starting the search without job checks.
-        client.patch(PATH, json=review(client)).raise_for_status()
-        del body["start"]
-        body["expected_version"] = client.get(PATH).json()["version"]
-        assert client.patch(PATH, json=body).status_code == 409
-    body["login_version"] = client.get("/api/v1/ai").json()["codex"]["login_version"]
-    client.patch(PATH, json=body).raise_for_status()
-    assert ws.get_settings("matching")["data"]["allowed"]["workspace"] == "two"
 
 
 def test_start_includes_reviewed_boards_and_the_exact_map_words(fresh, monkeypatch):
