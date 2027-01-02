@@ -760,6 +760,29 @@ def test_a_forbidden_call_keeps_the_limit_that_stopped_the_run(
     assert (outcome.outcome, outcome.hold) == ("tool_violation", hold)
 
 
+@pytest.mark.parametrize(
+    ("name", "text", "too_many"),
+    [
+        ("claude", "You've hit your session limit · resets 3:45pm", False),
+        (
+            "claude",
+            "API Error: Server is temporarily limiting requests (not your usage limit)",
+            True,
+        ),
+        ("codex", "You’ve hit your usage limit. Try again at 3:45 PM.", False),
+        ("codex", "Quota exceeded. Check your plan and billing details.", False),
+        ("codex", "exceeded retry limit, last status: 429 Too Many Requests", True),
+        ("codex", "rate limit exceeded: try again in 20s", True),
+    ],
+)
+def test_too_many_calls_at_once_are_not_a_plan_that_is_used_up(cli, places, name, text, too_many):
+    """One agent waits the same for both. Several go on with fewer, unless the plan is used up."""
+    failed = result(is_error=True, result=text, api_error_status=429)
+    cli(name, stdout={"claude": stream(failed), "codex": failed_turn(text)}[name], exit=1)
+    outcome = harness.run(name, prompt="Answer directly.", **places)
+    assert (outcome.outcome, outcome.too_many) == ("pending_quota", too_many)
+
+
 @pytest.mark.parametrize("name", ["claude", "codex"])
 def test_a_run_that_ends_with_an_error_is_no_success(cli, places, name):
     """An answer printed before the CLI failed is not used."""

@@ -82,6 +82,26 @@ def test_the_job_being_read_has_its_title_and_company(ws, runner, clock):
     assert progress(ws)["reading"] == []
 
 
+def test_three_agents_are_shown_and_set_the_pace_together(ws, runner, clock):
+    """Each needs three minutes for a job, so an answer comes every minute."""
+    fill(ws, 30)
+    reads = []
+    for _ in range(3):
+        reads.append(take(ws, runner)["job"]["id"])
+        clock.advance(60)
+    for _ in range(10):
+        job = reads.pop(0)
+        assert store(ws, runner, job, "maybe") is None
+        report(ws, runner, "ready", job)
+        reads.append(take(ws, runner)["job"]["id"])
+        clock.advance(60)
+    view = settings.read(ws, None)
+    assert [job["job_id"] for job in view["progress"]["reading"]] == reads
+    assert [run.subject for run in view["runs"]] == reads
+    # The first answer came after 3 minutes, and the other 9 in the 9 minutes after it.
+    assert view["waiting"] == 20 and view["progress"]["ends_at"] == clock.stamp(20 * 72)
+
+
 def test_a_stop_is_no_part_of_the_pace(ws, runner, clock):
     """After an hour without work the old answers say nothing of how fast it is now."""
     fill(ws, 30)

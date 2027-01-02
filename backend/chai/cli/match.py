@@ -1,9 +1,11 @@
 """``chai match``: check the waiting jobs with the owner's chosen harness.
 
 The service decides what may leave this machine: ``POST /matching/next`` hands out one
-job at a time, or the reason to wait. Each job gets one CLI run without tools
-(``harness.run``), whose answer the service checks and stores as the job's verdict. An
-unusable answer is reported by code and leaves the job without a new opinion.
+job, or the reason to wait. Each job gets one CLI run without tools (``harness.run``), whose
+answer the service checks and stores as the job's verdict. An unusable answer is reported by
+code and leaves the job without a new opinion. Several agents read at the same time, each in a
+thread with its own job and run folder. Only the first thread talks to the service and checks
+the sign-in, one job after the other.
 Output holds counts, reasons and the codes of refused answers, never the text of a job, of
 Preferences or of a CLI.
 """
@@ -20,7 +22,8 @@ import sys
 import threading
 import time
 import traceback
-from collections import Counter
+from collections import Counter, deque
+from concurrent import futures
 from dataclasses import dataclass
 from pathlib import Path
 from typing import get_args
@@ -29,8 +32,16 @@ from pydantic import RootModel
 
 from ..assistant import detection, harness
 from ..assistant.detection import NAMES, SIGN_IN
+from ..assistant.process import Interrupt, current
 from ..home import chai_home, run_folder
-from ..jobs.judging import BUSY, CHECK_SECONDS, MAX_AD_AGE_DAYS, OUTDATED, Refusal
+from ..jobs.judging import (
+    BUSY,
+    CHECK_FOLDERS,
+    CHECK_SECONDS,
+    MAX_AD_AGE_DAYS,
+    OUTDATED,
+    Refusal,
+)
 from ..web.responses import BatchResult, MatchingInput, MatchingPaused, MatchingReported
 from .client import UNAUTHORIZED, UNREACHABLE, USAGE, Client, Failure, local_time
 from .match_prompt import build
@@ -40,6 +51,11 @@ SCHEMA = Path(__file__).with_name("match.schema.json")
 # Seconds between two questions to the service, and at most until a notification.
 POLL = 60
 NOTIFY_WITHIN = 600
+# Seconds without a call after the harness refused several at once, doubled by each further
+# refusal before an agent alone has an answer, and how long one agent then works alone. An
+# hour, like the wait for a plan that is used up, so that a harness which takes only one is
+# asked for more once an hour.
+REST, ALONE = 30, 3600
 REFUSED = frozenset(get_args(Refusal))
 # Codes of a job or of Preferences that changed during the run: the answer is dropped, and
 # the service hands the job out again if it still waits. The first two can refuse a whole call.
@@ -77,13 +93,34 @@ class Checked:
     refusal: str | None
 
 
+@dataclass
+class Check:
+    """One job at the agent with this folder. ``shared`` once another works at the same time."""
+
+    task: MatchingInput
+    agent: str
+    permission: str
+    login: harness.Result
+    asked: float
+    shared: bool = False
+
+
+@dataclass
+class Delivery:
+    """What the service does not have yet: the state of the CLI, after the answer if any."""
+
+    report: dict
+    answer: tuple[MatchingInput, harness.Result] | None = None
+
+
 def add_parser(subparsers):
     """Add ``chai match`` and its options."""
     parser = subparsers.add_parser(
         "match",
         help="check new jobs against what you look for with Claude Code, Codex or Antigravity",
-        description="Check waiting jobs one by one with the CLI chosen in Settings › AI "
-        "and your subscription. Each check sends the ad, What I look for and I rule out "
+        description="Check waiting jobs with the CLI chosen in Settings › AI and your "
+        f"subscription. Up to {len(CHECK_FOLDERS)} agents work at the same time, and each reads "
+        "one job. Each check sends the ad, What I look for and I rule out "
         "as you wrote them, the languages you speak, up to eight earlier decisions and, once "
         "you allow it, facts from your profile without your name, contacts, employers and "
         "schools to Anthropic, OpenAI or Google. "
@@ -123,6 +160,7 @@ def run(args) -> int:
         try:
             return runner.work()
         finally:
+            runner.stop()
             runner.summarize()
 
 
@@ -174,8 +212,13 @@ class Runner:
         self.summarized = 0
         self.said = None
         self.fits, self.fits_since = set(), 0.0  # the new jobs to announce
-        self.answer = None  # the task and run whose answer the service does not have yet
-        self.report = None  # the same for the CLI's state
+        self.outbox = deque()
+        self.agents = {folder: Interrupt() for folder in CHECK_FOLDERS}
+        self.busy = {}  # the Check of each run that is not over
+        self.pool = futures.ThreadPoolExecutor(len(CHECK_FOLDERS))
+        self.steady = False  # whether the CLI has answered since the last wait
+        self.alone_until = self.rest_until = 0.0
+        self.rest = REST
         self.cli = None  # the owner's choice, as the service last named it
         self.permission = None
         self.wake = None  # the service's sign to ask again, for its own runner
@@ -225,6 +268,12 @@ class Runner:
         self._deliver()
         if self.fits and time.monotonic() - self.fits_since >= NOTIFY_WITHIN:
             self._announce()
+        if len(self.busy) >= self._places():
+            self._collect()
+            return None
+        if (left := self.rest_until - time.monotonic()) > 0:
+            time.sleep(left)
+            return None
         answer = self._ask_next()
         if isinstance(answer, MatchingInput):  # Never take a job before checking the login.
             raise Failure(OUTDATED, USAGE)
@@ -232,9 +281,11 @@ class Runner:
             # Before a job is handed out, so nothing delays its run and none is counted in vain.
             if not self._check_cli(answer):
                 return None
+            at_work = {check.agent for check in self.busy.values()}
+            agent = next(name for name in self.agents if name not in at_work)
             with contextlib.ExitStack() as cleanup:
                 try:
-                    folder = cleanup.enter_context(run_folder())
+                    folder = cleanup.enter_context(run_folder(agent))
                 except OSError as error:
                     self._say(
                         f"Chai cannot make its run folder in {chai_home()}: {error.strerror}."
@@ -246,12 +297,17 @@ class Runner:
                 answer = self._ask_next(ready=permission)
                 if isinstance(answer, MatchingInput):
                     if self._stands(answer, permission):
-                        self._run(answer, folder, asked)
+                        check = Check(answer, agent, permission, self.login, asked)
+                        self._start(check, folder, cleanup.pop_all())
                     elif self.permission == permission:  # else the handout has ended with it
                         self._keep_report("unsent", answer)
                     return None
             if answer.wait == "check_cli":  # the owner changed the permission
                 return None
+        if self.busy:  # what the service says of the rest can change with each of them
+            self._collect()
+            return None
+        self.steady = False
         # A sign-in can look valid and still be refused, so one refusal is believed until
         # the next poll.
         if answer.wait == "pending_login" and not self.login_failed:
@@ -266,13 +322,21 @@ class Runner:
         self._say(_wait_line(answer, self.watch, self.login))
         return answer.wait
 
+    def _places(self):
+        """How many agents may work now.
+
+        After a wait the first one works alone until it has an answer: if the sign-in has to be
+        renewed, one program does it and not three at once.
+        """
+        return len(CHECK_FOLDERS) if self.steady and time.monotonic() >= self.alone_until else 1
+
     def _ask_next(self, ready=None):
         """Ask for work, echoing the permission ID only after checking its login."""
         answer = self.client.post("/matching/next", Next, {"ready": ready}).root
         if not isinstance(answer, MatchingInput):
             self.permission = answer.permission
         if answer.harness != self.cli:
-            self.cli, self.login = answer.harness, None
+            self.cli, self.login, self.alone_until = answer.harness, None, 0.0
         return answer
 
     def _stands(self, task, permission):
@@ -308,20 +372,45 @@ class Runner:
             self._keep_report("failed")
         return False
 
-    def _run(self, task, folder, asked):
-        """Run the CLI in ``folder`` on the job of ``task`` and keep its answer and state for delivery."""
-        name = NAMES[task.harness]
+    def _start(self, check, folder, cleanup):
+        """Let the agent of ``check`` read its job in ``folder``, which ``cleanup`` removes."""
         if not self.said:
             stop = "" if self.wake else " Stop it with Ctrl+C."
-            self._say(f"{name} will check your new jobs one at a time.{stop}")
-        run = ask(task, self.login, folder, asked)
+            self._say(
+                f"{NAMES[check.task.harness]} will check your new jobs, "
+                f"up to {len(CHECK_FOLDERS)} at the same time.{stop}"
+            )
+        check.shared = bool(self.busy)
+        for other in self.busy.values():
+            other.shared = True
+        run = self.pool.submit(_read, check, folder, cleanup, self.agents[check.agent])
+        self.busy[run] = check
+
+    def _collect(self):
+        """Note what the next agents to finish have, or wait until the service is asked again."""
+        done, _ = futures.wait(self.busy, POLL, futures.FIRST_COMPLETED)
+        for run in done:
+            check = self.busy.pop(run)
+            self._note(check, run.result())
+
+    def stop(self):
+        """End what the agents run, and wait until they have cleaned up."""
+        for interrupt in self.agents.values():
+            interrupt.send()
+        self.pool.shutdown()
+
+    def _note(self, check, run):
+        """Keep the answer of a ``check`` and the state of its CLI for delivery."""
+        task, name = check.task, NAMES[check.task.harness]
         if run is None:
             print("The computer slept before a job was checked. Chai tries it later.", flush=True)
             return
+        crowded = check.shared and run.too_many
         state, ending = run.outcome, None
         if state in ANSWERED:
-            self.answer = (task, run)
-            state = run.hold or "ready"
+            state = "ready" if crowded else run.hold or "ready"
+        elif crowded:
+            state = "unsent"  # the job goes back and the plan is not used up
         elif state == "update_required":
             self._say(run.detail)
             state = "failed"
@@ -331,8 +420,16 @@ class Runner:
             ending = "could not be started"
         elif state == "failed":
             ending = f"failed with exit code {run.exit_code}"
+        if crowded:
+            self._go_alone(name)
+        elif state == "ready":
+            self.steady = True
+            if not check.shared:
+                self.rest = REST
+        # Refusals of agents that worked at the same time are one.
+        again = state == "pending_login" and not self.login_failed
         self.login_failed = state == "pending_login"
-        self.refusals = self.refusals + 1 if self.login_failed else 0
+        self.refusals = self.refusals + again if self.login_failed else 0
         if self.refusals > 1:  # a sign-in that only looks valid: the service's own wait applies
             state, ending = "failed", "did not accept its sign-in"
         if ending:
@@ -340,48 +437,58 @@ class Runner:
             if self.refusals > 1:
                 line += f" If this keeps happening, sign in again: {SIGN_IN[task.harness]}"
             print(line, flush=True)
-        self._keep_report(state, task, run.usage)
+        self._keep_report(state, task, check.permission, run)
 
-    def _keep_report(self, state, task=None, usage=None):
+    def _go_alone(self, name):
+        """Rest, longer with each refusal, and then let one agent work for a while."""
+        self._say(f"{name} does not take so many checks at once. One agent goes on alone.")
+        moment = time.monotonic()
+        self.rest_until, self.alone_until = moment + self.rest, moment + ALONE
+        self.rest *= 2
+
+    def _keep_report(self, state, task=None, permission=None, run=None):
         """Keep the state of the CLI for the next delivery, with the job and the model it was
-        run for and the tokens it used."""
-        self.report = {
-            "harness": self.cli,
+        run for, the tokens it used and its answer."""
+        answer = (task, run) if run and run.outcome in ANSWERED else None
+        report = {
+            "harness": task.harness if task else self.cli,
             "state": state,
             "job_id": task.job.id if task else None,
             "handout": task.handout if task else None,
-            "permission": self.permission,
-            "usage": usage,
+            "permission": permission or self.permission,
+            "usage": run and run.usage,
             "model": task.model if task else None,
         }
+        self.outbox.append(Delivery(report, answer))
 
     def _deliver(self):
-        """Send the last answer, then the CLI's state; keep what does not reach the service."""
-        try:
-            if self.answer:
-                task, run = self.answer
-                checked = store(self.client, task, run)
-                if checked.verdict is None and checked.refusal in REFUSED:
-                    self.report["refusal"] = {
-                        "code": checked.refusal,
-                        "content_version": task.job.content_version,
-                        "person_version": task.person_version,
-                    }
-                self._count(task, checked)
-                self.answer = None
-            if self.report:
-                self.client.post("/matching/report", MatchingReported, self.report)
-                self.report = None
-        except Failure as failure:
-            if failure.status != UNREACHABLE and failure.code != "restoring":
-                # It would be refused again.
-                if self.answer:
-                    self.answer = None
-                else:
-                    self.report = None
-            if failure.code == "validation":  # the running chai does not know this report
-                raise Failure(OUTDATED, USAGE) from None
-            raise
+        """Send each answer, then the state of its CLI; keep what does not reach the service."""
+        while self.outbox:
+            first = self.outbox[0]
+            try:
+                if first.answer:
+                    task, run = first.answer
+                    checked = store(self.client, task, run)
+                    if checked.verdict is None and checked.refusal in REFUSED:
+                        first.report["refusal"] = {
+                            "code": checked.refusal,
+                            "content_version": task.job.content_version,
+                            "person_version": task.person_version,
+                        }
+                    self._count(task, checked)
+                    first.answer = None
+                self.client.post("/matching/report", MatchingReported, first.report)
+                self.outbox.popleft()
+            except Failure as failure:
+                if failure.status != UNREACHABLE and failure.code != "restoring":
+                    # It would be refused again.
+                    if first.answer:
+                        first.answer = None
+                    else:
+                        self.outbox.popleft()
+                if failure.code == "validation":  # the running chai does not know this report
+                    raise Failure(OUTDATED, USAGE) from None
+                raise
 
     def _count(self, task, checked):
         """Count opinions and refusals separately. Announce only a new job that fits."""
@@ -443,6 +550,13 @@ class Runner:
             if not self.notify_failed:
                 print("The desktop did not show a notification. Checking goes on.", flush=True)
             self.notify_failed = True
+
+
+def _read(check: Check, folder: Path, cleanup, interrupt: Interrupt) -> harness.Result | None:
+    """What the thread of one agent does. It shares nothing with the other agents."""
+    current.interrupt = interrupt
+    with cleanup:
+        return ask(check.task, check.login, folder, check.asked)
 
 
 def ask(

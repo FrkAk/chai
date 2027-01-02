@@ -21,6 +21,7 @@ from ..discovery import managed
 from ..groups import OFFER_SQL, waiting_jobs
 from ..verdicts import check_new
 from . import (
+    CHECK_FOLDERS,
     CHECK_SECONDS,
     DAY,
     ReportState,
@@ -387,6 +388,7 @@ class _Runtime(BaseModel):
     daily_grant: tuple[Since, int] | None = None
     pending: dict[str, tuple[str, Harness]] = {}
     handouts: dict[str, str] = {}  # survives the verdict until the runner reports usage
+    turns: dict[str, str] = {}  # which turn of order.choose a job came from, for the change log
     seen_at: Since | None = None
     seen_by: str | None = None  # the token that asked
     reports: dict[Harness, _Report] = {}
@@ -427,6 +429,7 @@ def runtime(conn, stamp):
     live = {job for _, job in history.started}
     history.pending = {job: actor for job, actor in history.pending.items() if job in live}
     history.handouts = {job: key for job, key in history.handouts.items() if job in live}
+    history.turns = {job: turn for job, turn in history.turns.items() if job in live}
     history.overtaken = {job: clamp(at) for job, at in history.overtaken.items() if job in live}
     if history.seen_at and history.seen_at > stamp:
         history.seen_at = None
@@ -829,7 +832,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
         )
         for at, job_id in (history["started"] if runner else ())
         if history["pending"].get(job_id) == [history["seen_by"], harness] and at > late
-    ]
+    ][-len(CHECK_FOLDERS) :]  # one that was never reported can still be among the older ones
     since = resume = job = None
     limits = _limits(workspace, conn, history, data["allowed"], stamp, data["enabled"])
     held = limits[limits["held_by"]]["until"] if limits and limits["held_by"] else ""
@@ -902,7 +905,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
             "state": state,
             "runner": runner,
             "checking": bool(checks),
-            "runs": runs + checks[-1:],
+            "runs": runs + checks,
             "since": since,
             "resume_at": resume,
             "waiting": len(waiting),
@@ -914,7 +917,7 @@ def status(workspace, conn, history, stamp, *, ready=None):
                 if wish.state != "answered"
             ],
             "used_today": used,
-            "progress": progress.view(conn, started, checks[-1:], work, stamp),
+            "progress": progress.view(conn, started, checks, work, stamp),
             "runner_seen_at": history["seen_at"] if history else None,
             "plan": limits,
         }

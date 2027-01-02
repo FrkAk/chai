@@ -1,5 +1,6 @@
 """The automatic judging queue, its disclosure boundary and the rolling limits."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from time import perf_counter
@@ -9,6 +10,7 @@ import pytest
 
 from answers import answered, person_version
 from chai import ai_runs
+from chai.access import HELPER
 from chai.actors import acting_as, current_actor, token_actor
 from chai.assistant import detection
 from chai.career import EntryCreate, ProfileUpdate, background
@@ -414,10 +416,14 @@ def test_every_fifth_check_goes_to_another_ad_across_days(ws, runner, clock, mon
         for _ in range(4):
             job_id = take(ws, runner)["job"]["id"]
             days[-1].append(job_id in others)
-            judge(ws, job_id)
+            with acting_as(runner):
+                assert ws.judge_jobs(answer(ws, job_id, "maybe"))["succeeded"] == 1
         assert take(ws, runner)["wait"] == "daily_limit"
         clock.advance(86400)
     assert days == [[False] * 4, [True, False, False, False], [False, True, False, False]]
+    logged = ws.db.all("SELECT payload FROM events WHERE kind='job_judged' ORDER BY rowid")
+    turns = [json.loads(event["payload"])["turn"] for event in logged]
+    assert turns == ["top"] * 4 + ["oldest"] + ["top"] * 4 + ["random"] + ["top"] * 2
 
 
 def test_a_check_that_could_not_start_keeps_the_turn_of_the_others(ws, runner, clock):
@@ -548,6 +554,7 @@ def test_only_the_allowed_inputs_leave(ws, runner, app, clock):
         "reports": {},
         "pending": {job: [runner.id, "claude"]},
         "handouts": {job: handout},
+        "turns": {job: "top"},
         "cancelled": 0,
         "asked": {},
         "recheck": None,
@@ -2394,3 +2401,33 @@ def test_contacts_in_roles_and_saved_titles_leave_no_search_words(ws):
     )
     with ws.db.connect() as conn:
         assert order.queries(conn) == ('"baker"', "", '"cook"')
+
+
+def test_no_job_goes_out_until_the_helper_has_ended_its_child(ws, runner, clock, monkeypatch):
+    """The owner paused and went on at once. Agents of the child still read what they ended."""
+    helper = token_actor(HELPER, "chai", "agent", "matching")
+    ws.db.execute("UPDATE api_tokens SET id=? WHERE id=?", (HELPER, runner.id))
+    child = SimpleNamespace(
+        process=True, asked=int, retry=int, running={}, state="starting", cancelled=0
+    )
+    monkeypatch.setattr(ws, "helper", child)
+    for number in range(3):
+        add(ws, f"Depot {number}")
+    assert "job" in take(ws, helper)
+    ws.discovery.set_automation(True)
+    ws.discovery.set_automation(False)
+    assert take(ws, helper)["wait"] == "check_cli"
+    assert settings.read(ws, None)["used_today"] == 1
+    child.cancelled = settings.helper_task(ws)[0]  # as the helper does when it starts another
+    assert "job" in take(ws, helper)
+
+
+def test_an_automatic_turn_is_not_told_of_a_check_the_owner_asks_for(ws, runner, clock):
+    """An earlier try of the same job had one."""
+    job_id = add(ws, "Depot")
+    assert take(ws, runner)["job"]["id"] == job_id
+    report(ws, runner, "ready", job_id)
+    clock.advance(60)
+    settings.ask(ws, None, settings.MatchingAsk(job_id=job_id))
+    assert take(ws, runner)["job"]["id"] == job_id
+    assert ws.get_settings("matching_runtime")["data"]["turns"] == {}

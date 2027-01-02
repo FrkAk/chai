@@ -177,10 +177,10 @@ def served(app, owner_token, clis, monkeypatch):  # noqa: F811
         yield Served(app, url, owner_token["headers"])
 
 
-def hanging(clis):  # noqa: F811
-    """Wait until the fake CLI hangs in a run."""
+def hanging(clis, agents=1):  # noqa: F811
+    """Wait until so many runs of the fake CLI hang."""
     path = clis.folder / "claude.pids"
-    until(lambda: path.exists() and len(path.read_text().split()) == 2)
+    until(lambda: path.exists() and len(path.read_text().split()) == 2 * agents)
 
 
 def test_a_new_job_is_judged_without_a_second_command(served, clis, caplog):  # noqa: F811
@@ -240,6 +240,26 @@ def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, change):  # 
     view = served.view()
     assert (view["runner"], view["checking"]) == (None, False)
     assert served.verdict(job) is None
+
+
+@pytest.mark.parametrize("change", ["off", "pause"])
+def test_the_owner_ends_what_three_agents_read(served, clis, change):  # noqa: F811
+    """All three are shown, and none of their programs goes on or has its answer stored."""
+    clis("claude", claude(FITS) | {"after": 1})
+    jobs = [served.add(name) for name in ("Ahorn", "Birke", "Ulme", "Eiche", "Linde")]
+    served.allow()
+    hanging(clis, 3)
+    view = served.view()
+    reading = {job["job_id"] for job in view["progress"]["reading"]}
+    assert len(reading) == 3 and {run["subject"] for run in view["runs"]} == reading
+    if change == "off":
+        served.change(enabled=False)
+    else:
+        served.ws.discovery.set_automation(True)
+    gone(clis)
+    until(lambda: served.helper.process is None)
+    assert not list((chai_home() / "runs").iterdir()) and not served.view()["checking"]
+    assert sum(served.verdict(job) is not None for job in jobs) == 1
 
 
 def test_one_asked_job_starts_the_helper_and_ends_it_again(served, clis):  # noqa: F811
@@ -455,13 +475,13 @@ def test_start_removes_only_abandoned_run_folders(monkeypatch, tmp_path):
 
     monkeypatch.setenv("CHAI_HOME", str(tmp_path))
     runs = tmp_path / "runs"
-    for name in ("write", "cv", "match"):
+    for name in ("write", "cv", "match", "match-3"):
         (runs / name).mkdir(parents=True)
         (runs / name / "text").write_text("Example")
     with (tmp_path / "match.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         module.clean_runs()
-        assert [item.name for item in runs.iterdir()] == ["match"]
+        assert {item.name for item in runs.iterdir()} == {"match", "match-3"}
     module.clean_runs()
     assert not list(runs.iterdir())
 
@@ -617,6 +637,24 @@ def test_no_end_of_the_service_leaves_a_helper_or_a_cli(
         served.helper.retry()
         until(lambda: served.verdict(job["id"]))
     assert len(clis.runs("claude")) == 2
+
+
+@pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])
+def test_the_end_of_the_service_ends_three_agents(ready, clis, number):  # noqa: F811
+    """None of their programs goes on without a service that can store the answer."""
+    for name in ("Ahorn", "Birke", "Ulme"):
+        ready.ingest_job({"title": f"Fictional role {name}", "posting": "Schichten am Tag."})
+    clis("claude", claude(FITS) | {"after": 1})
+    process = start(ready, 0)
+    try:
+        hanging(clis, 3)
+        process.send_signal(number)
+        process.wait(20)
+    finally:
+        process.kill()
+        process.wait()
+    gone(clis)
+    until(lambda: not list((chai_home() / "runs").iterdir()))
 
 
 launcher = test_chai_start.local

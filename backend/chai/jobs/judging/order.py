@@ -59,14 +59,17 @@ def ranked(conn, candidates, searches):
 
 
 def choose(order, remaining, turn):
-    """Alternate oldest and random outside the first 120 on every fifth automatic turn."""
+    """Alternate oldest and random outside the first 120 on every fifth automatic turn.
+
+    The name of the turn comes first.
+    """
     if turn % 10 == 5:
-        return min(remaining)
+        return "oldest", min(remaining)
     if turn % 10 == 0:
         outside = remaining.keys() - order[:120]
         if outside:
-            return random.choice(sorted(outside))
-    return next(i for i in order if i in remaining)
+            return "random", random.choice(sorted(outside))
+    return "top", next(i for i in order if i in remaining)
 
 
 def next_fresh(workspace, conn, starts, turn):
@@ -79,4 +82,5 @@ def next_fresh(workspace, conn, starts, turn):
     if key != previous or not versions.items() <= pool.items():
         order = ranked(conn, remaining, searches) if any(searches) else list(remaining)
         workspace.check_order = key, versions, order
-    return remaining[choose(order, remaining, turn)]
+    name, chosen = choose(order, remaining, turn)
+    return dict(remaining[chosen]) | {"turn": name}

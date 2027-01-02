@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -48,6 +49,7 @@ if sys.argv[1:] == ["--version"]:
     print(answers["login"].get("version", ""))
     sys.exit(0)
 if here.name == "agy":
+    talks = Path.home() / ".gemini/antigravity-cli/brain"
     if sys.argv[1:] == ["models"]:
         print(answers["login"].get("models", "gemini-4-hydrogen-low\\tGemini Hydrogen (Low)"))
         sys.exit()
@@ -87,12 +89,26 @@ if not login:
     with here.with_suffix(".records").open("a") as records:
         records.write(json.dumps(record) + "\\n")
 answer = answers["login"] if login else next(a for key, a in answers["runs"] if key in prompt)
+own = here.with_name(Path.cwd().name + ".answer")
+if not login and own.exists():
+    answer = json.loads(own.read_text())
+if here.name == "agy" and not login:
+    talk = f"00000000-0000-4000-8000-{os.getpid():012d}"
+    (talks / talk).mkdir(parents=True)
+    answer["stdout"] = [line.replace("TALK", talk) for line in answer.get("stdout", [])]
+if "after" in answer and not login:
+    # The first run answers, and only the others hang.
+    with here.with_suffix(".records").open() as records:
+        answer["hang"] = len(records.readlines()) > answer["after"]
+    if answer["hang"] and here.name == "agy":
+        print(answer["stdout"][0], flush=True)
 if answer.get("stubborn"):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if answer.get("hang") or answer.get("stubborn"):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
-    here.with_suffix(".pids").write_text(f"{os.getpid()} {child.pid}")
+    with here.with_suffix(".pids").open("a") as pids:
+        pids.write(f"{os.getpid()} {child.pid} ")
     time.sleep(600)
 if answer.get("output") is not None:
     Path(sys.argv[sys.argv.index("--output-last-message") + 1]).write_text(answer["output"])
@@ -164,7 +180,7 @@ def counted(ws, purpose):
 
 def antigravity(proposal, model="gemini-helium-medium"):
     """Emit one turn with a known conversation, model and final answer."""
-    key = "00000000-0000-4000-8000-000000000001"
+    key = "TALK"  # each start of the stand-in has its own
     init = {"event": "init", "conversation_id": key, "init": {"agent": "chai", "model": model}}
     result = {"status": "SUCCESS", "conversation_id": key}
     result["response" if isinstance(proposal, str) else "structured_output"] = proposal
@@ -183,7 +199,7 @@ def claude_error(status):
     return {"stdout": stream(failed), "exit": 1}
 
 
-ANSWER = {"claude": claude, "codex": codex}
+ANSWER = {"claude": claude, "codex": codex, "antigravity": antigravity}
 
 
 @pytest.fixture
@@ -418,7 +434,7 @@ def test_each_answer_is_stored_as_the_jobs_verdict(
     name = {"claude": "Claude Code", "codex": "Codex"}[cli]
     assert (code, err) == (0, "")
     assert out.splitlines() == [
-        f"{name} will check your new jobs one at a time. Stop it with Ctrl+C.",
+        f"{name} will check your new jobs, up to 3 at the same time. Stop it with Ctrl+C.",
         "Checked 3 jobs: 1 fit, 1 maybe, 1 not relevant.",
         "No jobs are waiting for an automatic check.",
     ]
@@ -450,7 +466,9 @@ def test_each_answer_is_stored_as_the_jobs_verdict(
     used = {"claude": USED, "codex": UNREPORTED}[cli]
     total = {name: 3 * number for name, number in used.items()}
     assert counted(search.ws, "check_job") == {cli: total}
-    assert {Path(run["cwd"]) for run in runs} == {tmp_path / "state/runs/match"}
+    # The first works alone. Then there are two jobs for two agents.
+    folders = {tmp_path / "state/runs" / name for name in ("match", "match-2")}
+    assert {Path(run["cwd"]) for run in runs} == folders
     for seen in runs:
         assert seen["env"] == detection.environment(cli) | fixed
         assert not Path(seen["cwd"]).exists()
@@ -810,6 +828,7 @@ def test_an_answer_to_an_outdated_question_is_dropped(
     def change_during(*args, **options):
         """Let the owner or a source act once while the CLI works."""
         monkeypatch.setattr(harness, "run", run)
+        clock.advance(1)
         if change == "posting":
             search.ws.db.execute("UPDATE jobs SET content_version=content_version+1")
         elif change == "preferences":
@@ -934,10 +953,10 @@ def running(pid):
         return False
 
 
-def gone(clis):
-    """Wait until the hanging fake Claude Code and its child have ended."""
+def gone(clis, command="claude"):
+    """Wait until each hanging fake ``command`` and its child have ended."""
     deadline = time.monotonic() + 10
-    for pid in (clis.folder / "claude.pids").read_text().split():
+    for pid in (clis.folder / f"{command}.pids").read_text().split():
         while running(pid):
             assert time.monotonic() < deadline, "a process of the CLI is still running"
             time.sleep(0.02)
@@ -2020,7 +2039,7 @@ def test_an_unusable_token_ends_the_command(search, chai, polls, monkeypatch, to
 
 
 def test_a_second_runner_is_refused(search, chai, tmp_path):
-    """Two runners would check two jobs at a time."""
+    """Two runners would work with six agents."""
     search.allow()
     lock = tmp_path / "state" / "match.lock"
     lock.parent.mkdir(parents=True)
@@ -2139,6 +2158,7 @@ def test_a_notification_counts_the_new_jobs_that_fit(search, clis, chai, polls):
 
 def test_a_notification_does_not_wait_for_a_long_backlog(search, clis, chai, polls, monkeypatch):
     """After ten minutes the jobs found so far are announced while checking goes on."""
+    monkeypatch.setattr(match, "CHECK_FOLDERS", ("match",))
     search.allow()
     for name in ("Ahorn", "Birke", "Ulme", "Eiche"):
         search.add(name)
@@ -2162,7 +2182,9 @@ def test_a_notification_does_not_wait_for_a_long_backlog(search, clis, chai, pol
     ]
 
 
-def test_a_notification_leaves_out_what_no_longer_fits(search, clis, chai, polls, monkeypatch):
+def test_a_notification_leaves_out_what_no_longer_fits(
+    search, clis, chai, clock, polls, monkeypatch
+):
     """A job that is checked again before it is announced counts with its new answer."""
     search.allow()
     search.add("Birke")
@@ -2173,6 +2195,7 @@ def test_a_notification_leaves_out_what_no_longer_fits(search, clis, chai, polls
     def run_and_change(*args, **options):
         """Change the ad of the first job while the second one is read."""
         runs.append(args)
+        clock.advance(1)
         if len(runs) == 2:
             search.ws.db.execute("UPDATE jobs SET content_version=2 WHERE id=?", (changed,))
             clis("claude", claude(FITS), Ahorn=claude(MAYBE))
@@ -2561,3 +2584,260 @@ def test_an_automatic_recheck_keeps_an_earlier_opinion(search, clis, chai, clock
     assert search.verdict(job) == before
     assert len(clis.runs("claude")) == 1
     assert search.ws.get_job(job)["group"]["refusal"] in {"quote_not_found", "reason_too_long"}
+
+
+def refused(cli, text):
+    """What ``cli`` prints when it does not take a call, with its reason ``text``."""
+    if cli == "codex":
+        return {"stdout": failed_turn(text), "exit": 1}
+    if cli == "claude":
+        failed = result(is_error=True, result=text, api_error_status=429)
+        return {"stdout": stream(failed), "exit": 1}
+    [init, _] = antigravity({})["stdout"]
+    ended = {"status": "ERROR", "conversation_id": "TALK", "error": text}
+    return {"stdout": [init, json.dumps({"event": "result", "result": ended})], "exit": 1}
+
+
+# What each harness says when too many calls come at once.
+TOO_MANY = {
+    "claude": "API Error: Server is temporarily limiting requests (not your usage limit)",
+    "codex": "exceeded retry limit, last status: 429 Too Many Requests",
+    "antigravity": "RESOURCE_EXHAUSTED",
+}
+HARNESSES = pytest.mark.parametrize("cli", ["claude", "codex", "antigravity"])
+NAMES = ("Ahorn", "Birke", "Ulme", "Eiche", "Linde", "Tanne", "Erle", "Weide", "Esche", "Buche")
+
+
+@pytest.fixture
+def groups(clis, monkeypatch):
+    """Make the runs of each group in ``groups.sizes`` overlap, whatever the computer's speed.
+
+    A run ends only once its whole group is at work. ``groups.during[n]`` happens then once, in
+    the group ``n``, and ``groups.answers[n]`` is what the harness says to each of its runs, in
+    the order of their starts.
+    """
+    run, lock = harness.run, threading.Lock()
+    script = SimpleNamespace(sizes=[], during={}, answers={}, most=0, folders=[], slept=[])
+    now, at_work, begun = [1000.0], [0], [0]
+    barriers = {}
+
+    def grouped(name, **options):
+        """Run the stand-in, then wait for the others."""
+        with lock:
+            number, at = begun[0], 0
+            begun[0] += 1
+            while number >= script.sizes[at]:
+                number -= script.sizes[at]
+                at += 1
+            barrier = barriers.setdefault(at, threading.Barrier(script.sizes[at], timeout=60))
+            at_work[0] += 1
+            script.most = max(script.most, at_work[0])
+            script.folders.append((at, options["run_dir"].name))
+            own = clis.folder / f"{options['run_dir'].name}.answer"
+            own.unlink(missing_ok=True)
+            if at in script.answers:
+                own.write_text(json.dumps(script.answers[at][number]))
+            result = run(name, **options)
+        # The last to begin ends first.
+        if barrier.wait() == 0:
+            script.during.get(at, lambda: None)()
+        barrier.wait()
+        with lock:
+            at_work[0] -= 1
+        return result
+
+    def sleep(seconds):
+        """Let the time pass at once."""
+        script.slept.append(seconds)
+        now[0] += seconds
+
+    def later(seconds):
+        """Let time pass while the agents work."""
+        now[0] += seconds
+
+    script.later = later
+    clocks = {"monotonic": lambda: now[0], "time": time.time}
+    monkeypatch.setattr(match, "time", SimpleNamespace(sleep=sleep, **clocks))
+    monkeypatch.setattr(harness, "run", grouped)
+    return script
+
+
+def talks(tmp_path):
+    """The talks in the history of Antigravity."""
+    return [talk.name for talk in (tmp_path / ".gemini/antigravity-cli/brain").iterdir()]
+
+
+@HARNESSES
+def test_three_agents_read_three_jobs_at_the_same_time(
+    search, clis, chai, groups, posts, tmp_path, cli
+):
+    """Each answer lands at its own job, and the owner sees all three."""
+    (tmp_path / ".gemini/antigravity-cli/brain/mine").mkdir(parents=True)
+    jobs = {name: search.add(name) for name in NAMES[:7]}
+    answers = {name: FITS | {"reason": f"{REASON} {name}"} for name in jobs}
+    clis(cli, {}, **{name: ANSWER[cli](answer) for name, answer in answers.items()})
+    search.allow(cli)
+    groups.sizes = [1, 3, 3]
+    seen = []
+    groups.during = dict.fromkeys((1, 2), lambda: seen.append(matching_view(search)))
+    code, out, err = chai()
+    assert (code, err, groups.most) == (0, "", 3)
+    assert "Checked 7 jobs: 7 fit, 0 maybe, 0 not relevant." in out
+    for name, job in jobs.items():
+        assert search.verdict(job)["reason"] == f"{REASON} {name}"
+    for at in (1, 2):
+        folders = [folder for group, folder in groups.folders if group == at]
+        assert sorted(folders) == ["match", "match-2", "match-3"]
+    for view in seen:
+        reading = [job["job_id"] for job in view["progress"]["reading"]]
+        assert len(set(reading)) == 3 and [run["subject"] for run in view["runs"]] == reading
+    reports = [body["job_id"] for path, body in posts if path == "/matching/report"]
+    assert sorted(reports) == sorted(jobs.values())
+    assert counted(search.ws, "check_job")[cli]["runs"] == 7
+    assert list((tmp_path / "state/runs").iterdir()) == []
+    assert talks(tmp_path) == ["mine"] and not list((tmp_path / "state").glob("antigravity-*"))
+
+
+@pytest.mark.parametrize(("limit", "sizes"), [(2, [1, 1]), (3, [1, 2])])
+def test_three_agents_keep_the_daily_limit(search, clis, chai, groups, limit, sizes):
+    """Each place is given once, however many agents are free."""
+    search.allow()
+    search.change(daily_limit=limit)
+    for name in NAMES[:6]:
+        search.add(name)
+    clis("claude", claude(FITS))
+    groups.sizes = sizes
+    code, out, _ = chai()
+    assert code == 0 and f"Checked {limit} jobs" in out
+    assert len(clis.runs("claude")) == matching_view(search)["used_today"] == limit
+
+
+@HARNESSES
+def test_a_refusal_of_several_calls_leaves_one_agent_for_an_hour(
+    search, clis, chai, groups, posts, tmp_path, cli
+):
+    """It costs no job and no try, and the plan is not taken for used up."""
+    good, bad = ANSWER[cli](FITS), refused(cli, TOO_MANY[cli])
+    clis(cli, good)
+    search.allow(cli)
+    (tmp_path / ".gemini/antigravity-cli/brain").mkdir(parents=True)
+    jobs = [search.add(name) for name in NAMES[:8]]
+    groups.sizes = [1, 3, 1, 1, 1, 3]
+    groups.answers = {0: [good], 1: [bad, good, bad], 2: [good]}
+    groups.during = {4: lambda: groups.later(3600)}
+    code, out, _ = chai()
+    assert code == 0 and "usage limit" not in out
+    assert out.count("does not take so many checks at once. One agent goes on alone.") == 1
+    assert all(search.verdict(job)["verdict"] == "fits" for job in jobs)
+    states = Counter(judged(posts)[1])
+    assert states == {"ready": 8, "unsent": 2}
+    # 30 seconds after the first refusal, 60 after the second.
+    assert groups.slept == [60]
+    started = search.ws.get_settings("matching_runtime")["data"]["started"]
+    assert sorted(job for _, job in started) == sorted(jobs)
+    assert talks(tmp_path) == []
+
+
+@HARNESSES
+def test_a_refusal_of_one_agent_alone_waits_for_the_plan(search, clis, chai, groups, posts, cli):
+    """Nobody else works, so the same words can only mean the limit of the plan."""
+    clis(cli, refused(cli, TOO_MANY[cli]))
+    search.allow(cli)
+    for name in NAMES[:4]:
+        search.add(name)
+    groups.sizes = [1]
+    code, out, _ = chai()
+    assert (code, judged(posts)[1], groups.slept) == (1, ["pending_quota"], [])
+    assert f"The usage limit of {detection.NAMES[cli]} is reached." in out
+
+
+@pytest.mark.parametrize(
+    ("cli", "text"),
+    [
+        ("claude", "You've hit your session limit · resets 3:45pm"),
+        ("codex", "You’ve hit your usage limit. Try again at 3:45 PM."),
+    ],
+)
+def test_a_plan_that_is_used_up_stops_all_three(search, clis, chai, groups, posts, cli, text):
+    """The harness says it plainly, so no further call finds it out. The jobs cost no try."""
+    clis(cli, {})
+    search.allow(cli)
+    for name in NAMES[:6]:
+        search.add(name)
+    groups.sizes = [1, 3]
+    groups.answers = {0: [ANSWER[cli](FITS)], 1: [refused(cli, text)] * 3}
+    code, out, _ = chai()
+    assert (code, judged(posts)[1]) == (1, ["ready"] + ["pending_quota"] * 3)
+    assert "The usage limit of" in out and matching_view(search)["used_today"] == 1
+
+
+def test_three_refused_sign_ins_at_once_count_as_one(search, clis, chai, groups, posts):
+    """Only a refusal after another look at the sign-in says that it just looks valid."""
+    clis("claude", {})
+    search.allow()
+    for name in NAMES[:4]:
+        search.add(name)
+    groups.sizes = [1, 3]
+    groups.answers = {0: [claude(FITS)], 1: [claude_error(401)] * 3}
+    code, out, _ = chai()
+    assert (code, judged(posts)[1]) == (1, ["ready"] + ["pending_login"] * 3)
+    assert "Claude Code needs a sign-in" in out
+
+
+def test_answers_of_three_agents_wait_for_the_service(search, clis, chai, groups, monkeypatch):
+    """It is away when they arrive. None is lost and no job is read again."""
+    search.allow()
+    jobs = [search.add(name) for name in NAMES[:4]]
+    clis("claude", claude(FITS))
+    groups.sizes = [1, 3]
+    post, lost = Client.post, []
+
+    def away(self, path, model, body=None):
+        """Lose the second answer that is sent."""
+        if path == "/jobs/judge":
+            lost.append(path)
+            if len(lost) == 2:
+                raise Failure("chai is not reachable.", UNREACHABLE)
+        if path == "/matching/next" and len(groups.slept) > 1:
+            raise KeyboardInterrupt
+        return post(self, path, model, body)
+
+    monkeypatch.setattr(Client, "post", away)
+    assert chai("--watch")[0] == 130
+    assert all(search.verdict(job)["verdict"] == "fits" for job in jobs)
+    assert len(clis.runs("claude")) == 4
+
+
+@HARNESSES
+def test_stopping_ends_all_three_agents(search, clis, tmp_path, cli):
+    """Ctrl+C reaches one thread only. No program, folder or talk is left, and nothing is stored."""
+    clis(cli, ANSWER[cli](FITS) | {"after": 1})
+    search.allow(cli)
+    (tmp_path / ".gemini/antigravity-cli/brain/mine").mkdir(parents=True)
+    jobs = [search.add(name) for name in NAMES[:5]]
+    command = "agy" if cli == "antigravity" else cli
+    pids, state = clis.folder / f"{command}.pids", tmp_path / "state"
+    code = "import sys; from chai.cli import main; sys.exit(main(['match', '--watch']))"
+    with subprocess.Popen(
+        [sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    ) as process:
+        try:
+            deadline = time.monotonic() + 60
+            while not (
+                pids.exists()
+                and len(pids.read_text().split()) == 6
+                and (command != "agy" or len(list(state.glob("antigravity-*.pending"))) == 3)
+            ):
+                assert process.poll() is None, process.stderr.read()
+                assert time.monotonic() < deadline, "three agents did not start"
+                time.sleep(0.02)
+            assert len(list((state / "runs").iterdir())) == 3
+            process.send_signal(signal.SIGTERM)
+            _, err = process.communicate(timeout=30)
+        finally:
+            process.kill()
+    assert (process.returncode, err) == (130, "")
+    gone(clis, command)
+    assert list((state / "runs").iterdir()) == []
+    assert talks(tmp_path) == ["mine"] and not list(state.glob("antigravity-*"))
+    assert sum(search.verdict(job) is not None for job in jobs) == 1

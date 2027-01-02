@@ -63,9 +63,18 @@ export function aiNow(checks: Checks, now = new Date()): Now | null {
   // Where chai does not know when the limit ends, it asks again after an hour.
   if (state === "pending_quota")
     return says("limit reached", `Tries again ${at}`);
-  const own = asked.find((job) => job.state === "running");
-  if (own && runs[0]?.subject === own.job_id)
-    return { ...says("is checking one job", "You asked for it"), works: true };
+  const own = asked.filter((job) => job.state === "running");
+  if (
+    runs.length &&
+    runs.every(({ subject }) => own.some((job) => job.job_id === subject))
+  )
+    return {
+      ...says(
+        `is checking ${runs.length === 1 ? "one job" : `${runs.length} jobs`}`,
+        `You asked for ${runs.length === 1 ? "it" : "them"}`,
+      ),
+      works: true,
+    };
   // The last job of a day is still read when its limit is reached already.
   if (runs[0])
     return {

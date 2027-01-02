@@ -15,6 +15,7 @@ import select
 import selectors
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 from subprocess import PIPE, Popen, TimeoutExpired
@@ -22,6 +23,40 @@ from subprocess import PIPE, Popen, TimeoutExpired
 # For live answers, a line must finish within this many seconds and bytes.
 SILENCE = 45
 LINE_BYTES = 256 << 10
+# ``interrupt`` holds the ``Interrupt`` of a thread that has one.
+current = threading.local()
+
+
+class Interrupt:
+    """Ctrl+C for what one thread runs: Python gives a signal only to the first thread."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.life = None  # leads to the supervisor of what runs now
+        self.pending = False
+
+    def send(self):
+        """End what runs now, or else what the thread starts next. Only that, so it can clean up."""
+        with self.lock:
+            self.pending = True
+            if self.life:
+                with contextlib.suppress(OSError):  # it has just ended
+                    self.life.write(b"s")
+
+    @contextlib.contextmanager
+    def reaching(self, life):
+        """Raise KeyboardInterrupt in place of what the run of ``life`` gives once it is sent."""
+        try:
+            with self.lock:
+                if self.pending:
+                    raise KeyboardInterrupt
+                self.life = life
+            yield
+        finally:
+            with self.lock:
+                sent, self.life, self.pending = self.pending, None, False
+            if sent:
+                raise KeyboardInterrupt
 
 
 def execute(
@@ -55,7 +90,12 @@ def execute(
     if not live_lines and not (observe and limit and keep_stdout and on_sent is None):
         raise ValueError("An audit requires bounded, retained stdout and no send callback.")
     (asked, ask), (told, tell) = os.pipe(), os.pipe()
-    with open(ask, "wb", buffering=0) as life, open(told) as status:
+    interrupt = getattr(current, "interrupt", None)
+    with (
+        open(ask, "wb", buffering=0) as life,
+        open(told) as status,
+        interrupt.reaching(life) if interrupt else contextlib.nullcontext(),
+    ):
         try:
             process = Popen(
                 [sys.executable, "-I", "-S", __file__, str(asked), str(tell), str(grace), *argv],

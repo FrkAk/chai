@@ -31,6 +31,8 @@ class Result:
     """How a run or a login check ended; a successful run carries its ``proposal``.
 
     ``hold`` names the login or limit that also stopped a run with a ``tool_violation``.
+    ``too_many`` says of a limit that the harness did not say the plan is used up: too many
+    calls at once can be the reason.
     """
 
     outcome: Outcome
@@ -39,6 +41,7 @@ class Result:
     exit_code: int | None = None
     usage: dict[str, int] | None = field(default=None, compare=False)
     hold: Outcome | None = None
+    too_many: bool = False
     store: str | None = field(default=None, compare=False)
     grant: tuple[str, str] | None = None
     urls: tuple[str, ...] = ()
@@ -65,7 +68,13 @@ def answer_text(text):
 def _violation(detail, exit_code, error):
     """``tool_violation``, keeping the login or limit named by the run's ``error``."""
     hold = error.outcome if error and error.outcome.startswith("pending_") else None
-    return Result("tool_violation", detail, exit_code=exit_code, hold=hold)
+    return Result(
+        "tool_violation",
+        detail,
+        exit_code=exit_code,
+        hold=hold,
+        too_many=bool(error and error.too_many),
+    )
 
 
 def token_counts(*inputs, cached, output):

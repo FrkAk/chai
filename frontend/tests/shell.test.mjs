@@ -341,6 +341,14 @@ test("what the AI does now is a sentence with its name and one more line", async
     "Claude is checking new jobs",
     "another one is read now",
   );
+  const second = { ...run("check_job"), subject: "JOB-2" };
+  const two = { ...own, runs: [...own.runs, second] };
+  assert.equal(says("judging", two)[0], "Claude is checking new jobs");
+  const asked = [...own.asked, { job_id: "JOB-2", state: "running" }];
+  assert.deepEqual(says("judging", { ...two, asked }).slice(0, 2), [
+    "Claude is checking 2 jobs",
+    "You asked for them",
+  ]);
   assert.deepEqual(
     says("judging", { ...mine("waiting"), enabled: false }).slice(0, 2),
     ["Claude has 1 job to check", "No check runs now"],

@@ -1,4 +1,4 @@
-"""One automatic judgment at a time, authorized and counted before releasing any input."""
+"""Automatic judgments, each authorized and counted before releasing its input."""
 
 import json
 from contextlib import nullcontext
@@ -93,7 +93,9 @@ def next_job(workspace, ready=None):
         view, pick, grant = settings.status(workspace, conn, history, stamp, ready=ready)
         harness = view["harness"]
         permission = grant.get("id")
-        if pick and ready != permission:
+        # The helper first ends a child that can still read for what the owner has ended.
+        ends = helper and helper.cancelled < history["cancelled"]
+        if pick and (ready != permission or ends):
             view["state"], pick = "check_cli", None
         if pick:
             view["used_today"] += 1
@@ -105,9 +107,10 @@ def next_job(workspace, ready=None):
             history["handed"] += not asked  # what the owner asks for takes no turn
             history["pending"][job_id] = [current_actor().id, harness]
             history["handouts"][job_id] = new_id()
-            history["seen_at"] = stamp  # it asks for nothing more until this check has ended
-            if helper:
-                helper.cancelled = history["cancelled"]
+            history["turns"].pop(job_id, None)  # of an earlier try
+            if "turn" in pick:
+                history["turns"][job_id] = pick["turn"]
+            history["seen_at"] = stamp  # it may ask for nothing more until a check has ended
         if pick or refresh:
             conn.execute(SET_SETTING, ("matching_runtime", encode(history), stamp))
         model, effort = choice(conn, "check_job", harness)
