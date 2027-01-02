@@ -127,7 +127,11 @@ test("the icons for the tab and the home screen are pictures of the brand", () =
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const icons = [...page.matchAll(/rel="[^"]*icon"\s+href="([^"]+)"/g)];
   assert.equal(icons.length, 2);
-  for (const [, icon] of icons) assert.ok(files("brand").includes(icon), icon);
+  for (const [, icon] of icons)
+    assert.ok(
+      files("brand").includes(icon.replace(/^\/public|\?inline$/g, "")),
+      icon,
+    );
 });
 
 test("the dashboard ships the licenses of its fonts", () => {

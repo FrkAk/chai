@@ -23,3 +23,14 @@ test("a browser finds nothing that stops it from installing chai", async ({
     "in-incognito",
   ]);
 });
+
+test("the page itself holds the icon for the home screen of an iPhone", async ({
+  page,
+}) => {
+  await go(page, "today");
+  const file = await page.request.get("/assets/art/brand/app-icon-192.png");
+  await expect(page.locator("link[rel=apple-touch-icon]")).toHaveAttribute(
+    "href",
+    `data:image/png;base64,${(await file.body()).toString("base64")}`,
+  );
+});
