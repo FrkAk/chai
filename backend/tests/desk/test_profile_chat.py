@@ -13,7 +13,7 @@ from career.test_profile_chat import turn
 from career.test_profile_decisions import change as proposal, propose
 from chai.actors import OWNER, acting_as
 from chai.assistant import answer
-from chai.career import EntryUpdate, HighlightUpdate
+from chai.career import EntryUpdate, HighlightUpdate, ProfileUpdate
 from chai.career.profile_changes import checked
 from chai.desk import profile_chat
 from chai.errors import DomainError
@@ -748,3 +748,81 @@ async def test_new_skills_on_a_named_entry_keep_their_quotes_and_choices(page, k
         assert page.ws.career.get_entry(entry)["skills"] == ["Lathe", "SQL"]
         undo(*talk)
         assert page.ws.career.get_entry(entry)["skills"] == ["Lathe"]
+
+
+FAMILY = "Tallow & Finch Logistics"
+
+
+async def answered(page, *names, **reply):
+    """Name the person, the last name being today's, and return what went and the answer."""
+    with acting_as(OWNER):
+        for name in names:
+            version = page.ws.career.get_profile()["version"]
+            page.ws.career.update_profile(ProfileUpdate(expected_version=version, name=name))
+    page.clis("claude", claude(REPLY | {"changes": []} | reply))
+    seen, body = await shown(page, text="Tidy this up.")
+    await send(page, body)
+    row = await finished(page)
+    assert row["state"] == "complete", dict(row)
+    return seen["sent"], row
+
+
+@pytest.mark.parametrize("employer", [FAMILY, "Tallow"])
+async def test_a_new_date_keeps_an_employer_with_the_own_family_name(page, employer):
+    """The employer goes whole, and the name is still taken out of the title beside it."""
+    from chai.career.profile_decisions import compare, save
+
+    job = career_entry(
+        page.ws.career, "Planner for Tallow", kind="experience", organization=employer
+    )
+    entry = ITEM | {"kind": "entry", "text": "Planner", "organization": employer, "start": "2021"}
+    change = CHANGE | {"quotes": [], "from": ["E1"], "into": [entry]}
+    sent, row = await answered(
+        page, "Mara Tallow", changes=[change], reply=f"{employer} since 2021?"
+    )
+    assert f"Planner for | {employer} |" in sent
+    assert row["text"].startswith(f"{employer} since 2021?") and "left out" not in row["text"]
+    with acting_as(OWNER):
+        plan = compare(page.ws, page.request, row["id"], 0)
+        save(page.ws, page.request, row["id"], 0, plan["digest"])
+    saved = page.ws.career.get_entry(job)
+    assert saved["organization"] == employer and saved["dates"]["start"] == "2021"
+
+
+async def test_a_person_can_type_an_employer_with_their_family_name(page):
+    """A message loses the name, so the comparison has to accept it again."""
+    from chai.career.profile_decisions import compare, save
+
+    entry = ITEM | {"kind": "entry", "text": "Planner", "organization": "& Finch Logistics"}
+    _, row = await answered(page, "Mara Tallow", changes=[CHANGE | {"quotes": [], "into": [entry]}])
+    edits = [entry | {"organization": FAMILY, "entry_kind": "experience"}]
+    with acting_as(OWNER):
+        plan = compare(page.ws, page.request, row["id"], 0, edits)
+        save(page.ws, page.request, row["id"], 0, plan["digest"], edits)
+    assert page.ws.db.one("SELECT organization FROM knowledge") == {"organization": FAMILY}
+
+
+async def test_a_reorganization_can_name_an_employer_with_the_own_family_name(page):
+    """A second title and a fact at the same employer keep its whole name."""
+    from chai.career.profile_organization import decide
+
+    career_entry(page.ws.career, "Planner", kind="experience", organization=FAMILY)
+    lead = {"ref": "new:lead", "kind": "experience", "title": "Lead", "organization": FAMILY}
+    fact = {"to": "new:lead", "text": f"Led {FAMILY}.", "proof": {"message": 1, "text": "Tidy"}}
+    organization = {"entries": [lead], "facts": [fact], "skills": [], "hide": [], "quotes": []}
+    _, row = await answered(page, "Mara Tallow", organization=organization)
+    with acting_as(OWNER):
+        plan = decide(page.ws, page.request, row["id"])
+        decide(page.ws, page.request, row["id"], plan["digest"])
+    saved = page.ws.db.all("SELECT organization FROM knowledge")
+    assert saved == [{"organization": FAMILY}] * 2
+    assert page.ws.db.one("SELECT text FROM claims") == {"text": f"Led {FAMILY}."}
+
+
+async def test_a_former_name_and_a_whole_name_still_leave_an_employer(page):
+    """Only today's family name may go, and only as a part of the employer."""
+    for employer in (FAMILY, "Mara Reed Consulting", "Reed Foods"):
+        career_entry(page.ws.career, "Planner", kind="experience", organization=employer)
+    sent, _ = await answered(page, "Mara Tallow", "Mara Reed")
+    assert "Tallow" not in sent and "Mara" not in sent
+    assert "| & Finch Logistics |" in sent and "| Consulting |" in sent and "| Reed Foods |" in sent

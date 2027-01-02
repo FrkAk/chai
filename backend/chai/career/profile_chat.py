@@ -46,8 +46,11 @@ class Preview(NamedTuple):
 
 def _entry(row, private, jobs):
     """Keep the fields shown on the entry, including a language's level in its summary."""
-    fields = [row["title"], row["organization"], row["place"]]
-    words = [chat_line(value, private) for value in fields if isinstance(value, str)]
+    words = [
+        chat_line(row["title"], private),
+        chat_line(row["organization"], private, organization=True),
+        chat_line(row["place"] or "", private),
+    ]
     if row["dates"]:
         dates = json.loads(row["dates"])
         period = dates["start"]

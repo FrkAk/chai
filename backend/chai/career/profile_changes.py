@@ -23,7 +23,10 @@ class Item(Input):
     ongoing: StrictBool | None
 
     def check(self, private):
-        """An edit must be representable without guessing or dropping fields."""
+        """An edit must be representable without guessing or dropping fields.
+
+        The own family name can stay, also in a fact that names such an employer.
+        """
         if not self.text.strip():
             raise ValueError
         if self.heading is not None and (
@@ -38,7 +41,7 @@ class Item(Input):
         CareerDates.valid_partial_date(self.start)
         CareerDates.valid_partial_date(self.end)
         for value in (self.text, self.heading, self.organization, self.place):
-            if value and chat_line(value, private) != one_line(value):
+            if value and chat_line(value, private, organization=True) != one_line(value):
                 raise ValueError
 
 
@@ -92,7 +95,7 @@ def checked(raw, preview, private):
         if item.kind == "skill"
     }
     for words in (answer.reply, answer.question):
-        if words and chat_line(words, private, links=True) != one_line(words):
+        if words and chat_line(words, private, links=True, organization=True) != one_line(words):
             raise ValueError
     sources = getattr(preview, "sources", {})
     if sources.get("skills") and answer.changes:

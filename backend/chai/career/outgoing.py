@@ -449,12 +449,12 @@ def message_links(text):
             yield start, start + len(word), None
 
 
-def chat_line(text, private, *, links=False):
+def chat_line(text, private, *, links=False, organization=False):
     """Check contacts across spaces before interpreting any typed address."""
     text = "\n".join(map(one_line, text.strip().splitlines()))
     spans = []
     check = text.translate(str.maketrans(",;", "  ")) if links else text
-    for start, end, kind in contacts(check, private):
+    for start, end, kind in contacts(check, private, organization=organization):
         if links:
             if start and text[start - 1] in ",;":
                 spans.append((start - 1, start, "separator"))
