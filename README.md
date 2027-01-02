@@ -12,7 +12,7 @@ It runs on your own computer, and you use it in your browser: [start it](#start)
 
 - **Finds jobs early.** While it runs, chai looks for new ads on company pages and job sites throughout the day. You can add the careers page of a company you like or a search for "AI engineer" in your city.
 - **Says why a job fits.** You write what you look for and what you rule out. Claude Code, Codex or Antigravity can check new ads and answer Fits, Maybe or Doesn't fit, with the reason.
-- **Tells you about the employer.** If you allow it, an agent searches the web for what is known about a company and shows its sources.
+- **Tells you about the employer.** An agent searches the web for what is known about a company and shows its sources.
 - **Makes a true CV.** When you want to apply, an agent writes the CV for that job from the facts you have checked. Open a line to see the facts behind it, change what you like, and read the PDF before you use it.
 - **Helps with their form.** Paste a question from the application form, and an agent helps you answer it from your facts. You copy the answer yourself.
 - **Keeps track.** Each application has a building on your street, with its papers, dates and answers.

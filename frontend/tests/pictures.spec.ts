@@ -127,7 +127,7 @@ test("tour", async ({ page, session }) => {
 });
 
 test("job", async ({ page, session }) => {
-  await page.setViewportSize({ width: 1200, height: 720 });
+  await page.setViewportSize({ width: 1200, height: 764 });
   await open(page, session);
   await openAd(page);
   // End below the decision buttons, before the link to the original ad.
