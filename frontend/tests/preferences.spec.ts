@@ -211,8 +211,7 @@ test("the languages someone speaks, and the jobs that ask for others", async ({
 });
 
 test("the country someone lives in, and where it goes", async ({ page }) => {
-  const checks = await showChecks(page, "nothing_waiting");
-  checks.background = false;
+  const checks = await showChecks(page, "off");
   await go(page, "preferences");
   const lives = page.getByRole("region", { name: "Where I live" });
   const country = lives.getByLabel("Country you live in");
@@ -231,8 +230,8 @@ test("the country someone lives in, and where it goes", async ({ page }) => {
   await expect.poll(stored).toBe("AT");
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
-  // Said only to somebody who allowed the background.
-  checks.background = true;
+  // Said only to somebody who allowed job checks.
+  checks.harness = "claude";
   await page.reload();
   await expect(country).toHaveValue("AT");
   await expect(lives).toContainText(

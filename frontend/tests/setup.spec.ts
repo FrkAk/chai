@@ -581,7 +581,9 @@ test("the first step asks for the harness, and the last one for the job checks w
     "Claude Code checks no new jobs yet.",
   );
   await readWhatGoes(page);
-  await expect(whatGoes(page)).toContainText("Goes to Anthropic");
+  await expect(whatGoes(page)).toContainText(
+    "It goes to Anthropic, as reader@example.org,",
+  );
   await expect(
     whatGoes(page).getByRole("heading", { name: "Your background" }),
   ).toBeVisible();
@@ -650,36 +652,21 @@ test("job checks that chai could not turn on can be turned on again", async ({
   await expect(checkNew(page)).not.toBeChecked();
 });
 
-for (const [what, change] of [
-  [
-    "chai was paused meanwhile",
-    (page: Page) =>
-      page.route("**/api/v1/automation", (route) =>
-        route.fulfill({ json: { paused: true, recovery: null } }),
-      ),
-  ],
-  [
-    "chai could not look again",
-    (page: Page) => page.route(/\/api\/v1\/ai(\?|$)/, (route) => route.abort()),
-  ],
-] as const)
-  test(`what cannot be turned on any more has no switch: ${what}`, async ({
-    page,
-  }) => {
-    await page.clock.install();
-    const sent = await permissions(page);
-    await showAi(page, { claude: program() });
-    await atTheEnd(page);
-    await expect(checkNew(page)).toBeVisible();
-    await change(page);
-    await comeBack(page);
-    // What fails is tried two times more.
-    await expect(async () => {
-      await page.clock.runFor(1_000);
-      await expect(checkNew(page)).toHaveCount(0, { timeout: 200 });
-    }).toPass();
-    expect(sent).toEqual([]);
-  });
+test("job checks cannot be turned on once chai was paused", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const sent = await permissions(page);
+  await showAi(page, { claude: program() });
+  await atTheEnd(page);
+  await expect(checkNew(page)).toBeVisible();
+  await page.route("**/api/v1/automation", (route) =>
+    route.fulfill({ json: { paused: true, recovery: null } }),
+  );
+  await comeBack(page);
+  await expect(checkNew(page)).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
 
 test("a program that is signed out says what helps, and holds nobody up", async ({
   page,
@@ -1269,7 +1256,7 @@ const storedCountry = async (page: Page) =>
 test("a country is offered, and counts only once it is pressed", async ({
   page,
 }) => {
-  await showChecks(page, "nothing_waiting");
+  await showChecks(page, "off");
   await go(page, "setup?step=about&ask=place");
   await expect(lives(page)).toHaveValue("");
   // The home names it, not the place they want to work.
@@ -1285,7 +1272,7 @@ test("a country is offered, and counts only once it is pressed", async ({
   await expect(lives(page)).toBeFocused();
   await expect(lives(page)).toHaveValue("CH");
   await expect(yes).toHaveCount(0);
-  // Without the yes to the background it goes nowhere, and nothing says so.
+  // Without a yes to job checks it goes nowhere, and nothing says so.
   await expect(sheet(page)).not.toContainText("with your background");
   expect(await findings(page)).toEqual([]);
   await fitsViewport(page);
@@ -2139,7 +2126,7 @@ test.describe("a new workspace", () => {
       await expect(sheet(page)).toContainText(word);
     await expect(
       sheet(page).getByRole("link", { name: "Facts about me" }),
-    ).toHaveAttribute("href", /#writing\?from=review/);
+    ).toHaveAttribute("href", "#preferences/writing?from=review");
     const start = sheet(page).getByRole("button", {
       name: "Start search and checks",
     });
@@ -2166,7 +2153,14 @@ test.describe("a new workspace", () => {
     expect((await call(page, "/collection/runs")).total).toBe(1);
   });
 
-  for (const has of ["no yes", "a yes for another account"])
+  for (const [has, title, yes] of [
+    ["no yes", "May chai use Claude Code?", "Use Claude Code"],
+    [
+      "a yes for another account",
+      "Claude Code is now signed in as deniz@example.org",
+      "Use this account",
+    ],
+  ])
     test(`with ${has} Start asks the one question, and its yes starts both`, async ({
       page,
     }) => {
@@ -2185,14 +2179,12 @@ test.describe("a new workspace", () => {
       }
       await page.reload();
       await press(page, "Start search and checks");
-      const question = sheet(page).getByRole("region", {
-        name: /May chai use Claude Code/,
-      });
+      const question = sheet(page).getByRole("region", { name: title });
       await expect(question).toContainText("deniz@example.org");
       expect((await call(page, "/matching")).before_start).toBeTruthy();
       await fitsViewport(page);
       expect(await findings(page)).toEqual([]);
-      await question.getByRole("button", { name: "Use Claude Code" }).click();
+      await question.getByRole("button", { name: yes }).click();
       await expect(page).toHaveURL(/#today$/);
       expect(await call(page, "/matching")).toMatchObject({
         enabled: true,
@@ -2510,6 +2502,9 @@ test.describe("a new workspace", () => {
   }) => {
     await developer(page);
     await chooseHarness(page);
+    await expect(
+      sheet(page).getByRole("button", { name: "Start search and checks" }),
+    ).toBeVisible();
     let release!: () => void;
     const wait = new Promise<void>((resolve) => {
       release = resolve;

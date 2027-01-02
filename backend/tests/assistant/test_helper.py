@@ -237,7 +237,7 @@ def test_turning_it_off_ends_a_run_and_stores_nothing(served, clis, revoke):  # 
     assert served.verdict(job) is None
 
 
-@pytest.mark.parametrize("change", ["off", "pause"])
+@pytest.mark.parametrize("change", ["off", "pause", "taken back"])
 def test_the_owner_ends_what_three_agents_read(served, clis, change):  # noqa: F811
     """All three are shown, and none of their programs goes on or has its answer stored."""
     clis("claude", claude(FITS) | {"after": 1})
@@ -249,12 +249,28 @@ def test_the_owner_ends_what_three_agents_read(served, clis, change):  # noqa: F
     assert len(reading) == 3 and {run["subject"] for run in view["runs"]} == reading
     if change == "off":
         served.change(enabled=False)
-    else:
+    elif change == "pause":
         served.ws.discovery.set_automation(True)
+    else:
+        served.permit("claude", allowed=False)
     gone(clis)
     until(lambda: served.helper.process is None)
     assert not list((chai_home() / "runs").iterdir()) and not served.view()["checking"]
     assert sum(served.verdict(job) is not None for job in jobs) == 1
+
+
+def test_a_yes_for_another_account_ends_what_three_agents_read(served, clis):  # noqa: F811
+    """Their jobs go to the new account, in new runs."""
+    clis("claude", claude(FITS) | {"after": 1})
+    jobs = [served.add(name) for name in ("Ahorn", "Birke", "Ulme", "Eiche")]
+    served.allow()
+    hanging(clis, 3)
+    login = {"stdout": ['{"authMethod":"claude.ai","email":"other@example.org"}']}
+    clis("claude", claude(FITS), login=login)
+    served.permit("claude")
+    gone(clis)
+    until(lambda: all(served.verdict(job) for job in jobs))
+    assert len(clis.runs("claude")) == 7 and served.view()["account"] == "other@example.org"
 
 
 def test_one_asked_job_starts_the_helper_and_ends_it_again(served, clis):  # noqa: F811

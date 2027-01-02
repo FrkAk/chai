@@ -2781,6 +2781,36 @@ def test_three_refused_sign_ins_at_once_count_as_one(search, clis, chai, groups,
     assert "Claude Code needs a sign-in" in out
 
 
+@HARNESSES
+def test_another_sign_in_holds_all_three_until_the_allowed_one_is_back(
+    search, clis, chai, groups, posts, tmp_path, cli
+):
+    """No agent gets a job meanwhile. Then "Try again" is enough for all of them."""
+    (tmp_path / ".gemini/antigravity-cli/brain").mkdir(parents=True)
+    good, other = ANSWER[cli](FITS), "other@example.org"
+    allowed = SIGNED_IN[cli]
+    switched = {
+        key: [line.replace(ACCOUNT, other) for line in value] if key == "stdout" else value
+        for key, value in allowed.items()
+    } | ({"account": other} if cli == "codex" else {})
+    clis(cli, good)
+    search.allow(cli)
+    jobs = [search.add(name) for name in NAMES[:8]]
+    groups.sizes = [1, 3, 1, 3]
+    groups.during = {1: lambda: clis(cli, good, login=switched)}
+    code, out, _ = chai()
+    assert code == 1 and "does not show the sign-in you allowed" in out
+    assert len(groups.folders) == 4
+    assert judged(posts)[1].count("account_changed") == 1
+    chai()
+    assert len(groups.folders) == 4 and matching_view(search)["state"] == "account_changed"
+    clis(cli, good)
+    retry = search.url + "/api/v1/matching/retry"
+    httpx.post(retry, headers=search.owner).raise_for_status()
+    assert chai()[0] == 0 and groups.most == 3
+    assert all(search.verdict(job)["verdict"] == "fits" for job in jobs)
+
+
 def test_answers_of_three_agents_wait_for_the_service(search, clis, chai, groups, monkeypatch):
     """It is away when they arrive. None is lost and no job is read again."""
     search.allow()
