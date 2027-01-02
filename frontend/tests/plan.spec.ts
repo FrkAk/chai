@@ -363,6 +363,26 @@ test("an answer in one window ends the question in the other, and a late one doe
   expect(checks.plan!.long!.answer).toBe("stop");
 });
 
+test("the line keeps the place of its buttons before their code is there", async ({
+  page,
+}) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/assets\/Answers-.*\.js$/, async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await showChecks(page, "judging", withLimits(null, week(STOPPED)));
+  await page.reload();
+  await expect(line(page)).toContainText("60% of this week's");
+  await page.evaluate(() => document.fonts.ready);
+  const { height } = (await line(page).boundingBox())!;
+  await expect(line(page).getByRole("button")).toHaveCount(0);
+  arrive();
+  await expect(line(page).getByRole("button")).toHaveText(["Go on", "Wait"]);
+  expect((await line(page).boundingBox())!.height).toBe(height);
+});
+
 test("what is read after an answer counts, not the reply to it", async ({
   page,
 }) => {
