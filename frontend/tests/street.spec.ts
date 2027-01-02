@@ -460,6 +460,10 @@ test("the scenery scrolls with the houses, as far as the person at the last one"
   await expect(way).toHaveCSS("background-attachment", "scroll");
   // With a position it would hide the snow.
   await expect(scenery).toHaveCSS("position", "static");
+  await expect(scenery).toHaveCSS(
+    "background-image",
+    /background-(dawn|day)\.png/,
+  );
   await way.evaluate((street) => (street.scrollLeft = street.scrollWidth));
   await arrived(page);
   const hills = (await scenery.boundingBox())!;
