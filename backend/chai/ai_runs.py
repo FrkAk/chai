@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from .common import encode, now
 from .dates import local_day
-from .errors import DomainError
 from .models import Harness, Input
 
 Purpose = Literal["check_job", "read_cv", "propose_searches", "make_cv", "chat", "web_search"]
