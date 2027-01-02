@@ -75,7 +75,8 @@ computer can do the same.
 
 When everything is there, delete `my-chai.sqlite`.
 
-If you still know your password, change it in **Settings › Password and look**. This signs you out in every browser.
+If you still know your password, change it in **Settings › Password and look**. This signs you out in every
+browser and device.
 
 ## Take your records out, or remove everything
 

@@ -422,6 +422,21 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/auth/device": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Sign In Device
+     * Sign a device in with a code from Settings. It gets fewer rights than the password.
+     */
+    post: operations["auth_device"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/auth/login": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -443,7 +458,7 @@ export interface paths {
     put?: never;
     /**
      * Logout
-     * Sign out every browser session; tokens are refused and stay valid.
+     * Sign out every browser session, or only the device that asks; tokens stay valid.
      */
     post: operations["auth_logout"];
     delete?: never;
@@ -458,7 +473,7 @@ export interface paths {
     put?: never;
     /**
      * Change the owner password, giving the current one.
-     * Signs out every browser session; API and MCP tokens stay valid.
+     * Signs out every browser session and every device; API and MCP tokens stay valid.
      *
      * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
      */
@@ -476,7 +491,8 @@ export interface paths {
      * Read the browser session state and its CSRF token.
      *
      * workspace tells the signed-in workspace apart from others at the same address.
-     * demo is true in a disposable demo workspace (python -m chai demo).
+     * demo is true in a disposable demo workspace (python -m chai demo). computer is the
+     * name of the computer chai runs on, for the sign-in of a device.
      */
     get: operations["auth_session"];
     put?: never;
@@ -1224,6 +1240,57 @@ export interface paths {
      */
     post: operations["collection_runs_cancel"];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/devices": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    /**
+     * List the devices signed in with a code.
+     * List the devices signed in with a code.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    get: operations["devices_list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/devices/code": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    /**
+     * Make a code that signs one device in, in place of any earlier code.
+     * Only a browser signed in with the password can, not a token. The device cannot delete jobs, applications, papers or chats for good, or change the password, keys, backups or harnesses.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    post: operations["devices_code"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/devices/{device_id}": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Sign a device out.
+     * Sign a device out.
+     *
+     * Owner only: a scoped token is refused with 403 forbidden; not an MCP tool.
+     */
+    delete: operations["devices_revoke"];
     options?: never;
     head?: never;
     patch?: never;
@@ -4319,6 +4386,32 @@ export interface components {
       p50_s?: number | null;
       p90_s?: number | null;
     } & Record<string, unknown>;
+    Device: {
+      created_at: string;
+      id: string;
+      /**
+       * The first use of the newest day it was used.
+       */
+      last_used_at: string;
+      name: string;
+    } & Record<string, unknown>;
+    DeviceCode: {
+      code: string;
+      /**
+       * Seconds until the code ends. It works once.
+       */
+      expires_in: number;
+    } & Record<string, unknown>;
+    DeviceInput: {
+      /**
+       * The code of POST /devices/code.
+       */
+      code: string;
+    };
+    DeviceList: {
+      items: Array<components["schemas"]["Device"]>;
+      total: number;
+    } & Record<string, unknown>;
     /**
      * A reviewed company board and its limit after filtering.
      */
@@ -4730,7 +4823,7 @@ export interface components {
       title?: string | null;
     };
     /**
-     * Every error response. Codes by status: 401 unauthorized: sign in or send a valid bearer token; token_expired: the token is past its expires_at; token_ended: a restore or recovery ended it (also transfer_token, transfer_expired, transfer_used: a grant works once). 403 forbidden: an agent token on an owner-only operation or change (the stamp Applied, approving or starring highlights, merging jobs, collection on, matching and preparation settings), or a runner operation without its matching token; scope: the token's scope does not list the operation (details.scope, details.operation); csrf: a browser write without its X-CSRF-Token header. 404 not_found: the record or route does not exist, including a record the body names (application_id, career_id...). 409 conflict: the record changed (details.current_version and details.id, or details.current_kept_at and details.id for the undo of a Keep); job_not_hidden: only a new job marked as not relevant can be kept; also constraint, application_has_work and similar rule conflicts; providers_closed: a demo workspace contacts no job site and starts no preparation run; recovery_required: after a restore or a replaced database no job site is contacted, and after an unproven stop no agent token's request reaches one, until the owner goes on with the data, and every recovery holds preparation; automation_paused: the owner paused every request to a job site and CV preparation; a demo, recovery or pause also blocks granting permission for automatic job judging. 413 request_size or file_size: the body or file is over its limit. 422 validation: details lists {field, message, type} per invalid field; other codes name a rule, such as blocked_site: an address on a job site whose terms forbid automated reading. 429 Request delayed: chai or a job site can limit visits. The code names the reason, such as provider_interval. See details.provider and details.next_run_at when available. For a GitHub update check, rate_limited gives the wait in details.retry_after_seconds and the Retry-After header.
+     * Every error response. Codes by status: 401 unauthorized: sign in or send a valid bearer token; token_expired: the token is past its expires_at; token_ended: a restore or recovery ended it (also transfer_token, transfer_expired, transfer_used: a grant works once). 403 forbidden: an agent token on an owner-only operation or change (the stamp Applied, approving or starring highlights, merging jobs, collection on, matching and preparation settings), or a runner operation without its matching token; scope: the token's scope does not list the operation (details.scope, details.operation); csrf: a browser write without its X-CSRF-Token header; at_computer: a device signed in with a code may not do this. 404 not_found: the record or route does not exist, including a record the body names (application_id, career_id...). 409 conflict: the record changed (details.current_version and details.id, or details.current_kept_at and details.id for the undo of a Keep); job_not_hidden: only a new job marked as not relevant can be kept; also constraint, application_has_work and similar rule conflicts; providers_closed: a demo workspace contacts no job site and starts no preparation run; recovery_required: after a restore or a replaced database no job site is contacted, and after an unproven stop no agent token's request reaches one, until the owner goes on with the data, and every recovery holds preparation; automation_paused: the owner paused every request to a job site and CV preparation; a demo, recovery or pause also blocks granting permission for automatic job judging. 413 request_size or file_size: the body or file is over its limit. 422 validation: details lists {field, message, type} per invalid field; other codes name a rule, such as blocked_site: an address on a job site whose terms forbid automated reading. 429 Request delayed: chai or a job site can limit visits. The code names the reason, such as provider_interval. See details.provider and details.next_run_at when available. For a GitHub update check, rate_limited gives the wait in details.retry_after_seconds and the Retry-After header.
      */
     Error: { error: components["schemas"]["ErrorBody"] };
     ErrorBody: {
@@ -10274,6 +10367,28 @@ export interface operations {
       };
     };
   };
+  auth_device: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody: {
+      content: { "application/json": components["schemas"]["DeviceInput"] };
+    };
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": unknown };
+      };
+      /**
+       * Validation Error
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
   auth_login: {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     requestBody: {
@@ -13057,6 +13172,148 @@ export interface operations {
        * request_size or file_size
        */
       413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  devices_list: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["DeviceList"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  devices_code: {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["DeviceCode"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * request_size or file_size
+       */
+      413: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * validation
+       */
+      422: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+    };
+  };
+  devices_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: { device_id: string };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * Successful Response
+       */
+      200: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Deleted"] };
+      };
+      /**
+       * unauthorized
+       */
+      401: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * forbidden
+       */
+      403: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * not_found
+       */
+      404: {
+        headers: Record<string, unknown>;
+        content: { "application/json": components["schemas"]["Error"] };
+      };
+      /**
+       * conflict
+       */
+      409: {
         headers: Record<string, unknown>;
         content: { "application/json": components["schemas"]["Error"] };
       };

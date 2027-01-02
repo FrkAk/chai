@@ -1,4 +1,4 @@
-"""Owner-only operations of the installation (REST only): tokens, password, kept backups, the
+"""Owner-only operations of the installation (REST only): tokens, devices, password, kept backups, the
 CLI that prepares documents, the backup and export grants, the automation pause and
 recovery. The streamed bytes are transport."""
 
@@ -21,6 +21,8 @@ from ..responses import (
     Automation,
     BackupList,
     Deleted,
+    DeviceCode,
+    DeviceList,
     OperationGrant,
     PasswordChanged,
     Preparation,
@@ -101,6 +103,10 @@ class SetupInput(PasswordInput):
     )
 
 
+class DeviceInput(Input):
+    code: str = Field(min_length=1, max_length=50, description="The code of POST /devices/code.")
+
+
 class PasswordChange(PasswordInput):
     current_password: str = Field(min_length=1, max_length=1024)
 
@@ -152,7 +158,7 @@ def workspace_backup(ws: WS, kind: Literal["backup", "export"] = "backup") -> Op
 def owner_password_update(ws: WS, body: PasswordChange, response: Response) -> PasswordChanged:
     """Change the owner password, giving the current one.
 
-    Signs out every browser session; API and MCP tokens stay valid.
+    Signs out every browser session and every device; API and MCP tokens stay valid.
     """
     result = ws.auth.change_password(body.current_password, body.password)
     response.delete_cookie(ws.auth.cookie, path="/")
@@ -191,6 +197,29 @@ def tokens_revoke(ws: WS, token_id: str) -> Deleted:
     Including the token making the request; an unknown id is 404.
     """
     return ws.auth.revoke_token(token_id)
+
+
+@operation("GET /devices", access=OWNER, tags=["owner"])
+def devices_list(ws: WS) -> DeviceList:
+    """List the devices signed in with a code."""
+    return ws.auth.list_devices()
+
+
+@operation("POST /devices/code", access=OWNER, tags=["owner"])
+def devices_code(ws: WS) -> DeviceCode:
+    """Make a code that signs one device in, in place of any earlier code.
+
+    Only a browser signed in with the password can, not a token. The device cannot
+    delete jobs, applications, papers or chats for good, or change the password, keys, backups
+    or harnesses.
+    """
+    return ws.auth.new_device_code()
+
+
+@operation("DELETE /devices/{device_id}", access=OWNER, tags=["owner"])
+def devices_revoke(ws: WS, device_id: str) -> Deleted:
+    """Sign a device out."""
+    return ws.auth.sign_out_device(device_id)
 
 
 @operation("GET /backups", access=OWNER, tags=["owner"])

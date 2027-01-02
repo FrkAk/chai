@@ -5,6 +5,7 @@ Each is listed in ``TRANSPORT_ONLY`` with the reason it is not an operation
 """
 
 import os
+import platform
 
 from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -21,15 +22,17 @@ from ...store import backups
 from ...store.db import SCHEMA_VERSION
 from ...store.operations import backup_file_for, restore_upload
 from ...store.snapshots import RecordsResponse, export_records
-from ..auth import MAX_AGE
+from ..auth import DEVICE_DAYS, MAX_AGE
+from ..installation import in_container
 from .operation import API_PREFIX, capability_entries
 from .scopes import SCOPES
-from .system import PasswordInput, SetupInput
+from .system import DeviceInput, PasswordInput, SetupInput
 
 TRANSPORT_ONLY = (
     ("GET", "/auth/session", "Browser session state before sign-in; MCP uses a bearer token."),
     ("POST", "/auth/setup", "Sets the first owner password and signs the browser in."),
     ("POST", "/auth/login", "Signs the browser in with a session cookie."),
+    ("POST", "/auth/device", "Signs a device in with a code and sets its cookie."),
     ("POST", "/auth/logout", "Ends every browser session; tokens are refused and stay valid."),
     ("GET", "/auth/demo", "Demo only: the printed one-time link sets the session cookie."),
     ("GET", "/capabilities", "A small REST summary of the operations; tools/list serves MCP."),
@@ -55,12 +58,16 @@ def register_transport(app, router, public_url):
     """Add the hand-written routes to ``router`` under ``API_PREFIX`` and ``/health``."""
     workspace, auth = app.state.workspace, app.state.auth
 
-    def with_cookie(request, response, token):
+    def with_cookie(request, response, token, max_age=MAX_AGE):
         secure = request.url.scheme == "https" or public_url.startswith("https://")
         response.set_cookie(
-            auth.cookie, token, max_age=MAX_AGE, httponly=True, secure=secure, samesite="strict"
+            auth.cookie, token, max_age=max_age, httponly=True, secure=secure, samesite="strict"
         )
         return response
+
+    def with_device(request, response, value):
+        """Keep the device's cookie as long as the server keeps the device."""
+        return with_cookie(request, response, value, DEVICE_DAYS * 24 * 3600)
 
     def signed_in(request, password, setup=False, code=None):
         if setup:
@@ -88,18 +95,24 @@ def register_transport(app, router, public_url):
         """Read the browser session state and its CSRF token.
 
         workspace tells the signed-in workspace apart from others at the same address.
-        demo is true in a disposable demo workspace (python -m chai demo).
+        demo is true in a disposable demo workspace (python -m chai demo). computer is the
+        name of the computer chai runs on, for the sign-in of a device.
         """
         state = auth.session(request)
         configured = auth.configured()
-        return {
+        body = {
             "configured": configured,
             "setup_code": not configured and auth.setup_code is not None,
             "authenticated": bool(state),
             "csrf_token": state["csrf"] if state else None,
             "workspace": auth.workspace_id if state else None,
             "demo": workspace.demo,
+            # In a container the name is a random number.
+            "computer": None if in_container() else platform.node().split(".")[0],
         }
+        if state and state.get("device"):
+            return with_device(request, JSONResponse(body), request.cookies[auth.cookie])
+        return body
 
     @router.get(
         API_PREFIX + "/auth/demo",
@@ -136,9 +149,20 @@ def register_transport(app, router, public_url):
         """Sign the browser in with the owner password."""
         return signed_in(request, value.password)
 
+    @router.post(
+        API_PREFIX + "/auth/device",
+        tags=["workspace"],
+        operation_id="auth_device",
+        openapi_extra={"security": []},
+    )
+    def sign_in_device(request: Request, value: DeviceInput):
+        """Sign a device in with a code from Settings. It gets fewer rights than the password."""
+        secret = auth.sign_in_device(value.code, request.headers.get("user-agent", ""))
+        return with_device(request, JSONResponse({"authenticated": True}), secret)
+
     @router.post(API_PREFIX + "/auth/logout", tags=["workspace"], operation_id="auth_logout")
     def logout():
-        """Sign out every browser session; tokens are refused and stay valid."""
+        """Sign out every browser session, or only the device that asks; tokens stay valid."""
         response = JSONResponse(auth.logout())
         response.delete_cookie(auth.cookie, path="/")
         return response

@@ -10,6 +10,7 @@ import secrets
 import threading
 import time
 from collections import deque
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -44,6 +45,9 @@ def cookie_name(data):
 
 
 MAX_AGE = 7 * 24 * 3600
+# A device signed in with a code stays so for this long after its last use.
+DEVICE_DAYS = 90
+DEVICE_CODE_SECONDS = 120
 OPERATION_MAX_AGE = 120
 
 
@@ -61,9 +65,26 @@ def password_matches(password, encoded):
         return False
 
 
+def device_name(agent):
+    """What a device is, from its browser's ``User-Agent``. Nothing of that text is kept."""
+    if "Android" in agent:
+        return "Android phone" if "Mobile" in agent else "Android tablet"
+    names = {
+        "iPhone": "iPhone",
+        "iPad": "iPad",
+        "Macintosh": "Mac",
+        "Windows": "Windows computer",
+        "Linux": "Linux computer",
+    }
+    return next((name for mark, name in names.items() if mark in agent), "Device")
+
+
 class Auth:
     def __init__(self, workspace):
         self.workspace = workspace
+        # The one code that signs a device in, until it is used: its SHA-256, the session
+        # secret it was made under and its end.
+        self.device_code = None
         self.used_operations = UsedNonces()
         self.run = secrets.token_hex(16)
         # The SHA-256 of the demo's one-time sign-in ticket, until it is used.
@@ -148,6 +169,7 @@ class Auth:
             data = self.workspace.get_settings("auth")["data"]
             if not password_matches(current, data["password_hash"]):
                 raise DomainError(422, "current_password", "The current password is incorrect.")
+            data.pop("devices", None)
             self.workspace.set_settings(
                 "auth",
                 {
@@ -200,10 +222,16 @@ class Auth:
         return self.serializer(data).dumps(session), session
 
     def session(self, request):
+        """The sign-in of this browser, or None. That of a device names it in ``device``."""
         data = self.workspace.get_settings("auth")["data"]
         value = request.cookies.get(cookie_name(data))
         if not value or not data.get("password_hash"):
             return None
+        device = self._device(value, data)
+        if device:
+            # Derived from the secret, so nothing that works as a sign-in is stored.
+            csrf = hashlib.sha256(f"csrf:{value}".encode()).hexdigest()
+            return {"csrf": csrf, "device": device["id"]}
         try:
             session = self.serializer(data).loads(value, max_age=MAX_AGE)
         except BadSignature, SignatureExpired:
@@ -216,11 +244,14 @@ class Auth:
         return session
 
     def logout(self):
-        """Revoke every browser session; API/MCP tokens remain valid.
+        """Revoke every browser session and an open device code; API/MCP tokens and devices stay.
 
-        Only a browser session signs out: a token, an owner token too, is refused.
+        A device signs out only itself. A token, an owner token too, is refused.
         """
         actor = current_actor()
+        if actor.device:
+            self.sign_out_device(actor.device)
+            return {"authenticated": False, "sessions_revoked": False, "api_tokens_preserved": True}
         if actor.kind == "token":
             raise DomainError(
                 403,
@@ -229,6 +260,7 @@ class Auth:
                 {"token_kind": actor.token_kind, "required": "session"},
             )
         with withdrawal(self.workspace.db), self.workspace.db.lock:
+            self.device_code = None
             setting = self.workspace.get_settings("auth")
             data = setting["data"]
             if data.get("password_hash"):
@@ -238,6 +270,100 @@ class Auth:
                     setting["version"],
                 )
         return {"authenticated": False, "sessions_revoked": True, "api_tokens_preserved": True}
+
+    def _device(self, value, data):
+        """The device whose secret is ``value``, with its last use recorded once a day."""
+        digest = hashlib.sha256(value.encode()).hexdigest()
+        device = next((one for one in self._live_devices(data) if one["hash"] == digest), None)
+        stamp = now()
+        if device and device["last_used_at"][:10] != stamp[:10]:
+            with self.workspace.db.lock:
+                data = self.workspace.get_settings("auth")["data"]
+                for one in data.get("devices", []):
+                    if one["id"] == device["id"]:
+                        one["last_used_at"] = stamp
+                self.workspace.set_settings("auth", data)
+        return device
+
+    @staticmethod
+    def _live_devices(data):
+        """The devices that were used within ``DEVICE_DAYS``."""
+        oldest = (datetime.now(UTC) - timedelta(days=DEVICE_DAYS)).isoformat(
+            timespec="microseconds"
+        )
+        return [one for one in data.get("devices", []) if one["last_used_at"] > oldest]
+
+    def new_device_code(self):
+        """A code that signs one device in, for a browser that used the password.
+
+        ``route_scope`` refuses a device before this.
+        """
+        if current_actor().kind != "owner":
+            raise DomainError(
+                403, "forbidden", "Sign in with your password to make a code for a device."
+            )
+        code = setup_code()
+        self.device_code = (
+            hashlib.sha256(plain_code(code).encode()).hexdigest(),
+            self.workspace.get_settings("auth")["data"]["secret"],
+            time.monotonic() + DEVICE_CODE_SECONDS,
+        )
+        return {"code": code, "expires_in": DEVICE_CODE_SECONDS}
+
+    def sign_in_device(self, code, agent):
+        """Use up the code and return the secret of the new device, which only it keeps.
+
+        A changed password or a restore ends the code with the session secret.
+        """
+        given = hashlib.sha256(plain_code(code).encode()).hexdigest()
+        with self.workspace.db.transaction() as conn:
+            data = self.workspace.get_settings("auth")["data"]
+            digest, secret, end = self.device_code or ("", None, 0)
+            if (
+                not hmac.compare_digest(digest, given)
+                or secret != data.get("secret")
+                or time.monotonic() >= end
+            ):
+                raise DomainError(
+                    403, "device_code", "This code does not work. Make a new one in Settings."
+                )
+            self.device_code = None
+            value, stamp = secrets.token_urlsafe(32), now()
+            device = {
+                "id": new_id(),
+                "name": device_name(agent),
+                "hash": hashlib.sha256(value.encode()).hexdigest(),
+                "created_at": stamp,
+                "last_used_at": stamp,
+            }
+            data["devices"] = [*self._live_devices(data), device]
+            conn.execute(SET_SETTING, ("auth", encode(data), stamp))
+            events.record(conn, "device_signed_in", ("device", device["id"]))
+        return value
+
+    def list_devices(self):
+        """The devices that are signed in, the newest first, without their hashes."""
+        devices = self._live_devices(self.workspace.get_settings("auth")["data"])
+        items = [
+            {key: one[key] for key in ("id", "name", "created_at", "last_used_at")}
+            for one in reversed(devices)
+        ]
+        return {"items": items, "total": len(items)}
+
+    def sign_out_device(self, device_id):
+        """End the sign-in of one device, with the file transfers that wait for their bytes."""
+        with withdrawal(self.workspace.db), self.workspace.db.transaction() as conn:
+            data = self.workspace.get_settings("auth")["data"]
+            kept = [one for one in data.get("devices", []) if one["id"] != device_id]
+            if len(kept) == len(data.get("devices", [])):
+                missing("Device")
+            conn.execute(SET_SETTING, ("auth", encode({**data, "devices": kept}), now()))
+            # A transfer does not say which browser asked for it.
+            conn.execute(
+                "DELETE FROM transfer_grants WHERE json_extract(payload,'$.issuer') IS NULL"
+            )
+            events.record(conn, "device_signed_out", ("device", device_id))
+        return {"deleted": True, "id": device_id}
 
     def bearer(self, request):
         """The token actor of a valid bearer token, otherwise None.
@@ -278,7 +404,7 @@ class Auth:
         return token_actor(row["id"], row["name"], row["kind"], row["scope"])
 
     def authorize(self, request, mcp=False):
-        """Authenticate the request and return who is acting: a token or the owner session.
+        """Authenticate the request and return who is acting: a token, the owner or a device.
 
         MCP takes a scoped token. Matching tokens work over REST only.
         """
@@ -306,7 +432,7 @@ class Auth:
             supplied = request.headers.get("x-csrf-token", "")
             if not hmac.compare_digest(supplied.encode(), session["csrf"].encode()):
                 raise DomainError(403, "csrf", "The session changed. Reload and try again.")
-        return OWNER
+        return replace(OWNER, device=session.get("device"))
 
     def list_tokens(self):
         """Every token with its scope, expiry and state: active, expired or ended.

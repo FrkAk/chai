@@ -9,13 +9,14 @@ import { Password } from "../../ui/Password";
 import { useSlip } from "../../ui/Slip";
 import { NotDone } from "../../ui/Trouble";
 import { Walkers } from "../../ui/Walkers";
+import { Devices } from "./Devices";
 import { useChangePassword, useTokens } from "./queries";
 import { Row } from "./Row";
 
 /** The shortest password that the server takes. */
 const SHORTEST = 10;
 
-/** A new password, typed twice. Then every browser signs in again. */
+/** A new password, typed twice. Then every browser and device signs in again. */
 function ChangePassword({ onClose }: { onClose: () => void }) {
   const { say } = useSlip();
   const change = useChangePassword();
@@ -62,7 +63,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
           `At least ${SHORTEST} letters or numbers.`,
         )}
         {field("again", "The new one again")}
-        <p>You sign in again in every browser.</p>
+        <p>You sign in again in every browser and on every device.</p>
         {change.isError && (
           <NotDone
             error={change.error}
@@ -174,9 +175,10 @@ export default function Look() {
           title="Sign out"
           control={<Button onClick={signOut}>Sign out</Button>}
         >
-          In every browser
+          In every browser where you used your password
         </Row>
       </div>
+      <Devices />
       {password && <ChangePassword onClose={() => setPassword(false)} />}
     </>
   );

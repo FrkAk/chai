@@ -33,7 +33,8 @@ class Actor:
     A token actor carries the token id, its name and its kind (``owner`` for full
     access, ``agent`` for a scoped token) at the time of the change, so the label
     stays readable after the token is renamed or revoked. An agent token's ``scope``
-    comes with each request and is never recorded.
+    comes with each request and is never recorded. Nor is ``device``, the id of the
+    device whose sign-in by code makes the request: it is the owner with fewer rights.
     """
 
     kind: str
@@ -41,6 +42,7 @@ class Actor:
     name: str | None = None
     token_kind: str | None = None
     scope: str | None = None
+    device: str | None = None
 
     def columns(self):
         """The four values events and grants record; the scope is not one of them."""

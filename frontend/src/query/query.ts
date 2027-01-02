@@ -24,6 +24,7 @@ export type Resource =
   | "backups"
   | "career"
   | "collection"
+  | "devices"
   | "documents"
   | "events"
   | "files"

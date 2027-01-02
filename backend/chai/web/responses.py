@@ -1715,6 +1715,23 @@ class TokenList(Out):
     total: int
 
 
+class Device(Out):
+    id: str
+    name: str
+    created_at: str
+    last_used_at: str = Field(description="The first use of the newest day it was used.")
+
+
+class DeviceList(Out):
+    items: list[Device]
+    total: int
+
+
+class DeviceCode(Out):
+    code: str
+    expires_in: int = Field(description="Seconds until the code ends. It works once.")
+
+
 class KeptBackup(Out):
     name: str
     kind: str = Field(description="scheduled or pre_upgrade.")

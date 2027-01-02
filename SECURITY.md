@@ -14,8 +14,11 @@ Only the newest version gets repairs.
 - **Your data.** It is in one file on your computer, with backups beside it. Chai gives parts of
   it to Claude Code, Codex or Antigravity only after you agree. The server listens on
   that computer only, unless you change it.
-- **Sign-in.** Everything personal needs your password or a key. Passwords and keys are
-  stored as hashes, keys expire, and repeated wrong passwords are slowed down.
+- **Sign-in.** Everything personal needs your password, a key or a device you signed in with a code.
+  They are stored as hashes, keys expire, and repeated wrong passwords and codes are slowed down.
+- **Devices.** A code from Settings signs in one device, once, within two minutes. The device cannot delete
+  jobs, applications, papers or chats for good, or change your password, keys, backups or harnesses.
+  You can sign it out in Settings.
 - **Other websites.** Chai answers only at its own address and refuses writes that come from
   another site's page. The dashboard runs only its own scripts.
 - **Keys.** A key does only what its kind allows. A **Help me** key cannot make a backup,
