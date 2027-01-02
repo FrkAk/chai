@@ -1254,11 +1254,13 @@ test("AI: another account is read again before it can be allowed", async ({
     name: "Claude Code is now signed in as new@example.org",
   });
   await expect(question).toHaveCount(1);
-  const sent = page.waitForRequest(
-    (request) => request.url().endsWith("/ai") && request.method() === "PATCH",
+  // Until the answer the tests' server still saves the yes.
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/ai") && response.request().method() === "PATCH",
   );
   await question.getByRole("button", { name: "Use this account" }).click();
-  expect((await sent).postDataJSON()).toMatchObject({
+  expect((await answered).request().postDataJSON()).toMatchObject({
     account: "new@example.org",
     allowed: true,
   });
