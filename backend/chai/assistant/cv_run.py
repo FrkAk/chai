@@ -107,11 +107,12 @@ def _chosen(ws, body):
         return ai_runs.allowed(conn, "read_cv", body)
 
 
-async def exchange(child, check, helper, run, *, on_text=None, on_sent=None):
+async def exchange(child, check, helper, run, *, on_text=None, on_sent=None, on_talk=None):
     """Release ``child`` once it checked the account, and return its answer.
 
     ``check(ready)`` runs at least every 0.1 seconds and raises when the run may not go on;
     ``ready`` is true just before the release. ``helper`` counts ``run`` once it was released.
+    ``on_talk`` gets the ID of a saved talk and the tokens used in it, before the answer.
     """
     answer = asyncio.create_task(child.stdout.readline())
     try:
@@ -138,6 +139,8 @@ async def exchange(child, check, helper, run, *, on_text=None, on_sent=None):
                 child.stdin.write(b"+")
             elif "used" in (message := json.loads(reply)):
                 await asyncio.to_thread(helper.end, run.purpose, message["used"])
+            elif on_talk and "talk" in message:
+                await asyncio.to_thread(on_talk, message["talk"])
             elif on_text and "delta" in message:
                 on_text(message["delta"])
             elif await child.wait():

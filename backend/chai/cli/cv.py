@@ -12,6 +12,7 @@ from pydantic_core import to_json
 
 from ..assistant import detection, harness
 from ..assistant.cv_run import CV_TIMEOUT
+from ..assistant.talks import Talk
 from ..career.cv_read import SCHEMA, check, numbered
 from ..home import run_folder
 from .runner import follow
@@ -55,8 +56,14 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
     """Check the account and wait for permission to make one bounded request.
 
     ``limit`` is for a request that may take less time than the program otherwise has, in seconds.
+    With a ``talk`` in ``body`` the harness saves it. It names its ``database``, and an
+    existing one also its ``id``.
     """
     name = body["provider"]
+
+    def tell(talk):
+        """Let the service store the ID while the clean-up still waits for this run."""
+        print(json.dumps({"talk": {"id": talk.id, "used": talk.used}}), flush=True)
 
     def check():
         """An empty string means the person explicitly saw no account."""
@@ -102,6 +109,7 @@ def ask(body, ready, work, prompt, schema, timeout, limit=None, *, web=False, on
         on_text=on_text,
         on_sent=(lambda: print("started", flush=True)) if receipt else None,
         timeout=limit,
+        talk=Talk(**body["talk"], tell=tell) if "talk" in body else None,
     )
     # A line of its own, so an answer that chai cannot use is counted too.
     print(json.dumps({"used": result.usage}), flush=True)

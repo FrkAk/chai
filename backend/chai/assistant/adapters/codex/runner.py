@@ -19,6 +19,8 @@ from ...web_run import CodexWarning, Forbidden
 from . import codex_store, turn, web_notice
 
 SEARCHES_PER_CALL = 1
+# The tokens of a saved talk come as the sum of all its messages.
+SUMS_TALK = True
 
 # Codex reports a missing login, in exec mode and in `login status`, only as error text.
 # A bare HTTP status is no sign: chai-mcp's own startup errors carry one too.
@@ -54,6 +56,7 @@ def prepare(
     notice,
     on_text,
     on_sent,
+    talk=None,
 ):
     """Prepare a single invocation after preflight and the empty directory check."""
     output = run_dir / "proposal.json" if output else None
@@ -75,10 +78,21 @@ def prepare(
             return Result("failed", "The Codex login changed. Try again.")
     except OSError:
         return Result("failed", "The Codex login location could not be checked.")
-    argv = _codex_arguments(executable, schema_path, output, model, effort, login.store, web=web)
+    argv = _codex_arguments(
+        executable, schema_path, output, model, effort, login.store, web=web, talk=talk
+    )
+
+    def begun(line):
+        """A talk that is gone takes no message. Only the first event shows that this one did."""
+        event = codex_event(line)
+        if event.get("type") == "thread.started":
+            talk.claim("codex", event["thread_id"])
+            if on_sent:
+                on_sent()
+
     limits = {
         "limit": 2 << 20,
-        "observe": audit.observe if audit else codex_event,
+        "observe": audit.observe if audit else begun if talk else codex_event,
         "live_lines": False,
     }
 
@@ -88,12 +102,21 @@ def prepare(
             outcome = _codex_outcome(exit_code, events, stderr, output, web=web)
         except KeyError, TypeError, AttributeError, UnicodeEncodeError:
             outcome = _failed("codex", exit_code, f"unrecognized output. {stderr}")
+        if (
+            talk
+            and talk.continues
+            and outcome.outcome == "failed"
+            and f"no rollout found for thread id {talk.id}" in outcome.detail
+        ):
+            outcome = Result("session_gone", exit_code=exit_code)
         return replace(outcome, usage=_usage(events))
 
     return Invocation(argv, prompt, limits, None, decode)
 
 
-def _codex_arguments(executable, schema_path, output, model, effort, store, *, web=False):
+def _codex_arguments(
+    executable, schema_path, output, model, effort, store, *, web=False, talk=None
+):
     """Supply Codex settings for this invocation only, with no credential in argv."""
     config = [
         store,
@@ -144,8 +167,9 @@ def _codex_arguments(executable, schema_path, output, model, effort, store, *, w
         "--strict-config",
         "--ignore-user-config",
         "--ignore-rules",
-        "--no-subagents",
-        "--ephemeral",
+        # Resume refuses this option. agents.enabled=false does the same.
+        *([] if talk and talk.continues else ["--no-subagents"]),
+        *([] if talk else ["--ephemeral"]),
         "--skip-git-repo-check",
         "--output-schema",
         str(schema_path),
@@ -157,6 +181,8 @@ def _codex_arguments(executable, schema_path, output, model, effort, store, *, w
         argv += ["-m", model]
     if effort is not None:
         argv += ["--effort", effort]
+    if talk and talk.continues:
+        argv += ["resume", talk.id]
     return [*argv, "-"]
 
 

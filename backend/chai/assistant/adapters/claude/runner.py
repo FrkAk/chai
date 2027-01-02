@@ -1,7 +1,9 @@
 """Run claude in a child and interpret only its own event format."""
 
+import contextlib
 import json
 from dataclasses import replace
+from uuid import uuid4
 
 from ....common import unique_keys
 from ...execution import (
@@ -35,6 +37,7 @@ def prepare(
     notice,
     on_text,
     on_sent,
+    talk=None,
 ):
     """Prepare a single invocation after preflight and the empty directory check."""
     events = []
@@ -46,7 +49,11 @@ def prepare(
     if audit:
         tools += ("WebSearch",)
         variables["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] = str(audit.budget)
-    argv = _claude_arguments(executable, schema_path, tools, model, effort)
+    if talk:
+        del variables["CLAUDE_CODE_SKIP_PROMPT_HISTORY"]
+        if not talk.continues:
+            talk.claim("claude", str(uuid4()))
+    argv = _claude_arguments(executable, schema_path, tools, model, effort, talk)
     remaining = ANSWER_BYTES
 
     def observe(line):
@@ -71,6 +78,21 @@ def prepare(
 
     if schema_path is None:
         limits = {"limit": 4 << 20, "observe": observe, "keep_stdout": False, "on_sent": on_sent}
+    elif talk:
+
+        def begun(line):
+            """A talk that is gone takes no message. Only the first event shows that this one did."""
+            nonlocal on_sent
+            event = {}
+            with contextlib.suppress(ValueError):
+                event = json.loads(line)
+            if isinstance(event, dict) and event.get("subtype") == "init":
+                talk.claim("claude", event["session_id"])
+                if on_sent:
+                    on_sent()
+                    on_sent = None
+
+        limits = {"observe": begun, "live_lines": False}
 
     def decode(exit_code, events, stderr):
         """Check tool use and include separately billed cache tokens."""
@@ -78,12 +100,19 @@ def prepare(
             outcome = _claude_outcome(exit_code, events, stderr, tools)
         except KeyError, TypeError, AttributeError, UnicodeEncodeError:
             outcome = _failed("claude", exit_code, f"unrecognized output. {stderr}")
+        if (
+            talk
+            and talk.continues
+            and outcome.outcome == "failed"
+            and f"No conversation found with session ID: {talk.id}" in outcome.detail
+        ):
+            outcome = Result("session_gone", exit_code=exit_code)
         return replace(outcome, usage=_usage(events))
 
     return Invocation(argv, prompt, limits, None if schema_path else events, decode)
 
 
-def _claude_arguments(executable, schema_path, tools, model, effort):
+def _claude_arguments(executable, schema_path, tools, model, effort, talk=None):
     """Run ``claude -p`` with only the named tools and no personal settings."""
     argv = [
         executable,
@@ -106,7 +135,11 @@ def _claude_arguments(executable, schema_path, tools, model, effort):
         "--permission-prompts",
         "none",
         "--disable-slash-commands",
-        "--no-session-persistence",
+        *(
+            ["--resume" if talk.continues else "--session-id", talk.id]
+            if talk
+            else ["--no-session-persistence"]
+        ),
         "--restricted",
         "--safe-mode",
     ]

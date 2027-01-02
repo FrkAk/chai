@@ -64,8 +64,6 @@ export const DETAILS = {
     instructions: "",
     privacy:
       "Google stores what Antigravity gets and uses it to improve its products. People who work for Google may read it. You can change the use in Antigravity's settings.",
-    cleanup:
-      "A conversation may still be in Antigravity’s history on this computer.",
     unknown:
       "Chai could not see which hooks, tool servers or plugins start with Antigravity.",
     changed: {

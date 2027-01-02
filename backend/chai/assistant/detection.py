@@ -151,6 +151,7 @@ def probe(
         limits = {"limit": 65536} if name == "antigravity" else {}
         if details:
             info["adds_global_instructions"] = bool(adapter.web_notice())
+            info["cleanup_warning"] = (folder.parent / f"{name}-warning").exists()
             version = execute([executable, "--version"], env, folder, "", 3, **limits)
             if version and not version[0]:
                 info["version"] = adapter.version(version[1])

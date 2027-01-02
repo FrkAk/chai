@@ -18,6 +18,12 @@ def current(conn, key):
     }
 
 
+def talks(db):
+    """The IDs of the talks at a harness that chats still continue."""
+    rows = db.all("SELECT permission->>'$.talk.id' AS id FROM chats WHERE json_valid(permission)")
+    return {row["id"] for row in rows}
+
+
 def advance_profile(conn):
     """A previous Clear must not remove a new answer, decision or chance to undo."""
     conn.execute("UPDATE chats SET version=version+1 WHERE application_id IS NULL")

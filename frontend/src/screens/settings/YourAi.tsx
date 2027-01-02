@@ -4,7 +4,7 @@ import { onceGone } from "../../shell/Main";
 import { part } from "../../shell/part";
 import { href, useRoute } from "../../shell/router";
 import { Trouble, Waiting } from "../../ui/Trouble";
-import { DETAILS, isDemo } from "../ai/programs";
+import { isDemo, PROGRAMS, PROVIDERS } from "../ai/programs";
 import { Ask } from "./Ask";
 import { Running } from "./Checks";
 import { useAutomation } from "./gate";
@@ -89,8 +89,13 @@ function Loaded({ data, stale }: { data: Checks; stale: boolean }) {
   return (
     <div className="stack xl" ref={top} tabIndex={-1}>
       <Recovery on="ai" />
-      {ai.programs.data?.antigravity.cleanup_warning && (
-        <p role="status">{DETAILS.antigravity.cleanup}</p>
+      {PROVIDERS.filter((id) => ai.programs.data?.[id].cleanup_warning).map(
+        (id) => (
+          <p role="status" key={id}>
+            A conversation may still be in {PROGRAMS[id].name}’s history on this
+            computer.
+          </p>
+        ),
       )}
       {!running && (
         <p className="lede">
