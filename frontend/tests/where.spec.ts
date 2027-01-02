@@ -352,6 +352,7 @@ test("a source that was blocked is open from the start and says what to do", asy
   await expect(why).toHaveAttribute("aria-expanded", "false");
   await why.click();
   await expect(sheet).toBeInViewport();
+  await expect(page.locator(".chosen")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(why).toBeFocused();
   await fitsViewport(page);
