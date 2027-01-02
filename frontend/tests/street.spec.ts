@@ -48,18 +48,22 @@ async function standsAt(page: Page, place: number) {
   expect((you.x - lot.x) / lot.width).toBeCloseTo(208 / 240, 2);
 }
 
-/** The street stands still again after a walk along it. */
+/**
+ * The street stands still again after a walk along it, and the page that goes
+ * up to it. A press before that can leave the page where it is.
+ */
 const arrived = (page: Page) =>
   page.locator(".walkway").evaluate(
     (street) =>
       new Promise<void>((done) => {
-        let before = -1;
+        let before = "";
         const timer = setInterval(() => {
-          if (street.scrollLeft === before) {
+          const now = [street.scrollLeft, scrollY].join();
+          if (now === before) {
             clearInterval(timer);
             done();
           }
-          before = street.scrollLeft;
+          before = now;
         }, 100);
       }),
   );
@@ -382,6 +386,31 @@ test("the street starts at the first buildings and the page fits the window", as
   await expect(street.nth(there + 1)).not.toBeInViewport({ ratio: 0.99 });
   // A long street says nothing about itself above it.
   await expect(page.locator(".ch-line")).toHaveCount(0);
+});
+
+test("the falling snow does not move the page under somebody who scrolls", async ({
+  page,
+}) => {
+  await openStreet(page);
+  await settled(page);
+  const top = await page.evaluate(async () => {
+    // Only its first step can move the page, so the snow starts anew.
+    const snow = document.querySelector(".air > i")!;
+    snow.replaceWith(snow.cloneNode());
+    const late = document
+      .querySelector("#content")!
+      .appendChild(document.createElement("p"));
+    scrollTo(0, 100);
+    // It takes a step every 0.4 seconds. What is read here could hide the move.
+    const end = performance.now() + 600;
+    while (performance.now() < end) {
+      late.textContent += "x ";
+      await new Promise(requestAnimationFrame);
+    }
+    late.remove();
+    return scrollY;
+  });
+  expect(top).toBe(100);
 });
 
 test("walking along the street brings the later buildings, then the first again", async ({
