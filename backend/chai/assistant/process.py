@@ -163,7 +163,7 @@ def _bounded(process, prompt, timeout, limit, reply, observe, live_lines, keep_s
         while streams.get_map():
             due = min(silent, deadline)
             ready = streams.select(due - time.monotonic())
-            if not ready or time.monotonic() >= due:
+            if time.monotonic() >= due:
                 raise TimeoutExpired(process.args, timeout)
             for key, _ in ready:
                 if key.fileobj is process.stdin:
@@ -184,8 +184,12 @@ def _bounded(process, prompt, timeout, limit, reply, observe, live_lines, keep_s
                     else:
                         if written and on_sent:
                             on_sent()
+                    # Before the close: a program that another thread is starting holds a copy
+                    # of this pipe, and epoll would go on to report it under no known key.
+                    streams.unregister(key.fd)
                     if reply is None:
                         process.stdin.close()
+                    continue
                 elif chunk := os.read(key.fd, 65536):
                     limit -= len(chunk)
                     if limit < 0:
@@ -202,8 +206,9 @@ def _bounded(process, prompt, timeout, limit, reply, observe, live_lines, keep_s
                                 observe(output[start:end])
                             elif (message := reply(output[start:end])) is not None:
                                 if not message:
-                                    reply = None
-                                    if not data:
+                                    reply = prepare = None
+                                    # Else the write above closes it once all has gone.
+                                    if not data and process.stdin not in streams.get_map():
                                         process.stdin.close()
                                     deadline = min(deadline, time.monotonic() + 0.5)
                                     break

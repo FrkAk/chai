@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import resource
+import selectors
 import signal
 import subprocess
 import sys
@@ -258,6 +259,55 @@ assert not sys.stdin.read()
     assert process.execute(
         [sys.executable, "-c", program], {}, tmp_path, "start\n", 2, limit=200, reply=reply
     ) == (0, "first\nsecond\ndone\n", "")
+
+
+def test_a_reply_that_ends_the_run_drops_one_that_was_not_written(tmp_path):
+    """Both can stand in one read, a callable first."""
+    program = "import os, sys; input(); os.write(1, b'first\\nlast\\n'); print([*sys.stdin])"
+    argv = [sys.executable, "-c", program]
+
+    def reply(line):
+        """Prepare an answer, then end."""
+        return "" if line == b"last" else lambda: "late\n"
+
+    result = process.execute(argv, {}, tmp_path, "start\n", 5, limit=200, reply=reply)
+    assert result == (0, "first\nlast\n[]\n", "")
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    """The timeout of each wait for the pipes. The first wait ends with nothing to do."""
+    timeouts = []
+
+    class Selector(selectors.DefaultSelector):
+        """The selector of the system."""
+
+        def select(self, timeout=None):
+            """Record the wait."""
+            timeouts.append(timeout)
+            return super().select(timeout) if len(timeouts) > 1 else []
+
+    monkeypatch.setattr(selectors, "DefaultSelector", Selector)
+    return timeouts
+
+
+def test_a_pipe_that_another_start_still_holds_is_no_timeout(tmp_path, monkeypatch, waits):
+    """A program started in the same moment has a copy of every open pipe until it runs."""
+    copies = []
+
+    def start(*args, **options):
+        """Keep a copy of stdin for the whole run."""
+        started = subprocess.Popen(*args, **options)
+        copies.append(os.dup(started.stdin.fileno()))
+        return started
+
+    monkeypatch.setattr(process, "Popen", start)
+    argv = [sys.executable, "-c", "import time; print(input()); time.sleep(0.5)"]
+    try:
+        assert process.execute(argv, {}, tmp_path, "sent\n", 10, limit=200) == (0, "sent\n", "")
+    finally:
+        os.close(copies[0])
+    assert len(waits) < 10  # It sleeps until there is something to do.
 
 
 @pytest.mark.parametrize(
